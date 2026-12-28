@@ -8,7 +8,8 @@ import (
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
-func (h *Handlers) notificationUsername(c *gin.Context) (string, bool) {
+// AuthenticatedUsername requires a signed-in account on the installation API.
+func (h *Handlers) AuthenticatedUsername(c *gin.Context) (string, bool) {
 	sess, ok := auth.GetSession(c)
 	if !ok || sess == nil {
 		writeError(c, errAuthenticationRequired)

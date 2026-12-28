@@ -10,7 +10,6 @@ import (
 	"path"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -20,16 +19,17 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
 func sessionArchive(t *testing.T, service *artifact.Module) func(string) *httptest.ResponseRecorder {
 	t.Helper()
 	g := gin.New()
-	httpapi.RegisterSessionArtifacts(g.Group("/sessions/:id"), transport.Config{
-		Artifacts:  service.API,
-		Session:    func(*gin.Context, string) (string, time.Time, bool) { return "Demo", time.Time{}, true },
-		Attachment: func(s string) string { return s },
+	httpapi.RegisterSessionArtifacts(g.Group("/sessions/:id"), httpapi.Config{
+		Artifacts: service.API(),
+		Session: func(*gin.Context, string) (conversationapi.SessionRecord, bool) {
+			return conversationapi.SessionRecord{Title: "Demo"}, true
+		},
 		WriteError: func(c *gin.Context, err error) {
 			var failure *apperr.Error
 			if !errors.As(err, &failure) {

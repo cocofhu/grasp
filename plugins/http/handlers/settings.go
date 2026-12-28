@@ -26,7 +26,7 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	if (body.BrandProductName != nil || body.BrandHomeSubtitle != nil) && !h.requireAdmin(c) {
+	if (body.BrandProductName != nil || body.BrandHomeSubtitle != nil) && !h.RequireAdmin(c) {
 		return
 	}
 	patch := map[string]int{}
@@ -50,8 +50,8 @@ func (h *Handlers) UpdateSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, installationapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
 }
 
-// requireAdmin writes 403 and returns false unless the session is an admin.
-func (h *Handlers) requireAdmin(c *gin.Context) bool {
+// RequireAdmin writes 403 and returns false unless the session is an admin.
+func (h *Handlers) RequireAdmin(c *gin.Context) bool {
 	sess, ok := auth.GetSession(c)
 	if !ok || h.Auth == nil || !h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
 		writeError(c, apperr.New(http.StatusForbidden, identitycodes.AdminRequired, "admin required", nil))

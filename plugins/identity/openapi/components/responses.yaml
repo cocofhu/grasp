@@ -72,9 +72,6 @@ IdentityLoginResult:
   content:
     application/json:
       schema: {$ref: '#/components/schemas/IdentityLoginResponse'}
-ShareWebSocketHandshake:
-  description: WebSocket upgrade. JSON frames after the upgrade are outside the HTTP response.
-  headers: {Upgrade: {$ref: '#/components/headers/ShareWebSocketUpgrade'}}
 InstallationDetailsMissing:
   description: The installation has not been initialized (installation_missing).
   content:

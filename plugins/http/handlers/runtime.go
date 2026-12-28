@@ -7,27 +7,22 @@ import (
 	"slices"
 
 	"github.com/cocofhu/grasp/kernel/registry"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 )
 
-// Runtime supplies the ports available only after project recovery and SSH
-// startup. SSH keys remain available when the optional gateway is disabled.
+// Runtime supplies the ports available only after project recovery.
+// SSH keys remain available when the optional gateway is disabled.
 type Runtime struct {
 	Sandbox         ports.Sandbox
 	Projects        ProjectRoutes
 	Conversation    ports.Conversation
 	Preview         previewapi.Access
-	Browser         ports.Browser
 	Shutdown        ports.Shutdown
 	Maintenance     func(context.Context, bool) (map[string]any, error)
 	SSHKeys         identityapi.SSHKeys
-	SSHGateway      *SSHGatewayInfo
 	PublicAdvertise string
 }
 
@@ -39,6 +34,9 @@ func (h *Handlers) InstallPageHarness(value mount.PageHarness) error {
 		return errors.New("incomplete page harness")
 	}
 	value.Script = slices.Clone(value.Script)
+	if value.NewDrawer != nil {
+		h.Embed = value.NewDrawer(h.drawerHost())
+	}
 	h.PageHarness = &value
 	return nil
 }
@@ -52,13 +50,13 @@ func (h *Handlers) InstallWeb(origins []string) error {
 	return nil
 }
 
-// BindFeatures finishes the feature stage even in products with neither
-// optional store. Both binding stages run on the single startup goroutine.
-func (h *Handlers) BindFeatures(artifacts attachments.Service, changes changesapi.Reader, search chatref.ReferenceSearcher) error {
+// BindFeatures finishes the feature stage even without an artifact store.
+// Both binding stages run on the single startup goroutine.
+func (h *Handlers) BindFeatures(artifacts SessionArtifacts) error {
 	if h.featuresBound {
 		return errors.New("HTTP features already connected")
 	}
-	h.Arts, h.Changes, h.ConversationRefs = artifacts, changes, search
+	h.SessionArtifacts = artifacts
 	h.featuresBound = true
 	return nil
 }
@@ -77,7 +75,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 	}{
 		{"Sandbox", r.Sandbox}, {"Projects", r.Projects},
 		{"Conversation", r.Conversation},
-		{"Preview", r.Preview}, {"Browser", r.Browser}, {"Shutdown", r.Shutdown},
+		{"Preview", r.Preview}, {"Shutdown", r.Shutdown},
 		{"Maintenance", r.Maintenance}, {"SSHKeys", r.SSHKeys},
 	} {
 		if registry.IsNil(port.value) {
@@ -86,9 +84,9 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 	}
 	h.Sbx, h.Projects = r.Sandbox, r.Projects
 	h.Conversation = r.Conversation
-	h.Preview, h.Browser = r.Preview, r.Browser
+	h.Preview = r.Preview
 	h.Shutdown, h.Maintenance = r.Shutdown, r.Maintenance
-	h.SSHKeys, h.SSHGateway = r.SSHKeys, r.SSHGateway
+	h.SSHKeys = r.SSHKeys
 	h.PublicAdvertise = r.PublicAdvertise
 	h.runtimeBound = true
 	return nil

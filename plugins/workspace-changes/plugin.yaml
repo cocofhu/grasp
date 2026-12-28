@@ -7,7 +7,7 @@ server: true
 web: true
 extension: true
 exports: [workspace-changes]
-requires: [storage, projects, sandbox, http]
+requires: [storage, projects, sandbox, conversation, agent-loop, http]
 mount: true
 routes:
   - GET /api/conversations/:id/changes

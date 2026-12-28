@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -49,12 +50,12 @@ func TestPreviewProxySuccess(t *testing.T) {
 
 	name := sandboxtest.LocalID("proxy")
 	seedPreviewOwner(t, hn, name, "chat-px")
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"9090": up.Listener.Addr().String()})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "chat-px", Port: 9090, Label: "web",
 		SandboxName: name, Healthy: true, RegisteredAt: time.Now(),
 	})
@@ -70,6 +71,10 @@ func TestPreviewProxySuccess(t *testing.T) {
 		t.Fatalf("proxy: %d %s", w.Code, w.Body.String())
 	}
 	body := w.Body.String()
+	if strings.Contains(body, `src="/preview-pick.js"`) != plugintest.Selected("page-harness") ||
+		strings.Contains(body, "data-grasp-web") != embedSelected() {
+		t.Fatal("preview script does not match the product")
+	}
 	if !strings.Contains(body, `/preview/chat-px/9090/`) {
 		t.Fatalf("expected rewritten html: %s", body)
 	}
@@ -114,7 +119,6 @@ func TestPreviewProxyNotRegistered(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/preview/run-x/9090/", nil)
@@ -129,12 +133,11 @@ func TestPreviewProxyRejectsIncompleteRegistration(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, hn.mgr)
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 	stale := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("preview proxy used the public URL as a Runtime address")
 	}))
 	defer stale.Close()
-	rec := mcp.PreviewPort{SessionID: "chat", Port: 9090, URL: stale.URL, Healthy: true}
+	rec := previewtypes.PreviewPort{SessionID: "chat", Port: 9090, URL: stale.URL, Healthy: true}
 	check := func(status int) {
 		t.Helper()
 		if err := preview.ReplacePreview(t.Context(), rec); err != nil {

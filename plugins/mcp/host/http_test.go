@@ -32,7 +32,7 @@ func (brokenMCPBody) Read([]byte) (int, error) { return 0, errors.New("broken re
 func (brokenMCPBody) Close() error             { return nil }
 
 func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
-	h := newToolHost(&memoryArtifacts{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "r")
 	sid := h.newToolSession("r")
 	for _, tc := range []struct {
@@ -78,7 +78,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 	}
 	h.deleteToolSession("r", sid)
 	w = httptest.NewRecorder()
-	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	if w.Code != http.StatusNotFound {
 		t.Fatal("session removed during GET must fail closed")
 	}
@@ -100,7 +100,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 // A session ID the server forgot (restart, another replica) is re-adopted for
 // a valid token, but never once the scope ended or while another conversation holds it.
 func TestRunHTTPReadoptsUnknownSessionOnlyForBoundToken(t *testing.T) {
-	h := newToolHost(&memoryArtifacts{})
+	h := newToolHost(&memStore{})
 	token := grantScope(h, "r")
 	sid := h.newToolSession("r")
 	h.closeToolSessionsLocked("r")
@@ -136,11 +136,11 @@ func (*unflushableMCPWriter) Write(p []byte) (int, error) { return len(p), nil }
 func (*unflushableMCPWriter) WriteHeader(int)             {}
 
 func TestToolStreamCannotFlushReleasesSubscription(t *testing.T) {
-	h := newToolHost(&memoryArtifacts{})
+	h := newToolHost(&memStore{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	w := &unflushableMCPWriter{header: make(http.Header)}
-	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	if h.toolSessions["r"][sid].stream != nil {
 		t.Fatal("unflushable stream leaked a subscription")
 	}
@@ -148,7 +148,7 @@ func TestToolStreamCannotFlushReleasesSubscription(t *testing.T) {
 }
 
 func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
-	h := newToolHost(&memoryArtifacts{})
+	h := newToolHost(&memStore{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -157,7 +157,7 @@ func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.serveToolStream(httptest.NewRecorder(), r, "r", sid)
+		h.serveToolStream(httptest.NewRecorder(), r, "r", sid, nil)
 	}()
 	cancel()
 	select {
@@ -171,13 +171,13 @@ func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
 }
 
 func TestCloseToolStreamsEndsStreamsKeepsSessions(t *testing.T) {
-	h := newToolHost(&memoryArtifacts{})
+	h := newToolHost(&memStore{})
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.serveToolStream(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+		h.serveToolStream(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	}()
 	for i := 0; i < 100; i++ {
 		h.mu.Lock()

@@ -8,9 +8,10 @@ database:
   driver: postgres
   # Supply GRASP_DB_DSN through the deployment environment.
 sandbox:
-  runners:
+  pools:
     - id: local
-      api_key_env: GRASP_RUNNER_SECRET
+      control_url: http://127.0.0.1:8090
+      api_key_env: GRASP_GATEWAY_SECRET
   sandbox_memory_mb: 0 # use the selected template's memory
   runtime_bundle: /app/sandbox-runtime/sandbox-runtime.tgz
   sandbox_create_timeout_seconds: 1200

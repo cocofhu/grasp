@@ -9,15 +9,58 @@ import (
 	"gorm.io/gorm"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
-func (s *ArtifactService) API() attachments.Service { return serviceAdapter{store: s} }
+type Permission interface {
+	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
+	RequireTool(context.Context, string, string, string) error
+}
+
+func (s *ArtifactService) API(pins conversationapi.ArtifactPins, permission Permission) attachments.Service {
+	return serviceAdapter{store: s, pins: pins, permission: permission}
+}
 
 type serviceAdapter struct {
-	store *ArtifactService
+	permission Permission
+	store      *ArtifactService
+	pins       conversationapi.ArtifactPins
+}
+
+// PinArtifact opens only the requested revision, after checking the session
+// namespace. Keep an omitted revision unset so the preview follows updates.
+func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string, ref attachments.FileRef) error {
+	chat, err := s.pins.ChatBinding(ctx, sessionID)
+	if err != nil || !chat.Running || chat.ID != sessionID || chat.UserID == "" ||
+		chat.ChatID == "" || token == "" || s.permission == nil || s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolPinArtifact) != nil {
+		return errors.New("session is not active")
+	}
+	owner, found, err := s.ArtifactSession(ctx, ref.ID)
+	if err != nil {
+		return errors.New("artifact storage unavailable")
+	}
+	if !found || owner != sessionID {
+		return attachments.ErrNotFound
+	}
+	file, err := s.OpenFile(ctx, ref)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Reader.Close() }()
+	if file.Artifact.ID != ref.ID || file.Artifact.SessionID != sessionID {
+		return attachments.ErrNotFound
+	}
+	if err := s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolPinArtifact); err != nil {
+		return err
+	}
+	if err := s.pins.SaveArtifactPin(ctx, chat, ref); err != nil {
+		return errors.New("cannot pin the artifact in the current conversation")
+	}
+	return nil
 }
 
 func (s serviceAdapter) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {
@@ -116,7 +159,15 @@ func (s serviceAdapter) OpenFile(ctx context.Context, ref attachments.FileRef) (
 }
 
 func (s serviceAdapter) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
-	return s.store.List(ctx, sessionID)
+	rows, err := s.ReadableArtifacts(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]attachments.Info, 0, len(rows))
+	for _, a := range rows {
+		items = append(items, a.Info())
+	}
+	return items, nil
 }
 
 func artifacts(rows []artifactschema.Artifact) []attachments.Artifact {

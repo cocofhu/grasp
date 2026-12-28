@@ -3,6 +3,7 @@ package api
 import (
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
@@ -18,11 +19,10 @@ type Session struct {
 	SpaceID                string                     `json:"spaceId"`
 	SourceSessionID        string                     `json:"sourceSessionId,omitempty"`
 	ChatID                 string                     `json:"-"`
-	ToolToken              string                     `json:"-"`
 	ChatVersion            uint64                     `json:"-"`
 	HistoryRevision        uint64                     `json:"-"`
 	WorkDir                string                     `json:"-"`
-	PreviewArtifact        string                     `json:"-"`
+	PreviewArtifact        *attachments.FileRef       `json:"-"`
 	CreateDigest           string                     `json:"-"`
 	ID                     string                     `json:"id"`
 	UserID                 string                     `json:"userId"`

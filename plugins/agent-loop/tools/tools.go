@@ -11,49 +11,66 @@ import (
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
-type Host interface {
-	WorkspaceHandler(string) toolapi.Handler
-	ToolSetPreview(context.Context, toolapi.Invocation) (string, bool)
-}
-type actions struct {
-	AgentHandoff toolapi.Handler
-	SetPreview   toolapi.Handler
+type Inputs struct {
+	ListHandoffTargets toolapi.Handler `cap:"agent-loop.list-handoff-targets"`
+	AgentHandoff       toolapi.Handler `cap:"agent-loop.agent-handoff"`
 }
 
-func Bind(host Host) []toolapi.Tool {
-	return declarations(actions{
-		AgentHandoff: host.WorkspaceHandler("agent_handoff"),
-		SetPreview:   host.ToolSetPreview,
-	})
-}
-
-func declarations(actions actions) []toolapi.Tool {
+func Bind(in Inputs) []toolapi.Tool {
 	return []toolapi.Tool{
-		{Name: "agent_handoff", Group: toolapi.Base, Call: actions.AgentHandoff, Metadata: handoffSpec},
-		{Name: "set_preview", Group: toolapi.Base, Call: actions.SetPreview, Metadata: declareSetPreview},
+		bind(toolapi.Tool{Name: grants.ToolAgentHandoff, Group: toolapi.Base, Call: in.AgentHandoff, Metadata: handoffSpec}),
+		bind(toolapi.Tool{Name: grants.ToolListHandoffTargets, Group: toolapi.Base, Call: in.ListHandoffTargets, Metadata: targetsSpec, OmitBody: "handoff targets"}),
 	}
 }
-func handoffSpec(l i18n.Tag) map[string]any {
-	str := map[string]any{"type": "string"}
 
-	return map[string]any{"description": i18n.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": workspaceapi.WorkspaceObject(map[string]any{
-		"requestId": str, "agentName": str, "workspaceMode": map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}, "default": workspaceapi.WorkspaceInherit},
-		"prompt": map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
-	}, "agentName", "prompt")}
+func bind(tool toolapi.Tool) toolapi.Tool {
+	if tool.Call == nil {
+		tool.Metadata = nil
+		tool.Call = func(context.Context, toolapi.Invocation) (string, bool) {
+			return "workspace tool permission denied", true
+		}
+	}
+	return tool
 }
 
-func declareSetPreview(l i18n.Tag) map[string]any {
-	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
+func targetsSpec(l i18n.Tag) map[string]any {
 	return map[string]any{
-
-		"description": d(agentloopmsg.ToolSpecSetPreview),
+		"description": i18n.Text(l, agentloopmsg.ToolSpecListHandoffTargets, nil),
 		"inputSchema": map[string]any{
-			"type": "object",
+			"type": "object", "additionalProperties": false,
 			"properties": map[string]any{
-				"port":  map[string]any{"type": "integer", "description": d(agentloopmsg.ToolSpecSetPreviewPort)},
-				"url":   toolapi.StringProperty(d(agentloopmsg.ToolSpecSetPreviewURL)),
-				"label": toolapi.StringProperty(d(agentloopmsg.ToolSpecSetPreviewLabel)),
+				"query": map[string]any{"type": "string", "maxLength": 128},
+				"after": map[string]any{"type": "string", "maxLength": 64},
+				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
 			},
 		},
 	}
+}
+
+func handoffSpec(l i18n.Tag) map[string]any {
+	props := map[string]any{
+		"requestId":       map[string]any{"type": "string", "maxLength": 128},
+		"agentName":       map[string]any{"type": "string", "minLength": 1},
+		"targetSessionId": map[string]any{"type": "string", "minLength": 1, "maxLength": 64},
+		"workspaceMode":   map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}},
+		"prompt":          map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
+	}
+	description := agentloopmsg.ToolSpecAgentHandoffTaskOnly
+	if grants.IsGrantable(grants.ToolShareArtifact) {
+		description = agentloopmsg.ToolSpecAgentHandoff
+		props["artifacts"] = map[string]any{
+			"type": "array", "minItems": 1, "maxItems": grants.HandoffArtifactLimit, "uniqueItems": true,
+			"items": workspaceapi.WorkspaceObject(map[string]any{
+				"artifactId": map[string]any{"type": "string", "minLength": 1, "maxLength": 191},
+				"revision":   map[string]any{"type": "integer", "minimum": 1},
+			}, "artifactId", "revision"),
+		}
+	}
+	schema := workspaceapi.WorkspaceObject(props, "prompt")
+	schema["oneOf"] = []map[string]any{
+		{"required": []string{"agentName"}},
+		{"required": []string{"targetSessionId"}},
+	}
+	schema["not"] = map[string]any{"required": []string{"targetSessionId", "workspaceMode"}}
+	return map[string]any{"description": i18n.Text(l, description, nil), "inputSchema": schema}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -86,11 +87,11 @@ func TestOwnedSessionReferencesAndChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat.UserID = "u"
-	if err := records.PinPreview(ctx, chat, "preview"); err == nil {
+	if err := records.SaveArtifactPin(ctx, chat, attachments.FileRef{ID: "preview"}); err == nil {
 		t.Fatal("preview accepted the wrong session owner")
 	}
 	row, err := records.Require("other", "v")
-	if err != nil || row.Title != "" || row.PreviewArtifact != "" {
+	if err != nil || row.Title != "" || row.PreviewArtifact != nil {
 		t.Fatalf("other session changed: %+v %v", row, err)
 	}
 }

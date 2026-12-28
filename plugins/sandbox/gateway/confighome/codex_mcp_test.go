@@ -22,7 +22,7 @@ command = "user-mcp"
 url = "https://old.example/mcp"
 bearer_token_env_var = "OLD_AUTH_TOKEN"
 default_tools_approval_mode = "prompt"
-disabled_tools = ["write_artifact"]
+disabled_tools = ["register_artifact"]
 required = true
 [mcp_servers.grasp-tool.http_headers]
 Authorization = "Bearer old-synthetic-auth"
@@ -69,7 +69,7 @@ approval_mode = "prompt"
 			t.Fatal("native Codex HTTP/stdio MCP configuration does not match selected servers")
 		}
 		if http["bearer_token_env_var"] != nil || http["env_http_headers"] != nil || http["default_tools_approval_mode"] != "prompt" || http["required"] != true ||
-			http["tools"].(map[string]any)["get_history"].(map[string]any)["approval_mode"] != "prompt" || !reflect.DeepEqual(http["disabled_tools"], []any{"write_artifact"}) {
+			http["tools"].(map[string]any)["get_history"].(map[string]any)["approval_mode"] != "prompt" || !reflect.DeepEqual(http["disabled_tools"], []any{"register_artifact"}) {
 			t.Fatal("transport refresh retained stale authorization or discarded explicit user policy")
 		}
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {

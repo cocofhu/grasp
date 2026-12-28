@@ -14,11 +14,11 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 type exitPublisherAtWake struct{ ConversationResidents }
@@ -51,7 +51,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runWorkspaceTool(t, old, src, "agent_handoff", args)
+		runWorkspaceTool(t, old.AgentHandoff, src, args)
 		time.Sleep(4 * time.Second)
 		t.Fatal("worker did not start")
 	}
@@ -101,7 +101,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		t.Fatal("no takeover after publisher exit")
 	}
 	waitFor(t, "successor drained the queue", queue.Idle)
-	retry := runWorkspaceTool(t, b, src, "agent_handoff", args)
+	retry := runWorkspaceTool(t, b.AgentHandoff, src, args)
 	if retry.TargetSessionID != id || !retry.Ready {
 		t.Fatalf("retry lost committed session: %+v", retry)
 	}
@@ -127,7 +127,7 @@ func TestPeriodicRecoveryLeavesLiveHandoffAtWake(t *testing.T) {
 	owner.SetProjects(seed.projects, seed.env)
 	agent := newRestoreChat(false)
 	owner.SetChatterForTest(agent)
-	target := runWorkspaceTool(t, owner, src, "agent_handoff", map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "live"})
+	target := runWorkspaceTool(t, owner.AgentHandoff, src, map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "live"})
 	select {
 	case <-gate.entered:
 	case <-time.After(5 * time.Second):

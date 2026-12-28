@@ -1,3 +1,4 @@
+import { embedEnabled } from '@/plugins/api/product'
 import { defineWebPlugin } from '@/plugins/api/web'
 import { artifactFeature } from './feature'
 
@@ -11,11 +12,13 @@ export default defineWebPlugin({
       titleKey: 'route.artifacts', layout: 'settings',
       load: () => import('./views/ArtifactsView.vue'),
     },
-    {
-      id: 'artifact.embed-session-artifacts', name: 'embed-session-artifacts', path: '/embed/sessions/:sessionId/artifacts',
-      titleKey: 'route.embedArtifacts', layout: 'embed',
-      load: () => import('./views/EmbedSessionArtifactsView.vue'),
-    },
+    ...(embedEnabled ? [
+      {
+        id: 'artifact.embed-session-artifacts', name: 'embed-session-artifacts', path: '/embed/sessions/:sessionId/artifacts',
+        titleKey: 'route.embedArtifacts', layout: 'embed',
+        load: () => import('./views/EmbedSessionArtifactsView.vue'),
+      },
+    ] as const : []),
   ],
   menus: [
     {

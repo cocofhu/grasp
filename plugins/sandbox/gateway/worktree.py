@@ -283,16 +283,35 @@ def validate_retained(row, repair):
     return base
 
 
+def validate_space(row):
+    parent = space(row["space"])
+    if parent == ROOT:
+        require(not row.get("isolated"))
+        return parent
+    receipts = parent.parent / ".snapshots"
+    if os.path.lexists(receipts):
+        directory(receipts)
+    receipt = receipts / parent.name
+    if not row.get("isolated"):
+        require(not os.path.lexists(receipt))
+        return parent
+    # Later edits belong to the copy. Check the publication receipt without
+    # comparing current files to the contents at the time of the fork.
+    require(receipt.is_file() and not receipt.is_symlink())
+    with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stamp:
+        require(re.fullmatch(rb"v2:[0-9a-f]{64}", stamp.read(68)))
+    return parent
+
+
 def validate(trees, *, repair):
     for index, row in enumerate(trees):
         try:
             if row.get("retained"):
                 validate_retained(row, repair)
                 continue
-            if not row["repo"]:
-                space(row["space"])
-                continue
-            linked(base_repo(row), row, repair=repair, allow_rebase=True)
+            parent = validate_space(row)
+            if row["repo"]:
+                linked(base_repo(row), row, parent=parent, repair=repair, allow_rebase=True)
         except Failure:
             if repair:
                 raise

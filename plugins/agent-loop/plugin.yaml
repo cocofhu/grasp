@@ -4,12 +4,11 @@ description: Runner dispatch, handoff and reconciliation.
 server: true
 mount: true
 routes:
-  - GET /sandbox-vnc/:sandboxId/ws
-  - GET /sandbox-audio/:sandboxId/ws
   - GET /embed-api/conversations/:sessionId/chat
   - POST /embed-api/conversations/:sessionId/model
   - POST /embed-api/conversations/:sessionId/turns
   - POST /embed-api/conversations/:sessionId/turns/cancel
+  - POST /embed-api/conversations/:sessionId/queue/review
   - PUT /embed-api/conversations/:sessionId/queue
   - DELETE /embed-api/conversations/:sessionId/queue/:turnId
   - POST /embed-api/conversations/:sessionId/queue/:turnId/steer
@@ -19,6 +18,7 @@ routes:
   - POST /api/conversations/:id/model
   - POST /api/conversations/:id/turns
   - POST /api/conversations/:id/turns/cancel
+  - POST /api/conversations/:id/queue/review
   - PUT /api/conversations/:id/queue
   - DELETE /api/conversations/:id/queue/:turnId
   - POST /api/conversations/:id/queue/:turnId/steer
@@ -36,15 +36,11 @@ routes:
   - OPTIONS /preview/:sessionId/:port/*path
   - TRACE /preview/:sessionId/:port/*path
 exports: [agent-loop]
-requires: [storage, identity, conversation, agent, projects, sandbox, mcp, code-hosting]
+requires: [storage, identity, usage, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
   - {name: agent_handoff, group: collaboration}
-  - {name: set_preview, group: collaboration, preset: true}
-schemas: [plugins/agent-loop/preview]
-tables:
-  - preview_issues
-  - session_preview_ports
-public: [api/errcodes, browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
+  - {name: list_handoff_targets, group: collaboration}
+public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, settings]
 shared:
   - kernel/config
   - kernel/lifecycle

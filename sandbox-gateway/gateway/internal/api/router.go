@@ -8,10 +8,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
-// NewControlRouter exposes lifecycle operations on authenticated server streams.
-// A Runner does not accept publication or generic data connections.
+// NewControlRouter serves lifecycle operations authenticated by the pool key.
+// The private stream route accepts only named services on a current binding.
 func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	h.profiles = cfg.EnvironmentProfiles()
 	gin.SetMode(gin.ReleaseMode)
@@ -26,10 +28,14 @@ func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	v1.Use(APIKeyAuth(cfg.Auth.APIKeys))
 	{
 		v1.GET("/capabilities", gatewayCapabilities(cfg))
+		v1.POST("/reservations/close", h.CloseReservation)
 		v1.POST("/sandboxes", h.Create)
 		v1.GET("/sandboxes", h.List)
 		v1.GET("/sandboxes/:id", h.Get)
+		v1.POST("/sandboxes/:id"+link.StreamSuffix, func(c *gin.Context) { h.svc.ServeStream(c.Writer, c.Request, c.Param("id")) })
+		v1.POST("/sandboxes/:id"+link.ForwardSuffix, func(c *gin.Context) { h.svc.ServeForward(c.Writer, c.Request, c.Param("id")) })
 		v1.POST("/sandboxes/:id/start", h.Start)
+		v1.POST("/sandboxes/:id/workspace", h.WorkspaceRestore)
 		v1.POST("/sandboxes/:id/stop", h.Stop)
 		v1.POST("/sandboxes/:id/prepare-stop", h.PrepareFileStop)
 		v1.POST("/sandboxes/:id/confirm-stop", h.ConfirmFileStop)

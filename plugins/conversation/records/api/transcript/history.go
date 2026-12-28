@@ -26,6 +26,8 @@ type Reader interface {
 
 type Session struct {
 	ID, UserID, ContextID, Title string
+	ProjectID, ChatID            string
+	ChatVersion                  uint64
 }
 
 type Query struct {

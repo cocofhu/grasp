@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -56,6 +58,17 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, sessionID, name, 
 func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind attachments.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	turnID := attachments.TurnID(ctx)
+	// The file serializer stores decoded image bytes. Keep their transfer
+	// length alongside the revision so metadata checks never open the object.
+	size := len(content)
+	if kind == attachments.ArtifactKindImage {
+		decoder := base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.TrimSpace(content)))
+		n, err := io.Copy(io.Discard, decoder)
+		if err != nil {
+			return "", err
+		}
+		size = int(n)
+	}
 	// Replace an existing same-named artifact within the session (idempotent writes).
 	var existing artifactschema.Artifact
 	err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
@@ -70,7 +83,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 				ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind,
 				SizeBytes: existing.SizeBytes, Content: existing.Content,
 				MimeType: existing.MimeType, SHA256: existing.SHA256,
-				TurnID:    existing.TurnID,
+				CreatorChatID: existing.CreatorChatID, TurnID: existing.TurnID,
 				CreatedAt: existing.UpdatedAt,
 			}
 			if existing.PathRef != "" {
@@ -80,13 +93,14 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 				return "", err
 			}
 			existing.Revision++
+			existing.CreatorChatID = ""
 		}
 		existing.Content = content
 		existing.SHA256 = ""
 		existing.MimeType = ""
 		existing.Kind = kind
 		existing.TurnID = turnID
-		existing.SizeBytes = len(content)
+		existing.SizeBytes = size
 		existing.UpdatedAt = now
 		if err := db.Save(&existing).Error; err != nil {
 			return "", err
@@ -96,7 +110,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 
 	a := artifactschema.Artifact{
 		ID: "art-" + uuid.NewString()[:8], SessionID: sessionID, Name: name, Kind: kind,
-		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
+		SizeBytes: size, Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
 	}
 	if err := db.Create(&a).Error; err != nil {
 		return "", err
@@ -130,12 +144,12 @@ func (s *ArtifactService) LookupContent(ctx context.Context, sessionID, name str
 // List returns the session's artifact metadata (scoped to the session only).
 func (s *ArtifactService) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
 	var arts []artifactschema.Artifact
-	if err := s.db.For(ctx).WithContext(ctx).Select("name", "size_bytes").Where("session_id = ?", sessionID).Find(&arts).Error; err != nil {
+	if err := s.db.For(ctx).WithContext(ctx).Select("id", "revision", "name", "size_bytes").Where("session_id = ?", sessionID).Find(&arts).Error; err != nil {
 		return nil, err
 	}
 	out := make([]attachments.Info, 0, len(arts))
 	for _, a := range arts {
-		out = append(out, attachments.Info{Name: a.Name, Size: a.SizeBytes})
+		out = append(out, attachments.Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Size: a.SizeBytes})
 	}
 	return out, nil
 }
@@ -168,6 +182,12 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 		return nil
 	}
 	db := s.db.For(context.Background())
+	if err := db.Where("session_id IN ? OR target_session_id IN ?", sessionIDs, sessionIDs).Delete(&artifactschema.ArtifactShare{}).Error; err != nil {
+		return err
+	}
+	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
+		return err
+	}
 	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 		return err
 	}
@@ -317,6 +337,12 @@ func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
 }
 
 func deleteArtifact(tx *gorm.DB, id string) error {
+	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactShare{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 		return err
 	}

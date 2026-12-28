@@ -14,6 +14,10 @@
     responses:
       '101':
         description: The Conversation WebSocket was negotiated with the fixed subprotocol.
+        x-websocket-queue-state:
+          type: object
+          properties:
+            actionReview: {$ref: '#/components/schemas/ConversationActionReview'}
         headers:
           Sec-WebSocket-Protocol:
             schema: {type: string, enum: [grasp-conversation-embed]}
@@ -98,14 +102,17 @@
           schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
     responses:
       '200':
-        description: The original queue's waiting count or the outcome of a steer request.
+        description: The outcome of an inline steer request.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema:
-              oneOf:
-                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
-                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '202':
+        description: The input, queue entry and receipt committed together, or the original receipt was replayed.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationSubmitWaiting'}
       '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
       '400':
         description: The request body, turn content, reference or command cannot be accepted.
@@ -136,20 +143,37 @@
   post:
     operationId: cancelConversationEmbedTurn
     tags: [conversationops]
-    summary: Cancel the active Conversation turn and clear its waiting queue
+    summary: Stop the specified turn and keep all waiters
     security: [{ConversationEmbedBearer: []}]
     parameters:
       - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationCancelInput'}
     responses:
       '200':
-        description: Cancellation and pending cleanup were requested.
+        description: Return the original decision for this turn and control.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+            schema: {$ref: '#/components/schemas/ConversationCancelResult'}
+      '400':
+        description: Both turnId and controlId are required.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
       '404':
-        description: The Conversation is missing or belongs to another user.
+        description: The turn or owned Conversation was not found.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The turn is waiting or the control ID is bound to another turn.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
@@ -283,7 +307,7 @@
     operationId: connectConversationChat
     tags: [conversationops]
     summary: Open the browser's Chat subscription
-    description: The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+    description: The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running. Send a cancel frame with the original turnId and controlId. Its private cancel_ack reply carries the HTTP result outside the replay sequence. A rejected control closes the socket with code 1013.
     security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/ConversationQueueSessionID'}
@@ -292,6 +316,18 @@
     responses:
       '101':
         description: The Conversation WebSocket was negotiated.
+        x-websocket-cancel:
+          allOf:
+            - {$ref: '#/components/schemas/ConversationCancelInput'}
+            - {type: object, required: [type], properties: {type: {type: string, enum: [cancel]}}}
+        x-websocket-cancel-ack:
+          allOf:
+            - {$ref: '#/components/schemas/ConversationCancelResult'}
+            - {type: object, required: [type], properties: {type: {type: string, enum: [cancel_ack]}}}
+        x-websocket-queue-state:
+          type: object
+          properties:
+            actionReview: {$ref: '#/components/schemas/ConversationActionReview'}
       '400': {$ref: '#/components/responses/ConversationChatInvalidUpgrade'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
@@ -439,13 +475,15 @@
           schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
     responses:
       '200':
-        description: The original queue's waiting count or the outcome of a steer request.
+        description: The outcome of an inline steer request.
         content:
           application/json:
-            schema:
-              oneOf:
-                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
-                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '202':
+        description: The input, queue entry and receipt committed together, or the original receipt was replayed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationSubmitWaiting'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '400':
@@ -469,25 +507,35 @@
     operationId: cancelConversationTurn
     tags: [conversationops]
     summary: Stop the active turn
-    description: Cancel only this session and clear its waiting queue.
+    description: Stop only the named active turn. Waiting inputs keep their order. A duplicate control returns its original decision.
     security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationCancelInput'}
     responses:
       '200':
         description: The stop request was accepted. The stream reports subsequent queue state.
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ConversationQueueAcknowledged'}
+            schema: {$ref: '#/components/schemas/ConversationCancelResult'}
+      '400':
+        description: Both turnId and controlId are required.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404':
-        description: The Conversation is missing or belongs to another user.
+        description: The turn or owned Conversation was not found.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '409':
-        description: The target turn is no longer current.
+        description: The turn is waiting or the control ID is bound to another turn.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
@@ -600,4 +648,45 @@
         content:
           application/json:
             schema: {$ref: '#/components/schemas/SessionReceipt'}
+      default: {$ref: '#/components/responses/ProjectFailure'}
+/conversations/{id}/queue/review:
+  post:
+    operationId: decideConversationReview
+    tags: [conversationops]
+    summary: Release or discard this review's saved queue without repeating any external action
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationReviewDecision'}
+    responses:
+      '200':
+        description: The original review was decided or was already retired.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationReviewResult'}
+      default: {$ref: '#/components/responses/ProjectFailure'}
+/embed-api/conversations/{sessionId}/queue/review:
+  servers: [{url: /}]
+  post:
+    operationId: decideConversationEmbedReview
+    tags: [conversationops]
+    summary: Release or discard this review's saved queue without repeating any external action
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationReviewDecision'}
+    responses:
+      '200':
+        description: The original review was decided or was already retired.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationReviewResult'}
       default: {$ref: '#/components/responses/ProjectFailure'}

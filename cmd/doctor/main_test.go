@@ -10,7 +10,7 @@ import (
 )
 
 func TestVerifyArtifactIsolation(t *testing.T) {
-	var content string
+	const content = `{"artifactId":"probe","revision":1,"sizeBytes":12,"name":"probe.txt","sha256":"475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680"}`
 	cleaned := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -18,6 +18,7 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 			if r.Header.Get("Authorization") != "Bearer doctor-secret" {
 				t.Error("missing doctor authorization")
 			}
+			w.Header().Set("X-Grasp-Doctor-Artifact", "probe")
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(artifactSession{
 				ID: "session", SessionA: "session-a", TokenA: "token-a",
@@ -41,10 +42,8 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 				} `json:"params"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&call)
-			if call.Params.Name == "write_artifact" {
-				content, _ = call.Params.Arguments["content"].(string)
-				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}]}}`))
-				return
+			if call.Params.Name != "get_artifact" || call.Params.Arguments["artifact_id"] != "probe" || call.Params.Arguments["revision"] != float64(1) {
+				t.Error("unexpected diagnostic operation")
 			}
 			if r.URL.Path == "/mcp/sessions/session-b" {
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":4,"result":{"isError":true,"content":[{"type":"text","text":"not found"}]}}`))

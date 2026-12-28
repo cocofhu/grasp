@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -25,7 +26,11 @@ func (s *Service) AcquireExternalSession(id uint) (release func()) {
 }
 
 func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), error) {
-	return s.holdExternalSession(ctx, id, nil, workspaceLease)
+	var records externalLeases
+	if s != nil && s.db != nil {
+		records = sandboxrecords.NewRecords(s.db)
+	}
+	return s.holdExternalSession(ctx, id, records, nil, workspaceLease)
 }
 
 func TestExternalSessionCountAndIdempotentRelease(t *testing.T) {
@@ -162,6 +167,9 @@ func TestSSHProjectOwnerIgnoresSessionStatus(t *testing.T) {
 		if f.sbx.AuthorizeSSH(username, id) == nil {
 			t.Fatalf("unauthorized: %s", username)
 		}
+		if lease, err := f.sbx.AcquireSSH(t.Context(), username, id); err == nil || lease.Forward != nil {
+			t.Fatalf("issued a lease to %q", username)
+		}
 	}
 }
 
@@ -174,7 +182,7 @@ func TestDialSSHWaitsForAnIdleSaveHoldingTheRecoveryLock(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, _, err := f.sbx.DialSSH(ctx, row.ID); err == nil {
+	if _, err := f.sbx.AcquireSSH(ctx, "alice", row.ID); err == nil {
 		t.Fatal("dialing went ahead while a save held the recovery lock")
 	}
 	if f.sbx.ExternalSessions(row.ID) != 0 {

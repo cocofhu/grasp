@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 )
 
 func TestNotificationRegistration(t *testing.T) {
@@ -27,5 +29,25 @@ func TestNotificationRegistration(t *testing.T) {
 	}
 	if !foundNotifBaseline {
 		t.Fatal("registered tables missing NotificationBaseline")
+	}
+}
+
+func TestPreviewTableRegistration(t *testing.T) {
+	for name, models := range map[string][]any{
+		"product":    serverschema.Tables(),
+		"repository": databasetest.Tables(),
+	} {
+		var ports, issues int
+		for _, model := range models {
+			switch model.(type) {
+			case *previewschema.SessionPreviewPort:
+				ports++
+			case *previewschema.PreviewIssue:
+				issues++
+			}
+		}
+		if ports != 1 || issues != 1 {
+			t.Errorf("%s: registered SessionPreviewPort %d times and PreviewIssue %d times", name, ports, issues)
+		}
 	}
 }

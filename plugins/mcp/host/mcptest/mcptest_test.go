@@ -5,7 +5,7 @@ import (
 )
 
 func TestGrantAndEnd(t *testing.T) {
-	h := NewHost(nil)
+	h := NewHost()
 	tok := Grant(h, "r")
 	other := Grant(h, "o")
 	if !h.AuthorizeSession("r", tok) || h.AuthorizeSession("r", other) {

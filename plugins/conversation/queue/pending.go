@@ -25,6 +25,7 @@ type PendingTurn struct {
 	ID                string
 	Started           bool
 	PayloadRef        string
+	admission         guardedInput
 	standaloneSteer   bool
 	Payload           []byte
 	// EnqueuedAt is when the turn was first stored; rewrites keep it.
@@ -37,6 +38,7 @@ type PendingTurn struct {
 type PendingStore struct {
 	capacity  *turnqueueschema.ChatCapacity
 	wake      Wakeups
+	deltas    DeltaStore
 	owner     atomic.Pointer[executionToken]
 	edits     *editRouter
 	expected  []PendingTurn
@@ -44,6 +46,7 @@ type PendingStore struct {
 	fenced    bool
 	db        *gorm.DB
 	onDiscard func(context.Context, string, []string) error
+	onJoined  func(context.Context, string, []string) error
 }
 
 // NewPendingStore wraps db.
@@ -66,7 +69,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 }
 
 func (p *PendingStore) writer() *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, capacity: p.capacity, onDiscard: p.onDiscard}
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, deltas: p.deltas, capacity: p.capacity, onDiscard: p.onDiscard, onJoined: p.onJoined}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {
@@ -84,24 +87,38 @@ func (p *PendingStore) WithDiscard(fn func(context.Context, string, []string) er
 	return writer
 }
 
+// WithJoined removes drafts absorbed by an active turn without releasing
+// attachments referenced by that turn's event log.
+func (p *PendingStore) WithJoined(fn func(context.Context, string, []string) error) *PendingStore {
+	writer := p.writer()
+	writer.onJoined = fn
+	return writer
+}
+
 // ClearPolicy decides which removed turns need settlement. Returning an
 // error vetoes the entire edit before any turn or transcript is changed.
 type ClearPolicy func(started bool, payload []byte) (settle bool, err error)
 
 func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []turnqueueschema.ChatPendingTurn, after []PendingTurn, policy ClearPolicy) error {
-	if p.onDiscard == nil && policy == nil || len(before) == 0 {
+	if p.onDiscard == nil && p.onJoined == nil && policy == nil || len(before) == 0 {
 		return nil
 	}
 	kept := make(map[string]bool, len(after))
 	for _, turn := range after {
 		kept[turn.ID] = true
 	}
-	var removed []string
+	var removed, joined []string
 	for _, row := range before {
 		if kept[row.ID] {
 			continue
 		}
 		settle := !row.Started
+		if row.Started && policy == nil {
+			// A recovered cancellation can retire a preparing head before
+			// the worker has ever published its admitted input.
+			var head struct{ Preparing, CancelOnResume bool }
+			settle = json.Unmarshal(row.Payload, &head) == nil && head.Preparing && head.CancelOnResume
+		}
 		if policy != nil {
 			var err error
 			settle, err = policy(row.Started, row.Payload)
@@ -110,13 +127,18 @@ func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []
 			}
 		}
 		if settle {
-			// A delivered steer is part of the active transcript. Its own
-			// user row may never be created, even if the claim was confirmed.
+			// A delivered or unconfirmed steer cannot become a separate turn.
 			var marker struct{ SteerTargetID string }
 			if json.Unmarshal(row.Payload, &marker) == nil && marker.SteerTargetID != "" {
+				joined = append(joined, row.ID)
 				continue
 			}
 			removed = append(removed, row.ID)
+		}
+	}
+	if len(joined) != 0 && p.onJoined != nil {
+		if err := p.onJoined(ctx, key, joined); err != nil {
+			return err
 		}
 	}
 	if len(removed) == 0 || p.onDiscard == nil {
@@ -336,6 +358,14 @@ func samePending(rows []turnqueueschema.ChatPendingTurn, turns []PendingTurn) bo
 	return true
 }
 
+// Check the execution anchor by session key for each candidate head.
+// A held waiter has no lease and must not be rediscovered as runnable.
+func (p *PendingStore) runnableHeads() *gorm.DB {
+	held := p.db.Model(&turnqueueschema.ChatExecution{}).Select("1").
+		Where("session_id = chat_pending_turns.session_id AND review_id <> ?", "")
+	return p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("NOT EXISTS (?)", held)
+}
+
 // WaitingSessions finds queues with no active head without loading the
 // payloads of ongoing conversations on every recovery tick.
 func (p *PendingStore) WaitingSessions() ([]string, error) {
@@ -343,8 +373,7 @@ func (p *PendingStore) WaitingSessions() ([]string, error) {
 		return nil, nil
 	}
 	var keys []string
-	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).
-		Where("position = ? AND started = ?", 0, false).Pluck("session_id", &keys).Error
+	err := p.runnableHeads().Where("position = ? AND started = ?", 0, false).Pluck("session_id", &keys).Error
 	return keys, err
 }
 
@@ -380,15 +409,15 @@ func (p *PendingStore) ReadQueue(ctx context.Context, key string, withPayload bo
 	return turns, nil
 }
 
-// PendingSessions lists queues by age without reading any external payload.
+// PendingSessions lists queue heads once at startup, including active claims.
 // A failed payload read belongs to just one session and must not fail discovery.
 func (p *PendingStore) PendingSessions() ([]string, error) {
 	if !p.enabled() {
 		return nil, nil
 	}
 	var rows []turnqueueschema.ChatPendingTurn
-	err := p.db.Select("session_id").Group("session_id").
-		Order("MIN(created_at) ASC, session_id ASC").Find(&rows).Error
+	err := p.runnableHeads().Select("session_id").Where("position = ?", 0).
+		Order("created_at ASC, session_id ASC").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -432,6 +461,7 @@ func (p *PendingStore) Load() (map[string][]PendingTurn, []string, error) {
 
 type guardedInput interface {
 	AdmissionGuard() func(context.Context) error
+	AdmissionFields() (string, []any)
 }
 
 // A replacement worker may still be waiting to reconnect to a turn
@@ -443,6 +473,27 @@ type resumingInput interface {
 func isResuming(item any) bool {
 	r, ok := item.(resumingInput)
 	return ok && r.ResumingTurn()
+}
+
+// Enqueue appends one waiter. Only a new tail needs to stage its fields
+// and check its owner in the FIFO transaction. Edits and replay reuse rows.
+func bindTailAdmission[T any](p *PendingStore, pending []T, turns []PendingTurn) func(context.Context) error {
+	if !p.fenced || len(pending) == 0 {
+		return nil
+	}
+	item, ok := any(pending[len(pending)-1]).(guardedInput)
+	if !ok {
+		return nil
+	}
+	tail := &turns[len(turns)-1]
+	if slices.ContainsFunc(p.expected, func(t PendingTurn) bool { return t.ID == tail.ID }) {
+		return nil
+	}
+	guard := item.AdmissionGuard()
+	if guard != nil {
+		tail.admission = item
+	}
+	return guard
 }
 
 // Persister builds complete FIFO snapshots. A failed encoding must never
@@ -478,15 +529,7 @@ func Persister[T any](p *PendingStore, key string, id func(T) string) func(T, bo
 				return err
 			}
 		}
-		// Enqueue appends a single waiter. Check its owner in the admission
-		// transaction only, never on activation, cancellation or replay.
-		var guard func(context.Context) error
-		if p.fenced && len(pending) > 0 {
-			last := pending[len(pending)-1]
-			if item, ok := any(last).(guardedInput); ok && !slices.ContainsFunc(p.expected, func(t PendingTurn) bool { return t.ID == id(last) }) {
-				guard = item.AdmissionGuard()
-			}
-		}
+		guard := bindTailAdmission(p, pending, turns)
 		return p.save(key, turns, nil, guard)
 	}
 }

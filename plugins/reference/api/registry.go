@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 )
 
@@ -20,6 +22,8 @@ type Entry struct {
 	Lane   chatref.SearchLane
 	Source Source
 	Key    func(chatref.Reference) string
+	// File is present only for sources that authorize a pinned download.
+	File func(context.Context, chatref.Reference) (attachments.FileRef, error)
 }
 
 // Registry retains registration order. A shared lane takes the search action

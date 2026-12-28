@@ -8,12 +8,12 @@
 
 | 资源 | [单机配置](single.yaml) | [集群配置](cluster.yaml) |
 | --- | --- | --- |
-| 关系库 | PostgreSQL 16，Grasp 和 Runner 分库 | PostgreSQL 或 MySQL 的单写主库，各节点指向同一写端点 |
+| 关系库 | PostgreSQL 16，Grasp 和 Gateway 分库 | PostgreSQL 或 MySQL 的单写主库，各节点指向同一写端点 |
 | 业务文件 | S3 兼容存储，本地演示可用 MinIO | 所有节点共用同一桶和前缀 |
 | 控制器工作目录 | 可丢弃的临时目录 | 各副本独立，支持空盘重建 |
-| 沙箱项目文件 | Runner 管理的卷与恢复点 | 同一资源池和项目持久卷，控制节点不保存唯一工作副本 |
+| 沙箱项目文件 | Gateway 管理的卷与恢复点 | 同一资源池和项目持久卷，控制节点不保存唯一工作副本 |
 | Redis | 默认关闭 | full 或 headless 可以按需启用 |
-| 入口 | 本机 HTTP | 外部 HTTPS 和支持 WebSocket 的负载均衡，每个副本有稳定的机器连接地址 |
+| 入口 | 本机 HTTP | 浏览器通过 HTTPS 访问 Server。每个资源池为 Runner 提供独立、稳定的 Gateway WSS 地址 |
 
 新安装使用空数据库和空的 S3 安装命名空间。数据库保存安装 ID、表结构指纹、租约和当前对象引用。控制器启动时校验 S3 安装标记，缺少配置、连接失败或标记不匹配时拒绝启动。
 
@@ -32,9 +32,9 @@ cd /tmp/grasp-release
 ```
 
 1. 配置域名、可信代理和 `GRASP_DB_DSN`。使用 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID`、`GRASP_STORAGE_S3_SECRET_ACCESS_KEY` 注入 S3 配置。自托管服务通常需要设置 `GRASP_STORAGE_S3_ENDPOINT` 和 `GRASP_STORAGE_S3_PATH_STYLE=true`。授权列举前缀、条件创建、读写、删除及分段上传。
-2. 通过密钥管理系统提供 `GRASP_SECRETS_KEY` 和 `GRASP_RUNNER_SECRET`。前者是 32 个随机字节的标准 Base64 编码，后者是与对应 Runner 一致的独立池密钥。不同池使用不同的密钥。请勿将密钥写入仓库、命令行参数或日志。用 `GRASP_SANDBOX_SSH_KEY_PATH` 指向只读挂载的私钥。启用内置 SSH 网关时另行提供 `GRASP_SSH_GATEWAY_HOST_KEY_PATH`。相同安装的节点使用同一组密钥。
-3. 首次仅执行一次 `./grasp init config.yaml`。它完成数据库、S3 命名空间、租户、密钥标记与配额初始化，然后释放资源并输出安装 ID。将它作为 `GRASP_TENANT_ID` 注入所有副本。初始化命令无需 Runner 在线。集群服务启动时缺失这个 ID 会被拒绝。
-4. 配置 Runner 的 `GRASP_RUNNER_ID=primary`，并用 `GRASP_RUNNER_SERVERS` 给出每个副本的专用 HTTPS 地址，以英文逗号分隔。每个副本都要能接收 Runner 和 Runtime 的长连接。不要只列同一个随机转发的负载均衡地址。机器连接可用私有 CA，具体见 [Runner 配置](../sandbox-gateway/RUNNER.md)。
+2. 通过密钥管理系统提供 `GRASP_SECRETS_KEY` 和 `GRASP_GATEWAY_SECRET`。前者是 32 个随机字节的标准 Base64 编码，后者是与对应 Gateway 一致的独立池密钥。不同池使用不同的密钥。请勿将密钥写入仓库、命令行参数或日志。用 `GRASP_SANDBOX_SSH_KEY_PATH` 指向只读挂载的私钥。启用内置 SSH 网关时另行提供 `GRASP_SSH_GATEWAY_HOST_KEY_PATH`。相同安装的节点使用同一组密钥。
+3. 首次仅执行一次 `./grasp init config.yaml`。它完成数据库、S3 命名空间、租户、密钥标记与配额初始化，然后释放资源并输出安装 ID。将它作为 `GRASP_TENANT_ID` 注入所有副本。初始化命令无需 Gateway 在线。集群服务启动时缺失这个 ID 会被拒绝。
+4. 为 Gateway 设置 `SBGW_POOL_ID=primary`、私有 `SBGW_CONTROL_ADDR` 和独立的 `SBGW_RUNNER_ADDR`。Server 通过 `control_url` 调用本池 Gateway。沙箱内 Runner 仅向 `SBGW_RUNNER_URL=wss://pool.example.com/runner` 注册。
 5. 在各节点运行 `./grasp config.yaml`。检查 `/api/health` 的 `ready` 后再接收业务流量。首次安装用 `./grasp setup-code config.yaml` 获取一次性安装码并完成管理员注册。单机开发可选用 `single.yaml`，单机连接空库后自动建表。Docker 和 Kubernetes 示例为两个服务分别建库，配置详见 [PostgreSQL](../CONFIGURATION.md#使用-postgresql)。
 6. 发布时比对每个节点的 `profile.json`、`ProductID` 和文件摘要。兼容契约的相同二进制可逐个移出负载均衡、发送 SIGTERM、等待排空后替换。改变插件契约或表结构须整批停写，独立准备新安装并验证。不会自动改旧表或导入旧数据。旧安装的回退边界见[部署检查清单](../docs/dev/project-release.md)。
 
@@ -49,7 +49,7 @@ cd /tmp/grasp-release
 
 ## 配额、保留和观测
 
-以下是可复验的试运行起点。生产数值按数据库、Runner 和模型供应商承载能力单独核定。
+以下是可复验的试运行起点。生产数值按数据库、Gateway 和模型供应商承载能力单独核定。
 
 | 项目 | 样例与处理方式 |
 | --- | --- |
@@ -63,7 +63,7 @@ cd /tmp/grasp-release
 
 并发上限在第一次启动时固定。调整时先停止新请求和全部副本，核验所有活跃租约已结束，备份策略记录，按安装 ID 修改 `chat_capacities.max_concurrent_turns`，再同步更新 `GRASP_MAX_CONCURRENT_TURNS` 并启动。节点参数不一致时拒绝启动。
 
-对每个安装跟踪最老队首的等待时间、活跃和过期租约数、旧代次写入拒绝、未完成操作与用量日志积压。重点看新请求速率、队首等待 p95/p99、事件补读耗时、主库连接池饱和和 Runner 离线时长。接管演练应同时记录故障发生、主库可写、认领恢复和首个成功业务请求的时间。预警和生产告警需接入部署方监控。
+对每个安装跟踪最老队首的等待时间、活跃和过期租约数、旧代次写入拒绝、未完成操作与用量日志积压。重点看新请求速率、队首等待 p95/p99、事件补读耗时、主库连接池饱和和 Gateway 离线时长。接管演练应同时记录故障发生、主库可写、认领恢复和首个成功业务请求的时间。预警和生产告警需接入部署方监控。
 
 ## 通知加速
 
@@ -74,7 +74,7 @@ cd /tmp/grasp-release
 ## 停写、密钥与灾备
 
 1. 将节点从入口摘除并排空执行。核实没有活动写入或网关侧仍在处理的操作。禁止把仅隔离数据库连接视为旧主库已经停止写入。
-2. 保留同一恢复点的关系库、S3 安装标记与对象版本、项目快照、Runner 数据、产品摘要和密钥版本。密钥单独托管。灾备恢复先在隔离环境中验证租户与版本，再对照任务、文件哈希及快照恢复记录。
+2. 保留同一恢复点的关系库、S3 安装标记与对象版本、项目快照、Gateway 数据、产品摘要和密钥版本。密钥单独托管。灾备恢复先在隔离环境中验证租户与版本，再对照任务、文件哈希及快照恢复记录。
 3. 轮换时停止全部写入进程。通过密钥管理系统同时注入旧的 `GRASP_SECRETS_KEY` 和新的 `GRASP_NEXT_SECRETS_KEY`，执行 `./grasp rotate-secrets config.yaml`。凭据、加密标记和轮换审计同时提交。确认成功后，将新版本设为所有节点的主密钥，删除临时变量并重启。结果不明时先查审计和密钥标记，避免盲目重试。旧密钥按原备份保留期托管。
 4. 对已确认请求的演练目标是在同步提交、先隔离旧主、S3 对象和密钥可用的条件下丢失 0 条。数据库持续可用时，验证超过 15 秒租约后在 4 秒宽限内可观察到过期。此目标仅用于自动化演练。跨机网络、生产负载、异步复制、对象存储与项目快照均须另测，不能由单机结果推导生产可用性。
 
@@ -87,7 +87,7 @@ python3 -m pip install 'moto[server]==5.2.7'
 # 注入 TEST_MYSQL_DSN、TEST_POSTGRES_DSN、TEST_REDIS_ADDR 后运行
 python3 scripts/check-cluster.py
 
-# 自建两个 PostgreSQL 16 容器、两个控制节点和一个 Runner
+# 自建两个 PostgreSQL 16 容器、两个控制节点和一个 Gateway
 python3 scripts/check-postgres-ha.py
 
 # 自建回环地址的 S3 模拟服务

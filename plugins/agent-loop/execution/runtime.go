@@ -42,6 +42,7 @@ type RuntimePorts[C any] struct {
 	SandboxState      func(uint) (sandboxstate.SandboxStatus, error)
 	CommitInterrupted func(sessionID string, turn *Turn) error
 	Settle            func(sessionID, turnID, claim string) (bool, error)
+	HasFinalReply     func(sessionID, turnID string) (bool, error)
 	ResumeStart       func(sessionID, turnID string) (time.Time, error)
 	CanResume         func() bool
 }
@@ -461,31 +462,38 @@ func (r *Runtime[C]) publishScan(keys []string) {
 }
 
 func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
-	keys, err := r.pendingSessions()
-	if err != nil {
-		log.Error().Err(err).Msg("conversation: scan queued session IDs")
-		return
-	}
-	r.publishScan(keys)
-	// A peer may have emptied a deferred queue since the previous scan.
-	seen := make(map[string]bool, len(keys))
-	for _, id := range keys {
-		seen[id] = true
-	}
+	// Only retry discovery if the initial read failed. Periodic recovery
+	// already identified ready heads and expired leases by index.
 	r.restoreMu.Lock()
-	for id := range r.deferredRestores {
-		if !seen[id] {
-			keys = append(keys, id)
-		}
-	}
+	rescan := r.clearedBeforeScan != nil
 	r.restoreMu.Unlock()
+	if rescan {
+		keys, err := r.pendingSessions()
+		if err != nil {
+			log.Error().Err(err).Msg("conversation: scan queued session IDs")
+			return
+		}
+		r.publishScan(keys)
+	}
+	var keys []string
+	if allowed != nil {
+		keys = slices.Sorted(maps.Keys(allowed))
+	} else {
+		r.restoreMu.Lock()
+		keys = slices.Sorted(maps.Keys(r.deferredRestores))
+		r.restoreMu.Unlock()
+	}
 	for _, id := range keys {
-		if (allowed != nil && !allowed[id]) || !r.Deferred(id) {
+		if !r.Deferred(id) {
 			continue
 		}
 		// An unreadable FIFO remains deferred. Never synthesize an empty
 		// snapshot or take a partial queue past the damaged entry.
 		stored, err := r.pending.ReadQueue(context.Background(), id, true)
+		if err != nil {
+			// Retry only this read, never settlement or the external operation.
+			stored, err = r.pending.ReadQueue(context.Background(), id, true)
+		}
 		if err != nil {
 			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable queue")
 			continue
@@ -549,7 +557,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
-	if !r.Deferred(id) {
+	if !r.Deferred(id) || r.reviewBlocksRecovery(id) {
 		return
 	}
 	snapshot, err := decodeSavedQueue(stored)
@@ -689,6 +697,13 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if started.IsZero() && q.WorkerGeneration != "" && r.ports.HasFinalReply != nil {
+			ok, err := r.ports.HasFinalReply(id, q.ID)
+			if err != nil || ok {
+				q.ConfirmOnly = ok
+				return false, err
+			}
+		}
 		if q.PendingResult != nil {
 			return started.IsZero(), nil
 		}
@@ -751,26 +766,6 @@ func (r *Runtime[C]) localPending(id string) (*turnqueue.Session[*Turn], error) 
 		return nil, nil
 	}
 	return queue, nil
-}
-
-// CancelTurns selects a single worker under the admission lock. Do not
-// cancel a local successor after dispatching a request to another worker.
-func (r *Runtime[C]) CancelTurns(id string) error {
-	_, unlock := r.lockSession(id)
-	defer unlock()
-	queue, err := r.localPending(id)
-	if err != nil {
-		return err
-	}
-	if queue != nil {
-		// Do not retry a lost local write against a possible successor.
-		err = queue.CancelChecked(true)
-		if errors.Is(err, turnqueue.ErrQueueReplaced) {
-			return r.checkRetiredCancel(id)
-		}
-		return err
-	}
-	return r.stopRemote(id, nil)
 }
 
 func (q *Turn) dispatched(started bool) bool {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import ArtifactReportDocument from './ArtifactReportDocument.vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import AnnotateBtn from './AnnotateBtn.vue'
+import { reportReadSession } from '../../../lib/conversation/reportImages'
 import { exactArtifactName } from '../../../lib/conversation/reactArtifactPreview'
 import { useTestScreenshotLoad, type TestScreenshotInput } from '../../../lib/composables/useTestScreenshotLoad'
 import type { Artifact } from '@/plugins/api/shared/types'
@@ -39,7 +40,8 @@ const accent = computed(() => props.accent || 'var(--accent, #6366f1)')
 const shots = computed(() => props.doc.screenshots || [])
 const artifactsRef = computed(() => props.artifacts || [])
 const sessionStatusRef = computed(() => props.sessionStatus)
-const { states: shotStates, successIndices } = useTestScreenshotLoad(shots, artifactsRef, sessionStatusRef)
+const readSession = inject(reportReadSession, undefined)
+const { states: shotStates, successIndices } = useTestScreenshotLoad(shots, artifactsRef, sessionStatusRef, readSession)
 
 function shotKey(s: TestScreenshot, i: number): string {
   return exactArtifactName(s.artifact) || `shot-${i}`

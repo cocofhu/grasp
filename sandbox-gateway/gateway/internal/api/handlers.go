@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
@@ -17,23 +20,28 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // Handler holds dependencies for the control-plane HTTP handlers.
 type Handler struct {
-	svc      *service.SandboxService
-	profiles map[string]config.ProfileConfig
+	svc            *service.SandboxService
+	profiles       map[string]config.ProfileConfig
+	inventorySlots chan struct{}
 }
 
 // NewHandler builds a Handler.
 func NewHandler(svc *service.SandboxService) *Handler {
-	return &Handler{svc: svc}
+	// Share the foreground provider budget across concurrent inventories.
+	return &Handler{svc: svc, inventorySlots: make(chan struct{}, 4)}
 }
 
 // createSandboxBody is the POST /sandboxes body.
 type createSandboxBody struct {
-	Profile string `json:"profile"`
-	Image   string `json:"image"`
+	Bootstrap *link.Bootstrap `json:"bootstrap"`
+	Profile   string          `json:"profile"`
+	Image     string          `json:"image"`
 	// Provider selects the agent CLI (e.g. "cursor", "claude_code", "opencode").
 	// The published image is one universal-sandbox; the gateway injects
 	// AGENT_PROVIDER. Ignored when Image is set explicitly.
@@ -57,23 +65,24 @@ type resourceRequest struct {
 type configInject struct {
 	ConfigRoot string `json:"configRoot"`
 	HostPath   string `json:"hostPath"`
-	BundleURL  string `json:"bundleUrl"`
-	Headers    string `json:"headers"`
 }
 
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
-	RuntimeBinding string            `json:"runtimeBinding,omitempty"`
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Status         string            `json:"status"`
-	Image          string            `json:"image"`
-	Namespace      string            `json:"namespace,omitempty"`
-	Error          string            `json:"error,omitempty"`
-	Labels         map[string]string `json:"labels,omitempty"`
-	Resources      *resourceDTO      `json:"resources,omitempty"`
-	EnvKeys        []string          `json:"envKeys"`
-	WorkspaceDir   string            `json:"workspaceDir"`
+	WorkspaceRevision string            `json:"workspaceRevision,omitempty"`
+	WorkloadReleased  bool              `json:"workloadReleased"`
+	RunnerOnline      bool              `json:"runnerOnline"`
+	RuntimeBinding    string            `json:"runtimeBinding,omitempty"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Status            string            `json:"status"`
+	Image             string            `json:"image"`
+	Namespace         string            `json:"namespace,omitempty"`
+	Error             string            `json:"error,omitempty"`
+	Labels            map[string]string `json:"labels,omitempty"`
+	Resources         *resourceDTO      `json:"resources,omitempty"`
+	EnvKeys           []string          `json:"envKeys"`
+	WorkspaceDir      string            `json:"workspaceDir"`
 }
 
 type resourceDTO struct {
@@ -83,22 +92,31 @@ type resourceDTO struct {
 }
 
 // toDTO renders a Sandbox with an allocation binding.
-func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
+func toDTO(sb *models.Sandbox, online func(*models.Sandbox, string) bool) (sandboxDTO, error) {
 	metadata, err := service.SavedMetadata(sb)
 	if err != nil {
 		return sandboxDTO{}, err
 	}
 	dto := sandboxDTO{
-		RuntimeBinding: metadata.RuntimeBinding,
-		ID:             sb.ID,
-		Name:           sb.Name,
-		Status:         sb.Status,
-		Image:          sb.Image,
-		Namespace:      sb.Namespace,
-		Error:          sb.Error,
-		Labels:         metadata.Labels,
-		EnvKeys:        metadata.EnvKeys,
-		WorkspaceDir:   metadata.WorkspaceDir,
+		WorkloadReleased: sb.WorkloadReleased,
+		RuntimeBinding:   metadata.RuntimeBinding,
+
+		ID:           sb.ID,
+		Name:         sb.Name,
+		Status:       sb.Status,
+		Image:        sb.Image,
+		Namespace:    sb.Namespace,
+		Error:        sb.Error,
+		Labels:       metadata.Labels,
+		EnvKeys:      metadata.EnvKeys,
+		WorkspaceDir: metadata.WorkspaceDir,
+	}
+	if sb.Status == models.StatusRunning && !sb.WorkloadReleased {
+		if metadata.RestoreRevision == "" {
+			dto.RunnerOnline = online(sb, metadata.RuntimeBinding)
+		} else if online(sb, metadata.RestoreRevision) {
+			dto.WorkspaceRevision = metadata.RestoreRevision
+		}
 	}
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{
@@ -111,7 +129,9 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 }
 
 func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
-	dto, err := h.toDTO(sb)
+	dto, err := toDTO(sb, func(row *models.Sandbox, token string) bool {
+		return h.svc.RunnerOnline(c.Request.Context(), row.ID, token)
+	})
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -126,11 +146,10 @@ func (body createSandboxBody) serviceRequest() service.CreateRequest {
 		cfg = &driver.ConfigInject{
 			ConfigRoot: body.Config.ConfigRoot,
 			HostPath:   body.Config.HostPath,
-			BundleURL:  body.Config.BundleURL,
-			Headers:    body.Config.Headers,
 		}
 	}
 	create := service.CreateRequest{
+		Bootstrap:    body.Bootstrap,
 		Image:        body.Image,
 		Provider:     body.Provider,
 		Env:          body.Env,
@@ -150,8 +169,14 @@ func (body createSandboxBody) serviceRequest() service.CreateRequest {
 // Create handles POST /sandboxes.
 func (h *Handler) Create(c *gin.Context) {
 	var body createSandboxBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || decoder.Decode(new(any)) != io.EOF {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid create options"})
+		return
+	}
+	if reservedInputs(body.Env) || (body.Config != nil && body.Config.HostPath == "") {
+		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
 	if body.Profile != "" {
@@ -170,7 +195,9 @@ func (h *Handler) Create(c *gin.Context) {
 	if err != nil {
 		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
+		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
+			status = http.StatusConflict
+		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || errors.Is(err, service.ErrBootstrapRequired) || errors.Is(err, service.ErrRestoreInputs) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -195,6 +222,28 @@ func isClientResourceError(err error) bool {
 		strings.Contains(msg, "E2B resources")
 }
 
+// CloseReservation acknowledges absence only after excluding late creation.
+func (h *Handler) CloseReservation(c *gin.Context) {
+	var body struct {
+		Installation string `json:"installation" binding:"required"`
+		Name         string `json:"name" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	closed, err := h.svc.CloseReservation(c.Request.Context(), body.Installation, body.Name)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, store.ErrInvalidLabel) {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"closed": closed})
+}
+
 // List handles GET /sandboxes.
 // Optional repeated query param: label=key:value (AND). Value may contain ':'.
 func (h *Handler) List(c *gin.Context) {
@@ -208,14 +257,35 @@ func (h *Handler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	out := make([]sandboxDTO, 0, len(items))
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	online := h.svc.InventoryObserver(ctx)
+	out := make([]sandboxDTO, len(items))
+	errs := make([]error, len(items))
+	var group sync.WaitGroup
 	for i := range items {
-		dto, err := h.toDTO(&items[i])
+		select {
+		case h.inventorySlots <- struct{}{}:
+		case <-ctx.Done():
+			group.Wait()
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+			return
+		}
+		group.Go(func() {
+			defer func() { <-h.inventorySlots }()
+			out[i], errs[i] = toDTO(&items[i], online)
+		})
+	}
+	group.Wait()
+	if ctx.Err() != nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+	for _, err := range errs {
 		if err != nil {
 			h.notFoundOr500(c, err)
 			return
 		}
-		out = append(out, dto)
 	}
 	c.JSON(http.StatusOK, gin.H{"sandboxes": out})
 }
@@ -238,7 +308,7 @@ func parseLabelQuery(raw []string) (map[string]string, error) {
 
 // Get handles GET /sandboxes/:id.
 func (h *Handler) Get(c *gin.Context) {
-	sb, err := h.svc.Get(c.Param("id"))
+	sb, err := h.svc.Poll(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -246,21 +316,59 @@ func (h *Handler) Get(c *gin.Context) {
 	h.writeSandbox(c, http.StatusOK, sb)
 }
 
+// Only the Gateway may synthesize the guest download location and ticket.
+func reservedInputs(env map[string]string) bool {
+	for _, k := range []string{"GRASP_RUNTIME_URL", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_BOOT_ALLOCATION"} {
+		if _, ok := env[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Start handles POST /sandboxes/:id/start.
 func (h *Handler) Start(c *gin.Context) {
 	var opts driver.StartOptions
 	if c.Request.ContentLength != 0 {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
-		if err := c.ShouldBindJSON(&opts); err != nil {
+		decoder := json.NewDecoder(c.Request.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&opts); err != nil || decoder.Decode(new(any)) != io.EOF {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start options"})
 			return
 		}
+	}
+	if reservedInputs(opts.RestoreEnv) {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
 	}
 	if err := h.svc.StartPrepared(c.Request.Context(), c.Param("id"), opts); err != nil {
 		h.notFoundOr500(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "starting"})
+}
+
+// WorkspaceRestore exchanges a revision for a private writer, or commits it.
+func (h *Handler) WorkspaceRestore(c *gin.Context) {
+	var req struct {
+		RuntimeBinding string `json:"runtimeBinding"`
+		WorkspaceDir   string `json:"workspaceDir"`
+		Revision       string `json:"revision"`
+		Writer         string `json:"writer"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+	if c.ShouldBindJSON(&req) != nil || (req.Writer == "") == (req.Revision == "") {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	writer, err := h.svc.WorkspaceRestore(c.Request.Context(), c.Param("id"), req.RuntimeBinding, req.WorkspaceDir, req.Revision, req.Writer)
+	if err != nil {
+		c.AbortWithStatus(http.StatusConflict)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"writer": writer})
 }
 
 // PrepareFileStop returns an offer without changing workload state.
@@ -348,6 +456,10 @@ func (h *Handler) Reinstall(c *gin.Context) {
 	}
 
 	if err := h.svc.Reinstall(c.Request.Context(), c.Param("id"), preserve); err != nil {
+		if errors.Is(err, service.ErrReinstallRejected) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		h.notFoundOr500(c, err)
 		return
 	}
@@ -409,6 +521,18 @@ func (h *Handler) LastExit(c *gin.Context) {
 }
 
 func (h *Handler) notFoundOr500(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrRestoreInputs) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrRestorePending) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "restore_pending"})
+		return
+	}
+	if errors.Is(err, service.ErrDeleteAwaitingCreate) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "delete_pending"})
+		return
+	}
 	if errors.Is(err, driver.ErrPausePending) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": driver.ErrPausePending.Error(), "error_code": driver.PausePendingCode})
 		return

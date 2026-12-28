@@ -21,15 +21,6 @@ IdentitySessionUnauthorized:
   content:
     application/json:
       schema: {$ref: '#/components/schemas/Error'}
-ShareEmbedPage:
-  description: Embed shell, with an HTML source text fallback when the compiled web distribution is absent.
-  headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}, Referrer-Policy: {$ref: '#/components/headers/ShareNoReferrer'},
-    X-Content-Type-Options: {$ref: '#/components/headers/ShareNoSniff'}, Content-Security-Policy: {$ref: '#/components/headers/ShareContentSecurityPolicy'}}
-  content:
-    text/html:
-      schema: {type: string}
-    text/plain:
-      schema: {type: string}
 InstallationDetailsUnavailable:
   description: Installation unavailable (installation_unavailable), or a storage error.
   content:
@@ -105,3 +96,6 @@ ArtifactDownloadRange:
       schema: { type: string, format: binary }
     multipart/byteranges:
       schema: { type: string, format: binary }
+ShareWebSocketHandshake:
+  description: WebSocket upgrade. JSON frames after the upgrade are outside the HTTP response.
+  headers: {Upgrade: {$ref: '#/components/headers/ShareWebSocketUpgrade'}}

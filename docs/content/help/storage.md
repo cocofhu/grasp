@@ -7,7 +7,19 @@ order: 12
 keywords: [数据库, MySQL, PostgreSQL, DSN, S3, MinIO, COS, OSS, 备份, sandbox_backup, storage.s3, secrets_key, 恢复]
 ---
 
-Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限、队列、回执、租约、版本和文件引用。Redis 可加速跨节点通知。控制器使用独立临时盘即可从同一安装启动。
+Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限、队列、回执、租约、版本和文件引用。控制器使用独立临时盘即可从同一安装启动。
+
+## 聊天输出续传 {#chat-stream}
+
+多台 Server 需要共享同一安装的数据库和 `GRASP_REDIS_URL`。Redis 用于节点通知和暂存正在生成的聊天输出，包括工具事件。请将它放在受保护的内网中。每轮最后一次写入后，暂存内容保留 24 小时。Gateway 的 `SBGW_REDIS_URL` 单独配置。
+
+切换 Gateway 后，Server 从已确认的位置接回原 Worker，通过原有 WebSocket 继续发送。未配置 Redis 时，只有原 Server 进程保留进行中的输出。已配置的 Redis 失联或缺少分片时，续传会停在缺口前。不要重新发送原请求来补齐内容。已完成的回复仍从会话历史读取。
+
+关闭所有聊天页面后，Server 仍会保存回答。发送时收到的消息号表示请求已受理。最终回答写入数据库后，Server 才按原操作号确认交付。即使确认丢失，换一台 Server 也能读取原回执，回答和用量只记录一次。已暂停等待核对外部操作的队列仍需会话所有者决定。
+
+网络断开后，Server 会核对原任务。原 Worker 仍在运行时，对话会接回已有输出。若进程退出、Runner 重启或沙箱重建，已保存的回答会保留，后续消息可以继续。计算丢失且没有完整结果时，本轮显示为中断。系统不会自动重发提示词或工具请求。
+
+若外部操作已发出但结果未知，该对话会保留排队消息并暂停。请根据调用号核对结果，再决定继续或取消后续消息。其他对话不受影响。
 
 ## 数据库 {#database}
 
@@ -16,7 +28,7 @@ Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限
 | `mysql` | 复用现有 MySQL 服务 | `database.driver: mysql`，`database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | Docker 与 Kubernetes 默认，也支持外接 PostgreSQL | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
 
-Docker 与 Kubernetes 示例部署 PostgreSQL 16，为 Grasp 和 Runner 分别建库并分配账号。直接运行二进制时可以配置外部数据库。首次启动时自动创建表结构。
+Docker 与 Kubernetes 示例部署 PostgreSQL 16，为 Grasp 和 Gateway 分别建库并分配账号。直接运行二进制时可以配置外部数据库。首次启动时自动创建表结构。
 
 ```dotenv
 # MySQL：Grasp 原样使用 DSN，请显式指定字符集与时间解析参数
@@ -28,7 +40,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-沙箱网关的数据库需单独配置（`SBGW_DB_DRIVER`、`SBGW_DB_DSN`）。两端的 `sandboxes` 表结构不同，共用同一数据库实例时须各自创建独立库，并为各自账号授予本库的建表、建索引及读写权限。网关使用 MySQL 时，可选择 DSN 或分项配置，两种写法不能混用。分项配置须提供 `database.host`、`user` 和 `name`，可选 `port` 和 `password`。未指定 `params` 时自动附加 `charset=utf8mb4&parseTime=True&loc=Local`。
+沙箱网关**仅支持 PostgreSQL**。设置 `SBGW_DB_DRIVER=postgres`，并通过 `SBGW_DB_DSN` 为每个资源池指定独立数据库。Grasp Server 和网关可以共用 PostgreSQL 实例，但两者的 `sandboxes` 表结构不同，需要分库并分别授予本库的建表、建索引和读写权限。所有网关需配置 `SBGW_REDIS_URL` 登记 Runner 连接归属。Kubernetes 和 E2B 还需固定的 `SBGW_STATE_KEY`，同一资源池的所有副本使用相同配置。
 
 ## 凭据加密主密钥 {#secrets-key}
 
@@ -114,9 +126,9 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | Grasp 数据库 | PostgreSQL 库 `grasp` 或外部数据库 |
 | S3 | 整个 `<prefix>/<tenant>/`，包括安装标记和未完成的清理、补报记录 |
 | 密钥 | `GRASP_SECRETS_KEY`、沙箱 SSH 密钥和可选的 SSH 网关主机密钥 |
-| 网关数据库 | 如 Docker 示例中的 `grasp_gateway` |
+| 网关数据库 | 如 Docker 示例中的 `grasp_gateway`。启用加密时还需单独备份 `SBGW_STATE_KEY`。 |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |
 
-暂停写入后，备份同一时间点的数据库、对象版本和 Runner 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。
+暂停写入后，备份同一时间点的数据库、对象版本和 Gateway 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。
 
 新部署使用空数据库和新的 S3 命名空间。此版本不导入旧部署数据。

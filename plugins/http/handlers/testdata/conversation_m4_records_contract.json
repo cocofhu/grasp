@@ -127,11 +127,11 @@
   "resources_no_sandbox": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
+    "cacheControl": "no-store",
     "body": {
       "artifacts": [],
       "preview": null,
-      "previewArtifact": "",
+      "previewArtifact": null,
       "sessionId": "records-failed"
     }
   }

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -12,8 +13,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 const doctorSubcommand = "doctor"
@@ -143,6 +142,7 @@ func checkHTTP(ctx context.Context, url, token string) error {
 
 type artifactSession struct {
 	ID           string `json:"id"`
+	ProbeID      string `json:"-"`
 	SessionA     string `json:"session_a"`
 	TokenA       string `json:"token_a"`
 	SessionB     string `json:"session_b"`
@@ -220,23 +220,24 @@ func verifyArtifactIsolation(ctx context.Context, apiURL, doctorToken string) er
 		}
 	}()
 
-	name := "doctor-" + uuid.NewString() + ".txt"
-	const content = "grasp-doctor"
-	write, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 1, "write_artifact", map[string]any{
-		"name": name, "content": content, "kind": "text",
-	})
-	if err != nil || status != http.StatusOK || write.Result.IsError {
-		return fmt.Errorf("same-session write failed")
+	args := map[string]any{"artifact_id": session.ProbeID, "revision": 1}
+	var got struct {
+		ArtifactID, Name, SHA256 string
+		Revision, SizeBytes      int
 	}
-	read, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
-	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) == 0 || read.Result.Content[0].Text != content {
+	const content = "grasp-doctor"
+	read, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 2, "get_artifact", args)
+	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) != 1 ||
+		json.Unmarshal([]byte(read.Result.Content[0].Text), &got) != nil ||
+		got.ArtifactID != session.ProbeID || got.Revision != 1 || got.Name != "probe.txt" ||
+		got.SizeBytes != len(content) || got.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(content))) {
 		return errors.New("same-session read failed")
 	}
-	_, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenA, 3, "read_artifact", map[string]any{"name": name})
+	_, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenA, 3, "get_artifact", args)
 	if err != nil || status != http.StatusUnauthorized {
 		return errors.New("cross-session token was not rejected")
 	}
-	read, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenB, 4, "read_artifact", map[string]any{"name": name})
+	read, status, err = callMCP(ctx, apiURL, session.SessionB, session.TokenB, 4, "get_artifact", args)
 	if err != nil || status != http.StatusOK || !read.Result.IsError {
 		return errors.New("artifact was visible in another session")
 	}
@@ -266,7 +267,8 @@ func startArtifactSession(ctx context.Context, apiURL, doctorToken string) (arti
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&session); err != nil {
 		return artifactSession{}, err
 	}
-	if session.ID == "" || session.SessionA == "" || session.TokenA == "" || session.SessionB == "" || session.TokenB == "" || session.CleanupToken == "" {
+	session.ProbeID = resp.Header.Get("X-Grasp-Doctor-Artifact")
+	if session.ID == "" || session.ProbeID == "" || session.SessionA == "" || session.TokenA == "" || session.SessionB == "" || session.TokenB == "" || session.CleanupToken == "" {
 		return artifactSession{}, errors.New("start artifact session returned incomplete credentials")
 	}
 	return session, nil

@@ -99,9 +99,14 @@ func checkReferenceSearch(t *testing.T, db *gorm.DB) {
 	}
 	conversation := sessionapp.Open(sessiontest.Stores(db, nil), nil, nil, nil)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
-	scope := chatref.ReferenceScope{UserID: "alice"}
-	results, err := plugins.References.Search(t.Context(), scope,
+	results, err := plugins.Searcher().SearchLaunchReferences(t.Context(), "alice", "", nil,
 		chatref.ReferenceSearchQuery{Lane: "conversation", Query: "cli_100%"})
+	if !plugintest.Selected("reference/conversation") {
+		if err == nil {
+			t.Fatal("unselected conversation search was available")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

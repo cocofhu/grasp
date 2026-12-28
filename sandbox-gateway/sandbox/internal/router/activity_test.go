@@ -21,7 +21,7 @@ func TestActivityStaysOnPrivateWorkerSocket(t *testing.T) {
 			t.Fatalf("activity published on session API at %s", route.Path)
 		}
 	}
-	worker := workerRouter(chats, []byte("test-worker"))
+	worker := workerRouter(chats, []byte("test-worker"), "test-generation")
 	for _, tc := range []struct {
 		token string
 		want  int

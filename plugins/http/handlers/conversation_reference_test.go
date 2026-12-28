@@ -17,10 +17,10 @@ import (
 )
 
 func TestConversationReferenceEndpoints(t *testing.T) {
-	plugintest.Requires(t, "reference")
+	plugintest.Requires(t, "reference/conversation")
 	hn := newHarness(t)
 	conversation := sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.agents, nil)
-	hn.useReferences(t, conversation.References)
+	conversation.References.UseReferences(hn.features.References)
 	hn.h.Conversation = conversation
 	for _, row := range []conversationschema.Conversation{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: sessionstate.Running},
@@ -46,7 +46,11 @@ func TestConversationReferenceEndpoints(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil || body.Lane != "conversation" || len(body.Items) != 1 || body.Items[0].Target != "old" {
 		t.Fatalf("search body: %s %v", res.Body, err)
 	}
-	if res := hn.do(http.MethodGet, "/api/conversations/cur/references/search?lane=github&kind=github_pr", nil); res.Code != http.StatusOK {
+	githubStatus := http.StatusBadRequest
+	if plugintest.Selected("reference/github") {
+		githubStatus = http.StatusOK
+	}
+	if res := hn.do(http.MethodGet, "/api/conversations/cur/references/search?lane=github&kind=github_pr", nil); res.Code != githubStatus {
 		t.Fatalf("github lane answers in-lane: %d %s", res.Code, res.Body)
 	}
 	if res := hn.do(http.MethodGet, "/api/conversations/cur/references/search?lane=nope", nil); res.Code != http.StatusBadRequest {

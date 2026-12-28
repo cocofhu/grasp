@@ -11,11 +11,11 @@ import (
 type ChatPendingTurn struct {
 	ID string `gorm:"primaryKey;size:191"`
 
-	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session"`
-	Position  int
+	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session;index:idx_chat_pending_head,priority:4"`
+	Position  int    `gorm:"index:idx_chat_pending_head,priority:2"`
 	// Started marks the active turn. Its payload determines whether recovery
 	// can resume preparation or must observe an existing operation.
-	Started bool
+	Started bool `gorm:"index:idx_chat_pending_head,priority:3"`
 	// ActivationClaim is projected from a matching started payload during
 	// publication. Writers can check it under a SQL lock without fetching S3.
 	ActivationClaim  string `gorm:"size:64;not null"`
@@ -25,7 +25,7 @@ type ChatPendingTurn struct {
 	PayloadRef string `gorm:"->;-:migration;column:payload_ref" json:"-"`
 	Payload    []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt  time.Time
-	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create;index:idx_chat_pending_head,priority:1" json:"-"`
 }
 
 // ChatReceipt survives changes to the FIFO, including completion and cancellation.
@@ -41,32 +41,40 @@ type ChatReceipt struct {
 	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
-// ChatQueueEdit forwards an edit to a specific activation. Only queue IDs
-// are exchanged. The FIFO and receipts remain the durable execution record.
+// ChatQueueEdit forwards an edit to a specific activation. A stop retains
+// its turn and control IDs and original outcome as a session receipt.
 type ChatQueueEdit struct {
-	ID           string `gorm:"primaryKey;size:64"`
-	SessionID    string `gorm:"size:191;not null;index"`
-	Claim        string `gorm:"size:64;not null;index"`
-	Action       int
-	ItemIDs      []string `gorm:"serializer:json;type:text"`
-	ExpiresAt    int64    `gorm:"index"`
-	Taken        bool
-	Done         bool
-	ErrorCode    string `gorm:"size:64;not null;default:''"`
-	SteerOutcome string `gorm:"size:16"`
-	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	ID        string `gorm:"primaryKey;size:64"`
+	SessionID string `gorm:"size:191;not null;index"`
+	Claim     string `gorm:"size:64;not null;index"`
+	Action    int
+	ItemIDs   []string `gorm:"serializer:json;type:text"`
+	ExpiresAt int64    `gorm:"index"`
+	Taken     bool
+	Done      bool
+	ErrorCode string `gorm:"size:64;not null;default:''"`
+	// Outcome stores the original edit result, independent of the FIFO.
+	Outcome  string `gorm:"column:steer_outcome;size:16"`
+	TenantID string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatExecution keeps the last issued epoch even while a session is idle.
 // A null claim retires the owner without allowing an old epoch to recur.
 type ChatExecution struct {
-	Cursor    int64   `gorm:"not null"`
-	SessionID string  `gorm:"primaryKey;size:191"`
-	Epoch     int64   `gorm:"not null"`
-	Claim     *string `gorm:"size:64;uniqueIndex"`
-	TurnID    string  `gorm:"size:191;not null"`
-	ExpiresAt int64   `gorm:"not null;index"`
-	TenantID  string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	// ActionState survives a lease change. ReviewID is set only when the
+	// operation retires with missing receipts and freezes its exact FIFO.
+	// Leave the string unsized for PostgreSQL text and MySQL longtext.
+	// One checkpoint can contain multiple full business receipts.
+	ActionState   string
+	ReviewID      string `gorm:"size:191;not null"`
+	PlatformGrant `gorm:"embedded" json:"-"`
+	Cursor        int64   `gorm:"not null"`
+	SessionID     string  `gorm:"primaryKey;size:191"`
+	Epoch         int64   `gorm:"not null"`
+	Claim         *string `gorm:"size:64;uniqueIndex"`
+	TurnID        string  `gorm:"size:191;not null"`
+	ExpiresAt     int64   `gorm:"not null;index"`
+	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatStreamFrame stores one transient, ordered event. Completion compacts

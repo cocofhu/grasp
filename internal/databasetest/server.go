@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
@@ -82,4 +83,14 @@ func S3Server(t testing.TB) config.S3Config {
 	}))
 	t.Cleanup(server.Close)
 	return S3Config(server.URL)
+}
+
+// S3Bucket uses a private loopback endpoint and the application's S3 client.
+func S3Bucket(t testing.TB) *objectstore.S3 {
+	t.Helper()
+	bucket, err := objectstore.NewS3(S3Server(t), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bucket
 }

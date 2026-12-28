@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"strings"
@@ -110,7 +109,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
 	row.CreateDigest = digest
 	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
-	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
+	row.ChatID = uuid.NewString()
 	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
 	if err != nil {
 		var lim sandboxops.ErrSandboxLimit
@@ -128,7 +127,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 			return s.CreateSessionWithKey(txCtx, key, row)
 		})
 	} else {
-		err = s.WorkspaceTools().Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
+		err = s.handoff().Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
 	}
 	if err != nil {
 		if in.RequestID != "" {
@@ -202,24 +201,34 @@ func (s *Service) syncStartup(row *conversationapi.Session) {
 	}
 }
 
-func (s *Service) openingSession(user string, in conversationopsapi.CreateInput) (*conversationapi.Session, error) {
-	agentName := strings.TrimSpace(in.AgentName)
+// Validate an isolated target before its checkout reserves any durable state.
+// Opening the receiving session validates the route again after checkout.
+func (s *Service) validateHandoffTarget(name string) error {
+	_, err := s.initialRoute(name, conversationopsapi.CreateInput{})
+	return err
+}
+
+func (s *Service) initialRoute(agentName string, in conversationopsapi.CreateInput) (selection.Route, error) {
 	agent, ok := s.agents.Get(agentName)
 	if !ok {
-		return nil, agenterr.NewAgentNotFound(agentName)
+		return selection.Route{}, agenterr.NewAgentNotFound(agentName)
 	}
 	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
-		return nil, conversationErrParams(http.StatusBadRequest, agentcodes.AgentNoBackend, "agent %q has no coding CLI configured",
+		return selection.Route{}, conversationErrParams(http.StatusBadRequest, agentcodes.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}
-	route, err := s.selection.Initial(agent, selection.Route{
+	return s.selection.Initial(agent, selection.Route{
 		ConfigurationID: in.InitialConfigurationID, ModelID: in.InitialModelID,
 		ReasoningEffort: in.ReasoningEffort, ServiceTier: in.ServiceTier,
 	})
+}
+
+func (s *Service) openingSession(user string, in conversationopsapi.CreateInput) (*conversationapi.Session, error) {
+	agentName := strings.TrimSpace(in.AgentName)
+	route, err := s.initialRoute(agentName, in)
 	if err != nil {
 		return nil, err
 	}
-
 	now := time.Now()
 	return &conversationapi.Session{
 		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,

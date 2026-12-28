@@ -2,32 +2,29 @@ package agentloop
 
 import (
 	"context"
-	"sync/atomic"
+	"errors"
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
-	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 type Catalog interface {
@@ -36,14 +33,12 @@ type Catalog interface {
 }
 
 type Inputs struct {
-	CodexLogin          agent.CodexLoginConfig
-	Browser             execution.BrowserConfig
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
 	Blobs               blob.Store
+	Usage               usageinput.Reporter
 	Credentials         *credential.Service `cap:"agent.credentials"`
-	Logins              *runtime.CodexLoginHub
-	Catalog             Catalog `cap:"agent.catalog"`
+	Catalog             Catalog             `cap:"agent.catalog"`
 	Queues              *turnqueue.PendingStore
 	Repositories        *repositories.Service    `cap:"projects.repositories"`
 	Lookup              envauth.RepositoryLookup `cap:"projects.lookup"`
@@ -54,46 +49,50 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	StartLogins   func(context.Context)
-	Project       *Project `cap:"agent-loop.project"`
-	SessionSource mcp.SessionSource
-	Issues        *preview.Issues `cap:"agent-loop.issues"`
+	Project            *Project `cap:"agent-loop.project"`
+	SessionSource      mcp.SessionSource
+	LookupAttached     chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	ListHandoffTargets toolapi.Handler          `cap:"agent-loop.list-handoff-targets"`
+	AgentHandoff       toolapi.Handler          `cap:"agent-loop.agent-handoff"`
+	GetHistory         toolapi.Handler          `cap:"agent-loop.get-history"`
+
+	StoreInteraction func(context.Context, string, string, []message.ReactQuestion, []message.ReactForm) error `cap:"agent-loop.store-interaction"`
 }
 
-func Register(env registry.Env, in Inputs) (Outputs, error) {
-	cfg := in.CodexLogin
-	// Install credential hooks at server startup. Only begin polling once
-	// the project has reconciled the running sandboxes.
-	var manager *codexlogin.Module
-	env.OnStart(func(context.Context) (lifecycle.Stop, error) {
-		manager = codexlogin.New(in.Credentials, in.Logins, codexlogin.Config{
-			RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
-		})
-		return func(context.Context) error { manager.Stop(); return nil }, nil
-	})
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	refs := references.New(in.ExecutionRecords.Active, history.ReferenceInstructions)
-	// MCP authorization stays unavailable until the live preview service is bound.
-	var live atomic.Pointer[preview.Service]
-	reader := history.New(in.ExecutionRecords.Active, func(id string) (sandboxapi.PreviewBinding, bool) {
-		service := live.Load()
-		if service == nil {
-			return sandboxapi.PreviewBinding{}, false
-		}
-		row, _, ok := service.ConversationMCPBinding(id)
-		return row, ok
-	})
+	access := sessionapp.BindingLookup{
+		ChatBinding: in.ExecutionRecords.Active.ChatBinding, Residents: in.ExecutionResidents,
+		Agents: in.Catalog, CheckMembership: in.CheckMembership,
+	}
+	reader := history.New(in.ExecutionRecords.Active, access.History)
+	project := &Project{in: in, refs: refs, reader: reader, access: access}
 	return Outputs{
-		Project: &Project{in: in, refs: refs, reader: reader, live: &live},
-		SessionSource: func(id string) (*grants.AgentCapabilities, bool) {
-			service := live.Load()
-			if service == nil {
-				return nil, false
+		Project: project,
+		ListHandoffTargets: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+			if project.sessions == nil {
+				return "workspace tool permission denied", true
 			}
-			_, caps, ok := service.ConversationMCPBinding(id)
-			return caps, ok
+			return project.sessions.ListHandoffTargets(ctx, call)
 		},
-		StartLogins: func(ctx context.Context) { manager.Start(ctx) },
-		Issues:      preview.NewIssues(in.DB, in.Blobs),
+		AgentHandoff: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+			if project.sessions == nil {
+				return "workspace tool permission denied", true
+			}
+			return project.sessions.AgentHandoff(ctx, call)
+		},
+		StoreInteraction: func(ctx context.Context, id, token string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+			if project.sessions == nil {
+				return errors.New("conversation unavailable")
+			}
+			if err := in.MCP.RequireSession(id, token); err != nil {
+				return err
+			}
+			return project.sessions.StoreInteraction(ctx, id, questions, forms)
+		},
+		SessionSource:  access.Capabilities,
+		LookupAttached: reader.LookupAttached,
+		GetHistory:     history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
 	}, nil
 }
 

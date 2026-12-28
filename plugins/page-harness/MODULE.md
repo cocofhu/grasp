@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[Register](plugin.go) supplies the embedded script and HTML tag to the HTTP adapter. [Mount](routes/routes.go) exposes the script.
+[Register](plugin.go) supplies the embedded script and HTML tag to the HTTP adapter. [Mount](routes/routes.go) exposes the script and registers the optional [drawer](embed/MODULE.md).
 
 ## Allowed dependencies
 
@@ -26,7 +26,7 @@ None.
 
 ## Invariants
 
-The HTTP adapter validates the preview origin and access ticket. The script can load without the Web application.
+Picking works without Web. Only a product with both plugins installs the drawer, its tables and its routes.
 
 ## In-process state
 

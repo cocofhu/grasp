@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -8,7 +9,7 @@ import (
 	"time"
 
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 const jsonNull = "null"
@@ -217,8 +218,12 @@ func normalizeSessionUpdate(update json.RawMessage) (kind ACPSessionUpdate, flat
 	if len(update) == 0 {
 		return acpUpdateUnset, nil
 	}
+	// Receipt fields may contain integer identifiers beyond float64 precision.
+	// Keep their original JSON numbers in both the live and restored reply.
 	var raw map[string]any
-	if err := json.Unmarshal(update, &raw); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(update))
+	decoder.UseNumber()
+	if err := decoder.Decode(&raw); err != nil {
 		return acpUpdateUnset, nil
 	}
 	flat = mergeNested(raw)
@@ -587,6 +592,12 @@ func msField(m map[string]any, keys ...string) int64 {
 		switch v := m[k].(type) {
 		case float64:
 			n = v
+		case json.Number:
+			f, err := v.Float64()
+			if err != nil {
+				continue
+			}
+			n = f
 		case string:
 			f, err := strconv.ParseFloat(v, 64)
 			if err != nil {

@@ -11,8 +11,8 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // SavedTurn identifies the user row saved before preparing the resident.

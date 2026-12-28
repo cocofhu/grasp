@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -47,7 +48,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 				}
 			})
 			ids := seedResourceProjects(t, db)
-			row := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: "spec.md", SandboxID: ids[scenario.selected], Status: sessionstate.Running}
+			row := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: &attachments.FileRef{ID: "spec", Revision: 2}, SandboxID: ids[scenario.selected], Status: sessionstate.Running}
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -62,7 +63,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.SessionID != row.ID || got.Running != scenario.running || got.PreviewArtifact != row.PreviewArtifact {
+			if got.SessionID != row.ID || got.Running != scenario.running || got.PreviewArtifact == nil || *got.PreviewArtifact != *row.PreviewArtifact {
 				t.Fatalf("resources = %+v, want session pin and running=%v", got, scenario.running)
 			}
 		})

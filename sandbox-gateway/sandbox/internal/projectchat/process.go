@@ -19,9 +19,10 @@ import (
 	"time"
 )
 
-// worker is immutable after publication. A replacement has a new Unix
+// A worker owns its private in-memory grant. A replacement has a new Unix
 // socket and generation, even on the same chat, fencing stale clients.
 type worker struct {
+	platform   platformSlot
 	cmd        *exec.Cmd
 	digest     [sha256.Size]byte
 	generation string
@@ -56,14 +57,35 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	w := &worker{digest: digest, generation: rand.Text(), token: rand.Text(), done: make(chan struct{})}
+	w := &worker{digest: digest, generation: m.boot + "." + rand.Text(), token: rand.Text(), done: make(chan struct{})}
 	// Credentials are never exposed on the command line or to the other
 	// sessions. The private worker token is consumed before starting a CLI.
 	w.cmd = exec.Command(m.executable, "-chat-worker", id)
 	// Linux switches directories before remapping descriptors in the child.
 	// The descriptor is close-on-exec. PWD still names the visible checkout.
 	w.cmd.Dir = fmt.Sprintf("/proc/self/fd/%d", dirFD.Fd())
-	w.cmd.Env = spec.environment(id, home, configRoot)
+	w.cmd.Env = append(spec.environment(id, home, configRoot), "GRASP_WORKER_GENERATION="+w.generation)
+	var tools *toolCatalog
+	if len(spec.PlatformTools) > 0 {
+		if tools, err = parseCatalog(spec.PlatformTools); err != nil {
+			return nil, err
+		}
+		tools.cache = &m.artifacts
+		if err = tools.bindRoot(dirFD, spec.CWD); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				tools.closeRoot()
+			}
+		}()
+		w.cmd.Env = append(w.cmd.Env, "GRASP_WORKER_MCP=1")
+		for i, kv := range w.cmd.Env {
+			if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+				w.cmd.Env[i] = "PATH=" + filepath.Dir(m.executable) + ":" + path
+			}
+		}
+	}
 	w.cmd.Stdin = strings.NewReader(w.token)
 	w.cmd.Stdout, w.cmd.Stderr = os.Stdout, os.Stderr
 	// EOF on the second descriptor also terminates a worker if the
@@ -84,11 +106,26 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		_ = keepAlive.Close()
 		return nil, err
 	}
+	var stopMCP func()
+	if tools != nil {
+		stopMCP, err = w.platform.listen(w.cmd.Process.Pid, tools)
+		if err != nil {
+			_ = keepAlive.Close()
+			_ = w.cmd.Process.Kill()
+			_ = w.cmd.Wait()
+			return nil, err
+		}
+	}
 	go func() {
 		_ = w.cmd.Wait()
+		if stopMCP != nil {
+			stopMCP()
+		}
 		_ = keepAlive.Close()
 		w.transport.CloseIdleConnections()
 		_ = os.RemoveAll(dir)
+		w.platform.clear()
+		tools.closeRoot()
 		close(w.done)
 	}()
 	return w, nil
@@ -107,6 +144,7 @@ func (w *worker) stop() {
 	if w.exited() {
 		return
 	}
+	w.platform.clear()
 	_ = w.cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-w.done:
@@ -120,6 +158,8 @@ func (w *worker) serve(writer http.ResponseWriter, req *http.Request) {
 	proxy := httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host = "http", "worker"
+			r.Out.Header.Del(platformAuthorization)
+			r.Out.Header.Del(platformEndpoint)
 			r.Out.Header.Del("Cookie")
 			r.Out.Header.Del("Authorization")
 			r.Out.Header.Del("X-Grasp-Chat")

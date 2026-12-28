@@ -11,13 +11,16 @@ import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 
 type PreviewFile = Pick<ArtifactAttachment, 'artifactId' | 'revision' | 'name' | 'caption'> &
   Partial<Pick<ArtifactAttachment, 'kind' | 'sizeBytes'>>
-const props = defineProps<{ file: PreviewFile }>()
+const props = defineProps<{ file: PreviewFile; readSession?: string }>()
 const { t } = useI18n()
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const text = ref('')
 const truncated = ref(false)
-const source = computed(() => api.artifactRawUrl(props.file.artifactId, props.file.revision))
-const download = computed(() => api.artifactDownloadUrl(props.file.artifactId, props.file.revision))
+const sessionUrl = computed(() => props.readSession
+  ? api.sessionArtifactUrl(props.readSession, props.file.artifactId, props.file.revision)
+  : undefined)
+const source = computed(() => sessionUrl.value || api.artifactRawUrl(props.file.artifactId, props.file.revision))
+const download = computed(() => sessionUrl.value || api.artifactDownloadUrl(props.file.artifactId, props.file.revision))
 const kind = ref<ArtifactKind>('file')
 const textKind = computed(() => ['text', 'markdown', 'json', 'yaml', 'html'].includes(kind.value))
 // The raw PDF only allows `frame-ancestors 'self'`; inside the embed modal the top

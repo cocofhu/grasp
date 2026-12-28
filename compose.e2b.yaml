@@ -1,5 +1,5 @@
 # Independent E2B deployment. Existing start.sh/Compose/Kubernetes modes do not
-# read this file. Runner and guest Runtime connect out to the Server over WSS.
+# read this file. Server calls the Gateway on loopback. Each Runner connects to its pool Gateway over WSS.
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:
@@ -10,7 +10,7 @@ services:
     volumes:
       - "e2b-postgres:/var/lib/postgresql/data"
 
-  runner:
+  gateway:
     depends_on:
       postgres:
         condition: service_healthy
@@ -20,28 +20,51 @@ services:
     network_mode: host
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
-      GRASP_RUNNER_ID: local
-      GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests and Runner}
-      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
+      SBGW_POOL_ID: local
+      SBGW_REPLICA_ID: ${SBGW_REPLICA_ID:-}
+      SBGW_REPLICA_ORIGINS: ${SBGW_REPLICA_ORIGINS:-}
+      SBGW_RUNNER_URL: ${SBGW_RUNNER_URL:?Set wss://pool-host/runner reachable from E2B guests}
+      SBGW_RUNNER_ADDR: 127.0.0.1:8093
+      SBGW_CONTROL_ADDR: 127.0.0.1:8090
+      SBGW_BOOTSTRAP_ADDR: 127.0.0.1:8091
+      SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:?Set a pool HTTPS origin reachable from E2B}
+      SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
+      SBGW_API_KEYS: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
       SBGW_DRIVER: e2b
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
-      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
-      SBGW_E2B_STATE_DIR: /data/e2b
+      PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
+      SBGW_STATE_KEY: ${SBGW_STATE_KEY:?Set a base64 encoded 32 byte journal key}
+      SBGW_REDIS_URL: ${SBGW_REDIS_URL:?Set a Redis URL for gateway coordination}
       SBGW_E2B_API_KEY: ${E2B_API_KEY:?Set E2B_API_KEY}
       SBGW_E2B_API_URL: ${E2B_API_URL:-}
       SBGW_E2B_SANDBOX_URL: ${E2B_SANDBOX_URL:-}
       SBGW_E2B_DIALECT: ${E2B_DIALECT:-}
     volumes:
       - ${E2B_GATEWAY_CONFIG:?Set E2B_GATEWAY_CONFIG to the prepared profile YAML}:/etc/sandbox-gateway/config.yaml:ro
-      - e2b-gateway-data:/data
+    stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
+      test: ["CMD", "curl", "-q", "-fsS", "--noproxy", "*", "http://127.0.0.1:8090/readyz"]
       interval: 5s
       timeout: 5s
       start_period: 600s
       retries: 3
     restart: unless-stopped
+  # Optional same-host peer. Give gateway the ID "a" and supply both private
+  # HTTPS origins before enabling this profile. The public pool entry points
+  # and the Server control URL must balance the two sets of listeners.
+  gateway-b:
+    profiles: [replicas]
+    extends:
+      service: gateway
+    environment:
+      SBGW_REPLICA_ID: b
+      SBGW_CONTROL_ADDR: 127.0.0.1:8190
+      SBGW_BOOTSTRAP_ADDR: 127.0.0.1:8191
+      SBGW_RUNNER_ADDR: 127.0.0.1:8193
+    healthcheck:
+      test: ["CMD", "curl", "-q", "-fsS", "--noproxy", "*", "http://127.0.0.1:8190/readyz"]
+
   server:
     depends_on:
       postgres:
@@ -52,7 +75,9 @@ services:
     network_mode: host
     environment:
       CONFIG_PATH: /etc/grasp/grasp.yaml
-      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
+      GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
+      GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
+      GRASP_REDIS_URL: ${GRASP_REDIS_URL:-}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox
@@ -70,6 +95,7 @@ services:
       GRASP_DEPLOYMENT_MODE: production
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?Set GRASP_SECRETS_KEY}
       GRASP_PUBLIC_ADVERTISE: ${GRASP_PUBLIC_ADVERTISE:?Set the browser-facing HTTPS origin}
+      GRASP_MCP_LISTEN: ${GRASP_MCP_LISTEN:-127.0.0.1:8094}
       GRASP_MCP_ADVERTISE: ${GRASP_MCP_ADVERTISE:?Set the sandbox-reachable callback origin}
       # Optional: enable wildcard-subdomain new-tab previews (requires wildcard DNS + TLS cert on a separate root domain in production).
       # GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL: ${GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL:-}
@@ -92,5 +118,4 @@ services:
       - ${GRASP_CONFIG:?Set GRASP_CONFIG to your Grasp YAML}:/etc/grasp/grasp.yaml:ro
     restart: unless-stopped
 volumes:
-  e2b-gateway-data:
   e2b-postgres:

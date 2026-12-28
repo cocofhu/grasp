@@ -1,12 +1,9 @@
 package mcp
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"unicode"
-
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func hasHan(s string) bool {
@@ -21,8 +18,8 @@ func hasHan(s string) bool {
 // Agents get every tool list, result and error in English: denials,
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
-	h := newToolHost(&memStore{})
-	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error { return nil }
+	var saved interactionRecorder
+	h := saved.host(&memStore{})
 	sessionID := "r-en"
 	tok := grantScope(h, sessionID)
 	tc := func(name, argsJSON string) string {
@@ -45,12 +42,18 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 		t.Errorf("tools/list carries Chinese for an English Agent")
 	}
 	check("ask_question", `{"questions":[]}`, true)
+	check("ask_question", `{"questions":[{"prompt":"Which one?","options":[]}]}`, true)
+	check("ask_question", `{"questions":[{"prompt":"Which one?","options":["A",42]}]}`, true)
 	check("ask_question", `{"questions":[{"prompt":"Which one?","options":["A","B"]}]}`, false)
 	check("set_preview", `{}`, true)
-	check("set_artifact_preview", `{"name":"missing.md"}`, true)
-	check("write_artifact", `{"name":"preflight.json","content":"{}"}`, true)
+	check("pin_artifact", `{"artifact_id":"missing"}`, true)
+	check("register_artifact", `{"name":"preflight.json","content":"{}"}`, true)
 
 	h.SetActiveSession(sessionID, capsClarify)
 	check("ask_form", `{"fields":[]}`, true)
+	check("ask_form", `{"fields":[{"name":"db","label":"Database","type":"password"}]}`, true)
 	check("ask_form", `{"fields":[{"name":"db","label":"Database","type":"url"}]}`, false)
+	if saved.calls != 2 || saved.questions != nil || len(saved.forms) != 1 {
+		t.Fatalf("expected only one write per valid call, got %+v", saved)
+	}
 }

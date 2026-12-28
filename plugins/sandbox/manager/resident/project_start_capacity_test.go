@@ -67,7 +67,7 @@ func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
-	svc.startProject(row)
+	svc.startProject(row, "")
 	check := func() {
 		t.Helper()
 		got, err := svc.ProjectSandbox(t.Context(), "alice", "shop", nil)
@@ -140,7 +140,7 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
 	}
-	svc.startProject(row)
+	svc.startProject(row, "")
 	if c, err := svc.Capacity(); err != nil || c.Used != 1 {
 		t.Fatalf("unverified launch freed quota: %+v %v", c, err)
 	}

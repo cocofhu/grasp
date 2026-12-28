@@ -29,6 +29,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,11 +40,11 @@ import (
 )
 
 const (
-	e2eProject   = "grasp-e2e-restart"
-	e2ePort      = "18081"
-	e2eLinkPort  = "19899"
-	sleepSeconds = 97
-	e2ePassword  = "fixture-restart-test-password"
+	e2eProject    = "grasp-e2e-restart"
+	e2ePort       = "18081"
+	e2eRunnerPort = "19899"
+	sleepSeconds  = 97
+	e2ePassword   = "fixture-restart-test-password"
 )
 
 type stack struct {
@@ -117,6 +118,7 @@ func TestRestartReattach(t *testing.T) {
 	}
 	s.compose("up", "-d", "--wait", "grasp")
 	s.login()
+	s.checkAssistantGrants()
 	s.expectCapacityLimit(other)
 	for i, chat := range chats {
 		if name := s.waitGuest(chat.ID); name != guest {
@@ -164,8 +166,8 @@ func newStack(t *testing.T) *stack {
 	_, _ = rand.Read(secret)
 	pool := "restart-" + randHex(6)
 	data := t.TempDir()
-	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "link-tls")).CombinedOutput(); err != nil {
-		t.Fatalf("link TLS: %s %v", out, err)
+	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "runner-tls")).CombinedOutput(); err != nil {
+		t.Fatalf("Runner TLS: %s %v", out, err)
 	}
 	for _, name := range []string{"sandbox", "gateway"} {
 		keys := filepath.Join(data, "secrets")
@@ -183,15 +185,15 @@ func newStack(t *testing.T) *stack {
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
 			"GRASP_LOCAL_POSTGRES_PORT=15433", "GRASP_PG_ADMIN_PASSWORD="+randHex(32),
-			"GRASP_PG_SERVER_PASSWORD="+randHex(32), "GRASP_PG_RUNNER_PASSWORD="+randHex(32),
+			"GRASP_PG_SERVER_PASSWORD="+randHex(32), "GRASP_PG_GATEWAY_PASSWORD="+randHex(32),
 			"COMPOSE_PROFILES=local-s3", "GRASP_LOCAL_S3_PORT=19001", "GRASP_LOCAL_S3_SECRET="+password,
 			"GRASP_STORAGE_S3_BUCKET=grasp", "GRASP_STORAGE_S3_PATH_STYLE=true",
 			"GRASP_STORAGE_S3_ENDPOINT=http://127.0.0.1:19001", "GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp",
 			"GRASP_STORAGE_S3_SECRET_ACCESS_KEY="+password,
 			"GRASP_IMAGE="+image,
 			"GRASP_PORT="+e2ePort,
-			"GRASP_LINK_TLS_PORT="+e2eLinkPort,
-			"GRASP_RUNNER_SECRET="+randHex(32), "GRASP_RUNNER_ID="+pool, "GRASP_LOCALDATA_DIR="+data,
+			"SBGW_RUNNER_PORT="+e2eRunnerPort,
+			"GRASP_GATEWAY_SECRET="+randHex(32), "SBGW_POOL_ID="+pool, "GRASP_LOCALDATA_DIR="+data,
 			"GRASP_SECRETS_KEY="+base64.StdEncoding.EncodeToString(secret),
 			"GRASP_DOCTOR_TOKEN="+randHex(32),
 		),
@@ -279,7 +281,7 @@ func (s *stack) down() {
 	}
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
-	ids, err := s.runnerSandboxes()
+	ids, err := s.poolSandboxes()
 	if err != nil {
 		s.t.Logf("could not list sandboxes during cleanup: %v", err)
 	}
@@ -299,8 +301,8 @@ func (s *stack) down() {
 	_ = cmd.Run()
 }
 
-func (s *stack) runnerSandboxes() ([]string, error) {
-	out, err := exec.Command("docker", "ps", "-a", "--filter", "label=grasp.runner.id="+s.pool, "--format", `{{.Label "sandbox-gateway.io/id"}}`).Output()
+func (s *stack) poolSandboxes() ([]string, error) {
+	out, err := exec.Command("docker", "ps", "-a", "--filter", "label=grasp.gateway.id="+s.pool, "--format", `{{.Label "sandbox-gateway.io/id"}}`).Output()
 	return strings.Fields(string(out)), err
 }
 
@@ -455,10 +457,26 @@ func (s *stack) onboard(model restartModel) {
 	if agent["acpBackend"] != "opencode" || binding["kind"] != "configuration" || binding["configurationId"] != configuration.ID {
 		s.t.Fatal("onboarding did not bind the Agent to the selected OpenCode model configuration")
 	}
+	s.assertAssistantGrants(agent)
+}
+
+func (s *stack) checkAssistantGrants() {
+	var agent map[string]any
+	s.mustDo(http.MethodGet, "/api/agents/Assistant", nil, &agent)
+	s.assertAssistantGrants(agent)
+}
+
+func (s *stack) assertAssistantGrants(agent map[string]any) {
+	s.t.Helper()
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
-	if len(tools) != 13 || tools[0] != "ask_question" || tools[3] != "set_preview" {
-		s.t.Fatalf("unexpected Assistant grants: %v", tools)
+	wantTools := []any{
+		"ask_question", "ask_form", "get_history", "set_preview",
+		"pin_artifact", "list_artifacts", "get_artifact",
+		"share_artifact", "register_artifact", "send_artifact", "read_reference",
+	}
+	if !slices.Equal(tools, wantTools) {
+		s.t.Fatalf("unexpected Assistant grants: got %v, want %v", tools, wantTools)
 	}
 }
 
@@ -538,7 +556,7 @@ func (s *stack) waitGuest(id string) string {
 			switch view.Status {
 			case "running":
 				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
-					ids, err := s.runnerSandboxes()
+					ids, err := s.poolSandboxes()
 					if err != nil {
 						s.t.Fatalf("chat %s: %v", id, err)
 					}

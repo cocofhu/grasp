@@ -26,7 +26,7 @@ export interface paths {
         put?: never;
         /**
          * Send one JSON-RPC message to the session-scoped MCP server
-         * @description Sessionless messages are accepted. An initialize response creates a session for stream notifications and termination.
+         * @description The dedicated Runner listener accepts only tools/list and tools/call with the active turn bearer. The session path must match the stored grant. The Runner handles initialization locally. On the public listener, sessionless messages are accepted and initialize creates a session for stream notifications and termination.
          */
         post: operations["postMcpSessionMessage"];
         /** End an MCP connection for this session */

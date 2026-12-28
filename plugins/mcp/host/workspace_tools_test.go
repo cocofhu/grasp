@@ -9,20 +9,29 @@ import (
 	"testing"
 
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 func TestWorkspaceToolGrants(t *testing.T) {
-	h := newToolHost(nil)
+	h := NewTransport()
+	inputs := h.ToolInputs()
 	const id = "child-of-child"
 	token := grantScope(h, id)
 	calls := 0
-	h.SetWorkspaceTool(func(_ context.Context, sid, secret, name string, args map[string]any) (string, error) {
-		if sid != id || secret != token {
-			t.Fatal("invoked with foreign identity")
+	handler := func(name string) toolapi.Handler {
+		return func(_ context.Context, call toolapi.Invocation) (string, bool) {
+			if call.SessionID != id || call.Token != token {
+				t.Fatal("invoked with foreign identity")
+			}
+			calls++
+			return name, false
 		}
-		calls++
-		return name, nil
-	})
+	}
+	inputs.Projects.WorkspaceCreate = handler(grantsapi.ToolWorkspaceCreate)
+	inputs.AgentLoop.AgentHandoff = handler(grantsapi.ToolAgentHandoff)
+	if err := h.InstallTools(inputs); err != nil {
+		t.Fatal(err)
+	}
 	checkCall := func(secret, name string, args map[string]any, allowed bool) {
 		t.Helper()
 		before := calls
@@ -69,20 +78,24 @@ func checkWorkspaceToolsListed(t *testing.T, listed []map[string]any, grants []s
 
 func TestHTTPWorkspaceCancellationAndMalformedArguments(t *testing.T) {
 	const id = "workspace"
-	h := newToolHost(nil)
+	h := NewTransport()
+	inputs := h.ToolInputs()
 	token := grantScope(h, id)
 	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"workspace_create"}})
 	parent, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	calls := 0
-	h.SetWorkspaceTool(func(ctx context.Context, _, _, _ string, _ map[string]any) (string, error) {
+	inputs.Projects.WorkspaceCreate = func(ctx context.Context, _ toolapi.Invocation) (string, bool) {
 		calls++
 		cancel()
 		if ctx.Err() != context.Canceled {
 			t.Errorf("tool context survived HTTP cancellation: %v", ctx.Err())
 		}
-		return "", ctx.Err()
-	})
+		return ctx.Err().Error(), true
+	}
+	if err := h.InstallTools(inputs); err != nil {
+		t.Fatal(err)
+	}
 	post := func(args string) string {
 		t.Helper()
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"workspace_create","arguments":` + args + `}}`

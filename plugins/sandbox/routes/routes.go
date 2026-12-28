@@ -9,17 +9,13 @@ type Groups interface {
 	Authenticated() *gin.RouterGroup
 }
 
-type DesktopHandlers interface {
+type ConsoleHandlers interface {
 	ProjectSandboxAccess(*gin.Context)
-	SandboxDesktopClipboard(*gin.Context)
-	SandboxDesktopControl(*gin.Context)
-	SandboxDesktopStatus(*gin.Context)
 	SandboxLog(*gin.Context)
 	SandboxTerminal(*gin.Context)
 }
 
 type SandboxHandlers interface {
-	GetSSHGateway(*gin.Context)
 	CleanupSandboxes(*gin.Context)
 	GetSandbox(*gin.Context)
 	ListSandboxes(*gin.Context)
@@ -30,13 +26,12 @@ type SandboxHandlers interface {
 }
 
 type Handlers interface {
-	DesktopHandlers
+	ConsoleHandlers
 	SandboxHandlers
 }
 
 func Mount(g Groups, h Handlers) {
 	api := g.Authenticated()
-	api.GET("/ssh-gateway", h.GetSSHGateway)
 	api.GET("/sandboxes", h.ListSandboxes)
 	api.GET("/sandboxes/capacity", h.SandboxCapacity)
 	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)
@@ -47,8 +42,4 @@ func Mount(g Groups, h Handlers) {
 	sandbox.PUT("/keep-alive", h.SetSandboxKeepAlive)
 	sandbox.GET("/terminal", h.SandboxTerminal)
 	sandbox.GET("/log", h.SandboxLog)
-	sandbox.GET("/desktop", h.SandboxDesktopStatus)
-	sandbox.PUT("/desktop/control", h.SandboxDesktopControl)
-	sandbox.GET("/desktop/clipboard", h.SandboxDesktopClipboard)
-	sandbox.PUT("/desktop/clipboard", h.SandboxDesktopClipboard)
 }

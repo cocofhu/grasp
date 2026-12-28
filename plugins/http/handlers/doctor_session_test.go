@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/http/router"
 )
 
 func TestDoctorUsesScopedSessionMCP(t *testing.T) {
@@ -42,20 +41,20 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	h.host.AddScopeSource(func(id string) (string, bool, bool) {
 		return s["token_a"], true, id == s["session_a"]
 	})
-	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"test-ok"}}}`
-	const read = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
+	probe := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + w.Header().Get("X-Grasp-Doctor-Artifact") + `","revision":1}}}`
+	read := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + w.Header().Get("X-Grasp-Doctor-Artifact") + `","revision":1}}}`
 	a, b := "/mcp/sessions/"+s["session_a"], "/mcp/sessions/"+s["session_b"]
 	for _, tc := range []struct {
 		url, token, body string
 		status           int
 		want             string
 	}{
-		{a, s["token_a"], write, 200, "ok: wrote"},
-		{a, s["token_a"], read, 200, "test-ok"},
+		{a, s["token_a"], strings.Replace(probe, "get_artifact", "register_artifact", 1), 200, `"isError":true`},
+		{a, s["token_a"], read, 200, "475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680"},
 		{b, s["token_a"], read, 401, ""},
 		{b, s["token_b"], read, 200, `"isError":true`},
 		{"/mcp/sessions/doctor-fake", s["token_a"], read, 401, ""},
-		{a, s["token_a"], strings.Replace(write, "write_artifact", "workspace_create", 1), 200, `"isError":true`},
+		{a, s["token_a"], strings.Replace(probe, "get_artifact", "workspace_create", 1), 200, `"isError":true`},
 	} {
 		r := request(http.MethodPost, tc.url, tc.token, "", tc.body)
 		if r.Code != tc.status || !strings.Contains(r.Body.String(), tc.want) {
@@ -75,7 +74,7 @@ func TestDoctorSessionInstallation(t *testing.T) {
 	const key = "doctor-local"
 	t.Setenv("GRASP_DOCTOR_TOKEN", key)
 	h := newHarness(t)
-	second := router.RouteInputs{}.Router(h.h, nil)
+	second := h.routes.Router(h.h, nil)
 	request := func(r http.Handler, method, path, token, cleanup, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:1234"
@@ -93,14 +92,15 @@ func TestDoctorSessionInstallation(t *testing.T) {
 		if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &s) != nil {
 			t.Fatal(w.Code)
 		}
+		s["artifact"] = w.Header().Get("X-Grasp-Doctor-Artifact")
 		return s
 	}
 	a, b := create(h.r), create(second)
-	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"test-ok"}}}`
 	for _, s := range []map[string]string{a, b} {
-		w := request(second, http.MethodPost, "/mcp/sessions/"+s["session_a"], s["token_a"], "", write)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "ok: wrote") {
-			t.Fatalf("write failed with %d: %s", w.Code, w.Body.String())
+		probe := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + s["artifact"] + `","revision":1}}}`
+		w := request(second, http.MethodPost, "/mcp/sessions/"+s["session_a"], s["token_a"], "", probe)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680") {
+			t.Fatalf("probe failed with %d: %s", w.Code, w.Body.String())
 		}
 	}
 	if w := request(h.r, http.MethodDelete, endpoint+"/"+b["id"], key, b["cleanup_token"], ""); w.Code != http.StatusNoContent {
@@ -113,7 +113,7 @@ func TestDoctorSessionInstallation(t *testing.T) {
 	if h.host.ActiveCaps(a["session_a"]) != nil {
 		t.Fatal("scope still live after shutdown")
 	}
-	if _, ok, err := h.h.Arts.GetRecord(t.Context(), a["session_a"], "probe.txt"); err != nil || ok {
+	if _, ok, err := h.artifacts.GetRecord(t.Context(), a["session_a"], "probe.txt"); err != nil || ok {
 		t.Fatalf("cleanup: found=%v err=%v", ok, err)
 	}
 	if w := request(second, http.MethodPost, endpoint, key, "", ""); w.Code != http.StatusServiceUnavailable {

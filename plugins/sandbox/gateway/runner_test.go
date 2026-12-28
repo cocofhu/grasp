@@ -3,7 +3,9 @@ package gateway
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -14,47 +16,72 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
-func poolClient(t *testing.T) *GatewayClient {
+// Allocate the HTTP listener before constructing the client so the handler
+// can use the pool identity without replacing the configured transport.
+func testPool(t *testing.T, id string) (*GatewayClient, *httptest.Server) {
 	t.Helper()
-	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "pool", APIKey: key}}})
+	server := httptest.NewUnstartedServer(nil)
+	t.Cleanup(server.Close)
+	cfg := settings.PoolConfig{ID: id, APIKey: rand.Text() + rand.Text(), ControlURL: "http://" + server.Listener.Addr().String()}
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{cfg}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Close() })
+	return g, server
+}
+
+func offlinePool(t *testing.T) *GatewayClient {
+	t.Helper()
+	g, server := testPool(t, "pool")
+	server.Start()
+	server.Close()
 	return g
 }
 
-func TestRunnerAdmission(t *testing.T) {
-	g := poolClient(t)
-	h := g.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(418) }))
-	for _, tt := range []struct {
-		path, key, instance, origin string
-		code                        int
-	}{
-		{"/proxy/foo//bar", "", "", "", 418},
-		{link.RunnerPath, g.apiKey, "", "https://browser.example", 401},
-		{link.RunnerPath, strings.Repeat("x", 32), "", "", 401},
-		{link.RunnerPath, g.apiKey, "invalid", "", 401},
-		{link.RuntimePath, g.apiKey, "guest", "", 401},
-		{link.RuntimePath, g.apiKey, "..", "", 401},
-		{link.RuntimePath + "?token=x", g.apiKey, "guest", "", 401},
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, tt.path, nil)
-		req.Header.Set(link.PoolHeader, g.id)
-		req.Header.Set("Authorization", "Bearer "+tt.key)
-		req.Header.Set(link.InstanceHeader, tt.instance)
-		req.Header.Set("Origin", tt.origin)
-		h.ServeHTTP(rec, req)
-		if rec.Code != tt.code {
-			t.Errorf("%s: got %d", tt.path, rec.Code)
+// The fixture owns both pool endpoints. Only its WSS listener sees the Runner.
+type testGateway struct {
+	link.Registry
+	endpoint, ca string
+}
+
+func startTestGateway(t *testing.T, control *httptest.Server, key string, current func() *link.Agent) *testGateway {
+	t.Helper()
+	pool := new(testGateway)
+	registration := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a := current()
+		if a == nil || r.URL.Path != link.RegistrationPath || r.Header.Get(link.PoolHeader) != a.Pool || r.Header.Get(link.InstanceHeader) != a.Instance || r.Header.Get(link.GenerationHeader) != a.Generation || r.Header.Get("Authorization") != "Bearer "+a.Key {
+			http.Error(w, "denied", 401)
+			return
 		}
-	}
+		linktest.Register(&pool.Registry, w, r, a.Binding())
+	}))
+	t.Cleanup(registration.Close)
+	t.Cleanup(pool.Close)
+	pool.ca = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: registration.Certificate().Raw}))
+	pool.endpoint = "wss" + registration.URL[5:] + link.RegistrationPath
+	next := control.Config.Handler
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, "denied", 401)
+			return
+		}
+		if a := current(); a != nil && r.URL.Path == sandboxPath(a.Instance)+link.StreamSuffix {
+			link.ServeStream(t.Context(), w, r, a.Binding(), func(open link.OpenRequest) (net.Conn, error) {
+				open.Connection = pool.Generation(r.Context(), a.Binding())
+				return pool.Request(r.Context(), a.Binding(), open)
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	control.Start()
+	return pool
 }
 
 func serveTestGuest(ctx context.Context, l net.Listener) {
@@ -65,7 +92,7 @@ func serveTestGuest(ctx context.Context, l net.Listener) {
 		}
 		go func() {
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(target link.Target) (func(net.Conn), func(), error) {
+			_ = link.ServeService(c, func(target link.OpenRequest) (func(net.Conn), func(), error) {
 				return func(conn net.Conn) {
 					if target.Service == link.Activity {
 						_, _ = conn.Write([]byte{1})
@@ -80,17 +107,12 @@ func serveTestGuest(ctx context.Context, l net.Listener) {
 
 func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc) {
 	t.Helper()
-	g := poolClient(t)
-	guest := link.Agent{Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	t.Cleanup(public.Close)
-	origins := []string{public.URL}
+	g, control := testPool(t, "pool")
+	guest := link.Agent{Generation: "current", Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	control, stop := context.WithCancel(ctx)
-	t.Cleanup(stop)
-	runner := link.Agent{Pool: g.id, Key: g.apiKey}
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var pool *testGateway
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+g.apiKey {
 			http.Error(w, "denied", 401)
 			return
@@ -101,20 +123,15 @@ func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
 		case "/api/v1/sandboxes/guest":
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: guest.Binding(), ID: "guest", Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning, Endpoints: map[string]string{"ssh": "stale:22"}})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RunnerOnline: pool.Connected(guest.Binding()), RuntimeBinding: guest.Binding(), ID: "guest", Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning, Endpoints: map[string]string{"ssh": "stale:22"}})
 		default:
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(control, origins, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	pool = startTestGateway(t, control, g.apiKey, func() *link.Agent { return &guest })
+	guest.RootCA = pool.ca
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
-	}
-	stale := link.Issue(g.apiKey, g.id, guest.Instance)
-	if _, err := g.verifyInstance(ctx, guest.Instance, stale); err == nil {
-		t.Fatal("accepted former allocation")
 	}
 	id := qualifiedGatewayID(g.id, guest.Instance)
 	if s, err := g.Get(ctx, id); err != nil || s.Endpoint("ssh") != "" {
@@ -123,14 +140,14 @@ func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc
 	if _, err := g.LiveStatus(ctx, id); err != link.ErrOffline {
 		t.Fatal("missing runtime reported running", err)
 	}
-	go func() { _ = guest.Run(ctx, origins, serveTestGuest, nil) }()
-	for !g.guests.Connected(guest.Binding()) {
+	go func() { _ = guest.Run(ctx, pool.endpoint, serveTestGuest, nil) }()
+	for !pool.Connected(guest.Binding()) {
 		if ctx.Err() != nil {
 			t.Fatal("guest missing")
 		}
 		time.Sleep(time.Millisecond * 5)
 	}
-	return g, guest, stop
+	return g, guest, control.Close
 }
 
 func assertNamedService(t *testing.T, addr string, want link.Target) {
@@ -139,6 +156,23 @@ func assertNamedService(t *testing.T, addr string, want link.Target) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertServiceReply(t, c, want)
+}
+
+func openTestSSH(t *testing.T, g *GatewayClient, sb *GWSandbox) net.Conn {
+	t.Helper()
+	if sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" || sb.Endpoint("cdp") != "" || sb.Endpoint("session") == "" || len(sb.Endpoints) != 1 {
+		t.Fatalf("unexpected local endpoints %v", sb.Endpoints)
+	}
+	c, err := g.openRuntime(t.Context(), sb.ID, sb.RuntimeBinding, link.Target{Service: link.SSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func assertServiceReply(t *testing.T, c net.Conn, want link.Target) {
+	t.Helper()
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 	data, err := io.ReadAll(c)
@@ -155,6 +189,7 @@ func TestGuestActivityWireValues(t *testing.T) {
 		{"\x00", GuestActivity{}},
 		{"\x01", GuestActivity{Model: true}},
 		{"\x02", GuestActivity{Background: true}},
+		{"\x04", GuestActivity{Interaction: true}},
 	} {
 		if got, err := readActivity(strings.NewReader(tc.wire)); err != nil || got != tc.want {
 			t.Fatalf("activity %q: got %+v, %v", tc.wire, got, err)
@@ -167,7 +202,7 @@ func TestGuestActivityWireValues(t *testing.T) {
 	}
 }
 
-func TestRuntimeDataIndependentOfControl(t *testing.T) {
+func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 	g, guest, disconnect := runnerFixture(t)
 	id := qualifiedGatewayID(g.id, guest.Instance)
 	sb, err := g.Get(t.Context(), id)
@@ -175,23 +210,55 @@ func TestRuntimeDataIndependentOfControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &Manager{gw: g}
-	if _, err = m.HostForPort(t.Context(), id, 22); err == nil {
-		t.Fatal("published reserved port")
+	for _, port := range []int{-1, 0, 22, 5900, 6080, 6090, 6099, 8744, 8765, 9222, 9223, 17980, 65536, 65536 + 5173} {
+		if _, err = m.ApplicationDialer(t.Context(), id, port); err == nil {
+			t.Fatalf("published invalid port %d", port)
+		}
 	}
-	app, err := m.HostForPort(t.Context(), id, 5173)
+	app, err := m.ApplicationDialer(t.Context(), id, 5173)
 	if err != nil {
 		t.Fatal(err)
 	}
-	disconnect()
-	for key, kind := range map[string]link.Service{"ssh": link.SSH, "session": link.Session, "ide": link.IDE, "cdp": link.Browser, "novnc": link.Desktop} {
-		assertNamedService(t, sb.Endpoint(key), link.Target{Service: kind})
+	assertNamedService(t, sb.Endpoint("session"), link.Target{Service: link.Session})
+	for _, service := range []link.Service{link.IDE, link.Terminal} {
+		c, err := g.openRuntime(t.Context(), id, sb.RuntimeBinding, link.Target{Service: service})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertServiceReply(t, c, link.Target{Service: service})
 	}
-	assertNamedService(t, app, link.Target{Service: link.Application, Port: 5173})
+	assertServiceReply(t, openTestSSH(t, g, sb), link.Target{Service: link.SSH})
+	binding, err := m.Desktop(t.Context(), id)
+	if err != nil || binding != guest.Binding() {
+		t.Fatalf("desktop launch: %q %v", binding, err)
+	}
+	browser, err := m.OpenBrowser(t.Context(), id, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertServiceReply(t, browser, link.Target{Service: link.Browser})
+	stream, err := m.OpenDesktop(t.Context(), id, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertServiceReply(t, stream, link.Target{Service: link.Desktop})
+	conn, err := app(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertServiceReply(t, conn, link.Target{Service: link.Application, Port: 5173})
 	handle := &Sandbox{ID: id, mgr: m, runtimeBinding: guest.Binding()}
 	if busy, err := handle.RuntimeActivity(t.Context()); err != nil || !busy {
 		t.Fatal("activity missing", err)
 	}
-	g.bridge.remove(guest.Instance)
+	disconnect()
+	if _, err := g.Get(t.Context(), id); err == nil {
+		t.Fatal("control remained available via Runtime")
+	}
+	if _, err := g.openService(t.Context(), guest.Instance, guest.Binding(), link.Target{Service: link.SSH}); err == nil {
+		t.Fatal("bypassed offline pool")
+	}
+	g.bridge.observe(g.bridge.begin(), guest.Instance, "")
 	if _, err := handle.RuntimeActivity(t.Context()); err == nil {
 		t.Fatal("removed runtime still active")
 	}

@@ -1,0 +1,21 @@
+# Build the three product images from the same checkout. The sandbox is
+# launched by the Gateway and never participates in Compose up.
+services:
+  grasp:
+    build:
+      context: .
+      dockerfile: deploy/grasp/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+  gateway:
+    build:
+      context: ./sandbox-gateway
+  sandbox:
+    profiles: [build]
+    image: ${COMPOSE_PROJECT_NAME}-sandbox:${GIT_COMMIT:-local}
+    build:
+      context: ./sandbox-gateway/sandbox
+      args:
+        BASE_IMAGE: ubuntu:22.04
+        USE_CN_MIRROR: ${USE_CN_MIRROR:-false}
+        AGENT_PROVIDERS: ${AGENT_PROVIDERS:-all}

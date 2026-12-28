@@ -3,6 +3,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"gorm.io/gorm"
@@ -54,6 +55,11 @@ type ResidentRecords interface {
 
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
 
+// NewExecutionRecords uses the queue owner's guards for both admission and settlement.
+func NewExecutionRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string) error, retire func(*gorm.DB, string, string) error) Records {
+	return store.NewRecords(db).WithTurnGuard(guard).WithRetirement(retire)
+}
+
 // NewGuardedRecords verifies turn ownership in the transaction that saves each message.
 func NewGuardedRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string) error) Records {
 	return store.NewRecords(db).WithTurnGuard(guard)
@@ -87,6 +93,8 @@ type Creation interface {
 }
 
 type AttachmentLifecycle interface {
+	ArtifactParticipants(ctx context.Context, ids ...string) ([]api.Session, error)
+	ArtifactReferences(ctx context.Context, sessionID, contextID string) (map[attachments.FileRef]string, error)
 	// ArtifactSessions returns a parenthesized, owner-scoped relation with id and title.
 	ArtifactSessions(ctx context.Context, user string) clause.Expression
 	PinAttachments(ctx context.Context, id, turnID string, refs map[string]bool) error
@@ -115,10 +123,12 @@ type Settings interface {
 	WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error
 	SaveCurrentModelSelection(ctx context.Context, expected *api.Session, configuration, model, effort, tier string) (bool, error)
 	RememberAppliedRoute(id, configuration, model, effort, tier string) error
-	PinPreview(ctx context.Context, chat api.ChatBinding, name string) error
+	SaveArtifactPin(ctx context.Context, chat api.ChatBinding, ref attachments.FileRef) error
 }
 
 type Queue interface {
+	FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error)
+	DeleteQueuedUsers(ctx context.Context, sessionID string, ids []string) error
 	StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error
 	SessionsUsingSandbox(sandboxID uint) ([]string, error)
 	UnfinishedTurnStart(sessionID, turnID string) (time.Time, error)
@@ -132,6 +142,7 @@ type Turns interface {
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
+	SaveQueuedUser(ctx context.Context, sessionID string, input conversationturn.UserTurn) error
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 		pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 	) (conversationturn.SavedUser, error)
@@ -156,6 +167,7 @@ type ResidentQueries interface {
 }
 
 type WorkspaceLifecycle interface {
+	HandoffCandidates(ctx context.Context, source *api.Session, after string, limit int) ([]api.Session, error)
 	ChatBinding(ctx context.Context, id string) (api.ChatBinding, error)
 	VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error
 	WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error)

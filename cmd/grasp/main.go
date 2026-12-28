@@ -41,7 +41,7 @@ const (
 
 func main() {
 	logging.Setup()
-	// A signal during runner discovery must interrupt the wait before any
+	// A signal during gateway discovery must interrupt the wait before any
 	// reconciliation starts. Later signals take the normal drain path.
 	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
@@ -79,7 +79,7 @@ func main() {
 }
 
 // initialize prepares the same installation as server startup without
-// exposing listeners or requiring the runner to be online.
+// exposing listeners or requiring the gateway to be online.
 func initialize(ctx context.Context, cfg *config.Config) (string, error) {
 	core, release, err := assemble(ctx, cfg)
 	if err != nil {
@@ -120,18 +120,18 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer gatewayTimers.Stop()
 	port := strconv.Itoa(cfg.Server.Port)
 	node := serverNode{gateway: sbxGateway, services: services}
-	srv, err := serveMachineLinks(cfg, sbxGateway, &node.app, port, stop)
+	srv, err := servePublic(&node.app, port, stop)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = srv.Close() }()
 	err = waitSandboxGatewayReady(process, cfg, sbxGateway)
 	if process.Err() != nil {
-		log.Info().Msg("shutdown during runner discovery")
+		log.Info().Msg("shutdown during gateway discovery")
 		return serverCause(process)
 	}
 	if err != nil {
-		return fmt.Errorf("runner unavailable before startup reconciliation: %w", err)
+		return fmt.Errorf("gateway unavailable before startup reconciliation: %w", err)
 	}
 	go logSandboxGatewayEnvironment(process, sbxGateway)
 
@@ -182,21 +182,19 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		return serverCause(process)
 	}
 	coord := lifecycle.NewCoordinator(shutdownHTTPTimeout)
-	sshKeys := node.Identity.Service.SSHKeys
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Service.Audit))
-	if err != nil {
-		return fmt.Errorf("ssh gateway: %w", err)
-	}
-	if sshGateway != nil {
-		defer func() { _ = sshGateway.Stop() }()
-	}
-	r, err := core.Http.Router(project.httpRuntime(cfg, coord, sshKeys, sshGatewayInfo))
+	r, err := core.Http.Router(project.httpRuntime(cfg, coord, node.Identity.Service.SSHKeys))
 	if err != nil {
 		return fmt.Errorf("bind HTTP runtime: %w", err)
 	}
 	if process.Err() != nil {
 		return serverCause(process)
 	}
+	// Reserve the independent listener before publishing either router.
+	ln, err := net.Listen("tcp", cfg.Server.MCPListen)
+	if err != nil {
+		return fmt.Errorf("listen on server.mcp_listen: %w", err)
+	}
+	defer func() { _ = ln.Close() }()
 	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)
@@ -213,6 +211,10 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		defer cancel()
 		return errors.Join(serverCause(process), stopBackground(rollback))
 	}
+	process, stop := context.WithCancelCause(process)
+	defer stop(nil)
+	runner := core.serveRunner(ln, stop)
+	defer func() { _ = runner.Close() }()
 	node.app.Store(&public)
 	log.Info().Int("port", cfg.Server.Port).
 		Str("config_path", cfgPath).Msg("grasp server starting")
@@ -243,13 +245,36 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		log.Warn().Err(err).Msg("drain background services")
 	}
 	cancelDrain()
-	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
-	defer cancelShutdown()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	shutdownListeners(srv, runner)
+	return serverCause(process)
+}
+
+func shutdownListeners(public, runner *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runner.Shutdown(ctx) }()
+	if err := public.Shutdown(ctx); err != nil {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
+	if err := <-done; err != nil {
+		log.Warn().Err(err).Msg("Runner listener shutdown")
+	}
+}
 
-	return serverCause(process)
+// serveRunner shares the installation and shutdown cause with the public
+// listener, but receives only the dedicated allowlisted router.
+func (core *installationServices) serveRunner(ln net.Listener, stop context.CancelCauseFunc) *http.Server {
+	srv := &http.Server{
+		Handler:           core.Http.Routes.Runner(core.Http.Handlers),
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			stop(fmt.Errorf("runner listener exited: %w", err))
+		}
+	}()
+	return srv
 }
 
 func serverCause(ctx context.Context) error {
@@ -266,17 +291,18 @@ func configureKeySource(cfg *config.Config) {
 	crypto.SetKeySource(func() string { return key })
 }
 
-func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
-	srv := &http.Server{Handler: sbxGateway.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+func publicHandler(app *atomic.Pointer[http.Handler]) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if h := app.Load(); h != nil {
 			(*h).ServeHTTP(w, req)
 			return
 		}
 		http.Error(w, "starting", http.StatusServiceUnavailable)
-	}))}
-	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server.LinkTLSAddr, cfg.Server.LinkTLSDir); err != nil {
-		return nil, fmt.Errorf("start machine link HTTPS: %w", err)
-	}
+	})
+}
+
+func servePublic(app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
+	srv := &http.Server{Handler: publicHandler(app)}
 	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		_ = srv.Close()

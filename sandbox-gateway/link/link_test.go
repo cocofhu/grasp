@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -10,7 +11,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -23,31 +26,30 @@ func TestHeartbeatLeavesTimeToRefreshWriteDeadline(t *testing.T) {
 }
 
 func TestRegistrationIdentity(t *testing.T) {
-	a := Agent{Pool: "demo", Key: "pool-secret"}
-	for _, u := range []string{"http://example.net", "https://server/a", "https://user@server", "https://s?q", "https://s#f", "http://localhost", "ws://127.0.0.1", "https://"} {
-		if _, err := a.Endpoint(u); err == nil {
-			t.Errorf("accepted %s", u)
-		}
-	}
-	if got, err := a.Endpoint("https://example.org/"); err != nil || got != "wss://example.org"+RunnerPath {
-		t.Fatal(got, err)
-	}
-	if err := a.Run(t.Context(), []string{"https://s", "https://s/"}, nil, nil); err == nil {
-		t.Error("duplicate servers")
-	}
-	if err := a.Run(t.Context(), nil, nil, nil); err == nil {
-		t.Error("no server")
+	a := Agent{Pool: "demo", Generation: "new", Key: strings.Repeat("x", 32)}
+	if err := a.Run(t.Context(), "wss://example.org/runner", nil, nil); err == nil {
+		t.Fatal("missing Runner instance")
 	}
 	a.Instance = "i"
-	if got, err := a.Endpoint("http://[::1]"); err != nil || got != "ws://[::1]"+RuntimePath {
-		t.Fatal(got, err)
+	for _, bad := range []string{"", "http://example.net", "https://server/a", "wss://user@server/runner", "wss://s/runner?q", "wss://s/runner#f", "http://localhost", "ws://127.0.0.1/runner", "wss://", "wss://a,b/runner", "wss://a/runner,wss://b/runner", "wss://a:0/runner", "wss://a:65536/runner", "wss://a/_grasp/runtime"} {
+		if err := a.Run(t.Context(), bad, nil, nil); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	for _, good := range []string{"wss://example.org/runner", "wss://[::1]:1234/runner"} {
+		if ValidateGateway(good) != nil {
+			t.Fatal(good)
+		}
 	}
 	a.Key = ""
-	if _, err := a.Endpoint("https://s"); err == nil {
-		t.Error("missing key")
+	if err := a.Run(t.Context(), "wss://example.org/runner", nil, nil); err == nil {
+		t.Fatal("missing key")
 	}
 }
 
+func testCA(s *httptest.Server) string {
+	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}))
+}
 func echo(ctx context.Context, l net.Listener) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -61,7 +63,7 @@ func echo(ctx context.Context, l net.Listener) {
 }
 
 func tryRoundTrip(ctx context.Context, r *Registry, key string) error {
-	c, err := r.Open(ctx, key)
+	c, err := r.open(ctx, key, r.Generation(ctx, key))
 	if err != nil {
 		return err
 	}
@@ -92,45 +94,57 @@ func until(t *testing.T, f func() bool) {
 	}
 }
 
-func TestSeparateReplicas(t *testing.T) {
+func servePeer(r *Registry, w http.ResponseWriter, req *http.Request, key string, current func(context.Context) bool) {
+	c := Accept(w, req)
+	if c == nil {
+		return
+	}
+	defer c.Close()
+	if r.Install(key, c, rand.Text(), current) {
+		defer r.Remove(key, c)
+		<-c.Done()
+	}
+}
+
+func TestSinglePoolReconnect(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	first, second := &Registry{}, &Registry{}
-	var origins []string
-	for _, reg := range []*Registry{first, second} {
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != RunnerPath || r.Header.Get(PoolHeader) != "pool" || r.Header.Get("Authorization") != "Bearer good" {
-				http.Error(w, "unauthorized", 401)
-				return
-			}
-			reg.Serve(w, r, "pool")
-		}))
-		defer s.Close()
-		defer reg.Close()
-		origins = append(origins, s.URL)
-	}
-	a := Agent{Key: "good", Pool: "pool"}
+	first := &Registry{}
+	key := strings.Repeat("g", 32)
+	var registrations atomic.Int32
+	var retired atomic.Bool
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != RegistrationPath || r.Header.Get(PoolHeader) != "pool" || r.Header.Get(InstanceHeader) != "guest" || r.Header.Get(GenerationHeader) != "current" || r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		registrations.Add(1)
+		servePeer(first, w, r, "pool", func(context.Context) bool { return !retired.Load() })
+	}))
+	defer s.Close()
+	defer first.Close()
+	a := Agent{Pool: "pool", Instance: "guest", Generation: "current", Key: key, RootCA: testCA(s)}
 	done := make(chan error, 1)
-	go func() { done <- a.Run(ctx, origins, echo, nil) }()
-	until(t, func() bool { return first.Connected("pool") && second.Connected("pool") })
-	c, err := second.Open(ctx, "pool")
+	go func() { done <- a.Run(ctx, "wss"+s.URL[5:]+RegistrationPath, echo, nil) }()
+	until(t, func() bool { return first.Connected("pool") })
+	err := tryRoundTrip(ctx, first, "pool")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	retired.Store(true)
+	if _, err := first.open(ctx, "pool", first.Generation(ctx, "pool")); !errors.Is(err, ErrOffline) || first.Connected("pool") {
+		t.Fatal("lost ownership while the transport is still open", err)
+	}
 	first.Disconnect("pool")
-	if _, err = io.WriteString(c, "a"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = io.ReadFull(c, make([]byte, 1)); err != nil {
-		t.Fatal(err)
-	}
+	retired.Store(false)
 	until(t, func() bool { return first.Connected("pool") })
+	if registrations.Load() != 2 {
+		t.Fatal("unexpected registrations", registrations.Load())
+	}
 	if err = tryRoundTrip(ctx, first, "pool"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = first.Open(ctx, "unknown"); !errors.Is(err, ErrOffline) {
+	if _, err = first.open(ctx, "unknown", rand.Text()); !errors.Is(err, ErrOffline) {
 		t.Fatal(err)
 	}
 	cancel()
@@ -142,8 +156,8 @@ func TestSeparateReplicas(t *testing.T) {
 	case <-time.After(4 * time.Second):
 		t.Fatal("shutdown hung")
 	}
-	until(t, func() bool { return !first.Connected("pool") && !second.Connected("pool") })
-	if _, err = first.Open(ctx, "pool"); !errors.Is(err, context.Canceled) {
+	until(t, func() bool { return !first.Connected("pool") })
+	if _, err = first.open(ctx, "pool", first.Generation(ctx, "pool")); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

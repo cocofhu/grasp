@@ -165,14 +165,15 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_PORT` | `8080` | HTTP 端口 |
 | `GRASP_DB_DRIVER` | `postgres` | 数据库驱动，可显式选择 `mysql` |
 | `GRASP_DB_DSN` | 本机 `15432` 端口的 `grasp` 库 | 自定义 PostgreSQL 连接或 MySQL DSN |
-| `GRASP_SANDBOX_RUNNERS` | `local` | YAML 或 JSON 数组，每项指定 `id` 和 `api_key_env` |
-| `GRASP_SANDBOX_DEFAULT_RUNNER` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
+| `GRASP_SANDBOX_POOLS` | 必填 | 此项可由 YAML 的 `sandbox.pools` 提供，每池指定 `id`、`control_url` 和 `api_key_env`，HTTPS 可选 `ca_file` |
+| `GRASP_SANDBOX_DEFAULT_POOL` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
 | `GRASP_SANDBOX_ENV` | — | 通用 `K=V,K2=V2` 环境变量,注入每个沙箱(厂商无关;含密钥键时启动失败) |
 | `GRASP_CHAT_IDLE_SEC` | `1200` 秒 | 无输出且无 CPU/IO 活动的时限，续跑一次仍无活动则中断；设置后设置页只读 |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200` 秒 | 等待沙箱创建就绪的时限，应不小于 gateway finalize 时限 |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | 下发给沙箱的运行时包，服务端镜像已内置；直接运行二进制时提供实际构建路径 |
-| `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<PORT>` | 沙箱回连 MCP 和下载运行时/配置包的 API 基址。远程部署需设置沙箱内可达的地址 |
+| `GRASP_MCP_LISTEN` | `:8094` | 独立的 Runner HTTP 监听，修改后重启 |
+| `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Runner 可达的受限 HTTP(S) 源地址。留空使用独立监听端口。启动包由本池 Gateway 交付 |
 | `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有业务文件共享的 S3 兼容桶 |
 
 > 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由平台凭据页面管理。
@@ -181,7 +182,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 
 产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
 
-容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Runner 创建独立的数据库和账号。
+容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Gateway 创建独立的数据库和账号。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
 - 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
@@ -198,10 +199,10 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 配置结构(YAML 键):
 
 ```yaml
-server: { port, mcp_advertise }
+server: { port, mcp_listen, mcp_advertise }
 database: { driver, path, dsn }
 storage: { s3, max_file_bytes }
-sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
+sandbox: { runners, default_pool, env, chat_idle_timeout_seconds, ... }
 ```
 
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走
@@ -209,7 +210,7 @@ sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 
 环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB_DSN`、
 `GRASP_STORAGE_S3_BUCKET`、`GRASP_MCP_ADVERTISE`、
-`GRASP_SANDBOX_RUNNERS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
+`GRASP_SANDBOX_POOLS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 
 > **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
 
@@ -256,9 +257,9 @@ CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎
 
 产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。会话在准备附件或交接任务时，只占用自己的队列锁。项目沙箱的启动和恢复另有独立的保护。
 
-MCP 的 `workspace_create` 创建任务的默认工作区。`agent_handoff` 接收 `agentName`、`prompt`、可选的 `requestId` 和 `workspaceMode`。默认 `inherit` 沿用发起会话正在使用的目录。`isolated` 需要额外的 `workspace_create` 权限，在同一任务下复制当前工作文件。交接不能指定已有的目标目录。
+`agent_handoff` 接收 `prompt` 和可选的 `requestId`。传入 `targetSessionId` 时，任务进入本人同项目内另一会话的队列。传入 `agentName` 时，新建会话。两种参数互斥。只有新建会话接受 `workspaceMode`，默认 `inherit` 沿用发起会话的目录。`isolated` 需要额外的 `workspace_create` 权限，在同一任务下复制当前工作文件。
 
-接手助手只收到明确提供的任务说明，最多 2048 个字符。消息入队后立即返回 `targetSessionId`，无须等待执行结束。用户可以从通知打开新会话并停止执行。结果只保留在新会话中。
+任务说明最多 2,048 个字符。附带 `artifacts` 还需 `share_artifact` 权限，仅能分享发起会话创建的固定版本。入队后返回 `handoffId`、`targetSessionId` 和 `status`。重试须沿用原请求号和参数。用户可以打开目标会话查看结果或停止执行。
 
 ## Git 接入
 

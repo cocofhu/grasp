@@ -4,8 +4,9 @@ package routes
 import (
 	"github.com/gin-gonic/gin"
 
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
-	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
+	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 )
 
 type Groups interface {
@@ -22,8 +23,9 @@ type ActivityHandlers interface {
 	GetConversationEnv(*gin.Context)
 	GetConversationResources(*gin.Context)
 	GetConversationTaskInfo(*gin.Context)
-	ReportingRouteConfig() reportinghttp.Config
-	NotificationRouteConfig() notificationhttp.Config
+	WriteStatsError(*gin.Context, error)
+	AuthenticatedUsername(*gin.Context) (string, bool)
+	APIErrorWriter() func(*gin.Context, error)
 }
 
 type SessionHandlers interface {
@@ -41,10 +43,17 @@ type Handlers interface {
 	SessionHandlers
 }
 
-func Mount(g Groups, h Handlers) {
-	api, session, conversationEmbed := g.Authenticated(), g.SessionAPI(), g.EmbeddedSession()
-	reportinghttp.Register(api, h.ReportingRouteConfig())
-	notificationhttp.Register(api, h.NotificationRouteConfig())
+type Inputs struct {
+	PlatformStatus statusapi.Reader
+	Notifications  notificationapi.Service `cap:"conversation.notifications"`
+}
+
+func Mount(g Groups, h Handlers, in Inputs) {
+	api, session := g.Authenticated(), g.SessionAPI()
+	api.GET("/stats/platform-status", platformStatus(in.PlatformStatus, h.WriteStatsError))
+	notificationhttp.Register(api, notificationhttp.Config{
+		Service: in.Notifications, Username: h.AuthenticatedUsername, WriteError: h.APIErrorWriter(),
+	})
 	api.GET("/conversations", h.ListConversations)
 	api.POST("/conversations", h.CreateConversation)
 	session.GET("", h.GetConversation)
@@ -54,7 +63,9 @@ func Mount(g Groups, h Handlers) {
 	session.GET("/resources", h.GetConversationResources)
 	session.GET("/task-info", h.GetConversationTaskInfo)
 	session.GET("/env", h.GetConversationEnv)
-	conversationEmbed.GET("", h.GetConversation)
-	conversationEmbed.GET("/messages", h.ListConversationMessages)
-	conversationEmbed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
+	if embed := g.EmbeddedSession(); embed != nil {
+		embed.GET("", h.GetConversation)
+		embed.GET("/messages", h.ListConversationMessages)
+		embed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
+	}
 }

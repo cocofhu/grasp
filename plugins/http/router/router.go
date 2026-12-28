@@ -19,7 +19,7 @@ import (
 
 // Router uses the typed services from this installation for all requests.
 func (inputs RouteInputs) Router(h *handlers.Handlers, trustedProxies []string) http.Handler {
-	return h.PreviewExposeRouter(inputs.platform(h, trustedProxies))
+	return h.PreviewRouter(inputs.platform(h, trustedProxies))
 }
 
 func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
@@ -35,7 +35,12 @@ func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string
 
 	groups := mount.Groups{Public: r}
 	groups.API, groups.Conversation = registerSessionAPI(r, h)
-	groups.Embed = registerMCPAndEmbedRoutes(r, h)
+	registerMCPRoutes(r, h)
+	if embedEnabled && h.Embed != nil {
+		groups.Drawer = h.Embed
+		groups.Embed = r.Group("/embed-api/conversations/:sessionId", h.Embed.Authorize)
+		r.GET("/embed-api/conversations/:sessionId/chat", h.Embed.Chat)
+	}
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
 	mountRoutes(func(string) mount.Groups { return groups }, h, inputs)
@@ -58,27 +63,13 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) (*gin.RouterGroup, 
 	return api, api.Group("/conversations/:id")
 }
 
-func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
-	// Session-scoped grasp-tool MCP (outside /api): the in-container
-	// Cursor agent connects here via host.docker.internal with a per-session
-	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
-	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
-	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
-	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
-	r.GET("/mcp/sessions/:sessionId/embed-origin", h.MCPEmbedOrigin)
+const sessionMCP = "/mcp/sessions/:sessionId"
 
-	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
-	// no cf_session, which a cross-site iframe never carries). The ticket is
-	// exchanged for a bearer scoped to the drawer's conversation.
-	r.GET("/embed/sessions/:sessionId/chat", h.EmbedChatPage)
-	r.GET("/embed/sessions/:sessionId/image", h.EmbedChatPage)
-	r.GET("/embed/sessions/:sessionId/demo", h.EmbedChatPage)
-	r.POST("/embed-api/session", h.RedeemEmbedSession)
-	r.GET("/embed-api/origin/:sessionId", h.EmbedTicketOrigin)
-	r.GET("/embed-api/conversations/:sessionId/chat", h.ConversationEmbedChat)
-	conversationEmbed := r.Group("/embed-api/conversations/:sessionId", h.AuthorizeConversationEmbed)
-
-	return conversationEmbed
+func registerMCPRoutes(r *gin.Engine, h *handlers.Handlers) {
+	// Keep the public streamable transport and diagnostic namespaces.
+	r.POST(sessionMCP, h.MCPRPC)
+	r.GET(sessionMCP, h.MCPRPC)
+	r.DELETE(sessionMCP, h.MCPRPC)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
@@ -86,11 +77,6 @@ func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// --run-demo` to exercise the live MCP HTTP control plane.
 	r.POST("/_internal/doctor/sandboxes", h.DoctorSandbox)
 	r.DELETE("/_internal/doctor/sandboxes/:id", h.DoctorSandbox)
-
-	// Pre-start ConfigHome inject for sandbox-gateway (SANDBOX_INJECT). Bearer
-	// token is minted at Create; sandboxes fetch before agent/acp-bridge start.
-	r.GET("/sandbox-inject/:id", h.SandboxInject)
-	r.HEAD("/sandbox-inject/:id", h.SandboxInject)
 
 }
 
@@ -112,11 +98,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// requests cannot carry cf_session; sessionId+port acts as the credential.
 	r.Match(methods, "/preview/:sessionId/:port/*path", h.PreviewProxy)
 
-	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
-	// CDP Pick/navigate control. App ports are pages on this desktop.
-	r.GET("/sandbox-vnc/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxVNC)
-	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
-	r.GET("/sandbox-audio/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxAudio)
 }
 
 // errorLogger centralizes server-side visibility for failed requests. Handlers

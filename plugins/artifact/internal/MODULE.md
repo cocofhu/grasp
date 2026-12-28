@@ -13,6 +13,8 @@ Store chat artifacts and revisions, open files within their authorized scope and
 <!-- BEGIN GENERATED: owned tables -->
 - `Artifact`
 - `ArtifactDelivery`
+- `ArtifactRegistration`
+- `ArtifactShare`
 - `ArtifactVersion`
 <!-- END GENERATED: owned tables -->
 
@@ -26,13 +28,15 @@ Store chat artifacts and revisions, open files within their authorized scope and
 - `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
-See the [module manifest](../architecture.json) for the dependencies. [Artifact names](../../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](app/file_revisions.go) owns the storage operations for saving and opening a version. The [HTTP handler](../../http/handlers/serve_artifact_file.go) serves the selected revision. [File delivery](delivery/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+See the [module manifest](../architecture.json) for the dependencies. [Artifact names](../../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](app/file_revisions.go) owns the storage operations for saving and opening a version. The [file response handler](../httpapi/file.go) serves the revision authorized by the catalog or reference route. [File delivery](delivery/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
 
 ## Invariants
 
-The MCP namespace is the session ID. The catalog and reference picker join the scoped ID and title relation supplied by Conversation in the caller’s transaction. The same relation limits counts, page selection, group expansion and individual ownership checks. File exports resolve relative paths from the active workspace.
+The MCP namespace is the session ID. The catalog and reference picker join the scoped ID and title relation supplied by Conversation in the caller’s transaction. The same relation limits counts, page selection, group expansion and individual ownership checks. The Runner opens paths under the bound Chat workspace. The Server accepts the resulting manifest and stream only on the Runner listener.
 
-An artifact retains its ID across revisions. Saving a file locks its owning conversation before reading and updating the named record. The delivery transaction inserts a revision receipt and appends it to the originating reply together. A duplicate delivery returns the existing receipt.
+An artifact retains its ID across revisions. A preview pin selects an ID in the active chat and optionally a fixed revision. It creates no delivery and leaves the app registration unchanged. Saving a file locks its owning conversation before reading and updating the named record. Registration commits the revision and its receipt before delivery. Both receipts use the session, turn and operation ID. Delivery appends the exact revision and commits its receipt in the same transaction. A retry returns the original attachment and caption. A conflicting revision fails. Under the session lock each step checks the other receipt so a switch between input forms cannot repurpose an operation.
+
+Direct shares are keyed by tenant, recipient, artifact ID and positive revision. The source and recipient must belong to the same user and project. The creator Chat is retained when a revision is archived. Incoming shares do not confer ownership. A user reference is independently authorized by its publication in the current conversation context. Session reads resolve the union on each request. The grid and `list_artifacts` merge origins by ID and revision before filtering and keyset pagination. The tool includes the reference source only when the current invocation has `read_reference`. The web reader resolves published references independently. A reference alone supports retrieval by its original handle. It does not confer a direct tool grant or access to the producer's other revisions.
 
 ## In-process state
 

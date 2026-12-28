@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
@@ -20,7 +22,18 @@ func NewDeliveryReceipt(db database.Handle, row *artifactschema.ArtifactDelivery
 }
 
 func (r *DeliveryReceipt) InsertDelivery(ctx context.Context) (bool, error) {
-	result := r.db.For(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(r.row)
+	// LockReply already holds the session lock shared with registration.
+	// An ID-only retry cannot replace a pending upload with another revision.
+	db := r.db.For(ctx)
+	var registered artifactschema.ArtifactRegistration
+	err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Select("artifact_id", "revision").Where("id = ?", r.row.ID).Take(&registered).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, err
+	}
+	if err == nil && (registered.ArtifactID != r.row.ArtifactID || registered.Revision != r.row.Revision) {
+		return false, errors.New("operation registered a different revision")
+	}
+	result := db.Clauses(clause.OnConflict{DoNothing: true}).Create(r.row)
 	if result.Error != nil {
 		return false, result.Error
 	}

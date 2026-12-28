@@ -5,10 +5,8 @@ import { createI18n } from 'vue-i18n'
 import ConversationToolbarWidgets from '../components/chat/ConversationToolbarWidgets.vue'
 import { sandboxInfoToolbarEntry } from '@plugins/sandbox/web/contracts/sandboxInfoToolbar'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
-import { api as identityApi } from '@plugins/identity/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { featureHttp } from '@/plugins/api/index'
-import { resetSSHGatewayForTest } from '@plugins/identity/web/contracts/useSSHGateway'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { ConversationToolbarContext } from './conversationToolbarRegistry'
@@ -29,7 +27,6 @@ function render(context: ConversationToolbarContext) {
 
 afterEach(() => {
   document.body.replaceChildren()
-  resetSSHGatewayForTest()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -61,7 +58,6 @@ describe('conversation toolbar registrations', () => {
 
   it('stops the sandbox refresh timer and aborts pending details when unmounted', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    vi.spyOn(identityApi, 'sshGateway').mockResolvedValue({ enabled: false })
     const loadDetails = vi.spyOn(conversationApi, 'getConversationTaskInfo').mockReturnValue(new Promise(() => {}))
     const refresh = vi.fn()
     const wrapper = render({

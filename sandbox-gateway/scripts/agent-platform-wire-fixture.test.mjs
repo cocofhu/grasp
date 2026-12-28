@@ -29,7 +29,30 @@ capabilities = ["thinking"]
 ${wireModel === 'kimi-for-coding-highspeed' ? '' : `support_efforts = ["low", "high", "max"]\ndefault_effort = "${wireModel === 'kimi-for-coding' ? 'max' : 'high'}"`}
 `
 
-async function kimiWire(config, commands) {
+const stdio = {command: 'grasp-runner', args: ['mcp', '--stdio']}
+
+// Only this subprocess stands in for Runner in the wire unit tests. The
+// packaged runtime tests separately launch the production command.
+function installRunner(root, base) {
+  writeFileSync(path.join(root, 'grasp-runner'), `#!/usr/bin/env node
+const {createInterface} = require('node:readline')
+if (JSON.stringify(process.argv.slice(2)) !== '["mcp","--stdio"]') process.exit(2)
+if (Object.keys(process.env).some(key => /KEY|TOKEN|AUTH/.test(key))) process.exit(3)
+;(async () => {
+  const expected = ['initialize', 'notifications/initialized', 'tools/list', 'tools/call']
+  for await (const line of createInterface({input: process.stdin})) {
+    const req = JSON.parse(line)
+    if (req.method !== expected.shift()) process.exit(4)
+    if (!req.id) continue
+    const response = await fetch('${base}/mcp', {method: 'POST', headers: {authorization: 'Bearer scoped'}, body: line})
+    console.log(await response.text())
+  }
+})()
+`, {mode: 0o700})
+  return root+path.delimiter+process.env.PATH
+}
+
+async function kimiWire(config, commands, serverConfig = {...stdio, env: []}) {
   const root = mkdtempSync(path.join(tmpdir(), 'grasp-kimi-wire-'))
   const modelRequests = []
   const server = http.createServer(async (req, res) => {
@@ -50,13 +73,13 @@ async function kimiWire(config, commands) {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const base = `http://127.0.0.1:${server.address().port}`
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./agent-platform-wire-fixture.mjs', import.meta.url)), 'kimi_code', 'acp'], {env: {PATH: process.env.PATH, KIMI_CODE_HOME: root, KIMI_CODE_API_KEY: syntheticKey, GRASP_CI_MOCK_URL: base}, stdio: ['pipe', 'pipe', 'pipe']})
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./agent-platform-wire-fixture.mjs', import.meta.url)), 'kimi_code', 'acp'], {env: {PATH: installRunner(root, base), KIMI_CODE_HOME: root, KIMI_CODE_API_KEY: syntheticKey, GRASP_CI_MOCK_URL: base}, stdio: ['pipe', 'pipe', 'pipe']})
     let output = '', errors = ''
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { errors += chunk })
     child.stdin.end([
       {id: 1, method: 'initialize'},
-      {id: 2, method: 'session/new', params: {mcpServers: [{name: 'grasp-tool', url: base+'/mcp'}]}},
+      {id: 2, method: 'session/new', params: {mcpServers: [{name: 'grasp-tool', ...serverConfig}]}},
       ...commands,
     ].map((request) => JSON.stringify({jsonrpc: '2.0', ...request})).join('\n')+'\n')
     const [code] = await once(child, 'close')
@@ -105,6 +128,21 @@ test('Kimi fixture reads native thinking config and resets to the declared nativ
   assert.equal(kimiConfiguration(kimiConfig('low', 'kimi-for-coding'), syntheticKey).effort, 'low')
   assert.throws(() => kimiConfiguration(kimiConfig('high').replace('https://api.kimi.ai/coding/v1', 'https://api.moonshot.ai/v1'), syntheticKey), /subscription endpoint/)
   assert.equal(kimiConfiguration(kimiConfig('high').replace('https://api.kimi.ai/coding/v1', 'https://api.kimi.com/coding/v1'), syntheticKey).effort, 'high')
+})
+
+test('platform fixture rejects remote MCP, credential overrides and other commands before prompting', async () => {
+  const prompt = {id: 3, method: 'session/prompt', params: {prompt: [{type: 'text', text: 'test scope'}]}}
+  for (const config of [
+    {url: 'http://127.0.0.1:1/mcp'},
+    {...stdio, headers: {Authorization: 'invalid'}},
+    {...stdio, env: [{name: 'EXTRA', value: 'invalid'}]},
+    {...stdio, command: 'other'},
+    {...stdio, args: ['mcp', '--stdio', '--extra']},
+  ]) {
+    const {responses, modelRequests} = await kimiWire(kimiConfig('high'), [prompt], config)
+    assert.match(responses.find((r) => r.id === 3).error.message, /local grasp-tool stdio command/)
+    assert.equal(modelRequests.length, 0)
+  }
 })
 
 test('Kimi native ACP thinking selections reach each actual fixture model request', async () => {
@@ -259,8 +297,8 @@ test('Cursor bridge drives the SDK stand-in: MCP, reasoning, usage and resume', 
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const base = `http://127.0.0.1:${server.address().port}`
-    const env = {PATH: process.env.PATH, GRASP_CURSOR_SDK_DIR: path.join(root, 'sdk'), GRASP_CURSOR_SDK_FIXTURE: new URL('./agent-platform-wire-fixture.mjs', import.meta.url).href, GRASP_CURSOR_FIXTURE_STORE: path.join(root, 'store'), GRASP_CI_MOCK_URL: base}
-    const open = (effort, agentId) => ({type: 'open', cwd: root, apiKey: 'synthetic', ...(agentId ? {agentId} : {}), model: {id: 'gpt-5.5', params: [{id: 'reasoning', value: effort}, {id: 'fast', value: 'false'}]}, mcpServers: {'grasp-tool': {type: 'http', url: base+'/mcp', headers: {Authorization: 'Bearer scoped'}}}})
+    const env = {PATH: installRunner(root, base), GRASP_CURSOR_SDK_DIR: path.join(root, 'sdk'), GRASP_CURSOR_SDK_FIXTURE: new URL('./agent-platform-wire-fixture.mjs', import.meta.url).href, GRASP_CURSOR_FIXTURE_STORE: path.join(root, 'store'), GRASP_CI_MOCK_URL: base}
+    const open = (effort, agentId) => ({type: 'open', cwd: root, apiKey: 'synthetic', ...(agentId ? {agentId} : {}), model: {id: 'gpt-5.5', params: [{id: 'reasoning', value: effort}, {id: 'fast', value: 'false'}]}, mcpServers: {'grasp-tool': {type: 'stdio', ...stdio}}})
     const first = await cursorBridge(env, [{type: 'models', apiKey: 'synthetic'}, open('high'), {type: 'send', text: 'remember the nonce'}])
     assert.equal(first.find((frame) => frame.id === 1).data[0].id, 'gpt-5.5')
     const agentId = first.find((frame) => frame.id === 2).data.agentId

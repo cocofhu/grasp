@@ -25,10 +25,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // waitSandbox blocks until the session's sandbox is running. A failed wake is
@@ -100,10 +100,13 @@ func conversationSandboxSessionError(row *conversationapi.Session) error {
 	return nil
 }
 
-// execute runs one queued turn on the turnqueue worker: save the user
+// execute runs one queued turn on the turnqueue worker: publish the user
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
+	if q.ConfirmOnly {
+		return false, c.confirmResult(ctx, q)
+	}
 	if q.PendingResult != nil {
 		err := c.commitResult(ctx, q, q.ResumeStartedAt, *q.PendingResult)
 		return ctx.Err() != nil, err
@@ -142,6 +145,10 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
+	// Keep the dispatch identity on this execution's copy. Queue readers
+	// can still be inspecting the original admission while the worker binds.
+	working := *q
+	q = &working
 	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
@@ -151,10 +158,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			var row conversationturn.SavedUser
 			err := c.retryTurnStore(ctx, q, func() error {
 				var err error
-				row, err = c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
-					Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
-					References: q.References,
-				}, started, c.svc.References.Pin)
+				row, err = c.svc.SaveUserMessage(c.id, userInput(q), started, c.svc.References.Pin)
 				return err
 			})
 			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
@@ -174,22 +178,9 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				in.Err = c.svc.ClaimRestoredContext(c.id, prep.row.ContextID, q.ID, q.Claim)
 			}
 			if in.Err == nil {
-				// Preparation can outlive our controller. Verify ownership before
-				// every dispatch and clear the preparation marker in the same edit.
-				dispatch := q.Dispatched()
-				dispatch.Execution = prep.execution
-				check := func() error {
-					if err := c.svc.authorize(ctx, prep.row.UserID); err != nil {
-						return err
-					}
-					return c.sess.CheckpointActive(&dispatch)
-				}
-				in.Err = check()
+				ctx, in.Err = c.prepareDispatch(ctx, q, prep)
 				if in.Err == nil {
-					var epoch int64
-					epoch, in.Err = c.svc.runtime.PendingStore().ActiveEpoch(ctx, c.id, q.ID, q.Claim)
-					ctx = gateway.WithExecution(ctx, q.ID, epoch)
-					ctx = gateway.WithDispatchCheck(ctx, check)
+					ctx = c.turnStream(ctx, q.ID, 0, nil)
 				}
 			}
 			out := c.runAgent(ctx, prep, in)
@@ -222,7 +213,7 @@ func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, 
 func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn, started time.Time, result conversationturn.TurnResult) error {
 	result.Claim = q.Claim
 	checkpointed := q.PendingResult != nil
-	return c.retryTurnStore(ctx, q, func() error {
+	err := c.retryTurnStore(ctx, q, func() error {
 		err := c.svc.SaveTurnResult(c.id, q.ID, started, result, c.svc.deliveredTurnFiles)
 		if err == nil || retiredWorker(err) || checkpointed || ctx.Err() != nil {
 			return err
@@ -236,6 +227,10 @@ func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn
 		checkpointed = true
 		return err
 	})
+	if err != nil || q.WorkerGeneration == "" || gateway.FinalPosition(q.ID, result.Events) == 0 {
+		return err
+	}
+	return c.confirmResult(ctx, q)
 }
 
 func (c *conversationChat) settleLostTurn(ctx context.Context, q *conversationTurn) error {
@@ -318,6 +313,7 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 // resumeTurn observes one durable operation on the existing bridge. It must
 // never rebuild the prompt, write another input or configure a new provider.
 func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
+	var disconnected time.Time
 	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
 		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return false, turnqueue.ErrQueueReplaced
@@ -325,6 +321,9 @@ func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) 
 		stopped, err := c.observeTurn(ctx, q)
 		if !retryObservation(err) {
 			return stopped, err
+		}
+		if observationExpired(&disconnected) {
+			return false, messageapi.ErrExecutionLost
 		}
 		log.Warn().Err(err).Str("session", c.id).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
 		// A cancellation whose acknowledgement was lost remains pending.
@@ -354,7 +353,11 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	ctx = gateway.WithExecution(ctx, q.ID, epoch)
+	ctx = gateway.WithTurnOrigin(ctx, q.WorkerChatID, q.RuntimeBinding, q.WorkerGeneration)
 	if row.Status != sessionstate.Running || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
+		if q.WorkerGeneration != "" {
+			return false, gateway.ErrResumePending
+		}
 		return true, c.settleLostTurn(ctx, q)
 	}
 	applied := *row
@@ -370,10 +373,6 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	}
 	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: &applied, resumeID: q.ID, execution: execution}
 	c.mu.Lock()
-	c.acpPosition = 0
-	c.acpPending = nil
-	c.reply = gateway.Reply{}
-	c.events = acpchunk.EventLog{}
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
 	in := conversationops.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
@@ -384,6 +383,10 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if q.CancelOnResume || ctx.Err() != nil {
 		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
 	}
+	observing, err = c.resumeStream(observing, q.ID)
+	if err != nil {
+		return false, errors.Join(gateway.ErrResumePending, err)
+	}
 	out := c.runAgent(observing, prep, in)
 	if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 		return false, turnqueue.ErrQueueReplaced
@@ -391,7 +394,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if retryObservation(out.Err) {
 		return false, out.Err
 	}
-	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
+	if errors.Is(out.Err, gateway.ErrTurnNotAdmitted) {
 		return true, c.settleLostTurn(ctx, q)
 	}
 	// Reuse the original baseline only when the operation is terminal.
@@ -402,7 +405,10 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
-	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
+	if errors.Is(out.Err, gateway.ErrWorkerLost) {
+		out.Status = messageapi.ConversationMessageStatusStopped
+		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusWorkerLost, nil)
+	} else if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = messageapi.ConversationMessageStatusStopped
 		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusTurnStopped, nil)
 	}
@@ -491,6 +497,13 @@ func (s projectBackend) Run(ctx context.Context, _ uint, row *conversationapi.Se
 
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
 	s := c.svc
+	actions := c.actions(ctx, prep.resumeID != "")
+	event := c.onAcp
+	if actions != nil {
+		c.stream.PrepareAcp(actions.prepare)
+		defer c.stream.PrepareAcp(nil)
+		event = func(raw json.RawMessage) { actions.observe(ctx, raw) }
+	}
 	chat := func(ctx context.Context, id uint, prompt string, images []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 		// Input construction, baseline capture and dispatch checks still belong
 		// to preparation. An interrupting steer must not discard this prompt.
@@ -500,11 +513,17 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			if err != nil {
 				return nil, nil, err
 			}
-			return s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+			report, err := s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, event)
+			if report == nil {
+				return nil, nil, err
+			}
+			// A stopped or failed operation may still have consumed tokens.
+			s.usage.Report(ctx, *report)
+			return report.Usage, report.ByModel, err
 		}
-		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, c.onAcp)
+		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, event)
 	}
-	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
+	out := conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
 		Chat: chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
@@ -515,4 +534,6 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		},
 		FailureText: func(err error) string { return agentloopmsg.StoredFailureText(i18n.EN, err) },
 	})
+	actions.reconcile(ctx, prep, &out)
+	return out
 }

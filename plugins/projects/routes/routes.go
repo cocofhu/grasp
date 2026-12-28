@@ -13,7 +13,7 @@ type Groups interface {
 }
 type Handlers interface {
 	RegisterProjects(gin.IRoutes)
-	RepositoryRoutes() repositoryhttp.Config
+	RepositoryTransport() repositoryhttp.Transport
 }
 type Inputs struct {
 	Repositories repositoryapi.Repositories `cap:"projects.repositories"`
@@ -22,10 +22,7 @@ type Inputs struct {
 func Mount(g Groups, h Handlers, in Inputs) {
 	api := g.Authenticated()
 	h.RegisterProjects(api)
-	catalog := h.RepositoryRoutes()
-	if in.Repositories != nil {
-		catalog.Repositories = func() repositoryapi.Repositories { return in.Repositories }
-	}
+	catalog := repositoryhttp.Handlers{Repositories: in.Repositories, Transport: h.RepositoryTransport()}
 	api.GET("/repositories", catalog.ListRepositories)
 	api.POST("/repositories", catalog.CreateRepository)
 	api.GET("/repositories/:id", catalog.GetRepository)

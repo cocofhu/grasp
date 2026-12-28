@@ -172,7 +172,6 @@ describe('api req helpers', () => {
     })
     await expect(conversationApi.deletePreviewIssue('r1', 'i1')).resolves.toEqual({ status: 'ok' })
     await expect(identityApi.health()).resolves.toMatchObject({ ready: true })
-    expect(sandboxApi.sandboxVncWsUrl(3)).toMatch(/\/sandbox-vnc\/3\/ws$/)
 
     await expect(identityApi.getSettings()).resolves.toEqual({ items: [] })
     await expect(identityApi.updateSettings({ a: 1 })).resolves.toEqual({ items: [] })

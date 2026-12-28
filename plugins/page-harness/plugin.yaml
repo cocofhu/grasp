@@ -3,7 +3,21 @@ version: 1.0.0
 description: Element picking and the embedded chat drawer in HTML previews.
 server: true
 exports: [page-harness]
-requires: [http]
+requires: [http, storage]
+imports: [identity, agent-loop]
+extension: true
+parts: [embed]
+schemas: [plugins/page-harness/embed]
+tables:
+  - embed_sessions
+  - embed_tickets
 mount: true
 routes:
   - GET /preview-pick.js
+  - POST /api/conversations/:id/embed-ticket
+  - GET /embed/sessions/:sessionId/chat
+  - GET /embed/sessions/:sessionId/image
+  - GET /embed/sessions/:sessionId/demo
+  - POST /embed-api/session
+  - GET /embed-api/origin/:sessionId
+  - GET /mcp/sessions/:sessionId/embed-origin

@@ -1,4 +1,5 @@
 {
+  "artifact_invalid": "the referenced artifact is unavailable",
   "artifact_deleted": "- {{.ID}}  Artifact \"{{.Title}}\" ⚠ was deleted and cannot be read\n",
   "artifact_entry": "- {{.ID}}  Artifact \"{{.Title}}\" (v{{.Revision}}): {{.Tool}}\n",
   "artifact_missing": "the referenced artifact or revision was deleted or is unavailable",

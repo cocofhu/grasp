@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -25,11 +26,11 @@ import (
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 // The observer cannot start a prompt. Holding the bridge open lets the test
@@ -41,28 +42,37 @@ type recoveringGuest struct {
 	result  error
 }
 
-func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	if g.result == nil {
-		on(conversationChunk("g-"+turnID, "agent_message_chunk", "recovered"))
+		on(conversationChunk(gateway.TurnOperation(turnID), "agent_message_chunk", "recovered"))
 	}
-	g.entered <- row.ChatID + "/" + turnID
+	return g.wait(ctx, row.ChatID, turnID)
+}
+
+func (g *recoveringGuest) wait(ctx context.Context, chatID, turnID string) (*usageinput.Report, error) {
+	g.entered <- chatID + "/" + turnID
 	select {
 	case <-ctx.Done():
-		return nil, nil, ctx.Err()
+		return nil, ctx.Err()
 	case <-g.proceed:
-		return nil, nil, g.result
+		return nil, g.result
 	}
 }
 
 func savedGuestOperation(t *testing.T, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
-	old, sbx, _, db := newConversationFixture(t, 0, 3)
+	return savedGuestOnDB(t, newTestDB(t), result, reset)
+}
+
+func savedGuestOnDB(t *testing.T, db *gorm.DB, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
+	t.Helper()
+	old, sbx, _, _, _ := openConversationFixture(t, db, 0, 3, nil)
 	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
-		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: sessionstate.Running,
+		SandboxID: guest.ID, ChatID: "chat", Status: sessionstate.Running,
 		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
 	if err := db.Create(&row).Error; err != nil {
@@ -92,7 +102,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 
 func TestRecoveredGuestOperation(t *testing.T) {
 	t.Run("live", func(t *testing.T) { checkRecoveredGuest(t, nil) })
-	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, gateway.ErrTurnUnavailable) })
+	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, gateway.ErrTurnNotAdmitted) })
 }
 
 func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
@@ -100,7 +110,7 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
 	var problem *apperr.Error
-	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != conversationcodes.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); !errors.As(err, &problem) || problem.Code != conversationcodes.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
 		t.Fatalf("expected a retryable recovery error, got %v", err)
 	}
 	if pending, started := pendingTurnCount(t, s, row.ID); pending != 1 || started != 1 {
@@ -115,7 +125,7 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not reattach")
 	}
-	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Status != 503 {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); !errors.As(err, &problem) || problem.Status != 503 {
 		t.Fatalf("observer without an attached operation accepted cancellation: %v", err)
 	}
 	if n, started := pendingTurnCount(t, s, row.ID); n != 1 || started != 1 {
@@ -144,7 +154,8 @@ func checkRecoveredGuest(t *testing.T, result error) {
 	}
 	checkRecoveredScope(t, svc, row, result == nil)
 	unblock()
-	waitFor(t, "resumed chat completion", func() bool { return svc.lookup(row.ID).sess.Ready() })
+	// CurrentConversationTurn reads the durable queue. Wait for the terminal save.
+	waitFor(t, "resumed chat completion", svc.findQueue(row.ID).Idle)
 	if start, err := svc.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn remained resumable: %v %v", start, err)
 	}
@@ -213,8 +224,8 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 		{"new", messageapi.ContextCommandNew, false, nil, ""},
 		{"compact", messageapi.ContextCommandCompact, false, nil, ""},
 		{"restored", messageapi.ContextRestore, false, nil, ""},
-		{"restore retry", messageapi.ContextRestore, false, gateway.ErrTurnUnavailable, messageapi.ContextRestore},
-		{"failed", messageapi.ContextCommandCompact, false, gateway.ErrTurnUnavailable, messageapi.ContextCommandCompact},
+		{"restore retry", messageapi.ContextRestore, false, gateway.ErrTurnNotAdmitted, messageapi.ContextRestore},
+		{"failed", messageapi.ContextCommandCompact, false, gateway.ErrTurnNotAdmitted, messageapi.ContextCommandCompact},
 		{"newer compact", messageapi.ContextCommandCompact, true, nil, messageapi.ContextCommandCompact},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -249,27 +260,6 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 	}
 }
 
-type retryGuest struct {
-	*recoveringGuest
-	attempts int
-	partial  bool
-	copies   int
-}
-
-func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
-	g.attempts++
-	for i := 1; i < g.copies; i++ {
-		on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
-	}
-	if g.attempts == 1 {
-		if g.partial {
-			on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
-		}
-		return nil, nil, gateway.ErrConnClosed
-	}
-	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
-}
-
 func TestResumeRetriesWithSameOperation(t *testing.T) {
 	t.Run("begin insert failed", func(t *testing.T) { checkRetryOutput(t, true, -1) })
 	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false, 0) })
@@ -278,7 +268,7 @@ func TestResumeRetriesWithSameOperation(t *testing.T) {
 	t.Run("middle insert failed", func(t *testing.T) { checkRetryOutput(t, true, 2) })
 }
 
-func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
+func failRetryFrame(t *testing.T, db *gorm.DB, failAt, copies int) func() int {
 	t.Helper()
 	attempts := 0
 	if failAt != 0 {
@@ -293,7 +283,8 @@ func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
 					_ = tx.AddError(errors.New("transient begin failure"))
 				}
 			}
-			if failAt > 0 && bytes.Contains(frame.Body, []byte("recovered")) {
+			var ev turnqueue.Event
+			if failAt > 0 && json.Unmarshal(frame.Body, &ev) == nil && ev.Delta && ev.Position <= copies {
 				attempts++
 				if attempts == failAt {
 					_ = tx.AddError(errors.New("transient insert failure"))
@@ -308,13 +299,18 @@ func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
 }
 
 func checkRetryOutput(t *testing.T, partial bool, failAt int) {
-	s, row, g := savedGuestOperation(t, nil, "")
+	open := newTestDB
+	if os.Getenv("TEST_POSTGRES_DSN") != "" {
+		open = streamDB
+	}
+	s, row, g := savedGuestOnDB(t, open(t), nil, "")
+	shared := enableRetryDeltas(t, s)
 	copies := 1
 	if failAt == 2 {
 		copies = 3
 	}
-	frameAttempts := failRetryFrame(t, s.db, failAt)
-	guest := &retryGuest{recoveringGuest: g, partial: partial, copies: copies}
+	frameAttempts := failRetryFrame(t, s.db, failAt, copies)
+	guest := &retryGuest{recoveringGuest: g, addr: retryEndpoint(t, partial, failAt, copies)}
 	s.env = guest
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
@@ -333,8 +329,11 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || start.IsZero() {
 		t.Fatalf("premature settlement: %v %v", start, err)
 	}
-	peer := turnqueue.NewStream(32)
-	peer.Bind(s.runtime.PendingStore(), row.ID)
+	peer := s.lookup(row.ID).stream
+	if shared {
+		peer = turnqueue.NewStream(32)
+		peer.Bind(s.runtime.PendingStore(), row.ID)
+	}
 	if err := peer.CatchUp(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -374,15 +373,15 @@ func (g *lostCancelAckGuest) ObservingTurn(sessionID, turnID string) bool {
 	return g.sessionID == sessionID && turnID == "request"
 }
 
-func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	if g.first {
 		g.first = false
 		g.entered <- id
 		select {
 		case <-ctx.Done():
-			return nil, nil, gateway.ErrResumePending
+			return nil, gateway.ErrResumePending
 		case <-g.proceed:
-			return nil, nil, gateway.ErrTurnUnavailable
+			return nil, gateway.ErrTurnNotAdmitted
 		}
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
@@ -396,7 +395,7 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	s.RestoreQueuedTurns()
 	waitFor(t, "operation attached", func() bool { return len(g.entered) == 1 })
 	<-g.entered
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "observer reconnected after lost ack", func() bool { return len(g.entered) == 1 })

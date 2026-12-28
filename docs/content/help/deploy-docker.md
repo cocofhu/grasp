@@ -7,7 +7,7 @@ order: 16
 keywords: [Docker, Compose, compose.release.yaml, docker.sock, DinD, host 网络, 部署, 网关, production.env]
 ---
 
-![动画：在仓库外写好 production.env，用同一组 Compose 参数校验、拉取并启动，健康检查通过；Grasp 与 Docker 网关同机 host 网络，网关经 docker.sock 创建沙箱容器；最后逐项验收终端、文件、Agent 往返、IDE、预览和 noVNC。](/assets/help/video/deploy-docker-zh.mp4)
+![生成 Gateway 证书，校验并启动 Compose 服务。沙箱内的 Runner 连到 Gateway 的 18443 端口。打开会话检查终端、文件、Agent、IDE、预览和桌面。](/assets/help/video/deploy-docker-zh.mp4)
 
 Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，沙箱作为容器运行在宿主机 Docker 引擎上。如只需本机体验，请直接参考[快速开始](/guide/quick-start/)；下文为共享或生产环境的完整部署步骤。
 
@@ -17,7 +17,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
-- Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
+- Server 在 8080 提供网页和 API。Gateway 在 18443 接收本池 Runner 的 WSS 登记。
 - 网关挂载 `/var/run/docker.sock`，沙箱以 `privileged` 权限运行以支持 Docker-in-Docker。由于 Docker socket 权限等同宿主机管理员，该主机仅应运行受信任的工作负载。
 
 ## 1. 准备部署配置 {#config}
@@ -35,7 +35,7 @@ umask 077
 首次部署时生成网关 API Key 与凭据加密主密钥。`GRASP_SECRETS_KEY` 一经设定切勿更换，否则已保存的凭据将无法解密：
 
 ```bash
-openssl rand -hex 32       # GRASP_RUNNER_SECRET
+openssl rand -hex 32       # GRASP_GATEWAY_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY
 ```
 
@@ -46,8 +46,8 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_LINK_TLS_PORT=18443
-GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+SBGW_RUNNER_PORT=18443
+GRASP_GATEWAY_SECRET=REPLACE_WITH_GENERATED_GATEWAY_SECRET
 GRASP_STORAGE_S3_BUCKET=grasp
 GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
@@ -55,7 +55,8 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
-GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
+GRASP_MCP_LISTEN=:8094
+GRASP_MCP_ADVERTISE=http://10.20.30.10:8094
 ```
 
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `.localdata/secrets/`，供各控制器只读挂载。多个控制器使用同一组密钥。
@@ -70,17 +71,20 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | 配置 | 要求 |
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器访问 Grasp 的对外地址（含协议及非默认端口） |
-| `GRASP_MCP_ADVERTISE` | **沙箱内部**可访问的 Grasp 地址，用于拉取运行时包、调用 MCP 及回连服务；注意容器内的 `127.0.0.1` 指向容器自身 |
-| Runner / Runtime → Server | `https://host.docker.internal:18443` |
+| `GRASP_MCP_LISTEN`、`GRASP_MCP_ADVERTISE` | 独立 HTTP 监听与 Runner 可达的受限源地址。跨信任边界时单独配置 HTTPS 代理。 |
+| Server → Gateway | `http://127.0.0.1:8090` |
+| Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
+| 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
+| Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | 沙箱 → 内网 | 容器 DNS、Docker 网络路由、宿主机转发及目标服务 ACL 均需放行 |
 
-反向代理对外终止 HTTPS 并转发至 `8080`，须保留原始 Host（含端口，如 Nginx 中的 `proxy_set_header Host $http_host`）、透传 WebSocket Upgrade 并调大长连接超时。应用预览通过 `/preview/...` 代理，无需额外配置预览域名。请在宿主机防火墙中限制 `8080` 仅允许反向代理与沙箱回连，切勿向公网暴露 Docker socket、沙箱网关、CDP 或 noVNC 端口。
+反向代理将浏览器 HTTPS 与 WebSocket 流量转至 8080 并保留原始 Host。Runner 只可访问本池 Gateway 和 8094 受限入口。禁止沙箱直连 8080 业务、8090 控制和 8092 包读取端口。不要公开 Docker socket、CDP 或 noVNC。
 
 ## 3. 校验、拉取并启动 {#start}
 
 在仓库根目录使用同一组 Compose 参数执行全部操作：
 
-Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Runner 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
+Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Gateway 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
 
 ```bash
 bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
@@ -88,13 +92,13 @@ grasp_compose=(docker compose --project-name grasp \
   --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
-bash scripts/runner-tls.sh .localdata/link-tls
+bash scripts/runner-tls.sh .localdata/runner-tls
 "${grasp_compose[@]}" pull
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+"${grasp_compose[@]}" exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 服务就绪后签发一次性安装码，在登录页填写安装码、用户名与密码创建首位管理员：
@@ -107,7 +111,7 @@ curl --fail --silent http://127.0.0.1:8080/api/health
 
 ## 4. 部署验证 {#verify}
 
-健康检查仅证明进程存活。请登录 Grasp，配置模型与 Git 凭据，新建测试会话并逐项验证：
+请使用自带 curl 的配套 Gateway 镜像。Compose 通过 `/readyz` 检查网关能否接收新工作。排空期间该端点返回 503，`/healthz` 仍返回 200。请登录 Grasp，配置模型与 Git 凭据，新建测试会话并逐项验证：
 
 - 沙箱顺利启动，终端可正常执行命令，文件在停止并唤醒沙箱后保持完整；
 - Agent 与 MCP 往返调用正常；
@@ -122,9 +126,9 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 现象 | 优先排查 |
 | --- | --- |
-| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
+| Gateway | `GRASP_GATEWAY_SECRET`, `SBGW_RUNNER_PORT`, `tls.crt` |
 | 多人并发登录返回 `429` | `GRASP_TRUSTED_PROXIES` 与代理写入的客户端 IP 头 |
-| 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱至 `GRASP_MCP_ADVERTISE` 的 DNS、路由与 TLS |
+| 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱到 `SBGW_BOOTSTRAP_URL`、Gateway 到 `SBGW_BOOTSTRAP_SOURCE` 的 DNS、路由与 TLS |
 | 页面正常，终端、IDE 或 noVNC 断连 | 反向代理的 WebSocket 透传、长连接超时与 Host 透传 |
 | 应用预览空白 | 沙箱内能否通过 `127.0.0.1` 访问应用、端口是否已登记、前端资源是否采用相对路径 |
 
@@ -132,7 +136,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 内容 | 位置 |
 | --- | --- |
-| Grasp 和 Runner 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
+| Grasp 和 Gateway 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
 | 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
 | 数据库凭据 | 仓库外的 `postgres.env`，脚本启动时位于 `.localdata/` |
 | 密钥与部署参数 | 仓库外的 `production.env` 与覆盖配置文件 |

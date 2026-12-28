@@ -6,7 +6,7 @@
 
 ## 来源如何装配
 
-[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.References` 返回查询和读取服务。生成器把该服务传给 Agent Loop 的 [Bindings.References](../agent-loop/execution/api/bindings.go)，没有启用引用插件时使用[缺省实现](../conversation/records/api/chatref/reference_service.go)。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
+[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.Search` 向 [HTTP 路由](routes/routes.go) 提供候选查询，通过 `Outputs.Reader` 向下载路由和 [MCP 工具](tools/tools.go) 提供已附加引用的读取能力。Agent Loop 的 [Bindings.References](../agent-loop/execution/api/bindings.go) 接收 `Outputs.References`，负责准备、固定和展示引用。未启用插件时，普通会话使用[缺省实现](../conversation/records/api/chatref/reference_service.go)。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
 
 `full` 和 `headless` 包含会话、GitHub 和产物来源，其中 `headless` 不提供浏览器页面。`development` 只保留会话和产物来源。`minimal` 移除整个引用插件。
 
@@ -16,7 +16,11 @@
 - [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 Code Hosting 的 `Outputs.GitHub` 提供的 API 地址，安装该来源时才从 `hostingapi.RepositoryAccess` 绑定 GitHub 选择器。每次请求按当前仓库范围选择凭据。
 - [产物来源](parts/artifact/actions.go)通过 `attachments.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
-候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户，`Outputs.Search` 提供按用户和仓库限定范围的查询接口。只有产物来源入选时才挂载固定版本的下载路由。每个来源可以在一条 `api.Contribution.Help` 中提供双语说明，按安装顺序加入 `read_reference`。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
+会话内和嵌入页面按当前用户与会话范围搜索，发起前按所选仓库搜索。会话候选只匹配本人会话的标题。
+
+每次调用 `read_reference` 或下载时都校验工具授权和会话令牌。[历史查询](../agent-loop/history/internal/app/history.go) 在当前上下文的用户消息中按引用 ID 查找记录。插件按记录中的来源分派，读取时复核目标权限。仅选入产物来源时挂载下载路由。产物在准备时固定版本，摘录与分段下载共用该版本，请求参数无法改选新版。
+
+每个来源可以在一条 `api.Contribution.Help` 中提供双语说明，按安装顺序加入 `read_reference`。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
 
 新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出 `sources` 列表，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。
 
@@ -46,7 +50,8 @@
 在仓库根目录运行来源注册的契约测试。
 
 ```bash
-go test ./plugins/reference -run '^TestSourceContributedThroughConstructor$' -count=1
+go test ./plugins/reference ./internal/plugintest ./plugins/http/handlers -run '^(TestSourceContributedThroughConstructor|TestCompiledReferenceSources|TestPinnedArtifactDownload)$' -count=1
+python3 scripts/build-profile.py github-only-reference --output "$(mktemp -d)/github" --verify
 (cd web && npm test -- ../plugins/conversation/web/contracts/useReferenceComposer.test.ts ../plugins/conversation/web/contracts/referenceTokens.test.ts)
 ```
 

@@ -9,6 +9,7 @@ type SessionPatch struct {
 }
 
 type ContextChange struct {
+	Admitted   bool
 	TurnID     string
 	Claim      string
 	Text       string

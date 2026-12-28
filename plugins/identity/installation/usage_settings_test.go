@@ -9,7 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
 )
 
 type usageTotals struct {

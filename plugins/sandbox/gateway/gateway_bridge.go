@@ -3,14 +3,14 @@ package gateway
 import (
 	"context"
 	"net"
-	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cocofhu/grasp/link"
 )
 
-// Local listeners adapt existing HTTP/WS/SSH consumers without exposing the
+// Session listeners adapt existing HTTP/WS consumers without exposing the
 // gateway key to a browser or teaching business code provider-specific URLs.
 // They are process-local; stored ports must be refreshed on attach after boot.
 type gatewayBridge struct {
@@ -19,50 +19,104 @@ type gatewayBridge struct {
 	cancel    context.CancelFunc
 	mu        sync.Mutex
 	closed    bool
+	sequence  atomic.Uint64
+	full      uint64
+	latest    map[string]launchObservation
 	listeners map[string]*gatewayListener
 	wg        sync.WaitGroup
+}
+
+// Order comes from dispatch on this Server. Binding is opaque and a
+// resumed snapshot may reuse both the binding and the original sockets.
+type launchObservation struct {
+	order   uint64
+	binding string
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 type gatewayListener struct {
 	listener net.Listener
 	cancel   context.CancelFunc
-	nativeID string
 	binding  string
 }
 
 func newGatewayBridge(client *GatewayClient) *gatewayBridge {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &gatewayBridge{client: client, ctx: ctx, cancel: cancel, listeners: map[string]*gatewayListener{}}
+	return &gatewayBridge{client: client, ctx: ctx, cancel: cancel, listeners: map[string]*gatewayListener{}, latest: make(map[string]launchObservation)}
 }
 
-// An inventory can race both a reconnect and a new allocation. Only consider
-// listeners that were already disconnected before the request began.
-func (b *gatewayBridge) offline() []*gatewayListener {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	var old []*gatewayListener
-	for _, ln := range b.listeners {
-		if !b.client.guests.Connected(ln.binding) {
-			old = append(old, ln)
-		}
+func (b *gatewayBridge) begin() uint64 {
+	if b == nil {
+		return 0
 	}
-	return old
+	return b.sequence.Add(1)
 }
 
-func (b *gatewayBridge) retireMissing(old []*gatewayListener, current map[string]string) {
-	retired := make(map[*gatewayListener]bool, len(old))
-	for _, ln := range old {
-		if current[ln.nativeID] != ln.binding {
-			retired[ln] = true
-		}
-	}
+// Commit observations only after the authenticated response has been
+// validated. A late reader can reuse the same launch, never replace it.
+func (b *gatewayBridge) observe(order uint64, id, binding string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	prev := b.latest[id]
+	if order <= max(prev.order, b.full) {
+		return prev.binding == binding
+	}
+	b.recordLaunch(order, id, binding)
+	if prev.binding != binding {
+		if ln := b.listeners[id]; ln != nil {
+			b.drop(id, ln)
+		}
+	}
+	return true
+}
+
+// Keep the lifetime across repeated observations and Runner reconnects.
+func (b *gatewayBridge) recordLaunch(order uint64, id, binding string) {
+	prev := b.latest[id]
+	if prev.binding != binding {
+		if prev.cancel != nil {
+			prev.cancel()
+		}
+		prev = launchObservation{binding: binding}
+	}
+	prev.order = order
+	b.latest[id] = prev
+}
+
+// Only a complete, validated inventory can forget missing guests. The
+// watermark also fences replies for IDs no longer retained in latest.
+func (b *gatewayBridge) observeList(order uint64, rows map[string]string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if order <= b.full {
+		return false
+	}
+	for id, prev := range b.latest {
+		if prev.order > order && prev.binding != rows[id] {
+			return false
+		}
+	}
+	b.full = order
+	for id, prev := range b.latest {
+		if _, ok := rows[id]; !ok && prev.order <= order {
+			if prev.cancel != nil {
+				prev.cancel()
+			}
+			delete(b.latest, id)
+		}
+	}
+	for id, binding := range rows {
+		if b.latest[id].order <= order {
+			b.recordLaunch(order, id, binding)
+		}
+	}
 	for key, ln := range b.listeners {
-		if retired[ln] && !b.client.guests.Connected(ln.binding) {
+		if b.latest[key].binding != ln.binding {
 			b.drop(key, ln)
 		}
 	}
+	return true
 }
 
 func (b *gatewayBridge) drop(key string, ln *gatewayListener) {
@@ -82,37 +136,28 @@ func (b *gatewayBridge) reconcile() {
 		case <-b.ctx.Done():
 			return
 		case <-tick.C:
-			if len(b.offline()) != 0 {
+			b.mu.Lock()
+			active := len(b.listeners) != 0
+			b.mu.Unlock()
+			if active {
 				_, _ = b.client.poolInventory(b.ctx, inventoryPath)
 			}
 		}
 	}
 }
 
-// A sibling controller can release and recreate the same native ID. Keep
-// the current binding's listeners across reconnects, and retire only offline
-// predecessors when we see the new Runtime.
-func (b *gatewayBridge) retireOffline(nativeID, binding string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if !b.client.guests.Connected(binding) {
-		return
-	}
-	for key, ln := range b.listeners {
-		if ln.nativeID == nativeID && ln.binding != binding && !b.client.guests.Connected(ln.binding) {
-			b.drop(key, ln)
-		}
-	}
-}
-
-func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link.Target) (string, error) {
-	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(t.Service)) + "/" + strconv.Itoa(port)
+// Resolve can consume a snapshot after a newer Get. Check and allocate
+// the Session listener under the same lock as retirement.
+func (b *gatewayBridge) listenSession(nativeID, binding string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return "", net.ErrClosed
 	}
-	if existing := b.listeners[key]; existing != nil {
+	if binding == "" || b.latest[nativeID].binding != binding {
+		return "", errObservationChanged
+	}
+	if existing := b.listeners[nativeID]; existing != nil {
 		return existing.listener.Addr().String(), nil
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -120,13 +165,13 @@ func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link
 		return "", err
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
-	b.listeners[key] = &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID, binding: binding}
+	b.listeners[nativeID] = &gatewayListener{listener: ln, cancel: cancel, binding: binding}
 	b.wg.Add(1)
-	go b.accept(ctx, ln, binding, t)
+	go b.accept(ctx, ln, nativeID, binding)
 	return ln.Addr().String(), nil
 }
 
-func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, binding string, t link.Target) {
+func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID, binding string) {
 	defer b.wg.Done()
 	for {
 		tcp, err := ln.Accept()
@@ -144,26 +189,13 @@ func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, binding str
 		go func() {
 			defer b.wg.Done()
 			defer func() { _ = tcp.Close() }()
-			stream, err := b.client.guests.Request(ctx, binding, t)
+			stream, err := b.client.openService(ctx, nativeID, binding, link.Target{Service: link.Session})
 			if err != nil {
 				return
 			}
 			defer func() { _ = stream.Close() }()
 			link.Relay(ctx, stream, tcp)
 		}()
-	}
-}
-
-func (b *gatewayBridge) remove(nativeID string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for key, ln := range b.listeners {
-		if ln.nativeID == nativeID {
-			if ln.binding != "" {
-				b.client.guests.Disconnect(ln.binding)
-			}
-			b.drop(key, ln)
-		}
 	}
 }
 

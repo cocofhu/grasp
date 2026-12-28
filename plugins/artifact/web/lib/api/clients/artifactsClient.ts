@@ -29,7 +29,35 @@ type ListArtifactsParams = {
   q?: string
 }
 
+function sharesPath(session: string, id: string, revision: number) {
+  return `/conversations/${encodeURIComponent(session)}/artifacts/${encodeURIComponent(id)}/versions/${revision}/shares`
+}
+
+function sessionVersionsPath(session: string, id: string) {
+  return `/conversations/${encodeURIComponent(session)}/artifacts/${encodeURIComponent(id)}/versions`
+}
+
+function sessionArtifactUrl(session: string, id: string, revision: number) {
+  return `${BASE}${sessionVersionsPath(session, id)}/${revision}/download`
+}
+
 export const artifactsClient = {
+  sessionArtifactUrl,
+  async sessionArtifactText(session: string, id: string, revision: number, signal: AbortSignal) {
+    const res = await fetch(sessionArtifactUrl(session, id, revision), { credentials: 'include', signal })
+    if (!res.ok) throw await responseError(res, 'Failed to load artifact revision')
+    return res.text()
+  },
+  async sessionArtifactPage(session: string, query: URLSearchParams, signal: AbortSignal) {
+    const url = `${BASE}/conversations/${encodeURIComponent(session)}/artifacts?${query}`
+    const res = await fetch(url, { credentials: 'include', signal, headers: acceptLanguage() })
+    if (!res.ok) throw await responseError(res, 'Failed to list artifacts')
+    return { items: await res.json() as Artifact[], nextCursor: res.headers.get('X-Next-Cursor') || '' }
+  },
+  artifactShares: (session: string, id: string, revision: number) =>
+    req<string[]>(sharesPath(session, id, revision)),
+  setArtifactShare: (session: string, id: string, revision: number, target: string, grant: boolean) =>
+    req<void>(`${sharesPath(session, id, revision)}/${encodeURIComponent(target)}`, { method: grant ? 'PUT' : 'DELETE' }),
   listArtifacts: (params: ListArtifactsParams) => {
     const qs = new URLSearchParams()
     if (params.sessionId) qs.set('sessionId', params.sessionId)
@@ -41,7 +69,7 @@ export const artifactsClient = {
   },
   artifactContent: (id: string, opts?: { signal?: AbortSignal }) =>
     req<Artifact>(`/artifacts/${id}/content`, opts?.signal ? { signal: opts.signal } : undefined),
-  artifactVersions: (id: string, opts?: { signal?: AbortSignal }) =>
+  artifactVersions: (id: string, opts?: { signal?: AbortSignal; session?: string }) =>
     req<
       Array<{
         artifactId: string
@@ -52,7 +80,7 @@ export const artifactsClient = {
         sizeBytes: number
         createdAt: string
       }>
-    >(`/artifacts/${id}/versions`, opts?.signal ? { signal: opts.signal } : undefined),
+    >(opts?.session ? sessionVersionsPath(opts.session, id) : `/artifacts/${id}/versions`, opts?.signal ? { signal: opts.signal } : undefined),
   artifactVersionContent: (id: string, rev: number, opts?: { signal?: AbortSignal }) =>
     req<{
       artifactId: string

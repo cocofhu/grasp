@@ -1,3 +1,5 @@
 [
-  {"env": "GRASP_MAX_CONCURRENT_TURNS", "yaml": "engine.max_concurrent_turns", "type": "integer", "default": "0", "zh": "租户跨节点并发回合上限，0 表示不限，首次启动时固定", "en": "Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start."}
+  {"env": "GRASP_MAX_CONCURRENT_TURNS", "yaml": "engine.max_concurrent_turns", "type": "integer", "default": "0", "zh": "租户跨节点并发回合上限，0 表示不限，首次启动时固定", "en": "Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start."},
+  {"env": "GRASP_PREVIEW_EXPOSE_STRATEGY", "yaml": "preview.expose.strategy", "type": "enum", "default": "auto", "zh": "独立预览页面使用 auto、subdomain 或 none。auto 仅在配置了子域名时提供独立链接。", "en": "Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain."},
+  {"env": "GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL", "yaml": "preview.expose.subdomain.base_url", "type": "URL", "default": "", "zh": "通配子域名预览基址（HTTP(S) DNS origin，拒绝 IP；production 要求 https 且与平台不同根域）", "en": "Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site)"}
 ]

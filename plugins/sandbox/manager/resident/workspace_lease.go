@@ -39,11 +39,15 @@ func (s *Service) watchWorkspace(ctx context.Context, id uint, exclusive bool, l
 	if err := records.AcquireWorkspace(ctx, id, owner, exclusive, workspaceLease); err != nil {
 		return "", nil, err
 	}
-	return owner, s.keepLease(ctx, id, owner, lost, nil, workspaceLease), nil
+	return owner, keepLease(ctx, records, id, owner, lost, nil, workspaceLease), nil
 }
 
-func (s *Service) keepLease(ctx context.Context, id uint, owner string, lost context.CancelFunc, renewed func(time.Time) error, ttl time.Duration) func() {
-	records := sandboxrecords.NewRecords(s.db)
+type leaseHeartbeat interface {
+	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
+	ReleaseWorkspace(ctx context.Context, id uint, owner string) error
+}
+
+func keepLease(ctx context.Context, records leaseHeartbeat, id uint, owner string, lost context.CancelFunc, renewed func(time.Time) error, ttl time.Duration) func() {
 	lifetime := context.WithoutCancel(ctx)
 	renew, stop := context.WithCancel(lifetime)
 	done := make(chan struct{})

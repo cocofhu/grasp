@@ -13,6 +13,8 @@ import (
 	"backend/internal/acp"
 	"backend/internal/i18n"
 	"backend/internal/provider"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func (b *Bridge) clearPromptQueue() {
@@ -42,10 +44,13 @@ func (b *Bridge) pumpPromptQueue() {
 	b.turnMu.Lock()
 	busy := b.activeTurn != nil
 	b.turnMu.Unlock()
-	if !busy {
-		b.ensureSelectableModel()
-		b.recycleStaleAgent()
+	if busy || b.BeginPlatformTurn != nil && !b.hasQueuedPrompt() {
+		// Both an enqueue and the end of the active binding pump again.
+		b.BroadcastQueueState()
+		return
 	}
+	b.ensureSelectableModel()
+	b.recycleStaleAgent()
 	// Model fallback may reconnect under ensureMu, so take enqueueMu only
 	// after it finishes. Keep the queue pop / restore / turn reservation
 	// atomic with Connect and watcher cleanup.
@@ -75,6 +80,9 @@ func (b *Bridge) pumpPromptQueue() {
 	b.mu.Lock()
 	p := b.sess
 	ctx := b.agentCtx
+	if b.BeginPlatformTurn != nil && link.IsTurnOperation(item.OpID) {
+		b.platformGeneration = b.agentGeneration
+	}
 	b.mu.Unlock()
 	if !sessionUsable(p) {
 		b.queueMu.Lock()
@@ -184,6 +192,9 @@ func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *p
 func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item queuedPrompt, th *promptTurn, _ context.CancelFunc) {
 	oid := th.opID
 	defer func() {
+		// The Server may already have acknowledged prompt_done. Keep the
+		// turn reserved until its native resume pointer is on disk.
+		b.rememberSession(p)
 		b.turnMu.Lock()
 		if b.activeTurn == th {
 			b.activeTurn = nil
@@ -194,9 +205,12 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 			stop()
 		}
 		b.recordUserTurnDone(item)
-		b.rememberSession(p)
 		b.pumpPromptQueue()
 	}()
+	if b.BeginPlatformTurn != nil && link.IsTurnOperation(oid) {
+		finish := b.BeginPlatformTurn(turnCtx, oid)
+		defer finish()
+	}
 
 	// 统一附件策略：图片/文件一律落盘到 /tmp/sbx-attach，prompt 里只引用绝对路径。
 	// 这样 cursor / gemini / ACP 等都走同一套「读本地文件」能力，不再依赖各 CLI 的原生 image block。
@@ -454,14 +468,14 @@ func (b *Bridge) canQueuePrompt() bool {
 // ObservePrompt closes admission before a recovery snapshot is published.
 // If ChatWithLimits won the race, preserve the accepted operation so the
 // observer can follow its queue entry, running turn or completed events.
-func (b *Bridge) ObservePrompt(op Operation) error {
+func (b *Bridge) ObservePrompt(op Operation) (bool, error) {
 	b.enqueueMu.Lock()
 	defer b.enqueueMu.Unlock()
-	if !strings.HasPrefix(op.OpID, "g-") {
-		return ErrStaleExecution
+	if !link.IsTurnOperation(op.OpID) {
+		return false, ErrStaleExecution
 	}
 	if err := b.advanceExecution(op); err != nil {
-		return err
+		return false, err
 	}
 	opID := op.OpID
 	if b.admittedOps == nil {
@@ -470,7 +484,7 @@ func (b *Bridge) ObservePrompt(op Operation) error {
 	if _, seen := b.admittedOps[opID]; !seen {
 		b.admittedOps[opID] = false
 	}
-	return nil
+	return b.admittedOps[opID], nil
 }
 
 // ChatWithLimits queues a caller-identified operation. Positive limits
@@ -520,7 +534,7 @@ func (b *Bridge) ChatWithLimits(text string, op Operation, action string, images
 		b.enqueueMu.Unlock()
 		return fmt.Errorf(i18n.F(i18n.QueueFull), MaxPromptQueueItems)
 	}
-	if strings.HasPrefix(opID, "g-") {
+	if link.IsTurnOperation(opID) {
 		if b.admittedOps == nil {
 			b.admittedOps = make(map[string]bool)
 		}

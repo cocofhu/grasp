@@ -7,7 +7,19 @@ order: 12
 keywords: [database, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, storage.s3, secrets_key, restore]
 ---
 
-Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Redis can accelerate notifications. Each controller can start with empty scratch space.
+Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Each controller can start with empty scratch space.
+
+## Resuming chat output {#chat-stream}
+
+For multiple Servers, share the installation database and set the same `GRASP_REDIS_URL` on every Server. Keep Redis on a private network. It carries notifications and holds temporary chat output, including tool events, for 24 hours after the last write to a turn. Configure the Gateway’s `SBGW_REDIS_URL` separately.
+
+After a Gateway change, the Server resumes from the last confirmed position on the original Worker and continues delivery over WebSocket. Without Redis, only the original Server process retains the active output. If a configured Redis becomes unreachable or a fragment is missing, replay stops before the gap. Avoid resubmitting the prompt. Completed replies remain available in chat history.
+
+You can close every chat tab while a reply is in progress. The message ID confirms that the Server accepted your request. The Server acknowledges delivery to the Worker only after the final reply commits. If the acknowledgement is lost, another Server can read the same receipt. The answer and usage are recorded once. A queue paused for review of an external action still needs the owner's decision.
+
+After a network interruption, the Server reconnects to the original Worker if it is still running. If the Worker exits, the Runner restarts or the sandbox is replaced, saved answers remain available and the queue can advance. A lost computation without a complete result appears as interrupted. Recovery never resends a prompt or tool request.
+
+If an external action has an unknown outcome, that chat pauses and retains its queued messages. Check the action using its call ID before choosing whether to continue or cancel those messages. Other chats can continue.
 
 ## Database {#database}
 
@@ -16,7 +28,7 @@ Grasp stores persistent files in **S3-compatible object storage**. The database 
 | `mysql` | Existing MySQL service | `database.driver: mysql` and `database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | Docker and Kubernetes default, or external PostgreSQL | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
 
-Docker and Kubernetes deploy PostgreSQL 16 with separate databases and users for Grasp and Runner. Standalone binaries can use external databases. Set the driver and DSN for each service. Grasp creates its tables on first start.
+Docker and Kubernetes deploy PostgreSQL 16 with separate databases and users for Grasp and Gateway. Standalone binaries can use external databases. Set the driver and DSN for each service. Grasp creates its tables on first start.
 
 ```dotenv
 # MySQL: Grasp passes the DSN as-is, so include charset and time parsing parameters
@@ -28,7 +40,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. For a MySQL gateway, choose either a DSN or separate connection fields. The separate fields require `database.host`, `user`, and `name`, with optional `port` and `password`. The gateway adds `charset=utf8mb4&parseTime=True&loc=Local` when `params` is omitted.
+The sandbox gateway supports **PostgreSQL only**. Set `SBGW_DB_DRIVER=postgres` and point `SBGW_DB_DSN` to a dedicated database per pool. Grasp Server and the gateway can use the same PostgreSQL instance but have different `sandboxes` schemas. Grant each account table and index creation and read/write access to its own database. All Gateways require `SBGW_REDIS_URL` for Runner routes. Kubernetes and E2B deployments also need a stable `SBGW_STATE_KEY` shared by the replicas in that pool.
 
 ## Credential encryption master key {#secrets-key}
 
@@ -114,9 +126,9 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | Grasp database | PostgreSQL database `grasp` or the configured external database |
 | S3 | Entire `<prefix>/<tenant>/`, including the installation marker and pending cleanup and usage events |
 | Secrets | `GRASP_SECRETS_KEY`, sandbox SSH key and optional SSH gateway host key |
-| Gateway database | `grasp_gateway` in the Docker example |
+| Gateway database | `grasp_gateway` in the Docker example. Back up `SBGW_STATE_KEY` separately for encrypted deployments. |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
-Pause writes and capture the database, object versions and Runner state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.
+Pause writes and capture the database, object versions and Gateway state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.
 
 Start with an empty database and a fresh S3 namespace. This release provides no import from an older deployment.

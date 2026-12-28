@@ -1,6 +1,7 @@
 package attachments
 
 import (
+	"errors"
 	"io"
 	"time"
 )
@@ -12,9 +13,13 @@ type Filter struct {
 	Q         string
 }
 
-// Artifact describes the live revision of a stored artifact.
+// Artifact describes a readable revision of a stored artifact.
 type Artifact struct {
-	ID string `json:"id"`
+	Local      bool   `json:"local,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	Shared     bool   `json:"shared,omitempty"`
+	Referenced bool   `json:"referenced,omitempty"`
+	ID         string `json:"id"`
 
 	Name         string    `json:"name"`
 	Kind         string    `json:"kind"`
@@ -49,6 +54,7 @@ type Version struct {
 
 // Attachment identifies the exact artifact revision attached to a turn.
 type Attachment struct {
+	DeliveryID string `json:"deliveryId,omitempty"`
 	ArtifactID string `json:"artifactId"`
 	Revision   int    `json:"revision"`
 	Name       string `json:"name"`
@@ -60,15 +66,15 @@ type Attachment struct {
 
 func (f Attachment) Model() ArtifactAttachment {
 	return ArtifactAttachment{
-		ArtifactID: f.ArtifactID, Revision: f.Revision, Name: f.Name, Kind: ArtifactKind(f.Kind),
+		DeliveryID: f.DeliveryID, ArtifactID: f.ArtifactID, Revision: f.Revision, Name: f.Name, Kind: ArtifactKind(f.Kind),
 		MimeType: f.MimeType, SizeBytes: f.SizeBytes, Caption: f.Caption,
 	}
 }
 
 // FileRef selects an artifact by ID. Revision zero selects the current revision.
 type FileRef struct {
-	ID       string
-	Revision int
+	ID       string `json:"artifactId"`
+	Revision int    `json:"revision,omitempty"`
 }
 
 // File contains a stream and its metadata. The caller closes the stream.
@@ -79,10 +85,46 @@ type File struct {
 	SHA256   string
 }
 
+var ErrInvalidQuery = errors.New("invalid artifact list query")
+
+// SessionQuery selects a page after the caller's access has been checked.
+type SessionQuery struct {
+	Q, Cursor         string
+	Source            ArtifactSourceFilter
+	Limit             int
+	Restricted        bool
+	IncludeReferences bool
+}
+
+// ArtifactSourceFilter selects one of the independent origins of a version.
+//
+//grasp:enum
+type ArtifactSourceFilter string
+
+const (
+	SourceAll        ArtifactSourceFilter = ""
+	SourceLocal      ArtifactSourceFilter = "local"
+	SourceShared     ArtifactSourceFilter = "shared"
+	SourceReferenced ArtifactSourceFilter = "referenced"
+)
+
 // Info is a per-session artifact listing entry.
 type Info struct {
-	Name string `json:"name"`
+	Local      bool   `json:"local,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	Shared     bool   `json:"shared,omitempty"`
+	Referenced bool   `json:"referenced,omitempty"`
+	ID         string `json:"id"`
+	Revision   int    `json:"revision"`
+	Name       string `json:"name"`
+	Size       int    `json:"size"`
+	SessionID  string `json:"sessionId,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	Note       string `json:"note,omitempty"`
+}
 
-	Size int    `json:"size"`
-	Note string `json:"note,omitempty"`
+// Info projects the catalog fields used by list_artifacts without including file data.
+func (a Artifact) Info() Info {
+	return Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, SessionID: a.SessionID, Size: a.SizeBytes,
+		Local: a.Local, Shared: a.Shared, Referenced: a.Referenced, Ref: a.Ref}
 }

@@ -18,6 +18,7 @@ type Credentials interface {
 	ResolveGitValue(string) (envauth.GitCredentialValue, bool)
 }
 type Service struct {
+	creator      workspaces.WorkspaceCreator
 	db           *gorm.DB
 	Repositories *repositories.Service
 	resolve      envauth.GitCredentialFunc

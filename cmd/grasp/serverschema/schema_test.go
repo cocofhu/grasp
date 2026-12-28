@@ -25,7 +25,7 @@ func TestTableRegistration(t *testing.T) {
 		if len(p.Tables) == 0 {
 			t.Fatalf("plugin %s declares schemas but no tables", p.Name)
 		}
-		if plugintest.Selected(p.Name) {
+		if plugintest.Selected(p.Name) && (p.Name != "page-harness" || plugintest.Selected("web")) {
 			want = append(want, p.Tables...)
 		}
 	}

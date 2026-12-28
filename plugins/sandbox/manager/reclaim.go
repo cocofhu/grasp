@@ -36,6 +36,7 @@ type ReclaimTarget struct {
 	Release       ReclaimRelease
 	IdleSince     time.Time
 	OpenWorkspace func(context.Context) (ReclaimWorkspace, error)
+	RecheckPaused func(context.Context, time.Time) error
 	HasBackup     func() bool
 	BeginSave     func(kind string) error
 	MarkReleasing func() error
@@ -49,11 +50,25 @@ type Reclaimer struct {
 }
 
 func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, automatic bool) error {
-	workspace, err := target.OpenWorkspace(ctx)
+	kind, err := r.Gateway().RecoveryKind(ctx, target.Release.Name)
 	if err != nil {
 		return err
 	}
-	kind, err := r.Gateway().RecoveryKind(ctx, target.Release.Name)
+	// A provider may already have suspended a snapshot guest. Its release
+	// still needs a durable intent, but there is no live workspace to attach.
+	if kind == sandboxstate.SandboxRecoveryKindSnapshot {
+		status, err := r.Gateway().ProbeStatus(ctx, target.Release.Name)
+		if err != nil {
+			return err
+		}
+		if status == string(sandboxstate.SandboxObservationStopped) || status == string(sandboxstate.SandboxObservationExited) {
+			return r.saveAndRelease(ctx, target, kind, target.RecheckPaused)
+		}
+		if status != string(sandboxstate.SandboxObservationRunning) {
+			return errors.New("cannot confirm snapshot guest status before reclaim")
+		}
+	}
+	workspace, err := target.OpenWorkspace(ctx)
 	if err != nil {
 		return err
 	}
@@ -70,25 +85,29 @@ func (r Reclaimer) ReclaimLocked(ctx context.Context, target ReclaimTarget, auto
 	if err := workspace.Preflight(ctx); err != nil {
 		return err
 	}
+	return r.saveAndRelease(ctx, target, kind, func(ctx context.Context, idleSince time.Time) error {
+		// Include any Git objects written while capturing the last diff.
+		workspace.Archive(ctx)
+		if kind == sandboxstate.SandboxRecoveryKindFiles {
+			if err := workspace.Save(ctx); err != nil {
+				return err
+			}
+			// A terminal can switch branches during a long archive.
+			if err := workspace.Preflight(ctx); err != nil {
+				return err
+			}
+		}
+		return workspace.Recheck(ctx, idleSince)
+	})
+}
+
+func (r Reclaimer) saveAndRelease(ctx context.Context, target ReclaimTarget, kind sandboxstate.SandboxRecoveryKind, prepare func(context.Context, time.Time) error) error {
 	if err := target.BeginSave(string(kind)); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxSaveTimeout)
 	defer cancel()
-	// Capturing the last diff can write Git objects even with a temporary
-	// index. Include them in the initial workspace stamp and file backup.
-	workspace.Archive(ctx)
-	if kind == sandboxstate.SandboxRecoveryKindFiles {
-		err = workspace.Save(ctx)
-		// A terminal can switch branches during a long archive.
-		if err == nil {
-			err = workspace.Preflight(ctx)
-		}
-	}
-	if err == nil {
-		// A turn or keep-alive choice made during the save wins over release.
-		err = workspace.Recheck(ctx, target.IdleSince)
-	}
+	err := prepare(ctx, target.IdleSince)
 	if err == nil {
 		// Record this attempt's verified release boundary before stopping the guest.
 		err = target.MarkReleasing()

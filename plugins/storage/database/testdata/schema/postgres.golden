@@ -25,10 +25,38 @@ table "artifact_deliveries"
   index "artifact_deliveries_pkey" ("id") unique=true
   index "idx_delivery_turn" ("session_id", "turn_id") unique=false
 
+table "artifact_registrations"
+  column "artifact_id" type="text" nullable=true default=none
+  column "caption" type="text" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "kind" type="text" nullable=true default=none
+  column "mime_type" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "session_id" type="character varying(191)" nullable=true default=none
+  column "sha256" type="character varying(64)" nullable=true default=none
+  column "size_bytes" type="bigint" nullable=true default=none
+  column "turn_id" type="character varying(191)" nullable=true default=none
+  primary key ("id")
+  index "artifact_registrations_pkey" ("id") unique=true
+  index "idx_artifact_registrations_session_id" ("session_id") unique=false
+
+table "artifact_shares"
+  column "artifact_id" type="character varying(191)" nullable=false default=none
+  column "revision" type="bigint" nullable=false default=none
+  column "session_id" type="character varying(191)" nullable=false default=none
+  column "target_session_id" type="character varying(191)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("tenant_id", "target_session_id", "artifact_id", "revision")
+  index "artifact_shares_pkey" ("tenant_id", "target_session_id", "artifact_id", "revision") unique=true
+  index "idx_artifact_shares_artifact_id" ("artifact_id") unique=false
+  index "idx_artifact_shares_session_id" ("session_id") unique=false
+
 table "artifact_versions"
   column "artifact_id" type="text" nullable=true default=none
   column "content" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "creator_chat_id" type="character varying(64)" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('artifact_versions_id_seq'::regclass)"
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
@@ -46,6 +74,7 @@ table "artifact_versions"
 table "artifacts"
   column "content" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "creator_chat_id" type="character varying(64)" nullable=true default=none
   column "id" type="text" nullable=false default=none
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
@@ -102,10 +131,15 @@ table "chat_capacities"
   index "chat_capacities_pkey" ("tenant_id") unique=true
 
 table "chat_executions"
+  column "action_state" type="text" nullable=true default=none
   column "claim" type="character varying(64)" nullable=true default=none
   column "cursor" type="bigint" nullable=false default=none
   column "epoch" type="bigint" nullable=false default=none
   column "expires_at" type="bigint" nullable=false default=none
+  column "platform_binding" type="text" nullable=true default=none
+  column "platform_digest" type="bytea" nullable=true default=none
+  column "platform_expires_at" type="bigint" nullable=true default=none
+  column "review_id" type="character varying(191)" nullable=false default=none
   column "session_id" type="character varying(191)" nullable=false default=none
   column "tenant_id" type="character varying(32)" nullable=false default=none
   column "turn_id" type="character varying(191)" nullable=false default=none
@@ -126,6 +160,7 @@ table "chat_pending_turns"
   column "tenant_id" type="character varying(32)" nullable=false default=none
   primary key ("id", "tenant_id")
   index "chat_pending_turns_pkey" ("id", "tenant_id") unique=true
+  index "idx_chat_pending_head" ("tenant_id", "\"position\"", "started", "session_id") unique=false
   index "idx_chat_pending_session" ("session_id") unique=false
 
 table "chat_queue_edits"
@@ -265,7 +300,6 @@ table "conversations"
   column "task_id" type="character varying(36)" nullable=true default=none
   column "tenant_id" type="character varying(32)" nullable=false default=none
   column "title" type="text" nullable=true default=none
-  column "tool_token" type="text" nullable=true default=none
   column "updated_at" type="timestamp with time zone" nullable=true default=none
   column "user_id" type="text" nullable=true default=none
   column "work_dir" type="text" nullable=true default=none

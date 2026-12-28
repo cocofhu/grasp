@@ -146,8 +146,14 @@ func (p *PendingStore) AbandonedSessions(local func(string) bool) ([]string, err
 	if !p.enabled() {
 		return nil, nil
 	}
+	// Bind one database timestamp so PostgreSQL can use the expiry index.
+	// The takeover transaction checks the live clock again under lock.
+	now, err := databaseMillis(p.db)
+	if err != nil {
+		return nil, err
+	}
 	var ids, keys []string
-	if err := p.db.Model(&turnqueueschema.ChatExecution{}).Where("claim IS NOT NULL AND expires_at <= "+clockMillis(p.db)).Pluck("session_id", &ids).Error; err != nil {
+	if err := p.db.Model(&turnqueueschema.ChatExecution{}).Where("claim IS NOT NULL AND expires_at <= ?", now).Pluck("session_id", &ids).Error; err != nil {
 		return nil, err
 	}
 	for _, id := range ids {

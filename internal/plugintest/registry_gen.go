@@ -11,21 +11,34 @@ import (
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	pluginCodeHosting "github.com/cocofhu/grasp/plugins/code-hosting"
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
+	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
+	feature_page_harness "github.com/cocofhu/grasp/plugins/page-harness"
+	part_page_harness_0_embed "github.com/cocofhu/grasp/plugins/page-harness/parts/embed"
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
+	feature_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
+	pluginUsage "github.com/cocofhu/grasp/plugins/usage"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
+func (c queueRedisConfig) open() (QueueRedis, error) {
+	return pluginRedis.New(c.ctx, c.url, c)
+}
+
 type NodeInputs struct {
+	For_feature_artifact              feature_artifact.Inputs
 	For_feature_reference             feature_reference.Inputs
 	For_part_reference_0_conversation part_reference_0_conversation.Inputs
 	For_part_reference_1_github       part_reference_1_github.Inputs
+	For_feature_ssh_gateway           feature_ssh_gateway.Inputs
+	For_feature_desktop_browser       feature_desktop_browser.Inputs
+	For_feature_page_harness          feature_page_harness.Inputs
 }
 
 func setNodeDefault[T any](dst *T, value any) {
@@ -34,8 +47,14 @@ func setNodeDefault[T any](dst *T, value any) {
 	}
 }
 func (n *NodeInputs) applyDefaults(capability string, value any) {
+	if capability == "agent-loop.project" && n.For_feature_artifact.Project == nil {
+		setNodeDefault(&n.For_feature_artifact.Project, value)
+	}
 	if capability == "agent-loop.project" && n.For_feature_reference.Project == nil {
 		setNodeDefault(&n.For_feature_reference.Project, value)
+	}
+	if capability == "agent-loop.attached-reference" && n.For_feature_reference.LookupAttached == nil {
+		setNodeDefault(&n.For_feature_reference.LookupAttached, value)
 	}
 	if capability == "agent-loop.project" && n.For_part_reference_0_conversation.Project == nil {
 		setNodeDefault(&n.For_part_reference_0_conversation.Project, value)
@@ -43,10 +62,28 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	if capability == "agent-loop.project" && n.For_part_reference_1_github.Project == nil {
 		setNodeDefault(&n.For_part_reference_1_github.Project, value)
 	}
+	if capability == "sandbox.ssh-sessions" && n.For_feature_ssh_gateway.Sessions == nil {
+		setNodeDefault(&n.For_feature_ssh_gateway.Sessions, value)
+	}
+	if capability == "sandbox.manager" && n.For_feature_desktop_browser.Manager == nil {
+		setNodeDefault(&n.For_feature_desktop_browser.Manager, value)
+	}
+	if capability == "preview.desktop" && n.For_feature_desktop_browser.Bind == nil {
+		setNodeDefault(&n.For_feature_desktop_browser.Bind, value)
+	}
+	if capability == "http.page-harness" && n.For_feature_page_harness.Install == nil {
+		setNodeDefault(&n.For_feature_page_harness.Install, value)
+	}
 }
 func (n *NodeInputs) validate() error {
+	if registry.IsNil(n.For_feature_artifact.Project) {
+		return fmt.Errorf("missing NodeInputs.For_feature_artifact.Project for plugins/artifact.Inputs.Project")
+	}
 	if registry.IsNil(n.For_feature_reference.Project) {
 		return fmt.Errorf("missing NodeInputs.For_feature_reference.Project for plugins/reference.Inputs.Project")
+	}
+	if registry.IsNil(n.For_feature_reference.LookupAttached) {
+		return fmt.Errorf("missing NodeInputs.For_feature_reference.LookupAttached for plugins/reference.Inputs.LookupAttached")
 	}
 	if registry.IsNil(n.For_part_reference_0_conversation.Project) {
 		return fmt.Errorf("missing NodeInputs.For_part_reference_0_conversation.Project for plugins/reference/parts/conversation.Inputs.Project")
@@ -54,12 +91,25 @@ func (n *NodeInputs) validate() error {
 	if registry.IsNil(n.For_part_reference_1_github.Project) {
 		return fmt.Errorf("missing NodeInputs.For_part_reference_1_github.Project for plugins/reference/parts/github.Inputs.Project")
 	}
+	if registry.IsNil(n.For_feature_ssh_gateway.Sessions) {
+		return fmt.Errorf("missing NodeInputs.For_feature_ssh_gateway.Sessions for plugins/ssh-gateway.Inputs.Sessions")
+	}
+	if registry.IsNil(n.For_feature_desktop_browser.Manager) {
+		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Manager for plugins/desktop-browser.Inputs.Manager")
+	}
+	if registry.IsNil(n.For_feature_desktop_browser.Bind) {
+		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Bind for plugins/desktop-browser.Inputs.Bind")
+	}
+	if registry.IsNil(n.For_feature_page_harness.Install) {
+		return fmt.Errorf("missing NodeInputs.For_feature_page_harness.Install for plugins/page-harness.Inputs.Install")
+	}
 	return nil
 }
 
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
+	Usage        pluginUsage.Outputs
 	Identity     pluginIdentity.Outputs
 	Redis        pluginRedis.Outputs
 	Agent        pluginAgent.Outputs
@@ -73,8 +123,11 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return err
 		}
 		feature_artifactIn := feature_artifact.Inputs{
+			Project:          result.inputs.For_feature_artifact.Project,
+			Replies:          out.Conversation.FileDeliveryReplies,
 			DB:               out.Storage.DB,
 			MaxFileBytes:     out.Storage.MaxFileBytes,
+			ArtifactPins:     out.Conversation.ArtifactPins,
 			ArtifactSessions: out.Conversation.ArtifactSessions,
 			LockSession:      out.Conversation.LockSession,
 		}
@@ -85,6 +138,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
 		}
+		if registry.IsNil(feature_artifactOut.Delivery) {
+			return fmt.Errorf("artifact.Outputs.Delivery is nil")
+		}
 		if registry.IsNil(feature_artifactOut.References) {
 			return fmt.Errorf("artifact.Outputs.References is nil")
 		}
@@ -92,8 +148,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
 		feature_referenceIn := feature_reference.Inputs{
-			Repositories: out.Projects.Repositories,
-			Project:      result.inputs.For_feature_reference.Project,
+			Repositories:   out.Projects.Repositories,
+			Project:        result.inputs.For_feature_reference.Project,
+			LookupAttached: result.inputs.For_feature_reference.LookupAttached,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			DB:      out.Storage.DB,
@@ -125,6 +182,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if registry.IsNil(feature_referenceOut.Search) {
 			return fmt.Errorf("reference.Outputs.Search is nil")
 		}
+		if registry.IsNil(feature_referenceOut.Reader) {
+			return fmt.Errorf("reference.Outputs.Reader is nil")
+		}
 		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")
 		}
@@ -141,6 +201,47 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if registry.IsNil(feature_workspace_changesOut.Reader) {
+			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
+		}
+		feature_ssh_gatewayIn := feature_ssh_gateway.Inputs{
+			Keys:     out.Identity.GatewayKeys,
+			Sessions: result.inputs.For_feature_ssh_gateway.Sessions,
+			Audit:    out.Identity.Audit,
+		}
+		feature_ssh_gatewayOut, err := registry.Register(host, "ssh-gateway", feature_ssh_gatewayIn, feature_ssh_gateway.Register)
+		if err != nil {
+			return err
+		}
+		if registry.IsNil(feature_ssh_gatewayOut.Gateway) {
+			return fmt.Errorf("ssh-gateway.Outputs.Gateway is nil")
+		}
+		feature_desktop_browserIn := feature_desktop_browser.Inputs{
+			Manager: result.inputs.For_feature_desktop_browser.Manager,
+			Bind:    result.inputs.For_feature_desktop_browser.Bind,
+		}
+		feature_desktop_browserOut, err := registry.Register(host, "desktop-browser", feature_desktop_browserIn, feature_desktop_browser.Register)
+		if err != nil {
+			return err
+		}
+		if feature_desktop_browserOut.Browser == nil {
+			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
+		}
+		feature_page_harnessIn := feature_page_harness.Inputs{
+			Install: result.inputs.For_feature_page_harness.Install,
+		}
+		part_page_harness_0_embedItems, err := part_page_harness_0_embed.Install(part_page_harness_0_embed.Inputs{
+			DB: out.Storage.DB,
+		})
+		if err != nil {
+			return fmt.Errorf("install page-harness/embed: %w", err)
+		}
+		feature_page_harnessIn.Drawers = append(feature_page_harnessIn.Drawers, part_page_harness_0_embedItems...)
+		feature_page_harnessOut, err := registry.Register(host, "page-harness", feature_page_harnessIn, feature_page_harness.Register)
+		if err != nil {
+			return err
+		}
+		_ = feature_page_harnessOut
 		result.bind(Bindings{
 			Artifacts:  feature_artifactOut.Provider,
 			Changes:    feature_workspace_changesOut.Observers,
@@ -153,15 +254,16 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 var selectedPlugins = map[string]bool{
 	"storage":                true,
 	"code-hosting":           true,
+	"usage":                  true,
 	"identity":               true,
 	"redis":                  true,
 	"agent":                  true,
 	"projects":               true,
 	"conversation":           true,
-	"preview-expose":         true,
 	"mcp":                    true,
 	"sandbox":                true,
 	"agent-loop":             true,
+	"preview":                true,
 	"http":                   true,
 	"artifact":               true,
 	"reference":              true,
@@ -169,6 +271,9 @@ var selectedPlugins = map[string]bool{
 	"reference/github":       true,
 	"reference/artifact":     true,
 	"workspace-changes":      true,
+	"ssh-gateway":            true,
+	"desktop-browser":        true,
 	"page-harness":           true,
+	"page-harness/embed":     true,
 	"web":                    true,
 }

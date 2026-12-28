@@ -5,18 +5,19 @@ import (
 	"encoding/base64"
 	"fmt"
 	"maps"
+	"net"
 	"path"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	"github.com/cocofhu/grasp/plugins/sandbox/settings"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -33,7 +34,7 @@ const (
 // NewContainerName returns a fresh, unique correlation id used as a placeholder
 // DB name (and a gateway label) before the gateway assigns the real sandbox id.
 func NewContainerName() string {
-	return containerPrefix + uuid.NewString()[:8]
+	return containerPrefix + uuid.NewString()
 }
 
 // Manager creates and destroys sandboxes through the sandbox-gateway control
@@ -52,9 +53,6 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	syncConfigHome bool
-	uploadScript   string
-
 	inputs inputPublisher
 
 	// createTimeout bounds how long Create waits for the gateway to report a
@@ -64,7 +62,7 @@ type Manager struct {
 	// blobs resolves blob:{id} attachments when opening ACP clients.
 	blobs blob.Store
 
-	// hostKeys holds per-endpoint TOFU SSH host keys for data-plane dials.
+	// hostKeys holds per-launch TOFU SSH host keys for data-plane dials.
 	hostKeys *hostKeyCache
 
 	// runtime is the sandbox runtime bundle every new sandbox fetches at
@@ -84,13 +82,8 @@ type ManagerOptions struct {
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
-	// SyncConfigHome probes and repairs missing configuration after injection.
-	SyncConfigHome bool
-	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
-	InjectStore *BundleStore
-	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
-	// (server.mcp_advertise), resolved on each publish.
-	InjectAdvertise settings.Endpoint
+	// InjectStore publishes the authorized bootstrap inputs for one allocation.
+	InjectStore sandboxrecords.Bundles
 	// CreateTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint. Must be >= the gateway's
 	// own FinalizeTimeout, otherwise Grasp gives up before the gateway
@@ -107,6 +100,11 @@ type ManagerOptions struct {
 // it takes a repo clone list (GIT_REPOS in Env) plus environment variables and
 // leaves integration-specific behavior (git credentials, push, MR) to the image.
 type Spec struct {
+	// Public discovery data for the signed chat binding only.
+	PlatformTools []map[string]any `json:"-"`
+	// PoolID is the pool authorized for a new allocation. A saved sandbox
+	// always uses its own binding, including during recovery.
+	PoolID string `json:"-"`
 	// Name is an optional caller-allocated correlation id (see NewContainerName)
 	// recorded as a gateway label; the authoritative handle is the gateway id.
 	Name string
@@ -117,7 +115,7 @@ type Spec struct {
 	// Labels are extra gateway labels for discovery/reconciliation.
 	Labels map[string]string
 	// ConfigHome, when set, is a host dir of rules/skills/mcp.json published as
-	// a .tgz and injected via SANDBOX_INJECT before sandbox start.
+	// a .tgz and delivered in the pool bootstrap batch.
 	ConfigHome string
 	// ConfigRoot is the in-sandbox path for ConfigHome (default /root/.cursor).
 	ConfigRoot string
@@ -144,27 +142,24 @@ func (spec Spec) runtimeEnv() map[string]string {
 	return env
 }
 
-// SSHInjectStagingDir is the in-sandbox destination for the SSH file inject
-// bundle. startup.sh applies these files to ~/.ssh before configure_git_credentials.
-const SSHInjectStagingDir = "/tmp/grasp-ssh-inject"
+// IDEDialer opens only the editor of one observed launch.
+type IDEDialer func(context.Context) (net.Conn, error)
 
-// Sandbox identifies a live allocation. Its local endpoints carry session
-// and SSH streams over the authenticated Runtime connection.
+// Sandbox identifies a live allocation. Its service streams open on demand.
 type Sandbox struct {
 	// Executor provides command transport for standalone handles without a manager.
 	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
-	ID             string // gateway sandbox id (authoritative handle)
-	Image          string // gateway-reported image of the existing container
-	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
-	Host           string // session endpoint host
-	Port           int    // Server-local session adapter port
-	IDEAddress     string // Server-local IDE adapter for this live handle
-	SSHHost        string // ssh endpoint host
-	SSHPort        int    // ssh endpoint port
-	WorkspaceDir   string // resolved WORKSPACE_DIR inside the sandbox
-	ConfigRoot     string // in-sandbox agent config root (e.g. /root/.cursor)
+	restoreWriter  *workspaceWriter
+	ID             string    // gateway sandbox id (authoritative handle)
+	Image          string    // gateway-reported image of the existing container
+	MemoryMB       int64     // gateway-resolved memory limit; 0 when not reported
+	Host           string    // session endpoint host
+	Port           int       // Server-local session adapter port
+	IDE            IDEDialer `json:"-"`
+	WorkspaceDir   string    // resolved WORKSPACE_DIR inside the sandbox
+	ConfigRoot     string    // in-sandbox agent config root (e.g. /root/.cursor)
 	// Password is the sandbox token the session API requires
 	// (ACP_BRIDGE_PASSWORD). ACP() attaches it so the platform's client logs in
 	// before dialing /ws.
@@ -172,9 +167,6 @@ type Sandbox struct {
 	// Blobs resolves Ref-backed prompt images before they are sent to the bridge.
 	Blobs blob.Store
 	mgr   *Manager
-	// hostKeys is used when mgr is nil (detached test handles) so TOFU state
-	// survives across dials on the same Sandbox.
-	hostKeys *hostKeyCache
 }
 
 // NewManager builds a gateway-backed manager for a known installation.
@@ -201,8 +193,7 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		WorkspaceDir:      ws,
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
-		syncConfigHome:    opts.SyncConfigHome,
-		inputs:            inputPublisher{store: opts.InjectStore, advertise: opts.InjectAdvertise},
+		inputs:            inputPublisher{store: opts.InjectStore},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,
 		hostKeys:          newHostKeyCache(),
@@ -216,37 +207,18 @@ func (m *Manager) Runtime() *RuntimeBundle { return m.runtime }
 // Gateway exposes the underlying REST client (for host/port resolution etc.).
 func (m *Manager) Gateway() *GatewayClient { return m.gw }
 
-func (m *Manager) creds(host string, port int) sshCreds {
-	signer, authKey := m.key.signer, m.key.authorized
-	user := m.SSHUser
-	if user == "" {
-		user = "root"
-	}
-	keys := m.hostKeys
-	if keys == nil {
-		keys = newHostKeyCache()
-		m.hostKeys = keys
-	}
-	return sshCreds{executor: m.executor, host: host, port: port, signer: signer, authKey: authKey, user: user, hostKeys: keys}
-}
-
 // sandboxFromGW maps a gateway record's endpoints onto a Sandbox handle.
 func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 	if err := sb.validateWorkspace(); err != nil {
 		return nil, err
 	}
 	sh, sp := hostPortOf(sb.Endpoint("session"))
-	ide := strings.TrimSpace(sb.Endpoint("ide"))
-	if _, port := hostPortOf(ide); port <= 0 || port > 65535 {
-		ide = ""
-	}
-	sshHost, sshPort := hostPortOf(sb.Endpoint("ssh"))
-	if sshHost == "" {
-		sshHost = sh
-	}
 	out := &Sandbox{runtimeBinding: sb.RuntimeBinding,
-		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, IDEAddress: ide,
-		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
+		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp,
+		WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
+	}
+	if sb.Status == sandboxstate.SandboxGatewayRunning && sb.RunnerOnline && sb.RuntimeBinding != "" {
+		out.IDE = out.serviceDialer(link.IDE)
 	}
 	if sb.Resources != nil {
 		out.MemoryMB = sb.Resources.MemoryMB
@@ -300,13 +272,14 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	}
 
 	labels := make(map[string]string, len(spec.Labels)+2)
+	maps.Copy(labels, spec.Labels)
 	if spec.Name != "" {
 		labels[reservationLabel] = spec.Name
 	}
-	maps.Copy(labels, spec.Labels)
 	labels[managedByLabel] = m.installationID
 
 	req := GWCreateRequest{
+		PoolID:       spec.PoolID,
 		Env:          env,
 		Labels:       labels,
 		WorkspaceDir: workspaceDir,
@@ -321,30 +294,17 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		}
 		runtimeData = data
 	}
-	// Pre-start inject: pack the Git catalog (+ ConfigHome) into SANDBOX_INJECT
-	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
-	// before git clone; startup.sh runs inject first. All share one auth token.
-	var bundleIDs []string
+	var bundleGrant string
 	if m.inputs.store != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
-		inj, err := m.inputs.publish(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
+		inj, err := m.inputs.publish(ctx, spec.Name, spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox inputs: %w", err)
 		}
-		if len(inj.parts) > 0 {
-			env["SANDBOX_INJECT"] = strings.Join(inj.parts, ",")
-			log.Info().Str("sandbox_inject", env["SANDBOX_INJECT"]).
-				Int("git_credentials", len(spec.GitCredentials)).
-				Msg("sandbox config+git inject via SANDBOX_INJECT")
-		}
-		if inj.runtimeURL != "" {
-			env["GRASP_RUNTIME_URL"] = inj.runtimeURL
-		}
-		env["SANDBOX_INJECT_HEADERS"] = inj.headers
-		req.Env = env
-		bundleIDs = inj.ids
+		req.Bootstrap = inj
+		bundleGrant = inj.Grant
 	}
 
-	running, err := m.launchGuest(ctx, spec.Name, req, bundleIDs)
+	running, err := m.launchGuest(ctx, spec.Name, req, bundleGrant)
 	if err != nil {
 		return nil, err
 	}
@@ -355,16 +315,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	sb.ConfigRoot = configRoot
 	// Carry the acp-bridge secret so ACP() / WaitForACPReady can log in.
 	sb.Password = bridgePassword
-	// Do NOT Delete inject bundles here. WaitRunning can return before
-	// startup.sh finishes SANDBOX_INJECT fetch; early Delete → 401 and no
-	// mcp.json. Images without sshd also cannot SSH-heal. Bundles expire via
-	// DefaultInjectBundleTTL instead.
-	// If startup did not extract the configuration, retry through SSH
-	// (no-op when the sandbox image has no sshd).
-	if spec.ConfigHome != "" && !m.configHomePresent(ctx, sb, configRoot) {
-		m.EnsureConfigHome(ctx, sb, spec.ConfigHome, configRoot)
-	}
-	m.EnsureHelpers(ctx, sb)
 	return sb, nil
 }
 
@@ -380,7 +330,7 @@ func (e *UnreadyProject) Unwrap() error { return e.Cause }
 
 // launchGuest owns the gateway request and any cleanup after an acknowledged
 // creation. If the result is uncertain, the guest may still need its inputs.
-func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleIDs []string) (*GWSandbox, error) {
+func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleGrant string) (*GWSandbox, error) {
 	repoCount := 0
 	if r := strings.TrimSpace(req.Env["GIT_REPOS"]); r != "" {
 		repoCount = strings.Count(r, ",") + 1
@@ -400,34 +350,23 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 			return nil, &UnreadyProject{ID: created.ID, Cause: err}
 		}
 		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
-			m.inputs.revoke(bundleIDs)
+			m.inputs.revoke(ctx, bundleGrant)
 		}
 		return nil, fmt.Errorf("sandbox not ready: %w", err)
 	}
 	return running, nil
 }
 
-func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot string) bool {
-	if m == nil || !m.syncConfigHome || sb == nil || configRoot == "" {
-		// Unit tests without SyncConfigHome skip the SSH probe.
-		return m == nil || !m.syncConfigHome
-	}
-	cmd, err := newSafeCmd("test", "-f", configRoot+"/mcp.json")
-	if err != nil {
-		return false
-	}
-	_, err = sb.creds().run(ctx, 15*time.Second, cmd)
-	return err == nil
-}
-
 // Attach rebuilds a Sandbox handle for an existing gateway sandbox by id.
 // When a per-sandbox token lookup is configured, the handle's password is that
 // token so a later data-plane dial can recover a key mismatch.
 func (m *Manager) Attach(ctx context.Context, id string) (*Sandbox, error) {
-	return m.attach(ctx, id, "")
+	return m.AttachWithToken(ctx, id, "")
 }
 
-func (m *Manager) attach(ctx context.Context, id, token string) (*Sandbox, error) {
+// AttachWithToken uses the credential from the authorized resident record.
+// A caller without a token uses the manager's per-sandbox lookup.
+func (m *Manager) AttachWithToken(ctx context.Context, id, token string) (*Sandbox, error) {
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
@@ -435,8 +374,8 @@ func (m *Manager) attach(ctx context.Context, id, token string) (*Sandbox, error
 	if err != nil {
 		return nil, err
 	}
-	if sb.Endpoint("session") == "" {
-		return nil, fmt.Errorf("sandbox %s has no session endpoint (status=%s)", id, sb.Status)
+	if sb.Status != sandboxstate.SandboxGatewayRunning {
+		return nil, fmt.Errorf("sandbox %s is not running (status=%s)", id, sb.Status)
 	}
 	out, err := m.sandboxFromGW(sb)
 	if err != nil {
@@ -560,15 +499,10 @@ func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 	return inventory.Statuses(), nil
 }
 
-// ExecPTYWithToken opens an interactive PTY shell on the sandbox over SSH,
-// using the caller-supplied sandbox token as the SSH password when the
-// persistent public key is not accepted. Caller must Close the terminal.
-func (m *Manager) ExecPTYWithToken(ctx context.Context, id, token string, command []string) (*SSHTerminal, error) {
-	sb, err := m.attach(ctx, id, token)
-	if err != nil {
-		return nil, err
-	}
-	return sb.creds().openTerminal(ctx, command)
+// OpenTerminal uses the same SSH credentials and host pin as a command,
+// but opens only the terminal service on this already attached launch.
+func (s *Sandbox) OpenTerminal(ctx context.Context) (*SSHTerminal, error) {
+	return s.sshCredentials(link.Terminal).openTerminal(ctx)
 }
 
 // SessionHost returns the host of the current local session adapter.
@@ -592,16 +526,31 @@ func (m *Manager) ConnectionID(id string) (string, error) {
 	return m.gw.ConnectionID(id)
 }
 
-// HostForPort resolves a Runtime application through its Server-local adapter.
-func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string, error) {
+// ApplicationDialer binds a validated app port to one observed launch. Inspect
+// does not create local listeners. Each call opens a separate pool stream.
+func (m *Manager) ApplicationDialer(ctx context.Context, id string, port int) (func(context.Context) (net.Conn, error), error) {
 	if m.gw == nil {
-		return "", fmt.Errorf("no gateway client")
+		return nil, link.ErrOffline
 	}
-	sb, err := m.gw.Inspect(ctx, id)
+	if port <= 0 || port > 65535 {
+		return nil, link.ErrService
+	}
+	target := link.Target{Service: link.Application, Port: uint16(port)}
+	if !target.Valid() {
+		return nil, link.ErrService
+	}
+	gw := m.gw
+	sb, err := gw.Inspect(ctx, id)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return m.gw.services.Application(ctx, sb, port)
+	if sb.Status != sandboxstate.SandboxGatewayRunning || !sb.RunnerOnline || sb.RuntimeBinding == "" {
+		return nil, link.ErrOffline
+	}
+	binding := sb.RuntimeBinding
+	return func(ctx context.Context) (net.Conn, error) {
+		return gw.openRuntime(ctx, id, binding, target)
+	}, nil
 }
 
 // EndpointAddr resolves a named service on the current Runtime allocation.
@@ -660,28 +609,46 @@ func (s *Sandbox) dataPlanePassword() string {
 	return ""
 }
 
-// Detached handles are copyable views with no Manager to initialize their
-// host-key cache. Serialize the first use only on this detached path.
-var detachedHostKeysMu sync.Mutex
-
-func (s *Sandbox) detachedHostKeys() *hostKeyCache {
-	detachedHostKeysMu.Lock()
-	defer detachedHostKeysMu.Unlock()
-	if s.hostKeys == nil {
-		s.hostKeys = newHostKeyCache()
+func (s *Sandbox) serviceDialer(service link.Service) func(context.Context) (net.Conn, error) {
+	if s.mgr == nil || s.mgr.gw == nil || s.mgr.gw.services == nil {
+		return nil
 	}
-	return s.hostKeys
+	gw, id, binding := s.mgr.gw, s.ID, s.runtimeBinding
+	target := link.Target{Service: service}
+	// Until workspace confirmation, only the exclusive writer may open SSH.
+	// Capture the grant and launch together so a retired handle cannot follow a resume.
+	if writer := s.restoreWriter; writer != nil {
+		if service != link.SSH {
+			return nil
+		}
+		return func(ctx context.Context) (net.Conn, error) {
+			client, native, err := gw.resolveID(id)
+			if err != nil {
+				return nil, err
+			}
+			return client.openStream(ctx, native, binding, target, writer)
+		}
+	}
+	return func(ctx context.Context) (net.Conn, error) {
+		return gw.openRuntime(ctx, id, binding, target)
+	}
 }
 
 func (s *Sandbox) creds() sshCreds {
-	var c sshCreds
-	if s.mgr != nil {
-		c = s.mgr.creds(s.SSHHost, s.SSHPort)
-	} else {
-		c = sshCreds{executor: s.Executor, host: s.SSHHost, port: s.SSHPort, user: "root", hostKeys: s.detachedHostKeys()}
+	return s.sshCredentials(link.SSH)
+}
+
+func (s *Sandbox) sshCredentials(service link.Service) sshCreds {
+	id, binding := s.ID, s.runtimeBinding
+	c := sshCreds{executor: s.Executor, user: "root", host: sshHost{id, binding}, password: s.dataPlanePassword()}
+	if m := s.mgr; m != nil {
+		c.executor = m.executor
+		c.signer, c.authKey, c.hostKeys = m.key.signer, m.key.authorized, m.hostKeys
+		if m.SSHUser != "" {
+			c.user = m.SSHUser
+		}
+		c.open = s.serviceDialer(service)
 	}
-	c.sandboxID = strings.TrimSpace(s.ID)
-	c.password = s.dataPlanePassword()
 	return c
 }
 
@@ -800,7 +767,10 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout)
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout).WithRuntimeBinding(s.runtimeBinding)
+	if s.mgr != nil && s.mgr.gw != nil && s.mgr.gw.services != nil {
+		c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) { return s.mgr.gw.services.DialTurn(ctx, s, op) })
+	}
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

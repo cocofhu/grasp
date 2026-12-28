@@ -3,6 +3,7 @@ package handlers
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -70,6 +71,22 @@ func TestPreviewModifyResponse_RewritesHTML(t *testing.T) {
 	// Content-Length reflects the rewritten body.
 	if resp.Header.Get("Content-Length") == "" {
 		t.Fatalf("Content-Length not set")
+	}
+}
+
+func TestPreviewModifyResponse_PreservesNestedDocumentBase(t *testing.T) {
+	const prefix = "/preview/run-1/9090/"
+	for _, entry := range []string{"/shop/a%2Fb/list?tag=x&tag=y", "/?tag=x"} {
+		resp := htmlResponse(`<head></head><img src="item.png"><a href="/cart">Cart</a>`)
+		resp.Request = httptest.NewRequest(http.MethodGet, entry, nil)
+		if err := rewritePreviewResponse(prefix, "")(resp); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := io.ReadAll(resp.Body)
+		got := string(out)
+		if strings.Contains(got, "<base ") || !strings.Contains(got, `src="item.png"`) || !strings.Contains(got, `href="`+prefix+`cart"`) {
+			t.Fatalf("unexpected asset paths for %s: %s", entry, got)
+		}
 	}
 }
 

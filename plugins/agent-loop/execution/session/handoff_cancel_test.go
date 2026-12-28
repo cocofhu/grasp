@@ -35,7 +35,7 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 			restarted, row, turnID := savedHandoffForCancel(t, tc.marker, tc.status)
 			if tc.want == conversationapi.TurnStopped {
 				restore := injectConversationRestoreFailure(t, restarted.db, "clear")
-				err := restarted.Cancel(row.ID, row.UserID)
+				err := cancelFixtureTurn(t, restarted, row.ID, row.UserID, turnID)
 				restore()
 				states, readErr := restarted.SavedTurnStates(t.Context(), row.ID, []string{turnID})
 				if err == nil || readErr != nil || states[turnID] != conversationapi.TurnRecorded || !restarted.runtime.Deferred(row.ID) {
@@ -43,14 +43,14 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 				}
 			}
 			if tc.marker == nil {
-				err := restarted.Cancel(row.ID, row.UserID)
+				err := cancelFixtureTurn(t, restarted, row.ID, row.UserID, turnID)
 				pending, started := pendingTurnCount(t, restarted, row.ID)
 				if err == nil || pending != 1 || started != 1 || !restarted.runtime.Deferred(row.ID) {
 					t.Fatalf("lost dispatch before reconnect: %v, pending=%d started=%d", err, pending, started)
 				}
 				return
 			}
-			if err := restarted.Cancel(row.ID, row.UserID); err != nil {
+			if err := cancelFixtureTurn(t, restarted, row.ID, row.UserID, turnID); err != nil {
 				t.Fatal(err)
 			}
 			restarted.RestoreQueuedTurns()
@@ -119,7 +119,7 @@ func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Sessi
 		t.Fatal(err)
 	}
 	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s, source, "agent_handoff", args).TargetSessionID
+	id := runWorkspaceTool(t, s.AgentHandoff, source, args).TargetSessionID
 	queue := s.findQueue(id)
 	if queue == nil {
 		t.Fatal("handoff did not start a queue")
@@ -163,7 +163,7 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	check(conversationapi.TurnQueued, 1)
 	if failUpdate {
 		failStatus.Store(true)
-		if err := s.Cancel(id, source.UserID); err == nil || failStatus.Load() {
+		if err := s.RemoveQueued(id, source.UserID, turnID); err == nil || failStatus.Load() {
 			t.Fatalf("status write failure not reported: %v", err)
 		}
 		check(conversationapi.TurnQueued, 1)
@@ -171,7 +171,11 @@ func checkHandoffCancellation(t *testing.T, remove, failUpdate bool) {
 	if remove {
 		err = s.RemoveQueued(id, source.UserID, turnID)
 	} else {
-		err = s.Cancel(id, source.UserID)
+		if err := cancelFixtureTurn(t, s, id, source.UserID, turnID); !isEditStatus(err, 409) {
+			t.Fatalf("stopped a waiter: %v", err)
+		}
+		check(conversationapi.TurnQueued, 1)
+		err = s.RemoveQueued(id, source.UserID, turnID)
 	}
 	if err != nil {
 		t.Fatal(err)

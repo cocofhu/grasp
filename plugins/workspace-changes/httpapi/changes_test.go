@@ -11,31 +11,40 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/changestest"
 )
 
+type offlineWorkspaces struct{ err error }
+
+func (w offlineWorkspaces) WorkspaceForChanges(context.Context, changesapi.Scope, string) (changesapi.OpenCheckout, error) {
+	return nil, w.err
+}
+
 func TestRefreshReportsLookupFailureWhileSnapshotsStayReadable(t *testing.T) {
 	offline := errors.New("resident store offline")
-	opts := &changesapi.Access{
-		Reader: changestest.NewReader(changestest.ReaderFixture{}),
-		Scope:  changesapi.Scope{SpaceID: "shared", Repos: []changesapi.Repo{{Name: "repo"}}},
-		Live:   true,
-		Workspace: func(context.Context, changesapi.Scope, string) (changesapi.OpenCheckout, error) {
-			return nil, offline
+	cfg := Config{
+		User: func(*gin.Context) (string, bool) { return "alice", true },
+		SessionRecord: func(id, user string) (conversationapi.SessionRecord, error) {
+			return conversationapi.SessionRecord{ID: id, UserID: user, SpaceID: "shared", Repos: []reporef.SessionRepo{{Name: "repo"}}}, nil
 		},
-	}
-	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequestWithContext(t.Context(), method, "/", nil)
-		Serve(c, opts, func(c *gin.Context, err error) {
+		Reader:     changestest.NewReader(changestest.ReaderFixture{}),
+		Workspaces: offlineWorkspaces{offline},
+		WriteError: func(c *gin.Context, err error) {
 			var failure *apperr.Error
 			if !errors.As(err, &failure) {
 				t.Fatal(err)
 			}
 			c.AbortWithStatus(failure.Status)
-		})
+		},
+	}
+	for method, serve := range map[string]gin.HandlerFunc{http.MethodGet: cfg.List, http.MethodPost: cfg.Refresh} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequestWithContext(t.Context(), method, "/", nil)
+		serve(c)
 		if method == http.MethodGet {
 			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"canRefresh":false`) {
 				t.Fatalf("read status %d, body %s", w.Code, w.Body.String())

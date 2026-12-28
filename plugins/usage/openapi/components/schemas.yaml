@@ -1,0 +1,246 @@
+TokenPricingTable:
+  type: object
+  required: [currency, models]
+  properties:
+    currency:
+      type: string
+      description: Currency for all model prices, typically USD or CNY.
+    models:
+      type: object
+      description: Prices keyed by model ID.
+      additionalProperties: {$ref: '#/components/schemas/TokenPricingModel'}
+    updatedAt:
+      type: string
+      format: date-time
+      description: Time the table was last saved.
+TokenPricingModel:
+  type: object
+  description: Prices per million tokens for the four usage components.
+  required: [input, output, cacheRead, cacheWrite]
+  properties:
+    input: {type: number, format: double}
+    output: {type: number, format: double}
+    cacheRead: {type: number, format: double}
+    cacheWrite: {type: number, format: double}
+TokenPricingTableInput:
+  type: object
+  nullable: true
+  properties:
+    currency:
+      type: string
+      nullable: true
+      description: USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD.
+    models:
+      type: object
+      nullable: true
+      description: Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table.
+      additionalProperties: {$ref: '#/components/schemas/TokenPricingModelInput'}
+    updatedAt:
+      type: string
+      format: date-time
+      nullable: true
+      description: A supplied timestamp is replaced by the server's saved timestamp.
+TokenPricingModelInput:
+  type: object
+  nullable: true
+  description: Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero.
+  properties:
+    input: &priceInputNumber {type: number, format: double, nullable: true}
+    output: *priceInputNumber
+    cacheRead: *priceInputNumber
+    cacheWrite: *priceInputNumber
+GlobalTokenStatsKPI:
+  type: object
+  required: [total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, conversationTotal, failedTotal,
+    threadCount, modelCount, eventCount, cacheHitRate, cost, unpricedTotal]
+  properties:
+    total: {type: integer, format: int64}
+    prevTotal: {type: integer, format: int64}
+    deltaPct: {type: number, format: double}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    conversationTotal: {type: integer, format: int64}
+    failedTotal: {type: integer, format: int64}
+    threadCount: {type: integer}
+    modelCount: {type: integer}
+    eventCount: {type: integer}
+    cacheHitRate: {type: number, format: double}
+    cost: {type: number, format: double}
+    prevCost: {type: number, format: double}
+    costDeltaPct: {type: number, format: double}
+    unpricedTotal: {type: integer, format: int64}
+GlobalTokenStatsNamedBucket:
+  type: object
+  required: [name, total]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    cost: {type: number, format: double}
+    count: {type: integer}
+    other: {type: boolean}
+GlobalTokenStatsTreeNode:
+  type: object
+  required: [key, name, kind, value]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    kind: {type: string}
+    value: {type: integer, format: int64}
+    cost: {type: number, format: double}
+    children: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+GlobalTokenStatsSeries:
+  type: object
+  required: [key, name, trend]
+  properties:
+    key: {type: string}
+    name: {type: string}
+    trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+GlobalTokenStatsFilterOption:
+  type: object
+  required: [key, name]
+  properties:
+    key: {type: string}
+    name: {type: string}
+GlobalTokenStatsFilterOptions:
+  type: object
+  required: [models]
+  properties:
+    models: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsFilterOption'}}
+GlobalTokenStatsRange:
+  type: object
+  required: [end]
+  properties:
+    start: {type: string, format: date-time}
+    end:
+      type: string
+      format: date-time
+      description: Inclusive end of the selected range.
+GlobalTokenStats:
+  type: object
+  required: [accounting, window, bucketWidth, timezone, range, currency, empty, kpi, trend, prevTrend, composition, modelRanking,
+    sources, statuses, phases, weekHour, tree, modelTrends, unpricedModels, filterOptions]
+  properties:
+    accounting: {$ref: '#/components/schemas/TokenAccountingStatus'}
+    window: {type: string}
+    bucketWidth: {type: string}
+    timezone: {type: string}
+    range: {$ref: '#/components/schemas/GlobalTokenStatsRange'}
+    currency: {type: string}
+    empty: {type: boolean}
+    kpi: {$ref: '#/components/schemas/GlobalTokenStatsKPI'}
+    trend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+    prevTrend: {type: array, items: {$ref: '#/components/schemas/TokenStatsTrendBucket'}}
+    composition: {$ref: '#/components/schemas/TokenStatsComposition'}
+    modelRanking: {type: array, items: {$ref: '#/components/schemas/TokenStatsModel'}}
+    sources: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    statuses: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    phases: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsNamedBucket'}}
+    weekHour:
+      type: array
+      items: {type: array, items: {type: integer, format: int64}}
+      description: Seven weekdays, starting Monday, each containing 24 local-hour totals.
+    tree: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsTreeNode'}}
+    modelTrends: {type: array, items: {$ref: '#/components/schemas/GlobalTokenStatsSeries'}}
+    unpricedModels: {type: array, items: {type: string}}
+    filterOptions: {$ref: '#/components/schemas/GlobalTokenStatsFilterOptions'}
+TokenStatsTrendBucket:
+  type: object
+  required: [bucket, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]
+  properties:
+    bucket: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    conversationTotal: {type: integer, format: int64}
+    failedTotal: {type: integer, format: int64}
+    cost: {type: number, format: double}
+TokenStatsComposition:
+  type: object
+  required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total]
+  properties:
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    total: {type: integer, format: int64}
+TokenStatsModel:
+  type: object
+  required: [modelKey, name, total]
+  properties:
+    modelKey: {type: string}
+    name: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    unknown: {type: boolean}
+    other: {type: boolean}
+    filled: {type: boolean}
+    source: {type: string}
+    cost: {type: number, format: double}
+TokenAccountingStatus:
+  type: object
+  required: [incomplete, incompleteTurns, pendingReports]
+  properties:
+    incomplete:
+      type: boolean
+      description: Some receipts are incomplete or reports are pending.
+    incompleteTurns:
+      type: integer
+      format: int64
+      description: Receipts with unreported or partial usage.
+    pendingReports:
+      type: integer
+      description: Reports waiting for the ledger writer.
+TokenUsageEventRow:
+  type: object
+  required: [id, at, source, status, modelKey, total, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cost, priced]
+  properties:
+    id: {type: integer}
+    at:
+      type: string
+      format: date-time
+      description: Recorded time in the requested timezone.
+    source: {type: string}
+    phase: {type: string}
+    status: {type: string}
+    sessionId: {type: string}
+    modelKey: {type: string}
+    total: {type: integer, format: int64}
+    inputTokens: {type: integer, format: int64}
+    outputTokens: {type: integer, format: int64}
+    cacheReadTokens: {type: integer, format: int64}
+    cacheWriteTokens: {type: integer, format: int64}
+    cost:
+      type: number
+      format: double
+      description: Estimated cost in the response currency.
+    priced:
+      type: boolean
+      description: Whether the model has configured pricing.
+TokenUsageEventsPage:
+  type: object
+  required: [total, page, pageSize, currency, items]
+  properties:
+    total: {type: integer}
+    page: {type: integer}
+    pageSize: {type: integer}
+    currency: {type: string}
+    items: {type: array, items: {$ref: '#/components/schemas/TokenUsageEventRow'}}
+TokenStatsRetryableError:
+  allOf:
+    - {$ref: '#/components/schemas/Error'}
+    - type: object
+      required: [retryable]
+      properties:
+        retryable: {type: boolean, enum: [true]}

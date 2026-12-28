@@ -11,9 +11,11 @@ import (
 const (
 	ToolWorkspaceCreate    = "workspace_create"
 	ToolAgentHandoff       = "agent_handoff"
+	ToolListHandoffTargets = "list_handoff_targets"
 	ToolAskQuestion        = "ask_question"
 	ToolAskForm            = "ask_form"
-	ToolSetArtifactPreview = "set_artifact_preview"
+	ToolShareArtifact      = "share_artifact"
+	ToolPinArtifact        = "pin_artifact"
 	ToolSetPreview         = "set_preview"
 )
 
@@ -37,6 +39,17 @@ func Validate(agent string, caps *AgentCapabilities) error {
 
 func (c *AgentCapabilities) HasTool(name string) bool {
 	return c != nil && IsGrantable(name) && slices.Contains(c.Tools, name)
+}
+
+// WithoutHandoffTargets removes project discovery from a local or embedded scope.
+// Never edit a shared Agent's grants in place.
+func (c *AgentCapabilities) WithoutHandoffTargets() *AgentCapabilities {
+	if !c.HasTool(ToolListHandoffTargets) {
+		return c
+	}
+	out := c.Clone()
+	out.Tools = slices.DeleteFunc(out.Tools, func(name string) bool { return name == ToolListHandoffTargets })
+	return out
 }
 
 // CanPreview reports whether the Agent may register a running app preview.

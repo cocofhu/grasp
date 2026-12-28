@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -15,7 +16,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -23,6 +23,8 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 var _ sandboxops.ProjectRuntime = (*Service)(nil)
@@ -42,7 +44,7 @@ type sessionBridge struct {
 // accepting a cancel request for a recovered turn.
 func (s *Service) ObservingTurn(sessionID, turnID string) bool {
 	client := s.SessionClient(sessionID)
-	return client != nil && client.IsConnected() && client.InFlightOpID() == "g-"+turnID
+	return client != nil && client.IsConnected() && turnID != "" && client.InFlightOpID() == gateway.TurnOperation(turnID)
 }
 
 // SessionClient is only used for operations on an already-authorized session.
@@ -95,7 +97,7 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || !sb.MatchesProject(row.ProjectID, row.UserID) || sb.CleanupPending {
+	if row.ChatID == "" || !sb.MatchesProject(row.ProjectID, row.UserID) || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil
@@ -190,13 +192,9 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if err != nil {
 		return nil, err
 	}
-	var platform []gateway.MCPServerSpec
-	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
-		platform = sandboxops.PlatformMCP(s.mcpEndpoint.URL(), row.ID, row.ToolToken)
-	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
-		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform,
+		Profile: row.AgentName, Agent: launchAgentInput(agent),
 		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &effort, InitialChatServiceTier: &row.CurrentServiceTier,
 		OnEnv: func(m map[string]string) { sources = m },
 	})
@@ -209,13 +207,11 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if agent.Capabilities != nil {
 		grants = agent.Capabilities.Tools
 	}
-	if err := gateway.ConfigureImageUpload(spec.ConfigHome, platform, grants); err != nil {
-		return nil, err
-	}
 	// Stage the complete configuration atomically on the session runtime.
 	// The gateway reuses the provider for identical configuration.
 	if s.tools != nil {
 		s.tools.SetActiveSession(row.ID, agent.Capabilities)
+		spec.PlatformTools = s.tools.PlatformTools(agent.Capabilities)
 	}
 	if prior := s.SessionClient(row.ID); prior != nil {
 		id := prior.ChatID()
@@ -260,12 +256,18 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 		return nil, nil, errors.New("agent session expired")
 	}
 	defer s.finishChat(b)
+	if base := s.mcpEndpoint.URL(); base != "" {
+		ctx = gateway.WithPlatformEndpoint(ctx, base+"/mcp/sessions/"+url.PathEscape(row.ID))
+	}
 	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	send := func() (*gateway.ChatResult, error) {
 		client.WithExecution(execution)
-		result, err := client.ChatStream(ctx, text, images, onEvent)
-		recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
+		result, err := client.StartTurn(ctx, text, images, onEvent)
+		// Report each attempt before a login retry combines their usage.
+		if result != nil && s.usage != nil {
+			s.usage.Report(ctx, turnUsage(row, result, err))
+		}
 		return result, err
 	}
 	var result *gateway.ChatResult
@@ -276,45 +278,48 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 		result, err = send()
 	}
 	usage, byModel, err := chatUsageResult(ctx, client, result, err)
-	// A result with an operation ID exists only after the prompt was sent.
-	// Release this connection before observing the same operation again.
-	// An unacknowledged cancel can return context.Canceled or partial output
-	// with no error. The original operation still needs a terminal observation.
-	if result != nil && result.OpID != "" && (errors.Is(err, gateway.ErrConnClosed) || client.BridgeState().Desynced) {
+	if usage != nil && s.usage != nil {
+		usage.LedgerRecorded = true
+	}
+	// An unconfirmed write has no result yet. Detach before the same
+	// controller tries to observe its original operation at this epoch.
+	if errors.Is(err, gateway.ErrResumePending) {
 		s.detachSession(row.ID, client)
-		return usage, byModel, errors.Join(gateway.ErrResumePending, err)
 	}
 	return usage, byModel, err
 }
 
 // ResumeTurn observes the exact operation submitted before a disconnect.
 // It never provisions a CLI, sends another prompt or retries a login failure.
-func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*usageinput.Report, error) {
 	if turnID == "" {
-		return nil, nil, errors.New("missing operation ID")
+		return nil, errors.New("missing operation ID")
 	}
 	operation, epoch := gateway.ExecutionIdentity(ctx)
 	if operation != turnID || epoch <= 0 {
-		return nil, nil, gateway.ErrTurnUnavailable
+		return nil, gateway.ErrResumePending
 	}
 	b, err := s.reconnectChat(ctx, row, agent, execution, epoch)
 	if err != nil {
-		return nil, nil, errors.Join(gateway.ErrResumePending, err)
+		return nil, errors.Join(gateway.ErrResumePending, err)
 	}
 	defer s.finishChat(b)
 	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
-	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnUnavailable) &&
+	definitive := errors.Is(err, gateway.ErrTurnNotAdmitted) || errors.Is(err, gateway.ErrWorkerLost)
+	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !definitive &&
 		(result == nil || result.Interrupted && result.StopReason == gateway.ACPStopUnset) {
 		s.detachSession(row.ID, client)
-		return nil, nil, errors.Join(gateway.ErrResumePending, err)
+		return nil, errors.Join(gateway.ErrResumePending, err)
 	}
-	if err != nil {
+	if result == nil {
 		s.detachSession(row.ID, client)
+		return nil, err
 	}
-	recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
-	return chatUsageResult(ctx, client, result, err)
+	report := turnUsage(row, result, err)
+	report.Usage, report.ByModel, err = chatUsageResult(ctx, client, result, err)
+	return &report, err
 }
 
 // Keep the chat available for cancellation and steering while waiting. Only
@@ -356,7 +361,7 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 
 // CloseChat revokes the session's scope without waking a sleeping project.
 func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding) error {
-	if row.SandboxID == 0 || row.ChatID == "" || (row.ToolToken == "" && !row.Closing) {
+	if row.SandboxID == 0 || row.ChatID == "" {
 		return nil
 	}
 	unlock, err := s.lockChat(ctx, row.ID)
@@ -370,7 +375,7 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 	}
 	// A delayed close must not terminate a freshly resumed worker or revoke its tools.
 	if current.ChatID != row.ChatID || current.SandboxID != row.SandboxID || current.UserID != row.UserID ||
-		current.ChatVersion != row.ChatVersion || current.Closing != row.Closing || current.ToolToken != row.ToolToken {
+		current.ChatVersion != row.ChatVersion || current.Closing != row.Closing {
 		return nil
 	}
 	if client := s.SessionClient(row.ID); client != nil && client.ChatID() == row.ChatID {
@@ -478,4 +483,32 @@ func (s *Service) releaseClosedChats(ctx context.Context, row *sandboxrecord.Res
 		return failed
 	}
 	return errors.Join(failed, sandboxrecords.NewRecords(s.db).ConfirmChatReleases(ctx, row.ID, released))
+}
+
+// ConfirmTurn cannot bind, wake or start a chat. A failed exchange detaches
+// only its own socket. The next attempt checks the same operation through
+// the current Gateway route without acquiring a prompt or model slot.
+func (s *Service) ConfirmTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, reply string, position int) error {
+	unlock, err := s.lockChat(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	_, epoch := gateway.ExecutionIdentity(ctx)
+	s.mu.Lock()
+	b := s.chats[row.ID]
+	live := b != nil && b.epoch == epoch && !b.busy && b.client.ChatID() == row.ChatID
+	s.mu.Unlock()
+	if live {
+		err := b.client.ConfirmTurn(ctx, reply, position)
+		if err != nil {
+			s.detachSession(row.ID, b.client)
+		}
+		return err
+	}
+	sb, err := s.authorizedChat(ctx, row, agent, false)
+	if err != nil {
+		return err
+	}
+	return sb.ACP().WithChatID(row.ChatID).ConfirmTurn(ctx, reply, position)
 }

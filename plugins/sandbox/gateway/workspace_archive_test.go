@@ -19,7 +19,7 @@ import (
 func TestWorkspaceArchiveCommands(t *testing.T) {
 	var commands []string
 	var restored string
-	execute := func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, command string, stdin io.Reader) ([]byte, error) {
 		commands = append(commands, command)
 		if stdin != nil && strings.Contains(command, "-xzf") {
 			b, _ := io.ReadAll(stdin)
@@ -75,7 +75,7 @@ func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(target, "deleted-in-snapshot"), []byte("fresh clone"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	execute := func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, command string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-c", command)
 		cmd.Stdin = stdin
 		return cmd.CombinedOutput()
@@ -141,7 +141,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 		t.Fatal("unsafe workspace path accepted for restore")
 	}
 
-	execute := func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "-xzf") {
 			return []byte("noise\ntar: unexpected end of file"), errors.New("exit 2")
 		}
@@ -157,7 +157,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("x")); err == nil || err.Error() != "restore workspace: tar: unexpected end of file" {
 		t.Fatalf("restore error: %v", err)
 	}
-	sb.Executor = func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	sb.Executor = func(_ context.Context, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "mkdir") {
 			return nil, errors.New("read-only file system")
 		}
@@ -182,7 +182,7 @@ func TestGatewayDriverAndStop(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	m := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 	if kind, err := m.RecoveryKind(context.Background(), localID("sb-1")); err != nil || kind != "snapshot" {
 		t.Fatal("e2b driver not detected")
 	}
@@ -211,7 +211,7 @@ func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
 		{"complete", 0}, {"interrupted", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			creds := startSSHOutputServer(t, func(ch ssh.Channel, command string, _ []byte) uint32 {
+			sb := startSSHOutputServer(t, func(ch ssh.Channel, command string, _ []byte) uint32 {
 				if !strings.Contains(command, "'bash' '-s' '--'") || !strings.Contains(command, "/root/workspace") {
 					t.Errorf("unexpected command %q", command)
 				}
@@ -221,7 +221,6 @@ func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
 				_, _ = io.WriteString(ch.Stderr(), "tar diagnostic")
 				return tc.status
 			})
-			sb := &Sandbox{WorkspaceDir: "/root/workspace", SSHHost: creds.host, SSHPort: creds.port}
 			rc, err := sb.ArchiveWorkspace(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -243,7 +242,7 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 	if err := os.Mkdir(cache, 0700); err != nil {
 		t.Fatal(err)
 	}
-	execute := func(ctx context.Context, _ string, _ int, command string, in io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, command string, in io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-c", command)
 		cmd.Stdin = in
 		return cmd.Output()
@@ -277,7 +276,7 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 	if stamp() != before {
 		t.Fatal("unstable stamp for unchanged file set")
 	}
-	sb.Executor = func(context.Context, string, int, string, io.Reader) ([]byte, error) { return []byte("partial"), nil }
+	sb.Executor = func(context.Context, string, io.Reader) ([]byte, error) { return []byte("partial"), nil }
 	if _, err := sb.WorkspaceStamp(t.Context()); err == nil {
 		t.Fatal("missing stamp accepted")
 	}
@@ -286,7 +285,7 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 func TestRestoreWorkspaceChecksBeforePublication(t *testing.T) {
 	lost := errors.New("writer changed")
 	unpacked, published := false, false
-	execute := func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, cmd string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "-xzf") {
 			unpacked = true
 		}

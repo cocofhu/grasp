@@ -67,7 +67,7 @@ func TestInstallationAgentsExportImportHTTP(t *testing.T) {
 		t.Fatalf("existing names must be renamed: %+v", res)
 	}
 	for _, name := range res.Renamed {
-		if !hn.h.Agents.Exists(name) {
+		if !hn.agents.Exists(name) {
 			t.Fatalf("imported %s missing", name)
 		}
 	}
@@ -105,7 +105,7 @@ func TestImportAgentHTTP(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("import: %d %s", w.Code, w.Body.String())
 	}
-	if !hn.h.Agents.Exists("zip-copy") {
+	if !hn.agents.Exists("zip-copy") {
 		t.Fatal("imported agent missing")
 	}
 }

@@ -21,13 +21,14 @@ PKGS=(
   ./plugins/agent/api/tool
   ./plugins/agent/api/agenterr
   ./plugins/conversation/records/api/message
-  ./plugins/identity/usage/api/tokens
+  ./plugins/usage/api/tokens
   ./plugins/mcp/api/preview
   ./plugins/code-hosting/api/gitref
   ./plugins/storage/blob
   ./plugins/storage/sqlutil
   ./plugins/http/download
-  ./plugins/{agent,agent-loop,identity,preview-expose,sandbox,storage}/settings
+  ./plugins/{agent,agent-loop,desktop-browser,identity,sandbox,ssh-gateway,storage}/settings
+  ./plugins/preview/settings
   ./plugins/http/router
   ./plugins/mcp/host/...
   ./plugins/mcp/api

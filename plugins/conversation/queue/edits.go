@@ -23,8 +23,9 @@ const (
 	EditRemove  EditAction = 1
 	EditReorder EditAction = 2
 	EditSteer   EditAction = 3
-	editCancel  EditAction = 4
+	editClose   EditAction = 4
 	editAppend  EditAction = 5
+	editCancel  EditAction = 6
 )
 
 const editWindow = 3 * time.Second
@@ -74,7 +75,7 @@ func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, ac
 	db := p.db.WithContext(ctx)
 	// Requests are normally removed by the caller. Bound crash leftovers
 	// without making a worker retry a delivery of unknown outcome.
-	if err := db.Where("expires_at < "+clockMillis(db)+" - ?", (24 * time.Hour).Milliseconds()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
+	if err := db.Where("action <> ? AND expires_at < "+clockMillis(db)+" - ?", editCancel, (24 * time.Hour).Milliseconds()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
 	// Every controller compares this deadline with the primary's clock.
@@ -125,7 +126,10 @@ func editResult(row turnqueueschema.ChatQueueEdit) (SteerOutcome, error) {
 	if row.ErrorCode != "" {
 		return SteerOutcomeUnset, editError(row.ErrorCode)
 	}
-	return SteerOutcome(row.SteerOutcome), nil
+	if row.Action != int(EditSteer) {
+		return SteerOutcomeUnset, nil
+	}
+	return SteerOutcome(row.Outcome), nil
 }
 
 // A steer can run until the current prompt ends. Only the start is subject to
@@ -139,7 +143,7 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		case <-time.After(delay):
 		}
 		var row turnqueueschema.ChatQueueEdit
-		err := p.db.WithContext(ctx).Select("taken", "done", "error_code", "steer_outcome", "expires_at").
+		err := p.db.WithContext(ctx).Select("action", "taken", "done", "error_code", "steer_outcome", "expires_at").
 			Where("id = ?", edit.ID).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return SteerOutcomeUnset, missingEditReply(edit)
@@ -187,7 +191,16 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 // A stale read can race with takeEdit. A successful withdrawal proves the
 // worker never received the edit. Otherwise the caller must read again.
 func (p *PendingStore) withdrawExpired(ctx context.Context, edit turnqueueschema.ChatQueueEdit, head string) error {
-	withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ? AND expires_at <= "+clockMillis(p.db), edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
+	db := p.db.WithContext(ctx).Where("id = ? AND taken = ? AND expires_at <= "+clockMillis(p.db), edit.ID, false)
+	if edit.Action == int(editCancel) {
+		// Keep the binding even when delivery expires. A retry cannot
+		// obtain a fresh deadline or follow a successor's activation.
+		result := db.Model(&turnqueueschema.ChatQueueEdit{}).Updates(map[string]any{
+			"taken": true, "done": true, "error_code": editErrorCode(ErrEditExpired),
+		})
+		return result.Error
+	}
+	withdrawn := db.Delete(&turnqueueschema.ChatQueueEdit{})
 	if withdrawn.Error != nil || withdrawn.RowsAffected == 0 {
 		return withdrawn.Error
 	}

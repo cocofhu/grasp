@@ -3,10 +3,9 @@ package config
 import (
 	"context"
 
-	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
-	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
+	preview "github.com/cocofhu/grasp/plugins/preview/settings"
 	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	storage "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -21,9 +20,7 @@ type Bootstrap struct {
 	Agent           agent.Config            `plugin:"agent"`
 	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
-	Browser         execution.BrowserConfig `plugin:"agent-loop"`
-	CodexLogin      agent.CodexLoginConfig  `plugin:"agent-loop"`
-	Preview         *preview.PolicyOptions  `plugin:"preview-expose"`
+	Preview         preview.PolicyOptions   `plugin:"preview"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
 	FrameAncestors  []string                `plugin:"web" cap:"server.frame-ancestors"`
 }
@@ -32,13 +29,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 	if cfg == nil {
 		cfg = &Config{}
 	}
-	current := func() *Config {
-		if live := GetConfig(); live != nil {
-			return live
-		}
-		return cfg
-	}
-	previewOptions := cfg.PreviewOptions()
+	current := cfg.current
 	ancestors, _ := cfg.Server.FrameAncestorOrigins()
 	return Bootstrap{
 		Context:  ctx,
@@ -47,15 +38,14 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 		Agent: agent.Config{
 			OpenCodeCatalogURL:  cfg.Sandbox.OpenCodeCatalogURL,
 			GitHubOAuthClientID: func() string { return current().GitHubOAuthClientID() },
-			CodexAuthBaseURL:    cfg.CodexAuthBaseURL(),
+			CodexLogin:          cfg.CodexLogin,
 		},
 		ConcurrentTurns: cfg.Engine.MaxConcurrentTurns,
 		Sandbox: sandbox.Config{
 			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
 		},
-		Browser: cfg.Browser, CodexLogin: cfg.CodexLogin,
-		Preview:        &previewOptions,
+		Preview:        cfg.PreviewOptions(),
 		TrustedProxies: cfg.Server.TrustedProxyRanges(),
 		FrameAncestors: ancestors,
 	}
@@ -63,7 +53,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 
 func (c *Config) identitySettings() *identity.Config {
 	return &identity.Config{
-		Auth: c.Auth, AdminsOnly: c.SSHGateway.AdminsOnly,
+		Auth:           c.Auth,
 		IdleTTLMinutes: c.Sandbox.IdleTTLMinutes, MaxSandboxes: c.Sandbox.MaxSandboxes,
 		MemoryMB: c.Sandbox.MemoryMB, ChatIdleTimeoutSeconds: c.Sandbox.ChatIdleTimeoutSeconds,
 	}

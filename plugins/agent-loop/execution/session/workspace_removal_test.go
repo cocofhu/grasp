@@ -73,7 +73,7 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 	abort := errors.New("abort before publishing")
 	err = s.publishSession(ctx, row.UserID, loc, func(txCtx context.Context) error {
 		next := row
-		next.Status, next.ToolToken = sessionstate.Running, "new grant"
+		next.Status = sessionstate.Running
 		changed, err := s.TransitionChat(txCtx, &row, &next)
 		if err != nil || !changed {
 			t.Fatalf("reopen rejected: %v", err)
@@ -84,7 +84,7 @@ func TestWorkspaceAdmissionRollsBackSessionReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Load(row.ID)
-	if err != nil || got.Status != row.Status || got.ToolToken != row.ToolToken || got.ChatVersion != row.ChatVersion {
+	if err != nil || got.Status != row.Status || got.ChatID != row.ChatID || got.ChatVersion != row.ChatVersion {
 		t.Fatalf("reopen outlived workspace admission: %+v %v", got, err)
 	}
 	err = s.publishSession(ctx, "bob", loc, func(context.Context) error {
@@ -102,7 +102,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	s := New(db, nil, nil, nil)
 	const user, project, space, id = "alice", "work", "target", "retained"
 	row := conversationapi.Session{ID: id, ProjectID: project, SpaceID: space, UserID: user, Status: sessionstate.Closed,
-		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ToolToken: "grant", ChatID: "binding"}
+		Title: "Find this transcript", SandboxID: 42, WorkDir: "somewhere", ChatID: "binding"}
 	if err := s.CreateSessionWithKey(ctx, "reserved", &row); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	}
 	saved, err := s.Require(id, user)
 	if err != nil || !saved.WorkspaceDeleted || saved.SpaceID != space || saved.ProjectID != project || saved.Status != sessionstate.Closed ||
-		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
+		saved.SandboxID != 0 || saved.ChatID != "" || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
 		t.Fatalf("unsafe history: %+v %v", saved, err)
 	}
 	assertRetiredHistoryReadable(t, s, conversationrecords.ReferenceIndex(db), id, user)
@@ -203,7 +203,7 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	readOnly(err)
 	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "hello"})
 	readOnly(err)
-	readOnly(s.Cancel(id, user))
+	readOnly(cancelFixtureTurn(t, s, id, user, "readonly"))
 }
 
 func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing.T) {

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/kernel/i18n"
+	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/reference/api"
@@ -16,6 +19,7 @@ const maxReferences = 5
 
 type module struct {
 	registry     api.Registry
+	lookup       chatref.AttachmentLookup
 	scopes       chatref.ReferenceScopes
 	repositories Repositories
 }
@@ -30,7 +34,7 @@ func newModule(sources []api.Contribution) (*module, error) {
 	return m, nil
 }
 
-func (m *module) Search(ctx context.Context, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+func (m *module) search(ctx context.Context, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	source, ok := m.registry.Lane(q.Lane)
 	if !ok {
 		return chatref.SearchResult{}, api.UnsupportedLane(q)
@@ -55,10 +59,11 @@ func (m *module) Prepare(ctx context.Context, scope chatref.ReferenceScope, inpu
 		if err != nil {
 			return nil, err
 		}
-		key := api.ScopedKey(ref)
-		if resolved, ok := m.registry.Lookup(ref.Kind); ok {
-			key = resolved.Key(ref)
+		resolved, ok := m.registry.Lookup(ref.Kind)
+		if !ok {
+			return nil, api.UnsupportedKind(ref.Kind)
 		}
+		key := resolved.Key(ref)
 		if seen[key] {
 			continue
 		}
@@ -91,12 +96,36 @@ func (m *module) Pin(ctx context.Context, scope chatref.ReferenceScope, refs []c
 	return out
 }
 
-func (m *module) Read(ctx context.Context, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
-	entry, ok := m.registry.Lookup(req.Reference.Kind)
-	if !ok {
-		return message.ConversationHistoryPage{}, api.UnsupportedKind(req.Reference.Kind)
+// Resolve the handle afresh even for subsequent pages and range requests.
+func (m *module) attached(ctx context.Context, l i18n.Tag, sessionID, refID string) (chatref.Reference, api.Entry, error) {
+	ref, err := m.lookup(ctx, l, sessionID, refID)
+	if err != nil {
+		return chatref.Reference{}, api.Entry{}, err
 	}
-	return entry.Source.Read(ctx, req)
+	entry, ok := m.registry.Lookup(ref.Kind)
+	if !ok {
+		return chatref.Reference{}, api.Entry{}, recordsapi.ErrReferenceTargetNotFound
+	}
+	return ref, entry, nil
+}
+
+func (m *module) ReadAttached(ctx context.Context, sessionID, refID string, page message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
+	ref, entry, err := m.attached(ctx, page.Language, sessionID, refID)
+	if err != nil {
+		return message.ConversationHistoryPage{}, err
+	}
+	return entry.Source.Read(ctx, chatref.ReferenceReadRequest{SessionID: sessionID, Reference: ref, Page: page})
+}
+
+func (m *module) AttachedFile(ctx context.Context, sessionID, refID string) (attachments.FileRef, error) {
+	ref, entry, err := m.attached(ctx, i18n.EN, sessionID, refID)
+	if err != nil {
+		return attachments.FileRef{}, err
+	}
+	if entry.File == nil {
+		return attachments.FileRef{}, recordsapi.ErrReferenceTargetNotFound
+	}
+	return entry.File(ctx, ref)
 }
 
 func (m *module) Describe(ctx context.Context, req chatref.ReferenceDisplayRequest) chatref.ReferenceDisplay {

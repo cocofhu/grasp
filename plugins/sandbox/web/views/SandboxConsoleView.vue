@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick, watch, computed } from 'vue'
+import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
-import NovncPreviewPanel from '../contracts/NovncPreviewPanel.vue'
 import RefreshStrip from '@/components/ui/RefreshStrip.vue'
 import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import { useSandboxLog } from '../lib/sandbox/useSandboxLog'
+import { useTerminalPage } from '../lib/sandbox/useTerminalPage'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -29,6 +29,7 @@ type ConsoleTab = (typeof CONSOLE_TABS)[number]
 
 function initialConsoleTab(): ConsoleTab {
   const q = route.query.tab
+  if (!NovncPreviewPanel && (q === 'novnc' || q === 'computer')) return 'terminal'
   if (typeof q !== 'string') return 'terminal'
   if ((CONSOLE_TABS as readonly string[]).includes(q)) {
     return q as ConsoleTab
@@ -37,7 +38,6 @@ function initialConsoleTab(): ConsoleTab {
 }
 
 const sandbox = ref<SandboxView | null>(null)
-const tab = ref<ConsoleTab>(initialConsoleTab())
 // Lazily mount heavy panes on first open, then keep alive (v-show) so
 // sessions survive tab switches — same pattern as the terminal pane.
 const novncMounted = ref(false)
@@ -53,11 +53,12 @@ function leaveComputerTab() {
   if (tab.value === 'computer') tab.value = 'novnc'
 }
 /** Desktop image: a 电脑 tab replaces the browser tab and shows the whole desktop. */
-const { desktopImage } = useDesktopImage(() => id, {
+const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => id, {
   refreshKey: () => sandbox.value?.status === 'running' && !!sandbox.value?.connected,
   onBrowser: leaveComputerTab,
   onUnavailable: leaveComputerTab,
 })
+const tab = ref<ConsoleTab>(initialConsoleTab())
 watch(desktopImage, (desktop) => {
   if (!desktop) return
   novncMounted.value = false
@@ -68,9 +69,9 @@ const tabItems = computed(() => [
   { k: 'terminal', l: t('pages.sandboxConsole.tabs.terminal'), i: 'terminal' },
   { k: 'ide', l: t('pages.sandboxConsole.tabs.ide'), i: 'stage-ide' },
   // A ?tab=computer link opens 电脑 before the probe answers; onBrowser switches it back.
-  desktopImage.value || tab.value === 'computer'
+  ...(NovncPreviewPanel ? [desktopImage.value || tab.value === 'computer'
     ? { k: 'computer', l: t('pages.sandboxConsole.tabs.computer'), i: 'monitor' }
-    : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' },
+    : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' }] : []),
   { k: 'log', l: t('pages.sandboxConsole.tabs.log'), i: 'stage-log' },
 ])
 
@@ -137,7 +138,8 @@ const sessionUptime = computed(() => {
 })
 
 function initTerminal() {
-  if (term || !termHost.value) return
+  if (!pageActive() || term || !termHost.value) return
+  termStatus.value = 'connecting'
   term = new Terminal({
     fontSize: 12.5,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -149,13 +151,16 @@ function initTerminal() {
   term.open(termHost.value)
   doFit()
 
-  ws = new WebSocket(api.sandboxTerminalWsUrl(id))
-  ws.binaryType = 'arraybuffer'
-  ws.onopen = () => {
+  const sock = new WebSocket(api.sandboxTerminalWsUrl(id))
+  ws = sock
+  sock.binaryType = 'arraybuffer'
+  sock.onopen = () => {
+    if (ws !== sock) return
     termStatus.value = 'open'
     sendResize()
   }
-  ws.onmessage = (ev) => {
+  sock.onmessage = (ev) => {
+    if (ws !== sock) return
     if (typeof ev.data === 'string') {
       try {
         const m = JSON.parse(ev.data)
@@ -168,7 +173,8 @@ function initTerminal() {
     }
     term?.write(new Uint8Array(ev.data as ArrayBuffer))
   }
-  ws.onclose = () => {
+  sock.onclose = () => {
+    if (ws !== sock) return
     termStatus.value = 'closed'
     term?.write(`\r\n\x1b[33m${t('pages.sandboxConsole.disconnected')}\x1b[0m\r\n`)
   }
@@ -222,6 +228,8 @@ watch(tab, (t) => {
   if (t === 'log') fetchLog()
 })
 
+const pageActive = useTerminalPage(disposeConsole, startConsole)
+
 onMounted(async () => {
   tab.value = initialConsoleTab()
   if (isMobile.value) {
@@ -232,8 +240,14 @@ onMounted(async () => {
   if (tab.value === 'novnc') novncMounted.value = true
   if (tab.value === 'computer') computerMounted.value = true
   await loadMeta()
+  startConsole()
+})
+
+function startConsole() {
+  if (!pageActive() || isMobile.value || metaLoading.value || metaPoll !== undefined) return
   metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
   nextTick(() => {
+    if (!pageActive() || ro) return
     initTerminal()
     ro = new ResizeObserver(() => {
       doFit()
@@ -241,14 +255,22 @@ onMounted(async () => {
     })
     if (termHost.value) ro.observe(termHost.value)
   })
-})
+}
 
-onBeforeUnmount(() => {
-  if (metaPoll) clearInterval(metaPoll)
+function disposeConsole() {
+  window.clearInterval(metaPoll)
+  metaPoll = undefined
   ro?.disconnect()
-  ws?.close()
+  ro = null
+  const sock = ws
+  ws = null
+  sock?.close()
   term?.dispose()
-})
+  term = null
+  fit = null
+  lastCols = 0
+  lastRows = 0
+}
 </script>
 
 <template>
@@ -270,7 +292,7 @@ onBeforeUnmount(() => {
     <div class="flex flex-1 flex-col items-center px-5 py-8 text-center">
       <div class="rounded-lg mb-3 flex h-10 w-10 items-center justify-center border border-info/35 bg-info/10 text-info"><Icon name="server-unavailable" :size="22" :interactive="false" /></div>
       <h3 class="text-[14px] font-semibold text-txt">{{ t('pages.sandboxConsole.mobile.title') }}</h3>
-      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t('pages.sandboxConsole.mobile.desc') }}</p>
+      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desc' : 'pages.sandboxConsole.mobile.editorDesc') }}</p>
       <button
         type="button"
         class="rounded-md mt-4 min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
@@ -296,7 +318,7 @@ onBeforeUnmount(() => {
 {{ t('pages.sandboxConsole.mobile.containerStatus') }}: {{ sandbox.containerStatus }}
 {{ t('pages.sandboxConsole.mobile.uptime') }}: {{ sessionUptime || '—' }}
 
-{{ t('pages.sandboxConsole.mobile.desktopHint') }}</pre>
+{{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desktopHint' : 'pages.sandboxConsole.mobile.editorHint') }}</pre>
     </div>
   </div>
   <div v-else class="flex h-full flex-col">
@@ -362,7 +384,7 @@ onBeforeUnmount(() => {
       <!-- noVNC browser: sandbox-scoped desktop; lazy mount + keep-alive -->
       <div v-show="tab === 'novnc'" class="h-full">
         <NovncPreviewPanel
-          v-if="novncMounted"
+          v-if="NovncPreviewPanel && novncMounted"
           :sandbox-id="id"
           console
           fill
@@ -372,7 +394,7 @@ onBeforeUnmount(() => {
       <!-- Desktop image: the whole computer, framed screen with a control dock -->
       <div v-show="tab === 'computer'" class="h-full">
         <NovncPreviewPanel
-          v-if="computerMounted"
+          v-if="NovncPreviewPanel && computerMounted"
           :sandbox-id="id"
           console
           computer

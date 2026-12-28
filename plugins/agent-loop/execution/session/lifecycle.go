@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"time"
@@ -31,7 +30,6 @@ func (s *Service) Close(ctx context.Context, id, user string) (*ConversationView
 	}
 	if row.Status != sessionstate.Closing {
 		next := *row
-		next.ToolToken = ""
 		next.Status = sessionstate.Closing
 		if err := s.changeChat(ctx, row, &next); err != nil {
 			return nil, err
@@ -175,7 +173,6 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 		next.Status = sessionstate.Starting
 	}
 	next.SandboxID = sb.ID
-	next.ToolToken = rand.Text() + rand.Text()
 	next.ChatID = uuid.NewString()
 	next.Restarts++
 	if err := s.publishSession(ctx, user, loc, func(txCtx context.Context) error {

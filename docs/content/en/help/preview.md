@@ -21,7 +21,7 @@ After starting an app, an agent with `set_preview` permission can register it th
 - Once a port is registered, the browser inside the sandbox desktop navigates to that page, allowing the agent to test it in the same browser via the `chrome-devtools` MCP.
 - External URLs load directly in an iframe without server-side probing; cross-origin pages cannot be annotated.
 
-To pin a static HTML artifact instead of a live server, the agent calls `set_artifact_preview`. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
+The agent can pin a static HTML file from this chat with `pin_artifact(artifact_id, revision?)`. Supplying a revision keeps that version on display after edits. The app preview stays available. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
 
 ## Open the preview {#open}
 
@@ -32,6 +32,14 @@ To pin a static HTML artifact instead of a live server, the agent calls `set_art
 | Sandbox desktop | Views the full sandbox screen over noVNC. Starts view-only; click the canvas to take control. Taking over pauses the agent's keyboard and mouse input until you click "Hand back". First launch starts the sandbox browser and takes roughly 30–60 seconds |
 
 Deployment settings determine whether the browser uses a path proxy, a dedicated subdomain or the desktop. See [Gateway and preview](/en/help/gateway/#preview).
+
+### Desktop sound and reconnecting {#desktop-sound}
+
+You can watch with sound off. Once the screen connects, click the speaker in the toolbar to listen. Muting leaves the screen connected. Closing the viewer or losing the screen stops sound as well.
+
+If you took control, leaving the page or losing the screen releases your keyboard and mouse. When the browser restores a cached page, the desktop reconnects muted and in watch-only mode. Switching tabs also releases control but keeps the screen and sound connected.
+
+If the screen disconnects during a Gateway handoff, click **Reconnect**, check the desktop, then enable sound again. Requests from an old tab cannot wake a sandbox you stopped manually. Start the sandbox from the sandbox manager before opening the desktop again.
 
 ## Pick an element and send feedback {#annotate}
 

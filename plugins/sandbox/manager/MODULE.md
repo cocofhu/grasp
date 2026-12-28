@@ -18,7 +18,7 @@ None.
 
 Project allocation stays on the default pool. [Startup reconciliation](startup_reconcile.go) can settle an observed guest even when other pools are offline. Only a complete inventory for the relevant pool can establish absence. Unqualified reservations require a complete inventory across pools.
 
-[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. The [resident configuration](resident_config.go) selects the same settings and MCP servers for launch and reconnect. MCP tool descriptions and platform instructions are in English.
+[ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP filter](launch_mcp.go) reserves the platform namespace. A granted Agent receives the local `grasp-runner mcp --stdio` command. Binding includes only the authorized public tool descriptions from the installed registry. Only the original private Turn start carries the platform endpoint and bearer to the Runner. The [resident configuration](resident_config.go) selects the same settings and MCP servers for launch and reconnect. MCP tool descriptions and platform instructions are in English.
 
 The [archive store](../../storage/objectstore/store.go) saves compressed workspaces in an S3-compatible bucket. [Recovery](recovery_archive.go) records, verifies and prunes restore points. The size limit counts retained worktrees. Closing one chat never archives its shared sandbox.
 
@@ -44,9 +44,11 @@ Closing a chat during snapshot suspension records its old binding ID on the sand
 
 ## Invariants
 
+[ConfirmTurn](resident/session_bridge.go) uses the idle stream of the same chat activation or checks the committed receipt through the authorized binding. A failed exchange can detach its own client only. It never wakes a guest, prepares a new Worker or requests another inference.
+
 The server checks the live project worktrees before starting a save and repeats the check after a file archive completes. A failed check keeps the guest running so the user can correct the checkout.
 
-File release requires the bound Runner to advertise `guardedFileStop`. The controller checks this capability before requesting a ticket. Recovery may finish a recorded release intent. Observing an exited guest during resume only updates its state. A stopped container can still hold the only usable copy of its workspace.
+File release requires the bound Gateway to advertise `guardedFileStop`. The controller checks this capability before requesting a ticket. Recovery may finish a recorded release intent. Observing an exited guest during resume only updates its state. A stopped container can still hold the only usable copy of its workspace.
 
 A new file archive stays pending cleanup until the final activity and file checks pass. The same database update publishes the restore point, saves its workspace stamp and records the release intent. A rejected archive cannot displace an earlier restore point. Before confirming a file release the controller makes the dedicated guest workspace mount read-only, then compares the stored stamp again. An open writer or an unsupported mount prevents destruction. The mount stays read-only across an uncertain confirmation until a new preparation fences that request. When retrying a failed stop, the controller checks the provider state first. If the original guest is still running, new activity, a changed or absent stamp, or an unavailable archive cancels that release. The next stop must take a fresh backup.
 
@@ -60,4 +62,4 @@ The live registry maps a conversation ID to its current ACP client. Codex creden
 
 ## Tests
 
-Run `go test ./plugins/sandbox/manager/...` from the repository root for lifecycle and failure tests. [TestProjectIntegration](resident/project_integration_test.go) uses an isolated Docker Runner (pool ID `local`), two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_PROJECT_E2E=1`, `GRASP_LIVE_RUNNER=1`, `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_ADDR`, `GRASP_LINK_TLS_DIR` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./plugins/sandbox/manager/resident -run '^TestProjectIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.
+Run `go test ./plugins/sandbox/manager/...` from the repository root for lifecycle and failure tests. [TestProjectIntegration](resident/project_integration_test.go) uses an isolated Docker Gateway (pool ID `local`), two local Git repositories, nested worktrees, real Codex and OpenCode processes and a local model fixture. Set `GRASP_PROJECT_E2E=1`, `GRASP_LIVE_GATEWAY=http://127.0.0.1:8090`, `GRASP_GATEWAY_SECRET` and `GRASP_RUNTIME_BUNDLE`, then run `go test ./plugins/sandbox/manager/resident -run '^TestProjectIntegration$' -count=1 -timeout=6m`. The test creates and tears down its own guest.

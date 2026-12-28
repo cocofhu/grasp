@@ -28,6 +28,7 @@ type Records interface {
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
 
 type Inventory interface {
+	ResidentLookup
 	GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error)
 	ListOwned(ctx context.Context, owner string) ([]sandboxrecord.Resident, error)
 	Get(id uint) (*sandboxrecord.Resident, error)
@@ -130,6 +131,7 @@ type Residents interface {
 }
 
 type Reconciliation interface {
+	DeleteReleasedStart(ctx context.Context, row *sandboxrecord.Resident) error
 	WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
 	ReconnectResident(observed *sandboxrecord.Resident, name string, services sandboxapi.ResidentServices) (bool, error)
 	FailReconnect(observed *sandboxrecord.Resident, message string) (bool, error)

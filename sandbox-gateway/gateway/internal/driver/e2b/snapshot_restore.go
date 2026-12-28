@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const restoreLabel = "grasp.gateway.restore"
@@ -14,11 +16,12 @@ const restoreLabel = "grasp.gateway.restore"
 // A restore creates a new provider ID. Persist the attempt before POST so a
 // lost response is reconciled by owner metadata, never by a second creation.
 type snapshotRestore struct {
-	Token      string `json:"token"`
-	SnapshotID string `json:"snapshotID"`
-	SourceID   string `json:"sourceID"`
-	SandboxID  string `json:"sandboxID,omitempty"`
-	Dispatched bool   `json:"dispatched,omitempty"`
+	Token         string `json:"token"`
+	RunnerBinding string `json:"runnerBinding,omitempty"`
+	SnapshotID    string `json:"snapshotID"`
+	SourceID      string `json:"sourceID"`
+	SandboxID     string `json:"sandboxID,omitempty"`
+	Dispatched    bool   `json:"dispatched,omitempty"`
 }
 
 func latestRecoveryPoint(r *record) *recoveryPoint {
@@ -56,20 +59,26 @@ func (d *Driver) discoverRestore(ctx context.Context, r *record) error {
 	return d.save(r)
 }
 
-func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
+func (d *Driver) restoreLatest(ctx context.Context, r *record, a link.Agent) error {
 	point := latestRecoveryPoint(r)
 	if point == nil {
 		return errors.New("E2B latest recovery point is unavailable; refusing an older or empty sandbox")
 	}
-	if r.Restore == nil {
+	// Before dispatch (or after an explicit rejection) a new Start can
+	// legitimately rotate the Runner. Once dispatched the binding is final.
+	if r.Restore == nil || !r.Restore.Dispatched {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return errors.New("cannot allocate E2B restore identity")
 		}
-		r.Restore = &snapshotRestore{Token: hex.EncodeToString(nonce[:]), SnapshotID: point.ID, SourceID: r.Provider.ID}
+		r.Restore = &snapshotRestore{RunnerBinding: a.Binding(), Token: hex.EncodeToString(nonce[:]), SnapshotID: point.ID, SourceID: r.Provider.ID}
 		if err := d.save(r); err != nil {
 			return err
 		}
+	}
+	if r.Restore.SourceID != point.SourceID || r.Restore.SnapshotID != point.ID ||
+		r.Restore.RunnerBinding != a.Binding() {
+		return errors.New("E2B pending snapshot belongs to a different launch")
 	}
 	if err := d.discoverRestore(ctx, r); err != nil {
 		return err
@@ -101,13 +110,20 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
 			return errors.New("E2B snapshot restore returned no identity")
 		}
 	}
+	return d.activateSnapshot(ctx, r, a)
+}
+
+func (d *Driver) activateSnapshot(ctx context.Context, r *record, a link.Agent) error {
 	current, err := d.client.Get(ctx, r.Restore.SandboxID)
 	if err != nil {
 		return err
 	}
 	template, _, _ := strings.Cut(current.TemplateID, ":")
-	if !d.owns(current, r.ID) || current.Metadata[restoreLabel] != r.Restore.Token || template != r.Restore.SnapshotID || current.CPUCount != int(r.Profile.CPUCores) || current.MemoryMB != r.Profile.MemoryMB {
+	if !d.matchesMachine(r, current) || current.Metadata[restoreLabel] != r.Restore.Token || template != r.Restore.SnapshotID {
 		return errors.New("E2B snapshot restore ownership or resources mismatch")
+	}
+	if a.Key != "" && (current.ID == r.Restore.SourceID || !d.matchesInventory(ctx, r.ID, current.ID)) {
+		return errors.New("E2B snapshot does not have one confirmed writer")
 	}
 	// Connect refreshes the private traffic/envd credentials even when the
 	// create response was lost. Never reuse the source guest's tokens.
@@ -115,13 +131,22 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
 	if err != nil {
 		return err
 	}
-	resumed.Metadata = current.Metadata
-	r.Provider = *resumed
-	if err := d.save(r); err != nil {
+	resumed.Metadata, resumed.TemplateID = current.Metadata, current.TemplateID
+	next := *r
+	next.Provider = *resumed
+	if a.Key != "" {
+		if err := d.client.WriteFile(ctx, resumed, runnerFile, []byte(runnerIdentity(a))); err != nil {
+			return err
+		}
+		next.RunnerBinding = a.Binding()
+		next.Secrets = append(next.Secrets, a.Key, a.Generation)
+	}
+	next.Phase, next.Restore, next.LatestSnapshotID = "running", nil, ""
+	if err := d.save(&next); err != nil {
 		return err
 	}
-	r.Phase, r.Restore, r.LatestSnapshotID = "running", nil, ""
-	return d.save(r)
+	*r = next
+	return nil
 }
 
 func validateRecovery(r *record) error {

@@ -1,4 +1,5 @@
 import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import { embedEnabled } from '@/plugins/api/product'
 import { req, wsUrl } from '@/plugins/api/transport/httpCore'
 import type { components, operations } from '@/plugins/api/schemas'
 import type {
@@ -49,9 +50,11 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
     sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
-    cancelConversationTurn: (id: string) =>
-      req<ConversationQueueAcknowledged>(`${path(id)}/turns/cancel`, {
-        method: 'POST',
+    decideConversationReview: (id: string, body: components['schemas']['ConversationReviewDecision']) =>
+      req<components['schemas']['ConversationReviewResult']>(`${path(id)}/queue/review`, { method: 'POST', body: JSON.stringify(body) }),
+    cancelConversationTurn: (id: string, body: components['schemas']['ConversationCancelInput']) =>
+      req<components['schemas']['ConversationCancelResult']>(`${path(id)}/turns/cancel`, {
+        method: 'POST', body: JSON.stringify(body),
       }),
     removeConversationQueued: (id: string, turnId: string) =>
       req<ConversationQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
@@ -78,8 +81,9 @@ export const conversationClient = {
     req<ConversationResources>(`/conversations/${enc(id)}/resources`, { signal }),
   getConversationTaskInfo: (id: string, signal?: AbortSignal) =>
     req<ConversationTaskInfo>(`/conversations/${enc(id)}/task-info`, { signal }),
-  conversationEmbedTicket: (id: string) =>
-    req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' }),
+  conversationEmbedTicket: embedEnabled
+    ? (id: string) => req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' })
+    : undefined,
   updateConversation: (id: string, body: ConversationUpdateInput) =>
     req<components['schemas']['ConversationRecord']>(`/conversations/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteConversation: (id: string) =>

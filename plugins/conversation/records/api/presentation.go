@@ -8,9 +8,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
 )
 
 // SessionRecord is the saved portion of a Conversation returned to clients.

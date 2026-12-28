@@ -1,4 +1,8 @@
 {
+  "ask_form_invalid": "ask_form failed: 'fields' is empty or malformed (each item needs name+label; type is only text|url)",
+  "ask_form_ok": "ok: recorded the form ({{.Fields}} {{if eq .Fields 1}}field{{else}}fields{{end}}) and showed it to the user. End this reply and wait until the user has filled it in before continuing.",
+  "ask_question_invalid": "ask_question failed: 'questions' is empty or malformed",
+  "ask_question_ok": "ok: recorded {{.Count}} {{if eq .Count 1}}question{{else}}questions{{end}} and showed them to the user. End this reply and wait until the user has made the choices in the UI before continuing.",
   "get_history_cursor": "Optional: next_cursor from the previous page, to page back through the same snapshot",
   "get_history_description": "Reads the current Conversation's history so a task can continue after the model, model group or coding tool changes. summary returns an overview of the user's requirements and corrections across the session plus recent messages; messages pages through the full message text. Each page is in chronological order, next_cursor reads earlier records, and history_version pins this paging snapshot. The session is determined by the current authorization. attachments carry metadata only, including images inside steer_items for mid-turn input; an attachment whose ref is blob:{id} and was delivered to this sandbox is in /tmp/sbx-attach/{id}/."
 }

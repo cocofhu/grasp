@@ -630,7 +630,11 @@ export interface operations {
                     "application/json": {
                         artifacts: components["schemas"]["ArtifactListItem"][] | null;
                         preview: components["schemas"]["SessionPreview"];
-                        previewArtifact: string;
+                        previewArtifact: {
+                            artifactId: string;
+                            /** @description Fixed revision. When omitted the preview follows the latest revision. */
+                            revision?: number;
+                        } | null;
                         sessionId: string;
                     };
                 };

@@ -167,12 +167,56 @@
       "name": "ask_form"
     },
     {
-      "description": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。",
+      "description": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。可选的 artifacts 需要 share_artifact 授权，只能指定本 Chat 创建的 artifactId 和固定 revision。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。",
       "inputSchema": {
         "additionalProperties": false,
+        "not": {
+          "required": [
+            "targetSessionId",
+            "workspaceMode"
+          ]
+        },
+        "oneOf": [
+          {
+            "required": [
+              "agentName"
+            ]
+          },
+          {
+            "required": [
+              "targetSessionId"
+            ]
+          }
+        ],
         "properties": {
           "agentName": {
+            "minLength": 1,
             "type": "string"
+          },
+          "artifacts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artifactId": {
+                  "maxLength": 191,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artifactId",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "prompt": {
             "maxLength": 2048,
@@ -180,10 +224,15 @@
             "type": "string"
           },
           "requestId": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "targetSessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "workspaceMode": {
-            "default": "inherit",
             "enum": [
               "inherit",
               "isolated"
@@ -192,7 +241,6 @@
           }
         },
         "required": [
-          "agentName",
           "prompt"
         ],
         "type": "object"
@@ -200,11 +248,39 @@
       "name": "agent_handoff"
     },
     {
+      "description": "查找当前用户在同一项目中可接收交接的其他会话。只返回会话 ID、标题和可用状态。query 按标题或会话 ID 搜索，翻页时将 nextAfter 传给 after。此工具不会发送任务或读取消息。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_handoff_targets"
+    },
+    {
       "description": "登记当前会话的预览地址。指定监听端口或可访问的外部网址，两者只能选一个。",
       "inputSchema": {
         "properties": {
           "label": {
             "description": "可选:UI 标签,如「前端」「Staging」",
+            "type": "string"
+          },
+          "path": {
+            "description": "指定 port 时可选的应用路径和查询参数，以 / 开头，例如 /orders/42?tab=items。默认打开 /。",
             "type": "string"
           },
           "port": {
@@ -221,87 +297,16 @@
       "name": "set_preview"
     },
     {
-      "description": "将本会话中已有的产物固定到预览面板。",
-      "inputSchema": {
-        "properties": {
-          "name": {
-            "description": "要预览的产物名(必填,须已存在)",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "set_artifact_preview"
-    },
-    {
-      "description": "列出本会话中的产物。",
-      "inputSchema": {
-        "properties": {},
-        "type": "object"
-      },
-      "name": "list_artifacts"
-    },
-    {
-      "description": "读取本会话内指定名称的产物。",
-      "inputSchema": {
-        "properties": {
-          "name": {
-            "description": "产物文件名",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "read_artifact"
-    },
-    {
-      "description": "在当前会话中保存文本产物并返回产物 ID。上传图片请使用 artifact-upload。",
-      "inputSchema": {
-        "properties": {
-          "content": {
-            "description": "产物完整文本内容;禁止内联图片 base64 或 data:image/...",
-            "type": "string"
-          },
-          "kind": {
-            "description": "可选:markdown|json|yaml|html|text,默认按扩展名推断;图片请用 artifact-upload,不要用本工具传图",
-            "type": "string"
-          },
-          "name": {
-            "description": "产物文件名,如 design.md / result.json / page.html",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "content"
-        ],
-        "type": "object"
-      },
-      "name": "write_artifact"
-    }
-  ],
-  "file": [
-    {
-      "description": "将当前会话中有权读取的产物发送给用户。消息固定引用该版本，重复调用会去重。",
+      "description": "按 ID 在预览面板固定本会话中的已有产物。此操作不会添加消息附件或更改应用预览。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "description": "产物ID",
-            "type": "string"
-          },
-          "caption": {
-            "description": "可选说明",
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
             "type": "string"
           },
           "revision": {
-            "description": "可选版本，缺省当前版本",
+            "description": "指定正整数版本后，产物更新时仍展示该版本。省略时跟随最新版。",
             "minimum": 1,
             "type": "integer"
           }
@@ -311,53 +316,215 @@
         ],
         "type": "object"
       },
-      "name": "send_artifact"
+      "name": "pin_artifact"
     },
     {
-      "description": "把沙箱中的文件导入当前会话并返回产物 ID 和版本。文件不会自动发送给用户。",
+      "description": "列出本会话的可读版本。列出引用来源和句柄需要 read_reference 授权。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "name": {
-            "description": "可选产物文件名",
+          "cursor": {
             "type": "string"
           },
-          "path": {
-            "description": "当前沙箱内文件路径",
+          "limit": {
+            "default": 24,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "q": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "local",
+              "shared",
+              "referenced"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_artifacts"
+    },
+    {
+      "description": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "maxProperties": 2,
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "ref"
+            ]
+          }
+        ],
+        "properties": {
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "type": "string"
+          },
+          "ref": {
+            "description": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
+            "type": "string"
+          },
+          "revision": {
+            "description": "指定版本号，必须为正整数。",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_artifact"
+    },
+    {
+      "description": "把本 Chat 创建的指定版本只读分享给同一用户、业务域和项目的指定会话，或撤回分享。无需逐次确认，不发送消息或触发执行。接收方不能转授。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "revoke": {
+            "description": "传 true 只撤回该版本的主动分享，保留显式引用。",
+            "type": "boolean"
+          },
+          "target_session_id": {
+            "description": "接收会话的稳定 ID",
             "type": "string"
           }
         },
         "required": [
-          "path"
+          "artifact_id",
+          "revision",
+          "target_session_id"
         ],
         "type": "object"
       },
-      "name": "upload_file_artifact"
-    },
+      "name": "share_artifact"
+    }
+  ],
+  "file": [
     {
-      "description": "把当前沙箱工作区中的文件发送给当前对话的用户。平台导入文件并登记消息附件，支持图片、音视频、PDF及其他文件。只传文件路径，禁止内联base64；重复发送同一版本会去重。",
+      "description": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "name": {
+            "description": "可选文件名，默认取路径中的文件名。",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "本轮唯一操作号。仅在重试相同名称和内容时复用。",
+            "type": "string"
+          },
+          "path": {
+            "description": "当前聊天工作区内的相对路径或绝对路径。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "operation_id"
+        ],
+        "type": "object"
+      },
+      "name": "register_artifact",
+      "x-grasp-max-bytes": 134217728
+    },
+    {
+      "description": "把文件作为附件发送到当前会话。传工作区路径（可指定文件名），或传已登记的 artifact_id 和 revision，两种方式互斥。消息始终引用发送时的版本。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "artifact_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          }
+        ],
+        "properties": {
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "type": "string"
+          },
           "caption": {
-            "description": "可选文件说明",
+            "description": "可选说明",
             "type": "string"
           },
           "name": {
-            "description": "可选显示文件名",
+            "description": "可选文件名，默认取路径中的文件名。",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "本轮内唯一的操作号。重试时沿用原操作号和原文件或版本。",
             "type": "string"
           },
           "path": {
-            "description": "当前沙箱内文件路径，建议相对工作区",
+            "description": "当前聊天工作区内的相对路径或绝对路径。",
             "type": "string"
+          },
+          "revision": {
+            "description": "使用 artifact_id 时必填的正整数版本。",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "path"
+          "operation_id"
         ],
         "type": "object"
       },
-      "name": "send_file"
+      "name": "send_artifact",
+      "x-grasp-max-bytes": 134217728
     }
   ]
 }

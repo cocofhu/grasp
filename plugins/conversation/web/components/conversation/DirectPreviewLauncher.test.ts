@@ -6,7 +6,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import { locale } from '@/plugins/api/shared/locale'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
 
-const DIRECT = 'http://127.0.0.1:18081/'
+const DIRECT = 'https://p-ticket.apps.test:8443/shop/a%2Fb?tag=a%2Bb&tag=x+y&empty='
 
 function mountLauncher(issueTicket?: () => Promise<unknown>, compact = false) {
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': pages } })
@@ -27,6 +27,7 @@ describe('DirectPreviewLauncher', () => {
     const tab = fakeTab()
     vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     const w = mountLauncher(() => Promise.resolve({ ticket: 'tk', sessionId: 'run-1', expiresAt: '' }))
+    expect(w.text()).toContain('带上 Agent 对话')
     await w.get('[data-testid="direct-preview-address"]').trigger('click')
     await flushPromises()
     expect(tab.location.href).toBe(`${DIRECT}#__grasp_embed&sessionId=run-1&ticket=tk&theme=dark&lang=${locale.value}`)
@@ -61,6 +62,8 @@ describe('DirectPreviewLauncher', () => {
     const tab = fakeTab()
     vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     const w = mountLauncher()
+    expect(w.get('[data-testid="direct-preview-address"]').text()).toBe(DIRECT)
+    expect(w.text()).not.toContain('带上 Agent 对话')
     await w.get('[data-testid="app-preview-direct-open"]').trigger('click')
     await flushPromises()
     expect(tab.location.href).toBe(DIRECT)

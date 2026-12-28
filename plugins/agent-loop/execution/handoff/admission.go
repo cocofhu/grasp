@@ -5,16 +5,18 @@ import (
 	"time"
 
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 // Task ties one handoff prompt to the source that authorized its delivery.
 type Task struct {
-	source *conversationapi.Session
-	create bool
-	turn   conversationops.Turn
+	source    *conversationapi.Session
+	artifacts []attachments.FileRef
+	recheck   func(context.Context) error
+	turn      conversationops.Turn
 }
 
 // Publish rechecks the source grants and commits the session, first turn and
@@ -22,7 +24,7 @@ type Task struct {
 func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key string, row *conversationapi.Session, first *Task, queue firstTurnQueue, publish publication) error {
 	// Checkout may be slow. Recheck grants after preparation, then fence
 	// lifecycle changes in the same transaction that admits the first turn.
-	if _, err := s.toolSource(ctx, first.source.ID, first.source.ToolToken, grants.WorkspaceToolHandoff, first.create); err != nil {
+	if err := first.recheck(ctx); err != nil {
 		return err
 	}
 	first.turn.HandoffContextID = new(row.ContextID)
@@ -34,8 +36,16 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 			if err := s.Records.LockHandoffSource(txCtx, first.source); err != nil {
 				return err
 			}
+			if err := turnqueue.CheckPlatformCall(txCtx, first.source.ID, ""); err != nil {
+				return err
+			}
 			if err := s.Records.CreateSessionWithKey(txCtx, key, row); err != nil {
 				return err
+			}
+			if len(first.artifacts) > 0 {
+				if err := s.Share(txCtx, first.source.ID, first.source.ChatID, row.ID, first.artifacts); err != nil {
+					return err
+				}
 			}
 			if err := save(txCtx); err != nil {
 				return err

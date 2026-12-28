@@ -223,7 +223,7 @@ func TestCancelledRestartKeepsContextForRetry(t *testing.T) {
 	s.SetChatterForTest(blocked)
 	submit("continue")
 	waitFor(t, "first restored prompt", func() bool { return len(blocked.seen()) == 1 })
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "cancelled", s.findQueue(row.ID).Idle)

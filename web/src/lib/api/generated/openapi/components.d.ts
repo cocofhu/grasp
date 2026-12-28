@@ -134,10 +134,19 @@ export interface components {
             createdAt: string;
             id: string;
             kind: string;
+            /** @description Latest version owned by this conversation */
+            local?: boolean;
             name: string;
+            /** @description Original attached reference handle */
+            ref?: string;
+            /** @description User-attached version */
+            referenced?: boolean;
+            revision?: number;
             sessionId: string;
             /** @description Title of the owning session, omitted when empty */
             sessionTitle?: string;
+            /** @description Direct grant for this version */
+            shared?: boolean;
             sizeBytes: number;
         };
         ArtifactMetadata: {
@@ -145,12 +154,20 @@ export interface components {
             createdAt: string;
             id: string;
             kind: string;
+            /** @description Latest file created in this conversation */
+            local?: boolean;
             mimeType?: string;
             name: string;
+            /** @description Original attached reference handle */
+            ref?: string;
+            /** @description Explicit user reference to this revision */
+            referenced?: boolean;
             revision: number;
             sessionId: string;
             sessionTitle?: string;
             sha256?: string;
+            /** @description Direct read-only grant for this revision */
+            shared?: boolean;
             sizeBytes: number;
             /** Format: date-time */
             updatedAt: string;
@@ -268,12 +285,46 @@ export interface components {
         CodexDeviceLoginStatus: {
             enabled: boolean;
         };
+        /** @description The actionReview field on the queue snapshot identifies delivered calls with no business receipt. */
+        ConversationActionReview: {
+            actions: {
+                callId: string;
+                /** @enum {string} */
+                kind: "send" | "publish" | "handoff" | "write";
+            }[];
+            /** Format: uuid */
+            turnId: string;
+            waiting: number;
+        };
         ConversationAgentCapabilities: {
             tools?: string[];
+        };
+        ConversationCancelInput: {
+            /**
+             * Format: uuid
+             * @description New lowercase UUID for this stop. Retry with both original IDs on either transport.
+             */
+            controlId: string;
+            /** @description Server-assigned userMsgId of the turn the user chose to stop. */
+            turnId: string;
+        };
+        ConversationCancelResult: {
+            /** Format: uuid */
+            controlId: string;
+            /** @enum {boolean} */
+            ok: true;
+            /**
+             * @description State at the original decision. Active acknowledges a stop request. The stream reports the eventual result.
+             * @enum {string}
+             */
+            state: "active" | "succeeded" | "failed" | "stopped";
+            turnId: string;
         };
         ConversationDeliveredAttachment: {
             artifactId: string;
             caption?: string;
+            /** @description Opaque delivery receipt shared by live events and message history. Absent on older attachments. */
+            deliveryId?: string;
             kind: string;
             mimeType?: string;
             name: string;
@@ -383,6 +434,16 @@ export interface components {
             paused?: boolean;
             recoveryKind?: string;
             status: string;
+        };
+        ConversationReviewDecision: {
+            /** @enum {string} */
+            choice: "continue" | "cancel";
+            /** Format: uuid */
+            turnId: string;
+        };
+        ConversationReviewResult: {
+            /** @description False if this review is no longer pending. Refresh the queue before taking any other action. */
+            applied: boolean;
         };
         ConversationSavedExecution: {
             agentName: string;

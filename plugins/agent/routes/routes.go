@@ -4,8 +4,8 @@ package routes
 import (
 	"github.com/gin-gonic/gin"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
+	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 )
@@ -22,7 +22,7 @@ type CredentialHandlers interface {
 	RemoveCredential(*gin.Context)
 	RevokeCredential(*gin.Context)
 	UpdateCredential(*gin.Context)
-	CredentialDeviceRouteConfig() credentialhttp.DeviceConfig
+	CredentialTransport() credentialhttp.Transport
 }
 
 type InstallationHandlers interface {
@@ -39,7 +39,7 @@ type ModelHandlers interface {
 	ListMCPPresets(*gin.Context)
 	ListOpenCodeProviderModels(*gin.Context)
 	ListOpenCodeProviders(*gin.Context)
-	CatalogRoutes() cataloghttp.Config
+	CatalogTransport() cataloghttp.Transport
 	ModelConfigRouteConfig() modelconfighttp.Config
 }
 
@@ -50,27 +50,24 @@ type Handlers interface {
 }
 
 type Inputs struct {
-	Catalog interface {
-		agentapi.Profiles
-		agentapi.Workspace
-	} `cap:"agent.catalog"`
+	Catalog      cataloghttp.Catalog `cap:"agent.catalog"`
+	GitHubDevice deviceapi.GitHubDeviceFlow
+	CodexDevice  deviceapi.CodexDeviceFlow
 }
 
 func Mount(g Groups, h Handlers, in Inputs) {
 	api := g.Authenticated()
-	g.EmbeddedSession().GET("/model-catalog", h.ConversationEmbedModelCatalog)
-	catalog := h.CatalogRoutes()
-	if in.Catalog != nil {
-		catalog.Agents = func() agentapi.Profiles { return in.Catalog }
-		catalog.AgentWorkspace = func() agentapi.Workspace { return in.Catalog }
+	if embed := g.EmbeddedSession(); embed != nil {
+		embed.GET("/model-catalog", h.ConversationEmbedModelCatalog)
 	}
+	catalog := cataloghttp.Handlers{Catalog: in.Catalog, Transport: h.CatalogTransport()}
 	api.GET("/opencode/providers", h.ListOpenCodeProviders)
 	api.GET("/opencode/providers/:provider/models", h.ListOpenCodeProviderModels)
 	api.GET("/acp-backends/:backend/models", h.ListCliBackendModels)
 	api.POST("/installation/bootstrap-onboarding", h.BootstrapOnboarding)
 	api.GET("/installation/credentials", h.ListCredentials)
 	api.POST("/installation/credentials", h.CreateCredential)
-	credentialhttp.RegisterDeviceRoutes(api, h.CredentialDeviceRouteConfig())
+	credentialhttp.RegisterDeviceRoutes(api, h.CredentialTransport(), in.GitHubDevice, in.CodexDevice)
 	api.PUT("/installation/credentials/:credentialId", h.UpdateCredential)
 	api.PATCH("/installation/credentials/:credentialId", h.UpdateCredential)
 	api.DELETE("/installation/credentials/:credentialId", h.ClearCredential)

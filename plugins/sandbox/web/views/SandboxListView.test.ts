@@ -10,7 +10,10 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
+import { selectedPlugins } from '@/plugins/api/product'
 import type { SandboxView } from '@/plugins/api/transport/apiTypes'
+
+const hasDesktop = selectedPlugins.has('desktop-browser')
 
 const apiMocks = vi.hoisted(() => ({
   listSandboxes: vi.fn(),
@@ -165,24 +168,28 @@ describe('SandboxListView platform links', () => {
     const modal = wrapper.get('[data-testid="sandbox-detail-modal"]')
     const text = modal.text()
     expect(text).toContain('project-a')
-    expect(text).toContain('/sandbox-vnc/7/ws')
+    expect(text.includes('/sandbox-vnc/7/ws')).toBe(hasDesktop)
     expect(modal.find('[data-testid="sandbox-proxy-session"]').exists()).toBe(false)
     expect(modal.get('[data-testid="sandbox-proxy-ide"]').text()).toContain('/sandbox/7/?folder=/root/workspace')
-    expect(text).toContain('打开预览')
+    expect(text.includes('打开预览')).toBe(hasDesktop)
     expect(text).not.toContain('203.0.113.10')
     expect(text).not.toContain(DETAIL.password)
     wrapper.unmount()
   })
 
-  it('open preview navigates to sandbox console noVNC via platform WS', async () => {
+  it('offers navigation to the sandbox browser only when desktop is installed', async () => {
     const { wrapper, router } = mountList('zh-CN')
     await flushPromises()
     await wrapper.findAll('button').filter((b) => b.text().includes('详情'))[0]!.trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="sandbox-vnc-open-preview"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/sandboxes/7/console')
-    expect(router.currentRoute.value.query.tab).toBe('novnc')
+    const open = wrapper.find('[data-testid="sandbox-vnc-open-preview"]')
+    expect(open.exists()).toBe(hasDesktop)
+    if (hasDesktop) {
+      await open.trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/sandboxes/7/console')
+      expect(router.currentRoute.value.query.tab).toBe('novnc')
+    }
     wrapper.unmount()
   })
 
@@ -192,7 +199,7 @@ describe('SandboxListView platform links', () => {
     await wrapper.findAll('button').filter((b) => b.text().includes('Details'))[0]!.trigger('click')
     await flushPromises()
     const text = wrapper.get('[data-testid="sandbox-detail-modal"]').text()
-    expect(text).toContain('/sandbox-vnc/7/ws')
+    expect(text.includes('/sandbox-vnc/7/ws')).toBe(hasDesktop)
     expect(text).not.toContain('/sandbox-bridge/')
     expect(text).toContain('/sandbox/7/')
     expect(text).not.toContain('203.0.113.10')
@@ -208,7 +215,7 @@ describe('SandboxListView platform links', () => {
     await flushPromises()
     const text = wrapper.get('[data-testid="sandbox-detail-modal"]').text()
     expect(text).not.toContain('127.0.0.1')
-    expect(text).toContain('打开预览')
+    expect(text.includes('打开预览')).toBe(hasDesktop)
     expect(text).not.toContain('运维可直连')
     wrapper.unmount()
   })

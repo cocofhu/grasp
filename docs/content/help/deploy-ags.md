@@ -7,6 +7,8 @@ order: 18.5
 keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱工具, prepare-ags-template, tencent-ags, envd]
 ---
 
+![配置并发布 AGS 沙箱工具。Gateway 调用 AGS，Runner 通过 WSS 向本池登记。验证会话、暂停和恢复。](/assets/help/video/deploy-ags-zh.mp4)
+
 
 腾讯云 Agent Sandbox（AGS，隶属 Agent Runtime 产品）提供与 E2B 兼容的控制接口及私有流量通道。Grasp 可直接复用内置 E2B 网关驱动，只需在网关配置中设置 `e2b.dialect: tencent-ags`，无需额外编写适配网关。沙箱同样支持**保留内存状态的暂停与恢复**，自动空闲回收机制与标准 E2B 一致。
 
@@ -18,7 +20,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 4. 配置沙箱网关与 Grasp 并启动；
 5. 完成端到端验证。
 
-按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Runner 和沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
+按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Grasp 访问 Gateway 的控制地址，沙箱内的 Runner 主动连接本池 Gateway，服务商凭据保存在 Gateway。
 
 ## 与标准 E2B 的区别 {#differences}
 
@@ -41,7 +43,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 | 地域 | 选定单个 AGS 地域（如 `ap-guangzhou`）；镜像仓库、镜像预热与沙箱工具均位于该地域 |
 | 镜像仓库 | 同地域 **TCR 企业版**（推荐用于生产）或 **CCR 个人版**（适用于试用） |
 | 构建机 | Linux amd64 主机，已安装 Docker 与 Python 3；建议与目标仓库同地域（完整镜像约 4 GB，跨区推送耗时可能超过 10 分钟） |
-| 运行主机 | Linux amd64 和 Docker Compose。Runner 与 AGS 沙箱均须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
+| 运行主机 | Linux amd64 和 Docker Compose。AGS 沙箱需要能访问本池启动包下载入口及 WSS 注册入口。 |
 | 回连地址 | 一个**公网可达的 HTTPS 地址**，供 AGS 沙箱访问 Grasp 回连入口（`GRASP_MCP_ADVERTISE`） |
 
 ### 1. 拉取镜像的 CAM 角色 {#role}
@@ -129,7 +131,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise`（TCR 企业版）或 `personal`（CCR 个人版） |
 | `--role-arn` | 前一步创建的镜像拉取角色 ARN |
 | `--tool-name` | 新建沙箱工具名称；每次发布递增版本号（如 `grasp-standard-v2`） |
-| `--name` | 网关 YAML 中的模板名，对应 `sandbox.runners[]` 里的 `profile` |
+| `--name` | 网关 YAML 中的模板名，对应 `sandbox.pools[]` 里的 `profile` |
 | `--cpu-count` / `--memory-mb` | 沙箱计算规格；内存须为 `1024` 的整数倍 |
 | `--storage-gib` | 磁盘档位，默认 `20`，可选 `1`、`5`、`10`、`20` |
 | `--minimum-workspace-gib` | 创建时 `/root/workspace` 最低可用空间，默认为磁盘档位减 `1` 且须小于磁盘档位 |
@@ -180,7 +182,6 @@ driver: e2b
 e2b:
   dialect: tencent-ags
   apiURL: https://api.ap-guangzhou.tencentags.com
-  stateDir: /data/e2b
   defaultTemplate: standard
   templates:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
@@ -195,26 +196,42 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS API Key>
-GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
-GRASP_RUNNER_SERVERS=https://grasp.example.com
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
+GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
+SBGW_RUNNER_URL=wss://pool.example.com/runner
+SBGW_BOOTSTRAP_URL=https://pool.example.com
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
+GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
+先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。如需多副本，按[网关配置](gateway.md#replicas)设置各副本的私有控制地址。更换副本时沿用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
+
+提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `GRASP_SSH_SECRETS_DIR`，供各控制器只读挂载。多个控制器使用同一组密钥。
+
+- 将 `/runner` 的 WebSocket 升级转发到本池 Gateway 的 8093 端口，保留鉴权和身份请求头。每个沙箱的 Runner 仅维持一条出站连接。
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
-- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
+- `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
+- 将 `GRASP_MCP_ADVERTISE` 指向 Runner 可达的独立 HTTPS 源地址。该域名仅转发至 `GRASP_MCP_LISTEN`（127.0.0.1:8094）。网页、嵌入和启动包交付使用各自的监听。
 - `dialect` 与 `apiURL` 也可改由环境文件通过 `E2B_DIALECT=tencent-ags` 和 `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` 传入；同时配置时以环境变量为准。
 
 启动服务并签发安装码：
 
 ```bash
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.runners[]` 中指定 `profile: desktop`。
+在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.pools[]` 中指定 `profile: desktop`。
 
 ## 第 4 步：部署验证与已知限制 {#verify}
 
@@ -233,8 +250,8 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 
 - 升级环境镜像时，请构建新 tag（切勿覆盖已有 tag），使用新的 `--tool-name` 重新发布，将网关 YAML 中的 `templateID` 替换为新工具 ID 后重启网关。
 - 保留上一版沙箱工具以便快速回滚：出现异常时将 `templateID` 切回旧值并重启网关即可，运行中的既有沙箱不受影响。
-- 灰度验证时可部署独立 Runner，用 `sandbox.default_runner` 指定新沙箱使用的资源池。
-- 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（配置各自的 `apiURL` 与 `stateDir`）。
+- 灰度验证时可部署独立 Gateway，用 `sandbox.default_pool` 指定新沙箱使用的资源池。
+- 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（分别配置 `apiURL`、网关数据库和状态密钥）。
 - 废弃的旧工具与预热缓存可在 AGS 控制台删除；仍被活动沙箱引用的预热缓存会被平台保护并拒绝删除。
 
 费用按 AGS 的 CPU、内存运行时长与存储计费，暂停状态、镜像预热与镜像仓库单独计费，详见[腾讯云计费说明](https://cloud.tencent.com/document/product/1814/133249)。
@@ -252,6 +269,6 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 | 会话创建后引导报错或一直超时 | 在 `tencent-ags` 模式下网关无法读取真实 `envd` 版本，依赖发布工具探针兜底；请确认沙箱工具由 `prepare-ags-template.py` 发布，手工创建的工具或旧版 `envd` 镜像会在运行阶段暴露失败 |
 | 网关日志出现 `unsupported envd version` | 网关 YAML 遗漏 `dialect: tencent-ags`，或网关版本过旧 |
 | 网关日志出现 `cwd '/workspace' does not exist` | 网关版本过旧，请升级至支持 `tencent-ags` 的版本 |
-| 会话创建后卡在下载运行时 | 沙箱无法连通 `GRASP_MCP_ADVERTISE`；确认其为公网可达的 HTTPS 地址且正确放行回连路径 |
+| 会话创建后卡在下载运行时 | 检查沙箱至本池 `SBGW_BOOTSTRAP_URL` 以及 Gateway 至 `SBGW_BOOTSTRAP_SOURCE` 的连接 |
 
 更多字段见[网关参数](/help/gateway-reference/#e2b)，仓库完整部署说明见 [E2B 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md)。

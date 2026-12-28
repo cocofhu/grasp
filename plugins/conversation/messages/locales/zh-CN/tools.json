@@ -1,4 +1,8 @@
 {
+  "ask_form_invalid": "ask_form failed: 'fields' 为空或格式不正确(每项需要 name+label; type 仅 text|url)",
+  "ask_form_ok": "ok: 已记录表单({{.Fields}} 个字段)并展示给用户。请结束本轮回复,等待用户填写后再继续。",
+  "ask_question_invalid": "ask_question failed: 'questions' 为空或格式不正确",
+  "ask_question_ok": "ok: 已记录 {{.Count}} 个问题并展示给用户。请结束本轮回复,等待用户在界面完成选择后再继续。",
   "get_history_cursor": "可选：上一页返回的 next_cursor，用于向前回查同一快照",
   "get_history_description": "读取当前 会话的历史，供模型、模型组或编码工具切换后接续任务。summary 返回覆盖会话的用户要求与更正概览及近期对话；messages 按页返回完整消息正文。每页内按时间正序，next_cursor 继续读取更早记录，history_version 固定本次分页快照。会话由当前授权确定。attachments 只含元数据，steer_items 中的回合内补充图片也使用相同格式；ref 为 blob:{id} 的附件若已下发到当前沙箱，文件位于 /tmp/sbx-attach/{id}/ 目录。"
 }

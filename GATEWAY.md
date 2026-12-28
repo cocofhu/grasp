@@ -1,26 +1,40 @@
-# Grasp Runner contract
+# Grasp Gateway contract
 
-Each resource pool has one Runner. It owns the provider, persistent allocation database,
-environment profiles and lifecycle operations. The sandbox Runtime opens a second
-authenticated WebSocket for chat, terminal, IDE, desktop, activity and registered applications.
-Both connections originate on the resource side. Server verifies the current allocation
-before admitting a Runtime and routes browser requests to its named services.
+The Gateway owns its pool's provider, allocation database, profiles and lifecycle.
+Server uses private HTTP(S) for control and named service streams. The Runner
+inside each sandbox maintains one outbound WSS connection to that Gateway.
+It keeps the project API on a private Unix socket. Adding Server replicas
+does not change the guest configuration or connection count.
 
 ## Local stack
 
-Use `./start.sh dev` for local source builds. Use fresh persistent storage for this schema.
-Server can serve machine links on its application ingress or on a dedicated TLS listener.
-Keep the application, machine and bundle origins reachable by their intended clients.
-Machine links must accept upgrades during startup.
+Use `./start.sh dev` with fresh storage. The Gateway terminates TLS for
+`wss://host.docker.internal:18443/runner`. It serves bootstrap downloads on
+8091 with a short grant and contacts the private Server reader on 8092.
+Keep independently authorized MCP, artifact and reference endpoints reachable.
 
 ## Resource pools
 
-Under `sandbox.runners`, give each entry a stable `id` and an independent `api_key_env`.
-With multiple pools, set `sandbox.default_runner`. Existing allocations stay bound to their
-original pool. The Runner reads `GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS` and `SBGW_API_KEYS`.
-Use `sandbox-gateway -healthcheck` in the Runner service environment.
+Under `sandbox.pools`, give each entry a stable `id`, an HTTP(S) origin in
+`control_url` and an independent secret via `api_key_env`. HTTPS uses system
+roots unless `ca_file` selects a private PEM bundle for that pool. Set
+`SBGW_CONTROL_ADDR` on each Gateway. Docker listens only on a loopback IP.
+With multiple pools, set `sandbox.default_pool`. Existing allocations stay bound to their
+original pool. Configure the pool ID in `SBGW_POOL_ID` and the secret in
+`SBGW_API_KEYS`. Set `SBGW_RUNNER_URL` to the pool WSS URL and `SBGW_RUNNER_ADDR`
+to the Gateway listener for this path. Kubernetes and E2B support
+[replicated project traffic](sandbox-gateway/GATEWAY.md#replicated-control-plane)
+with `SBGW_REPLICA_ID` and `SBGW_REPLICA_ORIGINS`. Docker runs one Gateway.
+Probe each private control listener with `GET /readyz` for admission and
+`GET /healthz` for liveness. During shutdown the former returns 503 and the
+latter still reports the driver while admitted requests complete.
 
-See [setup and health checks](sandbox-gateway/RUNNER.md),
+After a Gateway drains or becomes unreachable, the Runner retries the same
+pool endpoint. A replacement registration fences new commands on existing
+sessions. See [Runner connection ownership](sandbox-gateway/GATEWAY.md#runner-connection-ownership)
+for retry timing and how to reattach to a running operation.
+
+See [setup and health checks](sandbox-gateway/GATEWAY.md),
 [the internal control protocol](sandbox-gateway/gateway/docs/API.md) and
 [the configuration reference](CONFIGURATION.md).
 

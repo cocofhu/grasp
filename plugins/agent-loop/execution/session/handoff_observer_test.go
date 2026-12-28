@@ -6,20 +6,20 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 type delayedDispatchAgent struct {
@@ -54,7 +54,7 @@ func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atom
 	)
 	t.Cleanup(original.Close)
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" || !observing.Load() {
+		if r.URL.Path != link.TurnObservePath || !observing.Load() {
 			original.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -66,11 +66,14 @@ func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atom
 		}
 		defer func() { _ = conn.Close() }()
 		// The resident chat exists but no chat operation has reached it yet.
-		if id := r.URL.Query().Get("observeOp"); !strings.HasPrefix(id, "g-") || len(id) <= 2 {
+		if id := r.URL.Query().Get("operation"); !link.IsTurnOperation(id) {
 			t.Errorf("missing operation on recovery: %q", id)
 		}
 		observers.Add(1)
-		if err := conn.WriteJSON(map[string]any{"op": "connected", "chatId": r.URL.Query().Get("chat"), "sessionId": "native", "resumed": true, "eventLog": []any{}}); err != nil {
+		retired := sandboxtest.TurnSnapshot(r, nil)
+		retired["op"] = link.TurnRetired
+		delete(retired, "running")
+		if err := conn.WriteJSON(retired); err != nil {
 			t.Error(err)
 		}
 		_, _, _ = conn.ReadMessage()
@@ -92,7 +95,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	defer release()
 	s.SetProjects(s.projects, delay)
 	args := map[string]any{"requestId": "startup", "agentName": src.AgentName, "prompt": "review task"}
-	target := runWorkspaceTool(t, s, src, "agent_handoff", args)
+	target := runWorkspaceTool(t, s.AgentHandoff, src, args)
 	id := target.TargetSessionID
 	waitFor(t, "paused at send", func() bool {
 		select {
@@ -120,7 +123,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 		if c := env.SessionClient(id); c != nil {
 			c.Close()
 		}
-		retry := runWorkspaceTool(t, other, src, "agent_handoff", args)
+		retry := runWorkspaceTool(t, other.AgentHandoff, src, args)
 		rows, err := other.Messages(id, src.UserID)
 		if err != nil || len(rows) != 2 || sends.Load() != 1 || rows[1].Content != "completed" ||
 			rows[1].Status != messageapi.ConversationMessageStatusOK || retry.TargetSessionID != id {
@@ -137,7 +140,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	if pending != 0 || sends.Load() != 0 || rows[0].Status != messageapi.ConversationMessageStatusStopped || rows[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("unexpected recovery: pending=%d sends=%d status=%s/%s", pending, sends.Load(), rows[0].Status, rows[1].Status)
 	}
-	if err := other.Cancel(id, src.UserID); err != nil {
+	if err := cancelFixtureTurn(t, other, id, src.UserID, rows[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	observing.Store(false)

@@ -34,14 +34,12 @@ func newInlineGW(t *testing.T) (*GatewayClient, *inlineGW) {
 	fg := &inlineGW{recs: map[string]map[string]any{}}
 	srv := httptest.NewServer(http.HandlerFunc(fg.handle))
 	t.Cleanup(srv.Close)
-	return fixtureRunnerClient(srv.URL, ""), fg
+	return fixturePoolClient(srv.URL, ""), fg
 }
 
 func (fg *inlineGW) endpoints() map[string]string {
 	return map[string]string{
 		"session": "127.0.0.1:34567",
-		"ide":     "127.0.0.1:34568",
-		"ssh":     "127.0.0.1:2222",
 	}
 }
 
@@ -50,7 +48,7 @@ func (fg *inlineGW) seed(id, status string) {
 	defer fg.mu.Unlock()
 	fg.recs[id] = map[string]any{
 		"id": id, "name": id, "status": status, "workspaceDir": "/root/workspace",
-		"endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"},
+		"runtimeBinding": "launch-" + id, "endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"},
 	}
 }
 
@@ -80,7 +78,7 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		rec := map[string]any{"id": id, "name": id, "status": "running", "workspaceDir": body["workspaceDir"],
-			"endpoints": fg.endpoints(), "labels": labels}
+			"runtimeBinding": "launch-" + id, "endpoints": fg.endpoints(), "labels": labels}
 		fg.recs[id] = rec
 		enc(rec)
 	case p == "" && r.Method == http.MethodGet:
@@ -150,7 +148,7 @@ func TestProjectCreateReturnsRejectedIDWithoutDeletingIt(t *testing.T) {
 		fg.handle(w, r)
 	}))
 	defer srv.Close()
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
+	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
 	spec := Spec{Name: "startup", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}
 	_, err := mgr.Create(t.Context(), spec.ForProject())
 	var failed *UnreadyProject
@@ -184,8 +182,8 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 	if sb.Port != 34567 || sb.Host != "127.0.0.1" {
 		t.Errorf("session endpoint = %+v", sb)
 	}
-	if sb.SSHPort != 2222 {
-		t.Errorf("ssh port = %d", sb.SSHPort)
+	if sb.creds().host != (sshHost{sb.ID, "launch-" + testNativeID(sb.ID)}) {
+		t.Errorf("SSH target = %+v", sb.creds().host)
 	}
 	if testNativeID(sb.ID) == "" {
 		t.Errorf("empty gateway sandbox ID: %q", sb.ID)
@@ -284,7 +282,7 @@ func TestGuestCommandsAreIsolatedByManager(t *testing.T) {
 		t.Helper()
 		m := NewManager(gw, ManagerOptions{
 			InstallationID: testInstallationID,
-			Executor: func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+			Executor: func(context.Context, string, io.Reader) ([]byte, error) {
 				return []byte(result), nil
 			},
 		})
@@ -311,7 +309,7 @@ func TestManagerCommandExecutor(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 
 	var gotCmds []string
-	m.executor = func(_ context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, command string, stdin io.Reader) ([]byte, error) {
 		gotCmds = append(gotCmds, command)
 		switch {
 		case strings.Contains(command, "cat") && strings.Contains(command, "--"):

@@ -44,7 +44,7 @@
     }
   },
   "browser_first": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -97,7 +97,7 @@
     }
   },
   "browser_waiting": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -147,7 +147,7 @@
     }
   },
   "embed_waiting": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {

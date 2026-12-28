@@ -18,7 +18,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
-	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -39,14 +38,13 @@ const (
 // and authorizes gateway logins with them.
 type SSHKeyService struct {
 	db     database.Handle
-	cfg    func() *config.Config
 	now    func() time.Time
 	mu     sync.Mutex
 	revoke func(fingerprint string)
 }
 
-func NewSSHKeyService(db *gorm.DB, cfg func() *config.Config) *SSHKeyService {
-	return &SSHKeyService{db: database.NewHandle(db), cfg: cfg, now: time.Now}
+func NewSSHKeyService(db *gorm.DB) *SSHKeyService {
+	return &SSHKeyService{db: database.NewHandle(db), now: time.Now}
 }
 
 // SetRevokeHook is called with a key's fingerprint after it is deleted so
@@ -145,7 +143,7 @@ func (s *SSHKeyService) Delete(ctx context.Context, username string, id uint) er
 }
 
 // AuthorizeSSHKey requires an active account and honors the live admin setting.
-func (s *SSHKeyService) AuthorizeSSHKey(ctx context.Context, fingerprint, canonicalPublicKey string) (api.SSHIdentity, error) {
+func (s *SSHKeyService) AuthorizeSSHKey(ctx context.Context, fingerprint, canonicalPublicKey string, policy *api.SSHPolicy) (api.SSHIdentity, error) {
 	db := s.db.For(ctx).WithContext(ctx)
 	var row store.UserSSHKey
 	if err := db.Where("fingerprint = ?", fingerprint).First(&row).Error; err != nil {
@@ -158,14 +156,10 @@ func (s *SSHKeyService) AuthorizeSSHKey(ctx context.Context, fingerprint, canoni
 	if err := db.Select("is_admin").Where("username = ? AND disabled = ?", row.Username, false).Take(&user).Error; err != nil {
 		return api.SSHIdentity{}, errors.New("account is unavailable")
 	}
-	if s.cfg == nil {
+	if policy == nil {
 		return api.SSHIdentity{}, errors.New("SSH gateway is unconfigured")
 	}
-	cfg := s.cfg()
-	if cfg == nil {
-		return api.SSHIdentity{}, errors.New("SSH gateway is unconfigured")
-	}
-	if cfg.AdminsOnly && !user.IsAdmin {
+	if policy.AdminsOnly && !user.IsAdmin {
 		return api.SSHIdentity{}, errors.New("the SSH gateway is limited to admins")
 	}
 	now := s.now()

@@ -1,11 +1,6 @@
 package previewtypes
 
-import (
-	"time"
-
-	"github.com/cocofhu/grasp/kernel/i18n"
-	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
-)
+import "time"
 
 // PreviewMode selects a public preview URL or the remote VNC preview.
 //
@@ -35,7 +30,7 @@ type PreviewPort struct {
 	ExposeKey string `json:"-"`
 	// Mode is "direct" for a registered public origin; empty/vnc otherwise.
 	Mode PreviewMode `json:"mode,omitempty"`
-	// DirectURL is the registered browser-facing origin.
+	// DirectURL is the complete browser-facing URL on the isolated origin.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
 	// set_preview requires a healthy endpoint.
@@ -43,26 +38,4 @@ type PreviewPort struct {
 	// KeepalivePID is the detached listener pid checked at registration (0 when unknown).
 	KeepalivePID int       `json:"keepalivePid,omitempty"`
 	RegisteredAt time.Time `json:"registeredAt"`
-}
-
-// AttachedListenerError reports a preview listener that still runs inside an
-// Agent terminal and so ends with the Agent turn.
-type AttachedListenerError struct {
-	Port, PID int
-	// Cwd and Cmd are shell-quoted; empty when unreadable.
-	Cwd, Cmd string
-}
-
-func (e *AttachedListenerError) Error() string { return e.Text(i18n.Default) }
-
-// Text renders the error in language l.
-func (e *AttachedListenerError) Text(l i18n.Tag) string {
-	cwd, cmd := e.Cwd, e.Cmd
-	if cwd == "" {
-		cwd = i18n.Text(l, mcpmsg.McpWorkdirPlaceholder, nil)
-	}
-	if cmd == "" {
-		cmd = i18n.Text(l, mcpmsg.McpCommandPlaceholder, nil)
-	}
-	return i18n.Text(l, mcpmsg.McpPreviewAttached, i18n.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
 }

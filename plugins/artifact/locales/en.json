@@ -9,6 +9,16 @@
     "doctor_session_not_found": "The diagnostic session was not found."
   },
   "pages": {
+    "artifactShare": {
+      "share": "Share",
+      "title": "Share this version",
+      "revoke": "Revoke share",
+      "shared": "Shared",
+      "hint": "Selected chats can read only this version. Sharing sends no message and starts no task. Revoking keeps explicit references intact.",
+      "empty": "No other conversations are available in this project.",
+      "loading": "Loading shares…",
+      "retry": "Reload"
+    },
     "artifactFiles": {
       "loading": "Loading file…",
       "unavailable": "Preview unavailable. The file may have been deleted or its format is unsupported.",
@@ -269,6 +279,15 @@
     },
     "reactArtifactStage": {
       "closeTab": "Close",
+      "local": "This chat",
+      "shared": "Shared",
+      "referenced": "Referenced",
+      "search": "Search by name or ID",
+      "allSources": "All sources",
+      "loadMore": "Load more",
+      "noResults": "No matching artifacts",
+      "pinned": "Pinned",
+      "retry": "Load failed. Retry",
       "newTab": "New tab",
       "novncCardMeta": "Sandbox browser · pick to annotate",
       "fixedIdeMeta": "Sandbox IDE",
@@ -307,37 +326,29 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_artifact_preview": {
-        "label": "Artifact preview",
-        "desc": "Show an artifact or page draft beside the chat."
+      "share_artifact": {
+        "label": "Share artifact",
+        "desc": "Share a version created in this Chat as read-only, or revoke access."
       },
-      "read_artifact": {
-        "label": "Read artifacts",
-        "desc": "Open artifacts from this chat."
+      "pin_artifact": {
+        "label": "Pin artifact",
+        "desc": "Pin a file from this chat by ID and optionally select a fixed revision."
       },
-      "write_artifact": {
-        "label": "Write artifacts",
-        "desc": "Create or update artifacts in this chat."
+      "get_artifact": {
+        "label": "Get artifact",
+        "desc": "Get a verified local copy of a specific artifact revision."
+      },
+      "register_artifact": {
+        "label": "Register artifacts",
+        "desc": "Register local files from this chat workspace without sending a message."
       },
       "list_artifacts": {
         "label": "List artifacts",
         "desc": "See the list of artifacts in this chat."
       },
-      "upload_image_artifact": {
-        "label": "Upload images",
-        "desc": "Save images as chat artifacts."
-      },
-      "send_file": {
-        "label": "Send files",
-        "desc": "Send files to this chat."
-      },
-      "upload_file_artifact": {
-        "label": "Upload files",
-        "desc": "Save files as chat artifacts."
-      },
       "send_artifact": {
         "label": "Send artifacts",
-        "desc": "Send an existing artifact to this chat."
+        "desc": "Send a workspace file or a specific artifact revision to this chat."
       }
     }
   },
@@ -352,7 +363,6 @@
       "implementationResult": "Implementation result",
       "mergeRequest": "Merge request",
       "preflight": "Preflight",
-      "pagePreview": "Web preview",
       "artifact": "Artifact"
     }
   }

@@ -33,26 +33,26 @@ type GatewayInfo struct {
 	} `json:"capabilities"`
 }
 
-// NewConfiguredGatewayClient routes creates through one named connection.
+// NewConfiguredGatewayClient builds one authenticated control client per pool.
 // Stored sandbox IDs retain their connection when the default changes.
 func NewConfiguredGatewayClient(cfg settings.SandboxConfig) (*GatewayClient, error) {
-	if err := cfg.ValidateRunners(); err != nil {
+	if err := cfg.ValidatePools(); err != nil {
 		return nil, err
 	}
-	clients := make(map[string]*GatewayClient, len(cfg.Runners))
-	for _, entry := range cfg.Runners {
+	clients := make(map[string]*GatewayClient, len(cfg.Pools))
+	for _, entry := range cfg.Pools {
 		child, err := configuredConnection(entry, clients)
 		if err != nil {
 			return nil, err
 		}
 		clients[entry.ID] = child
 	}
-	selected := cfg.DefaultRunner
-	if len(cfg.Runners) == 1 {
-		selected = cfg.Runners[0].ID
+	selected := cfg.DefaultPool
+	if len(cfg.Pools) == 1 {
+		selected = cfg.Pools[0].ID
 	}
 	g := clients[selected]
-	g.runners = clients
+	g.pools = clients
 	for _, client := range g.connections() {
 		client.bridge = newGatewayBridge(client)
 		client.services = client
@@ -62,7 +62,7 @@ func NewConfiguredGatewayClient(cfg settings.SandboxConfig) (*GatewayClient, err
 	return g, nil
 }
 
-func configuredConnection(entry settings.RunnerConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
+func configuredConnection(entry settings.PoolConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
 	key := entry.APIKey
 	if entry.APIKeyEnv != "" {
 		key = os.Getenv(entry.APIKeyEnv)
@@ -70,25 +70,32 @@ func configuredConnection(entry settings.RunnerConfig, clients map[string]*Gatew
 			return nil, fmt.Errorf("sandbox gateway %q API key environment variable is empty", entry.ID)
 		}
 	}
-	if strings.ContainsAny(key, "\r\n") {
-		return nil, fmt.Errorf("sandbox gateway %q API key is not a valid header value", entry.ID)
+	if len(key) < 32 || len(key) > 512 || strings.IndexFunc(key, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
+		return nil, fmt.Errorf("gateway %q requires a 32–512 byte printable API key without whitespace", entry.ID)
 	}
-	child := &GatewayClient{id: entry.ID, apiKey: key, profile: entry.Profile, http: &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	if err := child.configureRunner(clients); err != nil {
-		return nil, err
+	for _, other := range clients {
+		if other.apiKey == key {
+			return nil, fmt.Errorf("pools %q and %q require distinct credentials", entry.ID, other.id)
+		}
 	}
+	transport, err := controlTransport(entry.CAFile)
+	if err != nil {
+		return nil, fmt.Errorf("gateway %q: %w", entry.ID, err)
+	}
+	child := NewPoolClient(entry.ID, key, entry.ControlURL, transport, nil)
+	child.profile = entry.Profile
 	return child, nil
 }
 
 func (g *GatewayClient) connections() []*GatewayClient {
-	clients := make([]*GatewayClient, 0, len(g.runners))
-	ids := make([]string, 0, len(g.runners))
-	for id := range g.runners {
+	clients := make([]*GatewayClient, 0, len(g.pools))
+	ids := make([]string, 0, len(g.pools))
+	for id := range g.pools {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		clients = append(clients, g.runners[id])
+		clients = append(clients, g.pools[id])
 	}
 	return clients
 }
@@ -99,10 +106,6 @@ func (g *GatewayClient) Close() error {
 			client.bridge.close()
 		}
 		client.http.CloseIdleConnections()
-		if client.control != nil {
-			client.control.Close()
-			client.guests.Close()
-		}
 	}
 	g.connectionTimers.Stop()
 	return nil
@@ -129,34 +132,29 @@ func (g *GatewayClient) resolveID(id string) (*GatewayClient, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	client, ok := g.runners[name]
-	if !ok {
-		return nil, "", fmt.Errorf("sandbox gateway %q is not configured; retain its connection until its sandboxes are retired", name)
-	}
-	return client, native, nil
+	client, err := g.resolvePool(name)
+	return client, native, err
 }
 
-func (g *GatewayClient) routePath(path string) (*GatewayClient, string, error) {
-	const prefix = "/api/v1/sandboxes/"
-	if !strings.HasPrefix(path, prefix) {
-		return g, path, nil
+// Only trusted business code can supply a pool. Never interpret a label,
+// environment variable or provider response as a routing instruction.
+func (g *GatewayClient) resolvePool(name string) (*GatewayClient, error) {
+	client := g.pools[name]
+	if client == nil {
+		return nil, fmt.Errorf("sandbox gateway %q is not configured; retain its connection until its sandboxes are retired", name)
 	}
-	segment, suffix, _ := strings.Cut(strings.TrimPrefix(path, prefix), "/")
-	if strings.Contains(segment, "?") {
-		segment, suffix, _ = strings.Cut(segment, "?")
-		suffix = "?" + suffix
-	} else if suffix != "" {
-		suffix = "/" + suffix
+	return client, nil
+}
+
+func (g *GatewayClient) creationPool(name string) (*GatewayClient, error) {
+	if name == "" {
+		return g, nil
 	}
-	id, err := url.PathUnescape(segment)
-	if err != nil {
-		return nil, "", err
-	}
-	client, native, err := g.resolveID(id)
-	if err != nil {
-		return nil, "", err
-	}
-	return client, prefix + url.PathEscape(native) + suffix, nil
+	return g.resolvePool(name)
+}
+
+func sandboxPath(native string) string {
+	return inventoryPath + "/" + url.PathEscape(native)
 }
 
 func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest) error {
@@ -166,10 +164,8 @@ func (g *GatewayClient) prepareCreate(ctx context.Context, req *GWCreateRequest)
 			return err
 		}
 		if info.Version != 2 || info.Profiles[g.profile].Image == "" {
-			return fmt.Errorf("gateway does not declare environment profile %q", g.profile)
+			return fmt.Errorf("gateway %q does not declare environment profile %q", g.id, g.profile)
 		}
-	}
-	if g.profile != "" {
 		// Agent backend selection remains in env, independent of the profile.
 		req.Profile = g.profile
 	}
@@ -200,19 +196,25 @@ func (g *GatewayClient) capabilities(ctx context.Context) (*GatewayInfo, error) 
 func (g *GatewayClient) describe(sb *GWSandbox) error {
 	nativeID := sb.ID
 	if nativeID == "" || strings.ContainsAny(nativeID, "/\\?#") || nativeID == "." || nativeID == ".." {
-		return errors.New("invalid Runner sandbox ID")
+		return fmt.Errorf("gateway %q: invalid sandbox ID", g.id)
 	}
 	sb.ID = qualifiedGatewayID(g.id, nativeID)
-	if g.guests == nil {
+	if g.apiKey != "" && strings.Contains(sb.Error, g.apiKey) {
+		sb.Error = "gateway reported an error"
+	}
+	if g.bridge == nil {
 		return nil
 	}
 	return g.observeRuntime(sb)
 }
 
-func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool) (*GWSandbox, error) {
+func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool, order uint64) (*GWSandbox, error) {
 	nativeID := sb.ID
 	if err := g.describe(sb); err != nil {
 		return nil, err
+	}
+	if g.bridge != nil && !g.bridge.observe(order, nativeID, sb.listenerBinding()) {
+		return nil, errObservationChanged
 	}
 	if !endpoints {
 		return sb, nil
@@ -232,7 +234,7 @@ func (g *GatewayClient) ConnectionID(id string) (string, error) {
 }
 
 // WaitTransportReady starts reconciliation as soon as any configured pool
-// can answer. Creation remains pinned to the configured default.
+// can answer. An unavailable sibling never authorizes a different route.
 func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -240,7 +242,7 @@ func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 	for _, client := range g.connections() {
 		go func() {
 			for ctx.Err() == nil {
-				if client.waitPeer(ctx) == nil {
+				if _, err := client.capabilities(ctx); err == nil {
 					select {
 					case ready <- struct{}{}:
 					default:
@@ -257,13 +259,20 @@ func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		return fmt.Errorf("no runner ready: %w", ctx.Err())
+		return fmt.Errorf("no gateway ready: %w", ctx.Err())
 	case <-ready:
 		return nil
 	}
 }
 
-// CanCreate avoids reserving capacity when the default pool is known offline.
-func (g *GatewayClient) CanCreate() bool {
-	return g.control == nil || g.control.Connected(g.id)
+// CheckCreate checks only the selected pool before reserving capacity.
+func (g *GatewayClient) CheckCreate(ctx context.Context, pool string) error {
+	client, err := g.creationPool(pool)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err = client.capabilities(ctx)
+	return err
 }

@@ -132,6 +132,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 func (f *deliveryFixture) withCaption(caption string) attachments.ArtifactAttachment {
 	attachment := f.attachment
 	attachment.Caption = caption
+	attachment.DeliveryID = operationKey(f.turn, "send")
 	return attachment
 }
 
@@ -139,14 +140,18 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 	f.t.Helper()
 	f.trace.statements = []string{}
 	before := f.publications
-	got, err := f.service.deliver(f.trace.request, deliverySessionID, f.turn, f.attachment, caption)
-	statements = append([]string{"SELECT id FROM conversations"}, statements...)
+	got, err := f.service.deliver(f.trace.request, f.turn, "send", f.attachment, caption)
+	statements = append([]string{"SELECT id FROM conversations", "SELECT artifact_id,revision FROM artifact_registrations"}, statements...)
 	if wantPublication {
 		statements = append(statements, "UPDATE conversations")
 	}
 	captured := f.trace.statements
 	f.trace.statements = nil
-	if !errors.Is(err, wantErr) || got != f.withCaption("original") {
+	want := f.withCaption("original")
+	if wantErr != nil {
+		want.DeliveryID = ""
+	}
+	if !errors.Is(err, wantErr) || got != want {
 		f.t.Errorf("%s returned (%+v, %v), want the original attachment and error %v", label, got, err, wantErr)
 	}
 	if wantPublication {

@@ -8,11 +8,10 @@ import (
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
@@ -31,7 +30,7 @@ func startInstallationServices(ctx context.Context, cfg *config.Config, componen
 	if err != nil {
 		return nil, fmt.Errorf("server plugins: %w", err)
 	}
-	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodePlugin)}
+	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodeCurrentPlugin)}
 	if err := core.connectAndStart(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -55,13 +54,14 @@ func (core *installationServices) connectAndStart(ctx context.Context, cfg *conf
 }
 
 type projectServices struct {
-	sandboxes *resident.Service
-	service   *projects.Service
-	sessions  *sessionapp.Service
-	plugins   *registry.Host
-	sweeper   *resident.Sweeper
-	browser   *browser.Service
-	preview   *preview.Service
+	sandboxes   *resident.Service
+	service     *projects.Service
+	sessions    *sessionapp.Service
+	plugins     *registry.Host
+	sweeper     *resident.Sweeper
+	preview     previewapi.Access
+	stopPreview func()
+	closeOnce   sync.Once
 }
 
 func startProjectServices(ctx, workers context.Context, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
@@ -98,38 +98,39 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	core.AgentLoop.StartLogins(workers)
+	core.Agent.Logins.Start(workers)
 
-	project.browser, project.preview, err = core.AgentLoop.Project.StartPreview(project.sandboxes.Manager())
+	manager := project.sandboxes.Manager()
+	project.preview, project.stopPreview, err = core.Preview.Open(manager)
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
 	return project, nil
 }
 
-func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys, gateway *handlers.SSHGatewayInfo) handlers.Runtime {
+func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys) handlers.Runtime {
 	return handlers.Runtime{
 		Sandbox:         project.sandboxes,
 		Projects:        project.service,
 		Conversation:    project.sessions,
 		Preview:         project.preview,
-		Browser:         project.browser,
 		Shutdown:        coord,
 		Maintenance:     maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
 		PublicAdvertise: cfg.Server.PublicAdvertise,
 		SSHKeys:         keys,
-		SSHGateway:      gateway,
 	}
 }
 
 func (project *projectServices) close() {
-	if project.sessions != nil {
-		project.sessions.StopQueueEdits()
-	}
-	if project.browser != nil {
-		project.browser.Stop()
-	}
-	project.service.Stop()
+	project.closeOnce.Do(func() {
+		if project.sessions != nil {
+			project.sessions.StopQueueEdits()
+		}
+		if project.stopPreview != nil {
+			project.stopPreview()
+		}
+		project.service.Stop()
+	})
 }
 
 func (core *installationServices) close(ctx context.Context) error {

@@ -62,8 +62,6 @@ export interface MCPServer {
   env?: Record<string, string>
 }
 
-export type DesktopStatus = components['schemas']['SandboxDesktopStatus']
-
 /** Built-in MCP template (GET /api/mcp-presets); the server is the only definition. */
 export interface MCPPreset {
   id: 'grasp-tool' | 'browser' | 'desktop' | 'blender'
@@ -332,18 +330,6 @@ export type RepositoryInput = components['schemas']['RepositoryInput']
 export type ConversationStatus = components['schemas']['ConversationView']['status']
 export type ConversationSandboxInfo = components['schemas']['ConversationResidentView']
 
-/** GET /api/ssh-gateway. Host empty means the host name the page was opened with. */
-export interface SSHGatewayInfo {
-  enabled: boolean
-  host?: string
-  port?: number
-  hostKeyFingerprint?: string
-  adminsOnly?: boolean
-  /** False when the gateway is limited to admins and the user is not one. */
-  allowed?: boolean
-  hasKey?: boolean
-}
-
 export type UserSSHKey = components['schemas']['IdentitySSHKey']
 
 /** One repository frozen into a Conversation at launch. */
@@ -411,10 +397,15 @@ export interface Conversation {
   capabilities?: AgentCapabilities
 }
 
+export interface ArtifactPin {
+  artifactId: string
+  revision?: number
+}
+
 export interface ConversationResources {
   sessionId: string
   artifacts: Artifact[]
-  previewArtifact: string
+  previewArtifact: ArtifactPin | null
   /** The active preview, null when none is registered. */
   preview: PreviewPort | null
 }

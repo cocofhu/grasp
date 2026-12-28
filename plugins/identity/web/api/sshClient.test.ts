@@ -4,19 +4,17 @@ import { sshClient } from './sshClient'
 
 describe('sshClient', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: true, keys: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ keys: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('builds the gateway and key endpoints', async () => {
-    await sshClient.sshGateway()
+  it('builds the key endpoints', async () => {
     await sshClient.listSSHKeys()
     await sshClient.addSSHKey('ssh-ed25519 AAAA', 'laptop')
     await sshClient.addSSHKey('ssh-ed25519 BBBB')
     await sshClient.deleteSSHKey(4)
     const calls = vi.mocked(fetch).mock.calls.map(([url, o]) => [String(url), o?.method || 'GET', o?.body])
     expect(calls).toEqual([
-      ['/api/ssh-gateway', 'GET', undefined],
       ['/api/me/ssh-keys', 'GET', undefined],
       ['/api/me/ssh-keys', 'POST', JSON.stringify({ name: 'laptop', publicKey: 'ssh-ed25519 AAAA' })],
       ['/api/me/ssh-keys', 'POST', JSON.stringify({ name: '', publicKey: 'ssh-ed25519 BBBB' })],

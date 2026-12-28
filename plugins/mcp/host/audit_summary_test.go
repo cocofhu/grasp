@@ -8,12 +8,12 @@ import (
 func TestFormatMCPAuditSummary_DoesNotLeakContentOrResult(t *testing.T) {
 	t.Parallel()
 	secret := "TOP_SECRET_PAYLOAD_" + strings.Repeat("x", 40)
-	got := DescribeMCPAudit("write_artifact", map[string]any{
+	got := DescribeMCPAudit("register_artifact", map[string]any{
 		"name":      "notes.md",
 		"content":   secret,
 		"arguments": map[string]any{"raw": secret},
 	}, secret, false).Text
-	if got != "write artifact notes.md" {
+	if got != "register artifact notes.md" {
 		t.Fatalf("got %q", got)
 	}
 	if strings.Contains(got, "TOP_SECRET") || strings.Contains(got, secret) {
@@ -21,8 +21,8 @@ func TestFormatMCPAuditSummary_DoesNotLeakContentOrResult(t *testing.T) {
 	}
 
 	hugeJSON := `{"summary":"` + strings.Repeat("leak", 80) + `"}`
-	got = DescribeMCPAudit("read_artifact", map[string]any{"name": "research.json"}, hugeJSON, false).Text
-	if got != "read artifact research.json" {
+	got = DescribeMCPAudit("get_artifact", map[string]any{"artifact_id": "art-research"}, hugeJSON, false).Text
+	if got != "get artifact art-research" {
 		t.Fatalf("success must not mine resultText: %q", got)
 	}
 	if strings.Contains(got, "leak") {
@@ -32,8 +32,8 @@ func TestFormatMCPAuditSummary_DoesNotLeakContentOrResult(t *testing.T) {
 
 func TestFormatMCPAuditSummary_FailWithoutReasonKeepsAction(t *testing.T) {
 	t.Parallel()
-	got := DescribeMCPAudit("write_artifact", map[string]any{"name": "a.json"}, "", true).Text
-	if got != "write artifact a.json" {
+	got := DescribeMCPAudit("register_artifact", map[string]any{"name": "a.json"}, "", true).Text
+	if got != "register artifact a.json" {
 		t.Fatalf("got %q, want action without empty fail suffix", got)
 	}
 }
@@ -42,7 +42,7 @@ func TestFormatMCPAuditSummaryRedactsMultilineCredentials(t *testing.T) {
 	t.Parallel()
 	const pemType = "RSA PRIVATE" + " KEY"
 	result := "request failed: -----BEGIN " + pemType + "-----\nsynthetic\n-----END " + pemType + "-----"
-	if got := DescribeMCPAudit("write_artifact", nil, result, true).Reason; got != "****" {
+	if got := DescribeMCPAudit("register_artifact", nil, result, true).Reason; got != "****" {
 		t.Fatalf("audit reason = %q, want a redaction mask", got)
 	}
 }

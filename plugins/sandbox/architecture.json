@@ -39,8 +39,7 @@
       "summary": "沙箱状态、容量、绑定与日志",
       "routes": [
         "/api/sandboxes",
-        "/sandbox/:id",
-        "/sandbox-inject/:id"
+        "/sandbox/:id"
       ]
     },
     "runtime": {
@@ -54,15 +53,6 @@
         "conversation",
         "gateway"
       ]
-    },
-    "sshgateway": {
-      "dir": "ssh",
-      "layer": "entry",
-      "context": "入口",
-      "summary": "沙箱 SSH 接入与客户端认证",
-      "routes": [
-        "/api/ssh-gateway"
-      ]
     }
   },
   "packages": {
@@ -71,6 +61,7 @@
     ".": "root",
     "gateway/sandboxtest": "testkit",
     "messages": "platform",
+    "api/sshaccess": "platform",
     "api/errcodes": "platform"
   }
 }

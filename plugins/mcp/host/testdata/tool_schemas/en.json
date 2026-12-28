@@ -167,12 +167,56 @@
       "name": "ask_form"
     },
     {
-      "description": "Start a separate session in this task with one explicit prompt (up to 2048 characters). No history, attachments or automatic reply are forwarded. workspaceMode inherit shares the current files, including within an isolated workspace. isolated requires workspace_create permission and makes a one-time copy of current work. Reuse requestId for retries.",
+      "description": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Optional artifacts require share_artifact and exact artifactId and revision pairs created by this Chat. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history.",
       "inputSchema": {
         "additionalProperties": false,
+        "not": {
+          "required": [
+            "targetSessionId",
+            "workspaceMode"
+          ]
+        },
+        "oneOf": [
+          {
+            "required": [
+              "agentName"
+            ]
+          },
+          {
+            "required": [
+              "targetSessionId"
+            ]
+          }
+        ],
         "properties": {
           "agentName": {
+            "minLength": 1,
             "type": "string"
+          },
+          "artifacts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artifactId": {
+                  "maxLength": 191,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artifactId",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "prompt": {
             "maxLength": 2048,
@@ -180,10 +224,15 @@
             "type": "string"
           },
           "requestId": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "targetSessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "workspaceMode": {
-            "default": "inherit",
             "enum": [
               "inherit",
               "isolated"
@@ -192,7 +241,6 @@
           }
         },
         "required": [
-          "agentName",
           "prompt"
         ],
         "type": "object"
@@ -200,11 +248,39 @@
       "name": "agent_handoff"
     },
     {
+      "description": "Find other eligible chats for the current user in this project. Returns only session IDs, titles and availability. Search by title or session ID with query. Pass nextAfter as after for the next page. Does not send a task or read messages.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_handoff_targets"
+    },
+    {
       "description": "Register a preview for this conversation. Specify either a listening port or an accessible external URL.",
       "inputSchema": {
         "properties": {
           "label": {
             "description": "Optional: UI label, such as \"Frontend\" or \"Staging\"",
+            "type": "string"
+          },
+          "path": {
+            "description": "Optional app path and query for port, starting with / (for example /orders/42?tab=items). Defaults to /.",
             "type": "string"
           },
           "port": {
@@ -221,87 +297,16 @@
       "name": "set_preview"
     },
     {
-      "description": "Pin an existing artifact from this conversation in the preview pane.",
-      "inputSchema": {
-        "properties": {
-          "name": {
-            "description": "Name of the product to preview (required, must already exist)",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "set_artifact_preview"
-    },
-    {
-      "description": "List artifacts in this conversation.",
-      "inputSchema": {
-        "properties": {},
-        "type": "object"
-      },
-      "name": "list_artifacts"
-    },
-    {
-      "description": "Read a named artifact from this conversation.",
-      "inputSchema": {
-        "properties": {
-          "name": {
-            "description": "Product file name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "read_artifact"
-    },
-    {
-      "description": "Save a text artifact in this conversation and return its ID. Use artifact-upload for images.",
-      "inputSchema": {
-        "properties": {
-          "content": {
-            "description": "Full text content of the product; never inline image base64 or data:image/...",
-            "type": "string"
-          },
-          "kind": {
-            "description": "Optional: markdown|json|yaml|html|text, inferred from the extension by default; use artifact-upload for images, not this tool",
-            "type": "string"
-          },
-          "name": {
-            "description": "Product file name, such as design.md / result.json / page.html",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "content"
-        ],
-        "type": "object"
-      },
-      "name": "write_artifact"
-    }
-  ],
-  "file": [
-    {
-      "description": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
+      "description": "Pin an existing artifact from this conversation in the preview pane by ID. This does not attach a file to a message or change the app preview.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "description": "Product ID",
-            "type": "string"
-          },
-          "caption": {
-            "description": "Optional caption",
+            "description": "Artifact ID from list_artifacts or a previous write",
             "type": "string"
           },
           "revision": {
-            "description": "Optional version, the current version by default",
+            "description": "Positive revision to keep displaying even after edits. Omit to follow the latest revision.",
             "minimum": 1,
             "type": "integer"
           }
@@ -311,53 +316,215 @@
         ],
         "type": "object"
       },
-      "name": "send_artifact"
+      "name": "pin_artifact"
     },
     {
-      "description": "Import a sandbox file into this conversation and return its artifact ID and revision. Sending the file requires a separate action.",
+      "description": "List readable versions in this chat. Reference sources and handles require read_reference. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "name": {
-            "description": "Optional product file name",
+          "cursor": {
             "type": "string"
           },
-          "path": {
-            "description": "File path in the current sandbox",
+          "limit": {
+            "default": 24,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "q": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "local",
+              "shared",
+              "referenced"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_artifacts"
+    },
+    {
+      "description": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "maxProperties": 2,
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "ref"
+            ]
+          }
+        ],
+        "properties": {
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Artifact reference ID attached to this chat. Requires read_reference.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact positive revision number.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_artifact"
+    },
+    {
+      "description": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "revoke": {
+            "description": "Set true to withdraw only this version’s direct share. Explicit references remain valid.",
+            "type": "boolean"
+          },
+          "target_session_id": {
+            "description": "Stable ID of the receiving conversation",
             "type": "string"
           }
         },
         "required": [
-          "path"
+          "artifact_id",
+          "revision",
+          "target_session_id"
         ],
         "type": "object"
       },
-      "name": "upload_file_artifact"
-    },
+      "name": "share_artifact"
+    }
+  ],
+  "file": [
     {
-      "description": "Send a file from the current sandbox workspace to the user of the current conversation. The platform imports the file and registers it as a message attachment; images, audio, video, PDFs and other files are supported. Pass only the file path, never inline base64; sending the same version again is deduplicated.",
+      "description": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "name": {
+            "description": "Optional file name. Defaults to the last path component.",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path relative to this Chat workspace, or an absolute path inside it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "operation_id"
+        ],
+        "type": "object"
+      },
+      "name": "register_artifact",
+      "x-grasp-max-bytes": 134217728
+    },
+    {
+      "description": "Attach a file to this conversation. Supply either a workspace path (optional name) or an existing artifact_id and revision. The message keeps that revision.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "artifact_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          }
+        ],
+        "properties": {
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
+            "type": "string"
+          },
           "caption": {
-            "description": "Optional file caption",
+            "description": "Optional caption",
             "type": "string"
           },
           "name": {
-            "description": "Optional display file name",
+            "description": "Optional file name. Defaults to the last path component.",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Unique operation ID within this turn. Retry with the same ID and the same file or revision.",
             "type": "string"
           },
           "path": {
-            "description": "File path in the current sandbox, preferably relative to the workspace",
+            "description": "Path relative to this Chat workspace, or an absolute path inside it.",
             "type": "string"
+          },
+          "revision": {
+            "description": "Required positive revision when using artifact_id.",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "path"
+          "operation_id"
         ],
         "type": "object"
       },
-      "name": "send_file"
+      "name": "send_artifact",
+      "x-grasp-max-bytes": 134217728
     }
   ]
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,56 +15,31 @@ import (
 func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 	ctx := t.Context()
 	s := &ArtifactDeliveryService{}
-	if _, err := s.SendExisting(ctx, "source", "id", 1, ""); err == nil {
+	if _, err := s.SendExisting(ctx, "source", attachments.FileRef{ID: "id", Revision: 1}, "send", ""); err == nil {
 		t.Fatal("delivery without a session")
 	}
 	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: "sibling", TurnID: "other"}, nil
 	}
-	if _, err := s.SendFile(ctx, "source", "file", "", ""); err == nil {
+	if _, err := s.SendUpload(ctx, "source", attachments.Registration{}, ""); err == nil {
 		t.Fatal("another chat was allowed to send a file")
 	}
 	before := attachments.Turn{SessionID: "source", TurnID: "first"}
-	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, ""); err == nil {
+	if _, err := s.deliver(ctx, before, "send", attachments.ArtifactAttachment{}, ""); err == nil {
 		t.Fatal("an attachment crossed a turn boundary")
 	}
 	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return before, nil }
 	caption := strings.Repeat("x", 1001)
-	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, caption); err == nil {
+	if _, err := s.deliver(ctx, before, "send", attachments.ArtifactAttachment{}, caption); err == nil {
 		t.Fatal("oversized attachment caption")
 	}
-	if _, err := s.SendFile(ctx, "source", "file", "", caption); err == nil {
+	if _, err := s.SendUpload(ctx, "source", attachments.Registration{}, caption); err == nil {
 		t.Fatal("oversized file caption")
 	}
-	if _, err := s.Import(ctx, "source", " ", ""); err == nil {
-		t.Fatal("blank file path")
-	}
-}
-
-func TestDeliveryImportChecksTheGuestAndSession(t *testing.T) {
-	s := &ArtifactDeliveryService{}
 	refused := errors.New("turn revoked")
 	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return attachments.Turn{}, refused }
-	if _, err := s.Import(t.Context(), "source", "file", ""); !errors.Is(err, refused) {
-		t.Fatalf("import after revocation: %v", err)
-	}
-	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
-		return attachments.Turn{SessionID: "source", TurnID: "active"}, nil
-	}
-	s.OpenSource = func(ctx context.Context, _, _ string) (io.ReadCloser, string, error) {
-		if attachments.TurnID(ctx) != "active" {
-			t.Error("missing turn scope")
-		}
-		return nil, "", refused
-	}
-	if _, err := s.SendFile(t.Context(), "source", "file", "", ""); !errors.Is(err, refused) {
-		t.Fatalf("unexpected guest error: %v", err)
-	}
-	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
-		return io.NopCloser(strings.NewReader("private")), "sibling", nil
-	}
-	if _, err := s.Import(t.Context(), "source", "path/file", ""); err == nil {
-		t.Fatal("a sibling guest substituted the file")
+	if _, err := s.SendUpload(ctx, "source", attachments.Registration{}, ""); !errors.Is(err, refused) {
+		t.Fatalf("upload after revocation: %v", err)
 	}
 }
 
@@ -81,15 +55,12 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	s.NotifySession = nil
 	s.Arts = deliveryArtifacts(db)
 	f.turn = attachments.Turn{SessionID: deliverySessionID, TurnID: "upload"}
-	s.OpenSource = func(ctx context.Context, run, path string) (io.ReadCloser, string, error) {
-		return io.NopCloser(strings.NewReader("summary")), run, nil
-	}
 	for _, name := range []string{"sample.md", "sample.csv", "sample.yaml", "sample.json"} {
-		file, err := s.Import(t.Context(), deliverySessionID, "reports/"+name, "")
+		file, err := s.Arts.SaveFile(attachments.WithTurn(t.Context(), f.turn.TurnID), deliverySessionID, name, strings.NewReader("summary"))
 		if err != nil || file.Name != name || file.Revision != 1 {
 			t.Fatalf("file %s: %+v %v", name, file, err)
 		}
-		sent, err := s.SendExisting(t.Context(), deliverySessionID, file.ArtifactID, 1, "for review")
+		sent, err := s.SendExisting(t.Context(), deliverySessionID, attachments.FileRef{ID: file.ID, Revision: 1}, name, "for review")
 		if err != nil || sent.Caption != "for review" || sent.Revision != 1 {
 			t.Fatalf("file %s: %+v %v", name, sent, err)
 		}
@@ -98,7 +69,7 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SendExisting(t.Context(), deliverySessionID, foreign.ID, 1, ""); err == nil {
+	if _, err := s.SendExisting(t.Context(), deliverySessionID, attachments.FileRef{ID: foreign.ID, Revision: 1}, "foreign", ""); err == nil {
 		t.Fatal("sent a sibling artifact")
 	}
 }

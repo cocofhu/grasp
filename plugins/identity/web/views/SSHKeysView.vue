@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -11,11 +11,11 @@ import { api } from '@plugins/identity/web/contracts/client'
 import type { UserSSHKey } from '@/plugins/api/transport/apiTypes'
 import { useToast } from '@/plugins/api/composables/useToast'
 import { relTime } from '@/plugins/api/shared/format'
-import { useSSHGateway } from '../contracts/useSSHGateway'
+import { getFeatures } from '@/plugins/api/features'
 
 const { t } = useI18n()
 const toast = useToast()
-const gateway = useSSHGateway()
+const keyWidgets = getFeatures().widgets('identity.sshKeys')
 
 const keys = ref<UserSSHKey[]>([])
 const loading = ref(true)
@@ -26,14 +26,6 @@ const saving = ref(false)
 const saveError = ref('')
 const deleting = ref<UserSSHKey | null>(null)
 const deleteBusy = ref(false)
-
-const gatewayNotice = computed(() => {
-  const info = gateway.info.value
-  if (!info) return ''
-  if (!info.enabled) return t('pages.sshKeys.gatewayOff')
-  if (info.allowed === false) return t('pages.sshKeys.adminsOnly')
-  return ''
-})
 
 async function load() {
   loading.value = true
@@ -57,7 +49,6 @@ async function add() {
     name.value = ''
     publicKey.value = ''
     toast.show(t('pages.sshKeys.saved'))
-    void gateway.load(true)
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -74,7 +65,6 @@ async function confirmDelete() {
     keys.value = keys.value.filter((k) => k.id !== key.id)
     deleting.value = null
     toast.show(t('pages.sshKeys.deleted'))
-    void gateway.load(true)
   } catch (e) {
     toast.show(e instanceof Error ? e.message : String(e))
   } finally {
@@ -82,21 +72,18 @@ async function confirmDelete() {
   }
 }
 
-onMounted(() => {
-  void load()
-  void gateway.load(true)
-})
+onMounted(load)
 </script>
 
 <template>
   <div class="ssh-keys-page" data-testid="ssh-keys-view">
     <SettingsPageHeader class="mb-6" icon="key" :title="t('pages.sshKeys.title')" :description="t('pages.sshKeys.subtitle')" />
 
-    <p v-if="gatewayNotice" class="mb-4 flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-[12.5px] text-warn" role="status" data-testid="ssh-keys-gateway-notice">
-      <Icon name="alert" :size="14" class="mt-0.5 shrink-0" />{{ gatewayNotice }}
-    </p>
+    <template v-if="!loading">
+      <component v-for="item in keyWidgets" :is="item.component" :key="item.id" :key-count="keys.length" />
+    </template>
 
-    <SettingsSection icon="plus" :title="t('pages.sshKeys.add')" :description="t('pages.sshKeys.howTo')">
+    <SettingsSection icon="plus" :title="t('pages.sshKeys.add')">
       <form class="flex flex-col gap-3 py-4" data-testid="ssh-keys-form" @submit.prevent="add">
         <label class="flex flex-col gap-1 text-[12.5px] text-txt2">
           {{ t('pages.sshKeys.name') }}

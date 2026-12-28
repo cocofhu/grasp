@@ -14,6 +14,17 @@ import (
 func (plan featurePlan) testAssembly(body *strings.Builder) *featurePlan {
 	plan.selected = maps.Clone(plan.selected)
 	plan.runtime = maps.Clone(plan.runtime)
+	// Only the selected test assembly may import an optional service.
+	// Session fixtures consume the same queue capabilities in every profile.
+	if plan.services["conversation"] != nil {
+		body.WriteString("func (c queueRedisConfig) open() (QueueRedis, error) {\n")
+		if redis := plan.services["redis"]; redis != nil {
+			fmt.Fprintf(body, "return %s.New(c.ctx, c.url, c)\n", redis.alias)
+		} else {
+			body.WriteString("return nil, nil\n")
+		}
+		body.WriteString("}\n")
+	}
 	var nodes testNodes
 	for _, p := range plan.order {
 		if e := plan.selected[p.Name]; e != nil {

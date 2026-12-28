@@ -1,0 +1,13 @@
+TokenStatsInvalidQuery:
+  description: Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid),
+    or date range (stats_range_invalid).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+      example: {code: stats_range_invalid, id: Conversation.StatsRangeInvalid, kind: InvalidArgument, message: invalid token-stats range}
+TokenStatsAggregationTimeout:
+  description: The token-statistics query exceeded its deadline. Clients can retry.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
+      example: {code: token_stats_timeout, id: Conversation.TokenStatsTimeout, kind: Timeout, message: token-stats aggregation timed out, retryable: true}

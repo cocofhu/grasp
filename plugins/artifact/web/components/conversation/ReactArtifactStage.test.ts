@@ -7,6 +7,7 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
+import { selectedPlugins } from '@/plugins/api/product'
 import type { Artifact } from '@/plugins/api/shared/types'
 import { resetStageOpenStateForTests } from '../../lib/conversation/reactArtifactPreview'
 import { ensureConversationDrawer, resetConversationDrawers, stageLinksFor } from '@plugins/conversation/web/contracts/artifact-host'
@@ -16,6 +17,8 @@ import { api } from '../../lib/api/api'
 
 vi.mock('../../lib/api/api', () => ({
   api: {
+    sessionArtifactPage: vi.fn(),
+    sessionArtifactText: vi.fn(),
     artifactContent: vi.fn(async () => ({
       id: 'thumb',
       name: 'thumb.html',
@@ -71,6 +74,11 @@ vi.mock('@xterm/addon-fit', () => {
 })
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
+
+const hasDesktop = selectedPlugins.has('desktop-browser')
+const sandboxCards = hasDesktop ? ['ide', 'terminal', 'browser'] : ['ide', 'terminal']
+const fixedCards = [...sandboxCards, 'log']
+const appCardIds = [...sandboxCards, 'app', 'log'].map(id => `react-artifact-card-${id}`)
 
 function cardTestIds(wrapper: { findAll: (selector: string) => { attributes: (name: string) => string | undefined }[] }) {
   return wrapper
@@ -171,6 +179,73 @@ describe('ReactArtifactStage', () => {
     })
   }
 
+  it('keeps scoped thumbnails and open tabs separate across revocation of a same-name revision', async () => {
+    const shared = art({ id: 'a', sessionId: 'producer', name: 'page.html', kind: 'html', shared: true })
+    const local = art({ id: 'b', name: 'page.html', kind: 'html', local: true })
+    const text = vi.mocked(api.sessionArtifactText).mockImplementation(async (session, id, revision) =>
+      `<title>${session}-${id}-v${revision}</title>`,
+    )
+    vi.mocked(api.artifactContent).mockClear()
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [local, shared, { ...shared, revision: 2 }], sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    const cards = () => wrapper.findAll('.artifact-file-card')
+    expect(cards().map(card => card.get('[data-testid="react-artifact-card-summary"]').text())).toEqual([
+      'run-1-b-v1', 'run-1-a-v1', 'run-1-a-v2',
+    ])
+    expect(text).toHaveBeenCalledTimes(3)
+    expect(api.artifactContent).not.toHaveBeenCalled()
+    const tabs = () => wrapper.findAll('[data-testid="react-artifact-tab-page.html"]')
+    expect(tabs()).toHaveLength(0)
+    await cards()[1]!.trigger('click')
+    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
+    await cards()[2]!.trigger('click')
+    expect(tabs().map(tab => tab.attributes('aria-selected'))).toEqual(['false', 'true'])
+    await wrapper.setProps({ artifacts: [local, { ...shared, shared: false, referenced: true, ref: 'saved' }] })
+    await flushPromises()
+    expect(tabs()).toHaveLength(1)
+    expect(tabs()[0]!.text()).toContain('v1')
+    expect(cards()).toHaveLength(2)
+    expect(cards()[1]!.text()).toContain('run-1-a-v1')
+    expect(cards()[1]!.text()).toContain('引用')
+    wrapper.unmount()
+  })
+
+  it('paginates by cursor and discards obsolete search results and rows outside the snapshot', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) =>
+      art({ id: String(i), sessionId: 'producer', name: `${i}.txt`, kind: 'text', shared: true }),
+    )
+    const page = vi.mocked(api.sessionArtifactPage).mockReset()
+      .mockResolvedValueOnce({ items: rows.slice(0, 24), nextCursor: 'at-23' })
+      .mockResolvedValueOnce({ items: rows.slice(23), nextCursor: '' })
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: rows, sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    const files = () => wrapper.findAll('.artifact-file-card').map(card => card.attributes('data-artifact-id'))
+    await flushPromises()
+    expect(files()).toHaveLength(24)
+    await wrapper.get('[data-testid="artifact-grid-more"]').trigger('click')
+    await flushPromises()
+    expect(page.mock.calls[1]![1].get('cursor')).toBe('at-23')
+    expect(files()).toEqual(rows.map(row => row.id))
+    expect(wrapper.find('[data-testid="artifact-grid-more"]').exists()).toBe(false)
+    let finish!: (result: { items: Artifact[]; nextCursor: string }) => void
+    page.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ items: [rows[2]!, { ...rows[2]!, revision: 3 }], nextCursor: '' })
+    await wrapper.get('[data-testid="artifact-grid-search"]').setValue('2.txt')
+    await wrapper.get('[data-testid="artifact-grid-source"]').setValue('shared')
+    expect(page.mock.calls[2]![2].aborted).toBe(true)
+    expect(Object.fromEntries(page.mock.calls[3]![1])).toEqual({ limit: '24', q: '2.txt', source: 'shared' })
+    finish({ items: rows, nextCursor: 'obsolete' })
+    await flushPromises()
+    expect(files()).toEqual(['2'])
+    expect(wrapper.find('[data-testid="artifact-grid-more"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('defaults to session artifacts grid, then opens a named preview tab on card click (g2.1)', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
@@ -216,24 +291,29 @@ describe('ReactArtifactStage', () => {
     expect(stageLinksFor('run-links')).toBeNull()
   })
 
-  it('opens a chat url in a new tab of the sandbox browser', async () => {
+  it('opens a chat url only when the sandbox browser is available', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: { artifacts: [], sessionId: 'run-open-url', sandbox: { id: 7 } },
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
     const links = stageLinksFor('run-open-url')!
-    expect(links.openUrl?.('http://127.0.0.1:5173/')).toBe(true)
+    expect(links.openUrl?.('http://127.0.0.1:5173/')).toBe(hasDesktop)
     await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
-    const novnc = wrapper.get('[data-testid="react-artifact-preview-browser"] [data-testid="novnc-stub"]')
-    expect(novnc.attributes('data-open-url')).toBe('http://127.0.0.1:5173/')
-    links.openUrl?.('http://127.0.0.1:5173/')
-    await flushPromises()
-    expect(novnc.attributes('data-open-seq')).toBe('2')
-    wrapper.findComponent(stubs.NovncPreviewPanel).vm.$emit('open-sent')
-    await flushPromises()
-    expect(novnc.attributes('data-open-url')).toBeUndefined()
+    if (hasDesktop) {
+      expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
+      const novnc = wrapper.get('[data-testid="react-artifact-preview-browser"] [data-testid="novnc-stub"]')
+      expect(novnc.attributes('data-open-url')).toBe('http://127.0.0.1:5173/')
+      links.openUrl?.('http://127.0.0.1:5173/')
+      await flushPromises()
+      expect(novnc.attributes('data-open-seq')).toBe('2')
+      wrapper.findComponent(stubs.NovncPreviewPanel).vm.$emit('open-sent')
+      await flushPromises()
+      expect(novnc.attributes('data-open-url')).toBeUndefined()
+    } else {
+      expect(wrapper.find('[data-testid="react-artifact-tab-browser"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+    }
     wrapper.unmount()
 
     const hidden = mount(ReactArtifactStage, {
@@ -267,8 +347,8 @@ describe('ReactArtifactStage', () => {
     expect(layoutClass).toContain('gap-3')
     expect(layoutClass).toContain('minmax(176px,1fr)')
 
-    for (const id of ['react-artifact-card-browser', 'react-artifact-card-research.json']) {
-      const card = wrapper.get(`[data-testid="${id}"]`)
+    for (const id of [...sandboxCards, 'research.json']) {
+      const card = wrapper.get(`[data-testid="react-artifact-card-${id}"]`)
       const cardClass = card.attributes('class') || ''
       expect(cardClass).toContain('rounded-lg')
       expect(cardClass).toContain('border')
@@ -327,12 +407,38 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it.each([false, true])('pins the previous head in the same poll as an update (late history: %s)', async (late) => {
+    const a = art({ id: 'demo', name: 'demo.txt', kind: 'text', local: true })
+    let finish!: () => void
+    const history = vi.mocked(api.artifactVersions).mockClear()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
+      .mockResolvedValueOnce([{ artifactId: a.id, revision: 1, createdAt: a.createdAt, sizeBytes: 5 }])
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await wrapper.get('[data-testid="react-artifact-card-demo.txt"]').trigger('click')
+    if (!late) finish()
+    await flushPromises()
+    await wrapper.setProps({ artifacts: [{ ...a, revision: 2 }], previewArtifact: { artifactId: a.id, revision: 1 } })
+    await flushPromises()
+    const preview = () => wrapper.getComponent(stubs.ArtifactPreview).props('artifact')
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1, sizeBytes: 5 })
+    if (late) finish()
+    await flushPromises()
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1 })
+    expect(wrapper.find('[data-testid="react-artifact-version-chip-btn-demo.txt"]').exists()).toBe(true)
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(history).toHaveBeenLastCalledWith('demo', { session: 'run-1' })
+    wrapper.unmount()
+  })
+
   it('opens the exact pinned file when another name differs only by a leading space', async () => {
     const name = ' report.html'
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'old', name: 'report.html' }), art({ id: 'new', name })],
-        previewArtifact: name,
+        previewArtifact: { artifactId: 'new' },
         sessionId: 'exact-pin',
       },
       global: { plugins: [i18n()], stubs },
@@ -343,13 +449,63 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it('keeps a fixed revision across edits and switches same-name tabs and revisions by ID', async () => {
+    const name = 'demo.html'
+    const first = art({ id: 'a', name, kind: 'html', revision: 1, content: '<p>A1</p>' })
+    const other = art({ id: 'b', name, kind: 'html', revision: 1, content: '<p>B1</p>' })
+    const pin = { artifactId: first.id, revision: 1 }
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [other, first], previewArtifact: pin, sessionId: 'run-twins', annotatable: true },
+      global: { plugins: [i18n()], stubs },
+    })
+    const render = (id: string) => wrapper.get(`[data-testid="react-artifact-preview-demo.html"][data-artifact-id="${id}"]`).text()
+    await flushPromises()
+    expect(render('a')).toContain('A1')
+    const edited = { ...first, content: '<p>A2</p>', revision: 2 }
+    await wrapper.setProps({ artifacts: [edited, other], previewArtifact: { ...pin } })
+    await flushPromises()
+    expect(render('a')).toBe('demo.html|off|<p>A1</p>')
+    await wrapper.setProps({ previewArtifact: { artifactId: other.id } })
+    expect(render('b')).toContain('B1')
+    expect(wrapper.findAll('[data-testid="react-artifact-tab-demo.html"]')).toHaveLength(2)
+    await wrapper.setProps({ previewArtifact: { artifactId: first.id, revision: 2 } })
+    await flushPromises()
+    expect(render('a')).toContain('A2')
+    await wrapper.setProps({ previewArtifact: { artifactId: first.id } })
+    await wrapper.setProps({ artifacts: [{ ...edited, revision: 3, content: '<p>A3</p>' }, other] })
+    expect(render('a')).toContain('A3')
+    await wrapper.setProps({ artifacts: [other] })
+    expect(wrapper.findAll('[data-testid="react-artifact-tab-demo.html"]')).toHaveLength(1)
+    expect(render('b')).toContain('B1')
+    wrapper.unmount()
+  })
+
+  it('reads the archive when a pin becomes historical during loading and never substitutes the live body', async () => {
+    const a = art({ id: 'live', name: 'demo.html', kind: 'html', revision: 1 })
+    const changed = { ...a, revision: 2, content: '<p>changed</p>' }
+    vi.mocked(api.artifactContent).mockResolvedValueOnce(changed)
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], previewArtifact: { artifactId: a.id, revision: 1 }, sessionId: 'run-race' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toContain('<p>old</p>')
+    vi.mocked(api.artifactVersionContent).mockRejectedValueOnce(new Error('unavailable'))
+    await wrapper.setProps({ artifacts: [{ ...changed, revision: 3 }], previewArtifact: { artifactId: a.id, revision: 2 } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="artifact-preview"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="react-artifact-preview-demo.html"]').text()).toContain('加载失败')
+    expect(wrapper.text()).not.toContain('changed')
+    wrapper.unmount()
+  })
+
   it('pins a preview tab when previewArtifact is set without dropping other open tabs', async () => {
     const first = art({ id: 'a1', name: 'page.html', kind: 'html', revision: 1, updatedAt: 't1' })
     const note = art({ id: 'a2', name: 'research.json', kind: 'json' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [first, note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -362,7 +518,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     await wrapper.setProps({
       artifacts: [{ ...first, revision: 2, updatedAt: 't2', sizeBytes: 99 }, note],
-      previewArtifact: 'page.html',
+      previewArtifact: { artifactId: 'a1' },
     })
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(true)
@@ -375,7 +531,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'a1', name: 'page.html', kind: 'html' })],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
         annotatable: true,
       },
@@ -394,7 +550,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -404,7 +560,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.find('[data-testid="react-artifact-tab-preview"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="hard-load-layer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    await wrapper.setProps({ artifacts: [note, page], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [note, page], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -416,7 +572,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -424,7 +580,7 @@ describe('ReactArtifactStage', () => {
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
-    await wrapper.setProps({ artifacts: [note, page], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [note, page], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     // Pin must still appear on the tab bar (g2.1); focus stays on the open tab.
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(true)
@@ -441,7 +597,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [page, note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -450,7 +606,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
     await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
-    await wrapper.setProps({ artifacts: [page, note, extra], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [page, note, extra], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -488,22 +644,28 @@ describe('ReactArtifactStage', () => {
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-card-browser"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="react-artifact-card-browser"]').exists()).toBe(hasDesktop)
     expect(wrapper.text()).not.toContain('远程桌面')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="react-artifact-tab-research.json"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-inspectable')).toBe('1')
-    await wrapper.get('[data-testid="react-artifact-tab-close-browser"]').trigger('click')
-    expect(wrapper.find('[data-testid="react-artifact-tab-browser"]').exists()).toBe(false)
+    if (hasDesktop) {
+      await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="react-artifact-tab-research.json"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
+      expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-inspectable')).toBe('1')
+      await wrapper.get('[data-testid="react-artifact-tab-close-browser"]').trigger('click')
+      expect(wrapper.find('[data-testid="react-artifact-tab-browser"]').exists()).toBe(false)
+    } else {
+      expect(wrapper.find('[data-testid="react-artifact-card-computer"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="react-artifact-tab-research.json"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="react-artifact-tab-research.json"]').trigger('click')
+    }
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
   })
 
-  it('keeps four fixed cards on an empty grid and opens the container log once', async () => {
+  it('keeps the selected fixed cards on an empty grid and opens the container log once', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         sandbox: { id: 42 }, sandboxLogId: 42,
@@ -520,18 +682,18 @@ describe('ReactArtifactStage', () => {
     expect(hint.text()).toContain('本次会话还没有产物')
     expect(wrapper.text()).not.toContain('远程桌面')
     expect(wrapper.find('[data-testid="react-artifact-card-app"]').exists()).toBe(false)
-    const titles = ['ide', 'terminal', 'browser', 'log'].map((id) =>
-      wrapper.get(`[data-testid="react-artifact-card-${id}"]`).text(),
-    )
-    expect(titles[0]).toContain('IDE')
-    expect(titles[0]).toContain('沙箱 IDE')
-    expect(titles[1]).toContain('Terminal')
-    expect(titles[1]).toContain('沙箱终端')
-    expect(titles[2]).toContain('浏览器')
-    expect(titles[2]).toContain('沙箱浏览器 · 可取点标注')
-    expect(titles[3]).toContain('日志')
-    expect(titles[3]).toContain('容器日志 · stdout/stderr')
-    for (const id of ['ide', 'terminal', 'browser', 'log']) {
+    const title = (id: string) => wrapper.get(`[data-testid="react-artifact-card-${id}"]`).text()
+    expect(title('ide')).toContain('IDE')
+    expect(title('ide')).toContain('沙箱 IDE')
+    expect(title('terminal')).toContain('Terminal')
+    expect(title('terminal')).toContain('沙箱终端')
+    if (hasDesktop) {
+      expect(title('browser')).toContain('浏览器')
+      expect(title('browser')).toContain('沙箱浏览器 · 可取点标注')
+    }
+    expect(title('log')).toContain('日志')
+    expect(title('log')).toContain('容器日志 · stdout/stderr')
+    for (const id of fixedCards) {
       const card = wrapper.get(`[data-testid="react-artifact-card-${id}"]`)
       expect(card.get('[data-testid="react-artifact-kind-badge"]').text()).toBe('资源')
       expect(card.classes()).toContain('bg-accent-dim/40')
@@ -582,13 +744,10 @@ describe('ReactArtifactStage', () => {
     })
     await flushPromises()
     expect(cardTestIds(wrapper)).toEqual([
-      'react-artifact-card-ide',
-      'react-artifact-card-terminal',
-      'react-artifact-card-browser',
-      'react-artifact-card-log',
+      ...fixedCards.map(id => `react-artifact-card-${id}`),
       'react-artifact-card-research.json',
     ])
-    for (const id of ['ide', 'terminal', 'browser', 'log']) {
+    for (const id of fixedCards) {
       const badge = wrapper.get(`[data-testid="react-artifact-card-${id}"] [data-testid="react-artifact-kind-badge"]`)
       expect(badge.text()).toBe('资源')
       expect(badge.classes()).toContain('bg-accent-dim')
@@ -608,10 +767,12 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-ide"]').attributes('aria-selected')).toBe('true')
     await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
-    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
+    if (hasDesktop) {
+      await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
+      await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
+    }
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
@@ -628,14 +789,7 @@ describe('ReactArtifactStage', () => {
       global: { plugins: [i18n()], stubs },
     })
     await flushPromises()
-    expect(cardTestIds(wrapper)).toEqual([
-      'react-artifact-card-ide',
-      'react-artifact-card-terminal',
-      'react-artifact-card-browser',
-      'react-artifact-card-app',
-      'react-artifact-card-log',
-      'react-artifact-card-plan.json',
-    ])
+    expect(cardTestIds(wrapper)).toEqual([...appCardIds, 'react-artifact-card-plan.json'])
     expect(
       wrapper.get('[data-testid="react-artifact-card-app"] [data-testid="react-artifact-kind-badge"]').text(),
     ).toBe('资源')
@@ -698,11 +852,10 @@ describe('ReactArtifactStage', () => {
       global: { plugins: [i18n()], stubs: { ...stubs, Icon: false } },
     })
     await flushPromises()
-    const ids = ['ide', 'terminal', 'browser', 'log'] as const
-    const illustrations = ids.map((id) =>
+    const illustrations = fixedCards.map((id) =>
       wrapper.get(`[data-testid="react-artifact-card-${id}"]`).find('svg'),
     )
-    expect(new Set(illustrations.map((svg) => svg.element.innerHTML)).size).toBe(4)
+    expect(new Set(illustrations.map((svg) => svg.element.innerHTML)).size).toBe(fixedCards.length)
     for (const illustration of illustrations) {
       expect(illustration.attributes()).toMatchObject({
         viewBox: '0 0 96 72',
@@ -712,7 +865,7 @@ describe('ReactArtifactStage', () => {
       })
     }
 
-    for (const id of ids) {
+    for (const id of fixedCards) {
       await wrapper.get(`[data-testid="react-artifact-card-${id}"]`).trigger('click')
       await flushPromises()
       const tab = wrapper.get(`[data-testid="react-artifact-tab-${id}"]`)
@@ -736,13 +889,52 @@ describe('ReactArtifactStage', () => {
     expect(app.attributes()).toMatchObject({ viewBox: '0 0 96 72', width: '96', height: '72' })
     expect(app.find('.resource-bars').exists()).toBe(true)
     expect(app.find('.resource-live').exists()).toBe(true)
-    const browser = wrapper.get('[data-testid="react-artifact-card-browser"]').find('svg')
-    expect(browser.attributes()).toMatchObject({ viewBox: '0 0 96 72', width: '96', height: '72' })
-    expect(browser.find('.resource-select').exists()).toBe(true)
-    expect(browser.find('.resource-cursor').exists()).toBe(true)
-    expect(browser.element.innerHTML).not.toBe(app.element.innerHTML)
+    if (hasDesktop) {
+      const browser = wrapper.get('[data-testid="react-artifact-card-browser"]').find('svg')
+      expect(browser.attributes()).toMatchObject({ viewBox: '0 0 96 72', width: '96', height: '72' })
+      expect(browser.find('.resource-select').exists()).toBe(true)
+      expect(browser.find('.resource-cursor').exists()).toBe(true)
+      expect(browser.element.innerHTML).not.toBe(app.element.innerHTML)
+    }
     expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').find('svg').html()).toContain('r="10"')
     wrapper.unmount()
+  })
+
+  it('keeps switched panels alive and releases only the closed IDE or terminal', async () => {
+    const close = vi.fn()
+    const opened = vi.fn()
+    vi.stubGlobal('WebSocket', class {
+      constructor() { opened() }
+      close = close
+    })
+    const wrapper = mount(ReactArtifactStage, {
+      props: { sandbox: { id: 7, hasCodeServer: true }, artifacts: [], sessionId: 'run-close-fixed', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    const click = async (id: string) => {
+      await wrapper.get(`[data-testid="react-artifact-${id}"]`).trigger('click')
+      await flushPromises()
+    }
+    try {
+      await flushPromises()
+      await click('card-terminal')
+      await click('tab-grid')
+      await click('card-ide')
+      await click('tab-terminal')
+      expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
+      expect(opened).toHaveBeenCalledTimes(1)
+      await click('tab-close-ide')
+      expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
+      expect(close).not.toHaveBeenCalled()
+      await click('tab-close-terminal')
+      expect(close).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('[data-testid="react-artifact-preview-terminal"]').exists()).toBe(false)
+      await click('card-terminal')
+      expect(opened).toHaveBeenCalledTimes(2)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('uses a no-sandbox message until a sandbox exists, and code-server copy only when the image lacks it', async () => {
@@ -814,30 +1006,26 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(
       wrapper.findAll('[data-testid^="react-artifact-card-"]').map((c) => c.attributes('data-testid')),
-    ).toEqual([
-      'react-artifact-card-ide',
-      'react-artifact-card-terminal',
-      'react-artifact-card-browser',
-      'react-artifact-card-app',
-      'react-artifact-card-log',
-    ])
+    ).toEqual(appCardIds)
     expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').text()).toContain('应用预览')
-    await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
-    await flushPromises()
-    expect(
-      wrapper.get('[data-testid="react-artifact-preview-browser"]').find('[data-testid="novnc-stub"]').exists(),
-    ).toBe(true)
-    expect(
-      wrapper.get('[data-testid="react-artifact-preview-browser"]').find('[data-testid="app-preview-stub"]').exists(),
-    ).toBe(false)
+    if (hasDesktop) {
+      await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
+      await flushPromises()
+      expect(
+        wrapper.get('[data-testid="react-artifact-preview-browser"]').find('[data-testid="novnc-stub"]').exists(),
+      ).toBe(true)
+      expect(
+        wrapper.get('[data-testid="react-artifact-preview-browser"]').find('[data-testid="app-preview-stub"]').exists(),
+      ).toBe(false)
+    }
     expect(
       wrapper.get('[data-testid="react-artifact-preview-novnc"]').find('[data-testid="app-preview-stub"]').exists(),
     ).toBe(true)
     expect(
       wrapper.get('[data-testid="react-artifact-preview-novnc"]').find('[data-testid="novnc-stub"]').exists(),
     ).toBe(false)
-    await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="react-artifact-tab-browser"]').length).toBe(1)
+    if (hasDesktop) await wrapper.get('[data-testid="react-artifact-card-browser"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="react-artifact-tab-browser"]')).toHaveLength(hasDesktop ? 1 : 0)
     wrapper.unmount()
   })
 
@@ -1021,7 +1209,7 @@ describe('ReactArtifactStage', () => {
     const live = art({ id: 'live', name: 'page.html', kind: 'html' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
-        previewArtifact: live.name,
+        previewArtifact: { artifactId: live.id },
         artifacts: [live],
         sessionId: 'run-1',
         remoteKind: 'off',
@@ -1048,7 +1236,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [html, md],
-        previewArtifact: 'note.md',
+        previewArtifact: { artifactId: 'm' },
         sessionId: 'run-1',
         remoteKind: 'off',
       },
@@ -1116,7 +1304,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-card-clarified_requirement.json"]').text()).toContain(
       '需求澄清',
     )
-    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').text()).toContain('网页预览')
+    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').get('.artifact-card-title').text()).toBe('page.html')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').text()).toContain('调研')
@@ -1233,8 +1421,8 @@ describe('ReactArtifactStage', () => {
     sessionStorage.setItem(
       'grasp.reactStageOpen:run-gone',
       JSON.stringify({
-        openNames: ['page.html', 'gone.json', 'research.json'],
-        activeTab: 'preview:gone.json',
+        openIds: ['p:1', 'gone:1', 'r:1'],
+        activeTab: 'preview:gone:1',
         novncOpen: false,
       }),
     )
@@ -1368,7 +1556,7 @@ describe('ReactArtifactStage split drawer', () => {
       expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(true)
       entry.mode = 'artifacts'
       await flushPromises()
-      await wrapper.setProps({ previewArtifact: 'demo.html' })
+      await wrapper.setProps({ previewArtifact: { artifactId: 'demo' } })
       expect(wrapper.get('[data-testid="react-artifact-tab-demo.html"]').attributes('aria-selected')).toBe('true')
     } finally {
       wrapper.unmount()
@@ -1410,13 +1598,7 @@ describe('ReactArtifactStage split drawer', () => {
     expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    expect(cardTestIds(wrapper)).toEqual([
-      'react-artifact-card-ide',
-      'react-artifact-card-terminal',
-      'react-artifact-card-browser',
-      'react-artifact-card-app',
-      'react-artifact-card-log',
-    ])
+    expect(cardTestIds(wrapper)).toEqual(appCardIds)
     await wrapper.get('[data-testid="react-artifact-card-ide"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-ide"]').text()).toContain('IDE')

@@ -1,12 +1,48 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/cocofhu/grasp/kernel/i18n"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/api/interaction"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
+
+func (in Inputs) askQuestion(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	questions := parseQuestions(call.Arguments["questions"])
+	if len(questions) == 0 {
+		return i18n.Text(i18n.EN, conversationmsg.ToolAskQuestionInvalid, nil), true
+	}
+	if in.StoreInteraction == nil {
+		return "ask_question failed: conversation unavailable", true
+	}
+	if err := in.StoreInteraction(ctx, call.SessionID, call.Token, questions, nil); err != nil {
+		return "ask_question failed: " + err.Error(), true
+	}
+	return i18n.Text(i18n.EN, conversationmsg.ToolAskQuestionOk, i18n.Args{"Count": len(questions)}), false
+}
+
+func (in Inputs) askForm(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	forms := parseForms(call.Arguments)
+	if len(forms) == 0 {
+		return i18n.Text(i18n.EN, conversationmsg.ToolAskFormInvalid, nil), true
+	}
+	if in.StoreInteraction == nil {
+		return "ask_form failed: conversation unavailable", true
+	}
+	if err := in.StoreInteraction(ctx, call.SessionID, call.Token, nil, forms); err != nil {
+		return "ask_form failed: " + err.Error(), true
+	}
+	fields := 0
+	for _, form := range forms {
+		fields += len(form.Fields)
+	}
+	return i18n.Text(i18n.EN, conversationmsg.ToolAskFormOk, i18n.Args{"Fields": fields}), false
+}
 
 // Reserve explicit IDs, including those after an omitted ID. Only missing
 // IDs may be reassigned. Each question has its own option namespace.
@@ -66,10 +102,7 @@ func parseQuestions(v any) []interaction.ReactQuestion {
 			Prompt:        prompt,
 			AllowMultiple: asBool(m["allowMultiple"]),
 		}
-		if opts, ok := m["options"].([]any); ok {
-			appendQuestionOptions(&q, opts)
-		}
-		if !fillIDs(q.Options, "o", func(o *interaction.ReactOption) *string { return &o.ID }) {
+		if opts, supplied := m["options"]; supplied && !parseQuestionOptions(&q, opts) {
 			return nil
 		}
 		out = append(out, q)
@@ -80,7 +113,13 @@ func parseQuestions(v any) []interaction.ReactQuestion {
 	return out
 }
 
-func appendQuestionOptions(q *interaction.ReactQuestion, opts []any) {
+// An explicitly supplied list must be usable in full. Dropping a malformed
+// choice would change what the user can answer.
+func parseQuestionOptions(q *interaction.ReactQuestion, raw any) bool {
+	opts, ok := raw.([]any)
+	if !ok || len(opts) == 0 {
+		return false
+	}
 	recommendedSeen := false
 	for _, o := range opts {
 		var opt interaction.ReactOption
@@ -88,17 +127,19 @@ func appendQuestionOptions(q *interaction.ReactQuestion, opts []any) {
 		case string:
 			opt = interaction.ReactOption{Label: ov}
 		case map[string]any:
+			label, _ := ov["label"].(string)
+			value, _ := ov["value"].(string)
 			opt = interaction.ReactOption{
 				ID:          asString(ov["id"]),
-				Label:       firstNonEmpty(asString(ov["label"]), asString(ov["value"])),
+				Label:       firstNonEmpty(label, value),
 				Recommended: asBool(ov["recommended"]),
 				DemoHtml:    asString(ov["demoHtml"]),
 			}
 		default:
-			continue
+			return false
 		}
-		if opt.Label == "" {
-			continue
+		if strings.TrimSpace(opt.Label) == "" {
+			return false
 		}
 		// Single-select: at most one recommended (keep the first, clear
 		// the rest). Multi-select: keep every recommended mark so auto
@@ -112,6 +153,7 @@ func appendQuestionOptions(q *interaction.ReactQuestion, opts []any) {
 		}
 		q.Options = append(q.Options, opt)
 	}
+	return fillIDs(q.Options, "o", func(o *interaction.ReactOption) *string { return &o.ID })
 }
 
 // parseForms coerces ask_form arguments into ReactForm(s). Accepts either

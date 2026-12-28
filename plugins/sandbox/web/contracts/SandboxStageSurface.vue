@@ -4,7 +4,7 @@
  * Same endpoints as SandboxConsoleView. No sandbox uses the stage missing copy;
  * a sandbox without code-server still uses the console unavailable copy.
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -13,6 +13,7 @@ import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import SandboxLogPanel from './SandboxLogPanel.vue'
 import { api } from '@plugins/sandbox/web/contracts/client'
 import { useSandboxLog } from '../lib/sandbox/useSandboxLog'
+import { useTerminalPage } from '../lib/sandbox/useTerminalPage'
 
 const props = withDefaults(
   defineProps<{
@@ -87,7 +88,9 @@ let lastRows = 0
 let termSandboxId = 0
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let retryCount = 0
-let unmounted = false
+const pageActive = useTerminalPage(disposeTerm, () => {
+  if (props.kind === 'terminal' && props.active) initTerminal()
+})
 
 function termVisible(): boolean {
   const el = termHost.value
@@ -158,7 +161,7 @@ function connectTerminal(id: number) {
     term?.write(new Uint8Array(ev.data as ArrayBuffer))
   }
   sock.onclose = () => {
-    if (ws !== sock || unmounted) return
+    if (ws !== sock) return
     ws = null
     lastCols = 0
     lastRows = 0
@@ -175,14 +178,14 @@ function connectTerminal(id: number) {
     retryTimer = setTimeout(() => {
       retryTimer = undefined
       // A new sandbox id rebuilds the terminal through the watcher instead.
-      if (unmounted || ws || !term || props.sandbox?.id !== id || termSandboxId !== id) return
+      if (!pageActive() || ws || !term || props.sandbox?.id !== id || termSandboxId !== id) return
       connectTerminal(id)
     }, delay)
   }
 }
 function initTerminal() {
   const id = props.sandbox?.id
-  if (!id || !termHost.value) return
+  if (!pageActive() || !id || !termHost.value) return
   if (term && termSandboxId === id) {
     doFit()
     sendResize()
@@ -219,11 +222,6 @@ watch(
   },
   { immediate: true },
 )
-
-onBeforeUnmount(() => {
-  unmounted = true
-  disposeTerm()
-})
 </script>
 
 <template>

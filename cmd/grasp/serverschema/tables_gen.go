@@ -3,23 +3,23 @@
 package serverschema
 
 import (
-	schema14 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
-	schema5 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
-	schema6 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
-	schema7 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
-	schema15 "github.com/cocofhu/grasp/plugins/artifact/schema"
-	schema12 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	schema11 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema4 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
+	schema5 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
+	schema14 "github.com/cocofhu/grasp/plugins/artifact/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	schema2 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
-	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
-	schema9 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
-	schema13 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	schema16 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
+	schema16 "github.com/cocofhu/grasp/plugins/page-harness/embed/schema"
+	schema13 "github.com/cocofhu/grasp/plugins/preview/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
+	schema12 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema0 "github.com/cocofhu/grasp/plugins/usage/schema"
+	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
 )
 
@@ -55,4 +55,4 @@ func SeedInstallation(db *gorm.DB) error {
 }
 func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
 
-const ProductID = "ae40b8c21750ca08186647d11f774c08f223eec02f27c2c81c868e0b1a164594"
+const ProductID = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"

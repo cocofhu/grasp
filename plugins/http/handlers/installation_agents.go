@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -20,7 +19,7 @@ import (
 
 // installationForAgents loads the profile for the installation-level Agent endpoints.
 func (h *Handlers) installationForAgents(c *gin.Context) (installationapi.Profile, bool) {
-	if h.Installation == nil || h.AgentWorkspace == nil {
+	if h.Installation == nil || h.Agents == nil {
 		writeError(c, apperr.New(http.StatusInternalServerError, agentcodes.AgentServiceUnavailable, "agent service unavailable", nil))
 		return installationapi.Profile{}, false
 	}
@@ -38,7 +37,7 @@ func (h *Handlers) ExportInstallationAgents(c *gin.Context) {
 	if !ok {
 		return
 	}
-	raw, err := h.AgentWorkspace.ExportInstallationAgentsZIP()
+	raw, err := h.Agents.ExportInstallationAgentsZIP()
 	if err != nil {
 		writeInstallationAgentsError(c, err)
 		return
@@ -48,7 +47,7 @@ func (h *Handlers) ExportInstallationAgents(c *gin.Context) {
 		name = "installation"
 	}
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", contentDispositionAttachment(name+"-agents.zip"))
+	c.Header("Content-Disposition", download.ContentDispositionAttachment(name+"-agents.zip"))
 	c.Data(http.StatusOK, "application/zip", raw)
 }
 
@@ -81,7 +80,7 @@ func (h *Handlers) ImportInstallationAgents(c *gin.Context) {
 		writeError(c, profile.ErrInstallationBundleTooLarge)
 		return
 	}
-	result, err := h.AgentWorkspace.ImportInstallationAgentsZIP(raw, mode)
+	result, err := h.Agents.ImportInstallationAgentsZIP(raw, mode)
 	if err != nil {
 		writeInstallationAgentsError(c, err)
 		return
@@ -98,21 +97,4 @@ func writeInstallationAgentsError(c *gin.Context, err error) {
 		status = http.StatusBadRequest
 	}
 	writeErrorStatus(c, status, err)
-}
-
-// contentDispositionAttachment quotes filename and adds RFC 5987 filename*.
-func contentDispositionAttachment(filename string) string {
-	escaped := strings.ReplaceAll(filename, `\`, `\\`)
-	escaped = strings.ReplaceAll(escaped, `"`, `\"`)
-	var b strings.Builder
-	for i := 0; i < len(filename); i++ {
-		c := filename[i]
-		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-			c == '.' || c == '-' || c == '_' {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, escaped, b.String())
 }

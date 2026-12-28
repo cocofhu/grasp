@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,22 +25,21 @@ import (
 
 // RuntimeServices resolves the named streams of an authenticated allocation.
 type RuntimeServices interface {
-	Activity(context.Context, string) (GuestActivity, error)
+	DialTurn(context.Context, *Sandbox, string) (net.Conn, error)
+	OpenStream(context.Context, string, string, link.Target) (net.Conn, error)
+	Activity(context.Context, string, string) (GuestActivity, error)
 	Resolve(*GWSandbox, string) (*GWSandbox, error)
-	Application(context.Context, *GWSandbox, int) (string, error)
 }
 
-// GatewayClient carries lifecycle requests over the Runner's authenticated
-// control link. Runtime services use a separate, allocation-bound link.
+// GatewayClient carries lifecycle requests to a configured HTTP(S) origin. Service streams use the same authenticated pool origin.
 type GatewayClient struct {
-	control          *link.Registry
-	guests           *link.Registry
-	apiKey           string // Authorization: Bearer <key>; empty = no auth header
+	apiKey           string
+	controlURL       string
 	http             *http.Client
 	id               string
 	profile          string
 	services         RuntimeServices
-	runners          map[string]*GatewayClient
+	pools            map[string]*GatewayClient
 	bridge           *gatewayBridge
 	observedDriver   atomic.Pointer[Driver]
 	connectionTimers ConnectionTimers
@@ -52,6 +52,8 @@ type GatewayHTTPError struct {
 
 const PausePendingCode = "pause_pending"
 
+var errObservationChanged = errors.New("gateway observation superseded")
+
 var ErrPausePending = i18n.NewError(sandboxmsg.TurnPausePending, nil)
 
 func (e *GatewayHTTPError) Error() string { return e.message }
@@ -63,19 +65,28 @@ func GatewayRecordMissing(err error) bool {
 	return errors.As(err, &e) && e.StatusCode == http.StatusNotFound
 }
 
-// NewRunnerClient constructs a single pool client over the supplied control
-// transport. Runtime service discovery is independent of control responses.
-func NewRunnerClient(id, key string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
-	g := &GatewayClient{id: id, apiKey: key, services: services, http: &http.Client{Timeout: 60 * time.Second, Transport: control, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	g.runners = map[string]*GatewayClient{id: g}
+// NewPoolClient constructs a single pool client over the supplied control
+// transport. Tests may supply a local service resolver.
+func NewPoolClient(id, key, controlURL string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
+	g := &GatewayClient{
+		id: id, apiKey: key, services: services, controlURL: strings.TrimSuffix(controlURL, "/"),
+		http: &http.Client{
+			Timeout: 60 * time.Second, Transport: control,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+	g.pools = map[string]*GatewayClient{id: g}
 	return g
 }
 
 // GWSandbox mirrors the gateway's sandboxDTO (see gateway internal/api/handlers.go).
 // Endpoints contains only Server-local listeners allocated by RuntimeServices.
 type GWSandbox struct {
+	WorkspaceRevision string `json:"workspaceRevision,omitempty"`
+	WorkloadReleased  bool   `json:"workloadReleased"`
 	// RuntimeOffline distinguishes a running provider awaiting its Runtime
 	// from a guest the provider is still creating.
+	RunnerOnline   bool                              `json:"runnerOnline"`
 	RuntimeOffline bool                              `json:"-"`
 	RuntimeBinding string                            `json:"runtimeBinding,omitempty"`
 	ID             string                            `json:"id"`
@@ -98,7 +109,7 @@ type GWResources struct {
 	DiskGi   int64   `json:"diskGi,omitempty"`
 }
 
-// Endpoint returns the reachable address for a named or numeric port key.
+// Endpoint returns the reachable address for a named service.
 func (sb *GWSandbox) Endpoint(key string) string {
 	if sb == nil {
 		return ""
@@ -128,6 +139,9 @@ func hostPortOf(addr string) (string, int) {
 // GWCreateRequest is the POST /api/v1/sandboxes body. It has no image: the
 // gateway resolves its default image or the named Profile.
 type GWCreateRequest struct {
+	Bootstrap *link.Bootstrap `json:"bootstrap,omitempty"`
+	// PoolID is a Server-side decision. Only the resolved binding is sent.
+	PoolID       string            `json:"-"`
 	Profile      string            `json:"profile,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Labels       map[string]string `json:"labels,omitempty"`
@@ -137,12 +151,14 @@ type GWCreateRequest struct {
 	Resources *GWResources `json:"resources,omitempty"`
 }
 
-func (g *GatewayClient) do(ctx context.Context, method, path string, body any, out any) error {
-	client, routedPath, err := g.routePath(path)
+// Resolve the complete stored ID before composing the HTTP path. Only
+// creation can select a default pool.
+func (g *GatewayClient) sandboxControl(ctx context.Context, method, id, suffix string, body, out any) error {
+	client, native, err := g.resolveID(id)
 	if err != nil {
 		return err
 	}
-	return client.requestControl(ctx, method, routedPath, body, out)
+	return client.requestControl(ctx, method, sandboxPath(native)+suffix, body, out)
 }
 
 func (g *GatewayClient) requestControl(ctx context.Context, method, path string, body any, out any) error {
@@ -150,13 +166,13 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("marshal request: %w", err)
+			return fmt.Errorf("gateway %q: cannot encode %s request", g.id, method)
 		}
 		rdr = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://runner.invalid"+path, rdr)
+	req, err := http.NewRequestWithContext(ctx, method, g.controlURL+path, rdr)
 	if err != nil {
-		return fmt.Errorf("new request: %w", err)
+		return fmt.Errorf("gateway %q: invalid control request", g.id)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -166,44 +182,68 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 	}
 	resp, err := g.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		return g.controlFailure(ctx, method, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return fmt.Errorf("read %s %s response: %w", method, path, err)
+		return g.controlFailure(ctx, method, err)
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable {
 		var failure struct {
 			Code string `json:"error_code"`
 		}
 		if json.Unmarshal(data, &failure) == nil && failure.Code == PausePendingCode {
-			return ErrPausePending
+			return fmt.Errorf("gateway %q: %w", g.id, ErrPausePending)
 		}
 	}
 	if resp.StatusCode >= 300 {
 		return &GatewayHTTPError{StatusCode: resp.StatusCode,
-			message: fmt.Sprintf("gateway %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))}
+			message: fmt.Sprintf("gateway %q: %s returned HTTP %d", g.id, method, resp.StatusCode)}
 	}
 	if out != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, out); err != nil {
-			return fmt.Errorf("decode %s %s response: %w", method, path, err)
+			return fmt.Errorf("gateway %q: invalid %s response", g.id, method)
 		}
 	}
 	return nil
 }
 
+// Transport errors can include a URL or a peer-controlled redirect. Preserve
+// cancellation and timeout semantics without exposing transport details.
+func (g *GatewayClient) controlFailure(ctx context.Context, method string, err error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("gateway %q: %s: %w", g.id, method, ctx.Err())
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("gateway %q: %s: %w", g.id, method, context.DeadlineExceeded)
+	}
+	return fmt.Errorf("gateway %q: %s control request failed", g.id, method)
+}
+
 // Create provisions a sandbox and returns the initial record (status usually
 // "creating"; poll WaitRunning for endpoints).
 func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSandbox, error) {
-	if err := g.prepareCreate(ctx, &req); err != nil {
+	client, err := g.creationPool(req.PoolID)
+	if err != nil {
 		return nil, err
 	}
+	if err := client.prepareCreate(ctx, &req); err != nil {
+		return nil, err
+	}
+	order := client.bridge.begin()
 	var sb GWSandbox
-	if err := g.requestControl(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
+	if err := client.requestControl(ctx, http.MethodPost, inventoryPath, req, &sb); err != nil {
 		return nil, err
 	}
-	return g.adaptSandbox(&sb, true)
+	// A concurrent inventory can finish before Create returns. Recheck the
+	// acknowledged allocation without repeating the write.
+	native := sb.ID
+	created, err := client.adaptSandbox(&sb, true, order)
+	if errors.Is(err, errObservationChanged) {
+		return client.readGuest(ctx, native, true)
+	}
+	return created, err
 }
 
 // Get returns one sandbox by gateway id.
@@ -221,14 +261,23 @@ func (g *GatewayClient) get(ctx context.Context, id string, endpoints bool) (*GW
 	if err != nil {
 		return nil, err
 	}
+	sb, err := client.readGuest(ctx, nativeID, endpoints)
+	if errors.Is(err, errObservationChanged) {
+		return client.readGuest(ctx, nativeID, endpoints)
+	}
+	return sb, err
+}
+
+func (g *GatewayClient) readGuest(ctx context.Context, nativeID string, endpoints bool) (*GWSandbox, error) {
+	order := g.bridge.begin()
 	var sb GWSandbox
-	if err := client.requestControl(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(nativeID), nil, &sb); err != nil {
+	if err := g.requestControl(ctx, http.MethodGet, sandboxPath(nativeID), nil, &sb); err != nil {
 		return nil, err
 	}
 	if sb.ID != nativeID {
-		return nil, errors.New("gateway returned a different sandbox ID")
+		return nil, fmt.Errorf("gateway %q returned a different sandbox ID", g.id)
 	}
-	return client.adaptSandbox(&sb, endpoints)
+	return g.adaptSandbox(&sb, endpoints, order)
 }
 
 // List returns sandboxes the gateway knows about. Optional labelFilters are
@@ -258,11 +307,20 @@ func (g *GatewayClient) List(ctx context.Context, labelFilters ...string) ([]GWS
 // Destroy deletes a sandbox and its owned recovery points by gateway id.
 // Success confirms backend API deletion, not physical host garbage collection.
 func (g *GatewayClient) Destroy(ctx context.Context, id string) error {
-	if err := g.do(ctx, http.MethodDelete, "/api/v1/sandboxes/"+id, nil, nil); err != nil {
+	return g.releaseSandbox(ctx, http.MethodDelete, id, "", nil)
+}
+
+func (g *GatewayClient) releaseSandbox(ctx context.Context, method, id, suffix string, body any) error {
+	client, native, err := g.resolveID(id)
+	if err != nil {
 		return err
 	}
-	if client, nativeID, err := g.resolveID(id); err == nil && client.bridge != nil {
-		client.bridge.remove(nativeID)
+	order := client.bridge.begin()
+	if err := client.requestControl(ctx, method, sandboxPath(native)+suffix, body, nil); err != nil {
+		return err
+	}
+	if client.bridge != nil {
+		client.bridge.observe(order, native, "")
 	}
 	return nil
 }
@@ -270,33 +328,26 @@ func (g *GatewayClient) Destroy(ctx context.Context, id string) error {
 // Stop saves and releases a sandbox by gateway id, retaining up to keep restore
 // points. It does not expose or require a provider-private durability receipt.
 func (g *GatewayClient) Stop(ctx context.Context, id string, keep int) error {
-	if err := g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/stop", map[string]int{"backupKeep": keep}, nil); err != nil {
-		return err
-	}
-	if client, native, err := g.resolveID(id); err == nil && client.bridge != nil {
-		client.bridge.remove(native)
-	}
-	return nil
+	return g.releaseSandbox(ctx, http.MethodPost, id, "/stop", map[string]int{"backupKeep": keep})
 }
 
 // Start (re)starts a stopped sandbox.
 func (g *GatewayClient) Start(ctx context.Context, id string) error {
-	return g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/start", nil, nil)
+	return g.sandboxControl(ctx, http.MethodPost, id, "/start", nil, nil)
 }
 
 // GWStartOptions refreshes one stopped sandbox's bootstrap inputs without
-// creating a replacement. BootstrapScript migrates existing Docker containers;
-// RuntimeURL/Headers also let Kubernetes cold starts fetch a fresh bundle.
+// changing its workspace or resource layout.
 type GWStartOptions struct {
+	RuntimeBinding  string            `json:"runtimeBinding,omitempty"`
 	BootstrapScript string            `json:"bootstrapScript"`
-	RuntimeURL      string            `json:"runtimeUrl"`
-	RuntimeHeaders  string            `json:"runtimeHeaders"`
+	Bootstrap       *link.Bootstrap   `json:"bootstrap,omitempty"`
 	RestoreEnv      map[string]string `json:"restoreEnv,omitempty"`
 	ReplaceEnvKeys  []string          `json:"replaceEnvKeys,omitempty"`
 }
 
 func (g *GatewayClient) StartPrepared(ctx context.Context, id string, opts GWStartOptions) error {
-	return g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/start", opts, nil)
+	return g.sandboxControl(ctx, http.MethodPost, id, "/start", opts, nil)
 }
 
 // LiveStatus returns the gateway's live driver status ("running"/"stopped"/
@@ -305,13 +356,16 @@ func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, erro
 	var out struct {
 		Status sandboxstate.SandboxObservationStatus `json:"status"`
 	}
-	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/status", nil, &out); err != nil {
+	if err := g.sandboxControl(ctx, http.MethodGet, id, "/status", nil, &out); err != nil {
 		return "", err
 	}
 	if out.Status == sandboxstate.SandboxObservationRunning {
 		sb, err := g.Inspect(ctx, id)
 		if err != nil {
 			return "", err
+		}
+		if sb.WorkspaceRevision != "" {
+			return string(sandboxstate.SandboxObservationPending), nil
 		}
 		if sb.Status != sandboxstate.SandboxGatewayRunning {
 			return "", link.ErrOffline
@@ -330,11 +384,11 @@ func (g *GatewayClient) Logs(ctx context.Context, id string, tail int) (string, 
 	if tail <= 0 {
 		tail = 5000
 	}
-	path := fmt.Sprintf("/api/v1/sandboxes/%s/logs?tail=%d", url.PathEscape(id), tail)
+	suffix := fmt.Sprintf("/logs?tail=%d", tail)
 	var out struct {
 		Content string `json:"content"`
 	}
-	if err := g.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+	if err := g.sandboxControl(ctx, http.MethodGet, id, suffix, nil, &out); err != nil {
 		return "", err
 	}
 	return out.Content, nil
@@ -344,6 +398,10 @@ func (g *GatewayClient) Logs(ctx context.Context, id string, tail int) (string, 
 // endpoint, or the timeout/context elapses. An "error" status is returned as an
 // error carrying the gateway's message.
 func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time.Duration) (*GWSandbox, error) {
+	return g.waitRunning(ctx, id, timeout, false)
+}
+
+func (g *GatewayClient) waitRunning(ctx context.Context, id string, timeout time.Duration, restore bool) (*GWSandbox, error) {
 	deadline := time.Now().Add(timeout)
 	var last *GWSandbox
 	for {
@@ -351,6 +409,8 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 		if err == nil {
 			last = sb
 			switch {
+			case restore && sb.WorkspaceRevision != "":
+				return sb, nil
 			case sb.Status == sandboxstate.SandboxGatewayRunning && sb.Endpoint("session") != "":
 				return sb, nil
 			case sb.Status == sandboxstate.SandboxGatewayError:

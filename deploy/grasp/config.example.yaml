@@ -22,15 +22,10 @@ server:
   trusted_proxies: ["127.0.0.1", "::1"]
   # 共享或正式部署使用 production。
   deployment_mode: local-demo
-  # 沙箱内 agent / MCP 客户端回连宿主会话级 grasp-tool MCP 的 base URL。
-  # 留空默认 http://host.docker.internal:<port>(本地 Docker / DinD 预览可用)。
-  #
-  # 部署时务必设为沙箱容器内可达、且已挂载 /mcp/sessions/:sessionId 的 API 基址。
-  # 禁止把未挂载 MCP 的前端 SPA 入口域名配到这里。
-  #
-  # 生产值请显式写 API 入口(示例):
-  #   mcp_advertise: "https://grasp-api.example.com"
-  # DinD/本地请留空以使用 host.docker.internal。
+  # Runner 受限入口。仅允许本池沙箱访问此端口。跨信任边界时通过独立 HTTPS 代理转发至这里。
+  mcp_listen: ":8094"
+  # 留空时使用 http://host.docker.internal:8094。生产示例为 https://runner-tools.example.com。
+  # 地址不带路径、查询或凭据。网页、Gateway 和启动包读取服务各自使用独立监听。
   mcp_advertise: ""
 
 # 浏览器预览策略可按资源池覆盖。strategy 可选 auto、subdomain 或 none。
@@ -60,12 +55,14 @@ engine:
 sandbox:
   # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
   # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
-  # Runner 与项目 Runtime 分别回连 Grasp。每个资源池使用独立密钥。
-  # 多池部署指定 default_runner，已有项目保留原有绑定。
-  runners:
+  # Server 访问每池的控制地址，项目 Runner 连接本池 Gateway。每池使用独立密钥。
+  # 多池部署指定 default_pool，已有项目保留原有绑定。
+  pools:
     - id: local
-      api_key_env: GRASP_RUNNER_SECRET
-  default_runner: local
+      control_url: http://127.0.0.1:8090
+      # ca_file: /run/ca/local.pem  # 仅在 HTTPS 使用私有 CA 时配置
+      api_key_env: GRASP_GATEWAY_SECRET
+  default_pool: local
   # 通用环境变量透传(厂商无关):逐条注入沙箱容器。
   # 默认 SKIP_INNER_DOCKER=0(启用 DinD);设为 "1" 则不启动内层 dockerd。
   env: {}
@@ -96,21 +93,16 @@ sandbox:
   ssh_key_path: /run/grasp-keys/sandbox
   work_dir: ""
 
-# VNC preview (sandbox-side Chromium + noVNC; Grasp only proxies WS).
-# Always enabled; Settings max_preview_tabs overrides max_tabs at runtime.
-# Users connect via /sandbox-vnc/:sandboxId/ws (one desktop and one active app
-# preview per sandbox) — never host:6080 / host:9222.
-browser:
-  # Global LRU cap on concurrent preview tabs (one per viewer session).
-  max_tabs: 16
-  # One desktop per sandbox; viewers of the same sandbox share it.
-  max_tabs_per_container: 1
-  # Idle tab / empty container reclamation (seconds).
-  tab_idle_ttl_seconds: 300
-  container_idle_ttl_seconds: 600
-  # Close an unwatched sandbox preview page after this long; 0 keeps it (and
-  # its screen state) for the sandbox's lifetime.
-  desktop_idle_ttl_seconds: 0
+# Only products with desktop-browser read these settings.
+plugins:
+  desktop-browser:
+    # Global viewer cap and the cap on viewers sharing a single display.
+    max_tabs: 16
+    max_tabs_per_container: 1
+    tab_idle_ttl_seconds: 300
+    container_idle_ttl_seconds: 600
+    # Zero keeps the page for the lifetime of the sandbox.
+    desktop_idle_ttl_seconds: 0
 
 # 网页首次安装使用部署终端签发的一次性安装码。账号保存在数据库中。
 auth:

@@ -1,14 +1,14 @@
 # 项目沙箱协议（WSP/1）
 
 同一项目的所有会话共用一个沙箱。处于同一工作区的助手会直接看到彼此写入的文件，包括尚未提交的改动。
-不同工作区可以用 Git 工作树分别检出代码。授权的 `workspace_create` 只准备工作区。授权的 `agent_handoff` 会在工作区就绪后立即启动独立会话，只发送明确提供的简短任务说明，不回传执行结果。
+不同工作区可以用 Git 工作树分别检出代码。授权的 `workspace_create` 只准备工作区。授权的 `agent_handoff` 可将明确任务交给已有会话或按助手名新建。附带固定产物版本还需 `share_artifact` 权限。交接返回入队回执，不回传执行结果。
 
 每个会话使用独立的 CLI 进程、原生会话、配置目录和 MCP 授权。多个进程仍共享文件系统、网络与系统用户，
 因此这个隔离用于防止串话和误用配置。不同用户需要独立沙箱。
 
 ## 0. 传输与端点
 
-- Runtime 主动连接 Server，使用 session 流将 HTTP 和 WebSocket 请求交给本地套接字。
+- Runner 主动连接本池 Gateway，使用 session 流将 HTTP 和 WebSocket 请求交给本地套接字。
 - Grasp 服务端经沙箱的会话端点访问后端。浏览器使用平台鉴权的会话接口。
 - 所有 `/api/*` 端点与 `/ws` 同源同端口。
 - 鉴权:口令只从 `ACP_BRIDGE_PASSWORD` 读取。Grasp 创建的沙箱**总会**设置该口令,并且
@@ -79,7 +79,7 @@
   - Grasp 平台按仓库登记生成 `GIT_REPOS` 与 `GIT_REPO_AUTHORS`(逐仓提交作者 JSON):
     项目绑定仓库，创建工作区时选择各仓库的提交起点;每个仓库的访问凭据和提交身份
     在仓库登记里配置。Agent 环境变量不能设置这两个键;没有绑定仓库即不 clone。
-- 终端和工作区命令由平台通过沙箱 SSH 端点执行。
+- 内置终端使用 Terminal 流，工作区命令使用 SSH 流。两者都通过 SSH 认证。
 
 ---
 
@@ -87,11 +87,40 @@
 
 平台以 `GRASP_PROJECT_RUNTIME=1` 启动项目沙箱。就绪探针 `/ws?probe=ready` 只做握手，空项目也能正常就绪。
 
-1. 平台通过 `PUT /api/chat-bindings/:id` 准备 CLI。请求中包含 `cwd`、`env`、`files` 和工具配置指纹 `toolFingerprint`。工作目录必须位于项目根目录下。配置相同会复用当前进程，授权变化会替换空闲进程。执行中的进程会拒绝替换。
+1. 平台通过 `PUT /api/chat-bindings/:id` 准备 CLI。请求中包含 `cwd`、`env`、`files`、工具配置指纹 `toolFingerprint` 和可选的 `platformTools`。后者只含当前助手获准使用且已安装的工具描述，随绑定正文签名，供原生 CLI 在首轮开始前发现工具。工作目录必须位于项目根目录下。配置相同会复用当前进程，授权变化会替换空闲进程。执行中的进程会拒绝替换。
 2. 成功返回 `204` 和 `X-Grasp-Generation`。连接 `/ws?chat=<id>` 时携带这个值。旧连接不能附着到新进程。事件、队列、模型与能力查询也必须指定 `chat`，不存在的会话直接报错。
 3. `DELETE /api/chat-bindings/:id` 释放对应进程。重复释放安全，其他会话和共享文件保持不变。助手原生记录留在该会话自己的目录，供重新连接。
 
 平台使用沙箱口令作为 HMAC-SHA256 密钥。签名原文依次为 `grasp-chat-v1`、HTTP 方法、包含查询串的 URI、进程代号，各行以换行结束，最后附上请求体原始字节。十六进制签名放在 `X-Grasp-Chat` 头中。
+
+项目会话在 `/ws` 上准备助手，不能在此提交 `chat` 或 `chat_command`。Server 将原 Worker 代次与派发检查点一起保存。每轮使用单独的 Turn 流，操作号取已保存的用户消息 ID 经 `link.TurnOperation` 计算的值，租约接管仅改变 `epoch`。Runner 校验开流操作号与签名 URI 中的 `operation` 一致。以下两个请求均带 `chat`、`operation`、`epoch` 查询参数和原 `X-Grasp-Generation`。
+
+- `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, after:0, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
+- `GET /api/turn/observe` 还需带查询参数 `after=N`，表示 Server 已连续确认到的原序号，起点为 0。升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则回显 `after`，`eventLog` 仅包含该操作在 N 之后的事件。控制器随后跟随实时输出。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- 在同一路径带上一个或多个 `receiptCallId` 时，原 Worker 只查询当前操作留存的匹配工具结果，包括已确认前缀中的结果。查询回显 `after`，省略时为 0。查询不接管轮次、不推进代次，也不订阅后续输出。
+- 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
+- 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线后按原身份核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+
+Server 同时保存 Chat、沙箱启动绑定和 `X-Grasp-Generation`。后者由 Runner 启动号和 Worker 实例号组成，Gateway 重新登记不会改变这两个号。Runner 验签后只查对应 Chat。换绑期间暂缓确认。登记稳定且原 Worker 已退出或被替换时，观察请求返回 HTTP 410 和 `X-Grasp-Turn-Loss`。证明使用沙箱密钥，覆盖原始请求 URI、原 Worker 代次、当前启动号和当前实例（空值表示缺失）。普通 HTTP 状态或其他操作的证明不能结束原轮次。
+
+沙箱启动绑定已更换或原进程丢失得到确认时，已提交的终态优先，无需等待消失的 Worker 返回 `turn/released`。完整的连续终帧可重建结果。缺少完整结果时保存中断状态。外部操作缺少业务回执时仅暂停当前 Chat，保留后续消息和顺序。
+
+受管轮次的每个 `op:"event"` 帧在顶层携带 `turnSeq`。原 Worker 按 Chat 和操作号从 1 连续编号，包括工具事件与 `prompt_done`。快照和实时流共用原帧，重复序号只交付一次，相同文字在不同序号下各自保留。Server 遇到缺口先等候补齐，超时后用最后的连续位置重新观察。缺少序号、越界游标或不匹配的回执不能推进进度。`after` 不表示终态已落库。
+
+### 最终回答的交付
+
+下列控制帧共用 `opId`、`epoch`、`chatId`、`generation`、`turnSeq`。序号取原 `prompt_done` 的位置，后到的工具结果和历史中的文本折叠都不会改变它。
+
+1. 原 Worker 将有序输出保存在本进程的 Chat 中。生成终帧后，在仍连接的 Turn 流上每秒用 `turn/confirm` 催收。催收没有正文，不占事件序号。断线即停止该流的计时器，保留未确认结果。
+2. Server 在持有队首和有效认领的事务中写入助手消息、终态和归档。带终态的 `reply:<原用户消息 ID>` 及其中同操作的完成帧构成交付回执。提交后读取回执并复核租约，发送 `turn/ack`，附 `replyId`。同一催收返回相同的回执。用户消息的受理回执、工具占位行和未提交写入均不能确认。
+3. Worker 在入队锁内核对当前操作和租约，校验 Chat、原进程代次、完成位置和从 `replyId` 还原的操作号。匹配后清除两个事件索引中的该轮载荷，保留防重身份、位置和回执号，返回 `turn/released`。重复确认不再执行工具。
+4. 若连接中断，Server 经当前 Gateway 在原 `GET /api/turn/observe` 上带 `final=1&after=<完成位置>`。只允许核对同一 Worker 已完成的原操作。Worker 立即发 `turn/confirm` 或已有的 `turn/released`。这个流不接受启动、取消、追加或工具查询。接管后的 `epoch` 随租约更新，回执本身不变。
+
+确认等待与浏览器订阅无关。没有到 Server 的反向连接或 Redis 确认表。Worker 内存不能跨进程退出或沙箱重建恢复。另一进程上的空记录不能证明执行结果，不能据此重放提示词或工具。
+
+有平台工具授权时，Server 仅在首次启动的私有升级请求中向 Runner 提供 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization`。Runner 在转发前移除两项请求头，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
+
+Agent 通过 `grasp-runner mcp --stdio` 访问 `grasp-tool`。命令仅转送按行分隔的 MCP JSON-RPC 消息。Runner 通过 Linux Unix 域套接字的对端进程信息、可执行文件和父进程链核对 Worker 归属。只有对应 Worker 本身能在开始执行时按原操作号激活授权。CLI 只能请求已声明的工具，不能选择会话、轮次、授权或转发地址。Runner 收到请求开头时固定该轮授权，仅由 Runner 将凭据交给 Server 的 MCP 接口。结束、取消、Worker 退出或后续轮次会撤销旧授权并中断在途调用。迟到的请求和响应不能转入下一轮。
 
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 
@@ -99,7 +128,7 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 - `← {op:"connected", connectId, sessionId, resumed, eventLog, totalTurns, hasMoreTurns, agent:{name,version}, ...}` ——
   `resumed` 为真表示这个 Agent 接回了原生会话（如后端重启后接回上次的对话），对话上下文仍在 Agent 内。
   `connectId` 原样带回所应答的 `connect`；新连接收到的当前状态和其它请求触发的广播（如换模型）为空串，等待握手的客户端只认自己的 `connectId`。
-- `→ {op:"chat", content, images?, opId?, deadlineSec?}` → 流式
+- 独立控制台使用 `→ {op:"chat", text, images?, opId, deadlineSec?}` → 流式
   `← {op:"event", opId?, data:{type:"session_update"|...}}`,以轮次边界事件收尾(见下)。
   `opId` 由客户端生成;沙箱在该轮的**每一帧** `event`(含 `prompt_begin`/`prompt_done`)
   以及该轮的 `error` 上原样带回,客户端据此只认本轮的帧、忽略其它轮次的残留帧。
@@ -118,7 +147,6 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
   进程树 CPU 或 IO),`cpuMs`/`ioBytes` 是这段时间的用量,`idleSec` 是已连续无活动的秒数,
   `limitSec` 是本轮无动作时限。客户端收到过心跳后,可以把「长时间收不到任何帧」直接判定为沙箱失联。
 - `← {op:"error", message, agentExited?}`。
-- 控制器接管时使用 `GET /ws?chat=<id>&observeOp=g-<turnId>`。Runtime 在发送首个快照前按操作编号确认接收状态。已经接收的操作可以继续观察。尚未接收的操作会拒绝旧控制器迟到的派发。普通连接省略 `observeOp`。
 - 历史回放:`GET /api/events?chat=<id>&before=<turn>&limit=<n>` → `{events, hasMore}`。
 - 可选 `usage`:能力声明 `session.tokenUsage=true` 时,事件/连接负载携带用量字段。
 
@@ -184,29 +212,18 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 项目沙箱启动时只准备代码、Git 凭据和公共运行环境。平台在每次绑定时使用当前助手的文件、工具授权和环境变量。
 默认的 `/root/.grasp/chats/<id>` 是 CLI 的独立 HOME。配置、缓存与临时文件都在此目录下，CLI 的工作目录则指向选定工作区。未授权的工具不会从其他会话继承。
 
-### 4.1 启动期注入接口(参考实现,先于所有服务)
+### 4.1 启动包交付
 
-除 bind-mount 外,参考实现在 `startup.sh` 里提供一个**服务启动前**的复制/解压注入接口,
-供无法 bind-mount 的场景(如 K8s ConfigMap 挂到临时目录、`docker cp` 进容器后再就位)使用。
-**它一定早于 backend / code-server / SSH / noVNC 起来**,因此这些服务启动时即可看到注入内容。
+镜像入口使用本池 Gateway 下发的 `GRASP_RUNTIME_URL` 获取清单。地址绑定清单摘要，`SANDBOX_INJECT_HEADERS` 只携带本次 Bearer 凭据。下载仅使用同一来源，不跟随重定向。Gateway 核对池、实例、分配身份和代次，逐包向 Server 的内部入口取回指定批次的原始内容。
 
-- 声明式 `SANDBOX_INJECT="src[|dest],src2[|dest2],…"`:
-  - `src` 为容器内已存在的文件/目录/归档,或 `http(s)://` URL;
-  - 归档(`.tar` `.tar.gz` `.tgz` `.tar.bz2` `.tar.xz` `.zip`)**解压**到 `dest`,其余**复制**到 `dest`;
-  - `dest` 省略时默认 `$CONFIG_ROOT`(即 `configRoot`)。
-- 钩子式 `/root/.sandbox/init.d/*.sh`:按文件名排序,在服务启动前依次 `source` 执行(任意自定义逻辑)。
-
-**鉴权**:注入接口本身不是运行时 API、不单独鉴权——授权由「谁能拉起沙箱 / 挂载文件」隐式赋予
-(设 env、bind-mount、`docker cp` 均是容器启动方的权限)。仅 `http(s)://` 远端需凭据时:首选
-预签名 URL;或经 `SANDBOX_INJECT_HEADERS`(每行一个 HTTP 头)下发鉴权头(用 `curl -K` 配置文件,
-不进 `ps` 参数,日志隐去 query)。本地文件/目录/归档无需鉴权。
+首次创建与冷恢复都先验证 Git、可选配置和运行包的长度、SHA-256 及归档，再切换配置和 `current`。失败时保留旧内容并退出。普通启动可复用校验过的运行包，缺少本地副本时按本池清单补齐。启动钩子 `/root/.sandbox/init.d/*.sh` 仅在批次成功后执行。
 
 ### 4.2 运行时包(参考实现)
 
 参考实现的镜像只含环境与启动器 `/grasp-bootstrap.sh`;`startup.sh`、`backend`
 等逻辑打成运行时包(`scripts/build-sandbox-runtime.sh`),由平台下发:
 
-- 启动:平台设 `GRASP_RUNTIME_URL`(鉴权头复用 `SANDBOX_INJECT_HEADERS`)。容器入口 `grasp-bootstrap.sh fetch`
+- 启动:Gateway 下发清单地址和独立的本次授权。容器入口 `grasp-bootstrap.sh fetch`
   下载、校验(MANIFEST 的 `version` = 内容 sha256、`arch`、`min_image` ≤ `/etc/grasp-image-level`)后安装到
   `/opt/grasp-runtime/<version>`,切换 `current` 软链并 exec `current/scripts/startup.sh`。未设置时失败退出。
 - Runtime 从环境中读取资源池、实例标识、专用凭据和 Server 地址，主动注册。Server 从具名流读取运行状态。
@@ -233,8 +250,8 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 
 CDP 和桌面进程仅在沙箱的回环地址监听。Server 在 Runtime 已认证的连接上打开对应的服务流。经平台会话和项目权限检查后，用户可访问以下路径。
 
-- `/sandbox-vnc/:sandboxId/ws` 提供桌面画面。
-- `/sandbox-audio/:sandboxId/ws` 提供同一桌面的声音，格式为 s16le 交错立体声 48 kHz，每帧 20 ms，静音帧不发送。
+- 浏览器通过 `/sandbox-vnc/:sandboxId/ws` 收发 RFB 和 JSON 控制消息。客户端在同一连接上用 `ready.viewer` 发出 `audio` 开关。服务端发送的二进制帧以字节 `1` 标记 RFB，以字节 `2` 标记 PCM，浏览器发出的 RFB 不加标记。
+- Server 到沙箱的画面 `/` 和声音 `/audio` 各用一条独立的 Desktop 流。沙箱端仍使用原始 RFB 和 s16le 交错立体声 48 kHz PCM，每帧 20 ms，静音帧不发送。
 
 - 声音:`pulseaudio` 加载 null sink `grasp`(socket `/tmp/grasp-pulse/native`,经 `PULSE_SERVER` 给 Chromium 与桌面应用),`vnc-ws` 每个 `/audio` 连接用 `parec` 录 `grasp.monitor`。镜像无 `pulseaudio` 时桌面无声,`/audio` 返回 503。
 - 建议 `--shm-size≥1g`,避免 Chromium `/dev/shm` 耗尽。

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,8 +23,8 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -34,10 +35,12 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	artifacthttp "github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	artifactroutes "github.com/cocofhu/grasp/plugins/artifact/routes"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
@@ -46,28 +49,40 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/identity/share"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	referenceroutes "github.com/cocofhu/grasp/plugins/reference/routes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 type harness struct {
+	features               plugintest.Assembly
+	previewPolicy          *preview.Policy
+	artifacts              attachments.Service
+	routes                 router.RouteInputs
 	r                      http.Handler
 	h                      *handlers.Handlers
 	agents                 *agentcatalog.Service
 	sharedAgent            *agentcatalog.Shared
 	db                     *gorm.DB
+	drawer                 *embed.Store
 	payloadRoot            string
 	host                   *mcp.Host
 	cookie                 string
@@ -96,10 +111,20 @@ func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
 }
 
 func (hn *harness) agentPreview() *preview.Service {
-	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.agents})
+	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.agents, Policy: hn.previewPolicy})
 }
 
 func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
+	t.Helper()
+	return newHarnessWithInputs(t, plugintest.NodeInputs{}, options...)
+}
+
+func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ...sessiontest.Chatter) *harness {
+	t.Helper()
+	return newHarnessWithTools(t, inputs, mcp.ToolInputs{}, options...)
+}
+
+func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, options ...sessiontest.Chatter) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
@@ -108,21 +133,13 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		t.Fatalf("db: %v", err)
 	}
 	sessionRecords := conversation.NewRecords(db)
-	artifactModule, err := artifact.New(artifact.Inputs{
-		DB: db, LockSession: sessionRecords.LockSession, ArtifactSessions: sessionRecords.ArtifactSessions,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	artifactStore := artifactModule.API()
-	host := mcptest.NewHost(artifactStore)
-	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
+	host := mcp.NewTransport()
+	exposePolicy, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
+		PublicAdvertise: "https://grasp.example.com", Connections: []sandboxsettings.PreviewConnection{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)
 	}
-	host.SetPreviewExposePolicy(exposePolicy)
 	profilesRoot := t.TempDir()
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
@@ -136,14 +153,14 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 			return modelrouting.Resolved{Backend: clicatalog.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
 	}, ledgertest.Writer(db))
-	issues := previewtest.NewIssues(db, nil)
+	issues := preview.NewIssues(db, nil)
 	auditSvc := audit.New(db)
-	embedStore := share.EmbeddingFor(db)
 	t.Cleanup(func() {
 		_ = database.Close(db)
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
-	authSvc := auth.NewHTTP(identity.NewAuth(db, func() *config.Config { return &config.Config{} }).Ports)
+	accounts := identity.NewAuth(db, func() *config.Config { return &config.Config{} })
+	authSvc := auth.NewHTTP(accounts.Ports)
 	installationSvc := installation.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
@@ -156,43 +173,99 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	if len(options) > 0 {
 		backend = sessiontest.Backend{Chat: options[0]}
 	}
-	conversationSvc := sessionapp.Open(sessiontest.Stores(db, onboardingRepositories), sbx, skills, backend)
+	stores := sessiontest.Stores(db, onboardingRepositories)
+	conversationSvc := sessionapp.Open(stores, sbx, skills, backend)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
-	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
-	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
+	bindings := sessionapp.BindingLookup{
+		ChatBinding: stores.Turns.Active.ChatBinding, Residents: stores.Residents,
+		Agents: skills, CheckMembership: accounts.CheckMembership,
+	}
+	features := plugintest.WithHistory(t, db, inputs, history.New(sessionRecords, bindings.History), stores.References)
+	var artifactStore attachments.Service
+	var h *handlers.Handlers
+	tools.Projects.WorkspaceCreate = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		return projects.WorkspaceCreate(ctx, call, conversationSvc)
+	}
+	tools.AgentLoop.AgentHandoff = conversationSvc.AgentHandoff
+	tools.Preview.SetPreview = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		svc, _ := h.Preview.(*preview.Service)
+		return svc.SetPreview(ctx, call)
+	}
+	if provider := features.Artifacts; provider != nil {
+		artifactStore = provider.Service
+		toolregtest.SetArtifacts(&tools, provider.Service, provider.Delivery)
+	}
+	toolregtest.SetReferences(&tools, features.Reader())
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return "fixture-" + chat.ChatID, live, err == nil
+	})
+	h = &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
-		Installation:   installationSvc,
-		Reporting:      reporting.New(db),
-		Arts:           artifactModule.API(),
-		Agents:         skills,
-		AgentWorkspace: skills,
-		SharedAgent:    sharedAgent,
-		Dash:           reporting.NewDashboard(db, conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs)),
-		Sbx:            sbx,
-		MCP:            host,
+	}, Conversation: conversationSvc, Projects: projectSvc,
+		Installation: installationSvc,
+		Agents:       skills,
+		SharedAgent:  sharedAgent,
+		Sbx:          sbx,
+		MCP:          host,
 
-		Auth:          authSvc,
-		Issues:        issues,
-		Audit:         auditSvc,
-		Onboarding:    onboarding.New(skills, sharedAgent, onboardingModels),
-		Embed:         embedStore,
-		WebEnabled:    true,
-		PreviewExpose: exposePolicy,
+		Auth:       authSvc,
+		Issues:     issues,
+		Audit:      auditSvc,
+		Onboarding: onboarding.New(skills, sharedAgent, onboardingModels),
+		WebEnabled: plugintest.Selected("web"),
 	}
+	if features.PageHarness != nil {
+		if err := h.InstallPageHarness(*features.PageHarness); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var routes router.RouteInputs
+	routes.Agent.Catalog = skills
+	routes.Projects.Repositories = onboardingRepositories
+	routes.Usage.Ledger = ledgerqueries.ReaderFor(db)
+	routes.Usage.Pricing = pricingconfig.New(db)
+	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
-		r: router.RouteInputs{}.Router(h, nil), h: h, db: db, host: host,
+		features:      features,
+		previewPolicy: exposePolicy,
+		routes:        routes, h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
 	}
+	if embedSelected() {
+		hn.drawer = embed.NewStore(db)
+	}
+	hn.mountFileRoutes(artifactStore)
 	hn.cookie = hn.login(t)
 	return hn
+}
+
+func (hn *harness) mountFileRoutes(artifactStore attachments.Service) {
+	hn.artifacts, hn.h.SessionArtifacts = artifactStore, artifactStore
+	// Optional fields disappear from the generated table in reduced profiles.
+	table := reflect.ValueOf(&hn.routes).Elem()
+	if field := table.FieldByName("Artifact"); field.IsValid() {
+		field.Set(reflect.ValueOf(artifactroutes.Inputs{Service: artifactStore, MCP: hn.host}))
+	}
+	if field := table.FieldByName("Reference"); field.IsValid() {
+		in := referenceroutes.Inputs{MCP: hn.host, Search: hn.features.Searcher(), Reader: hn.features.Reader()}
+		if artifactStore != nil {
+			in.Downloads = artifacthttp.Downloads{Files: artifactStore}
+		}
+		field.Set(reflect.ValueOf(in))
+	}
+	hn.r = hn.routes.Router(hn.h, nil)
 }
 
 func (hn *harness) login(t *testing.T) string {
@@ -212,12 +285,6 @@ func (hn *harness) login(t *testing.T) string {
 	}
 	t.Fatal("no session cookie")
 	return ""
-}
-
-// useReferences shares one reference service across all consumers.
-func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
-	t.Helper()
-	hn.h.ConversationRefs = plugintest.UseReferences(t, hn.db, users...).Searcher()
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {
@@ -460,9 +527,10 @@ func TestSandboxProxySuccess(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-px")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     upHost,
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
@@ -517,9 +585,10 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-autologin")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     upHost,
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
@@ -558,7 +627,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	}
 }
 
-func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
+func TestSandboxProxyIgnoresAdvertisedHostPort(t *testing.T) {
 	h := newHarness(t)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
@@ -567,12 +636,10 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 	_, portStr, _ := strings.Cut(upHost, ":")
 
-	// Publish a non-loopback host in gateway endpoints (same port as the real
-	// upstream via /etc/hosts is unavailable in CI). Instead assert the
-	// service-layer resolver returns the full host:port from endpoints — that
-	// is the dial target SandboxProxy uses.
+	// Only the named stream can reach the editor.
 	sbName := sandboxtest.LocalID("grasp-sb-nonloop")
 	wantIDE := "10.42.9.9:" + portStr
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     wantIDE,
@@ -586,18 +653,31 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
-	ctx := context.Background()
-	ide, err := h.h.Sbx.IDEUpstream(ctx, row.ID)
-	if err != nil {
-		t.Fatalf("IDEUpstream: %v", err)
+	h.fg.ServeIDE(sbName, upHost)
+	path := "/sandbox/" + uintToStr(row.ID) + "/?host=" + wantIDE + "&port=22"
+	srv := httptest.NewServer(h.r)
+	defer srv.Close()
+	get := func() (int, string) {
+		t.Helper()
+		resp, err := h.httpGet(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
 	}
-	if ide != wantIDE {
-		t.Fatalf("IDEUpstream = %q, want non-loopback %q", ide, wantIDE)
+	if code, body := get(); code != http.StatusOK || body != "ok" {
+		t.Fatalf("named IDE stream: %d %q", code, body)
 	}
-	if strings.HasPrefix(ide, "127.0.0.1:") {
-		t.Fatalf("IDEUpstream must not fall back to 127.0.0.1, got %q", ide)
+	h.fg.ServeIDE(sbName, "")
+	h.fg.SetEndpoints(sbName, map[string]string{"ide": upHost})
+	if code, body := get(); code != http.StatusBadGateway || strings.Contains(body, upHost) {
+		t.Fatalf("used advertised address after stream failure: %d %q", code, body)
 	}
-
 }
 
 // closedLocalAddr binds 127.0.0.1:0 then closes so dials fail with
@@ -619,9 +699,10 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	sbName := sandboxtest.LocalID("grasp-sb-unreach")
 	// Closed local ports → instant dial failure into ReverseProxy ErrorHandler.
 	dialIDE := closedLocalAddr(t)
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, dialIDE)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     dialIDE,
 		"session": "127.0.0.1:1",
 		"ssh":     "127.0.0.1:1",
 	})

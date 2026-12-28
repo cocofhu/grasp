@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +34,7 @@ func TestProjectChatNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	gateway := os.Getenv("GRASP_LIVE_RUNNER")
+	gateway := os.Getenv("GRASP_LIVE_GATEWAY")
 	spec := nativeTestSpec(t, sandboxRoot, dir, gateway)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
@@ -64,7 +63,7 @@ func TestProjectChatNative(t *testing.T) {
 		return c
 	}
 	assertReply := func(c *ACPClient, turn, want string) {
-		reply, err := c.ChatStructured(WithExecution(ctx, turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
+		reply, err := c.StartTurn(WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, nil)
 		if err != nil {
 			t.Fatalf("send %s: %v", turn, err)
 		}
@@ -91,9 +90,9 @@ func TestProjectChatNative(t *testing.T) {
 	if _, err := GetChatModelSettings(WithChatID(ctx, "reviewer"), sb.Host, sb.Port, sb.Password); err != nil {
 		t.Fatal(err)
 	}
-	observer := NewACPClient(sb.Host, sb.Port).WithPassword(sb.Password).WithChatID("reviewer")
+	observer := sb.ACP().WithChatID("reviewer")
 	var history strings.Builder
-	replayed, err := observer.ResumeTurn(WithExecution(ctx, "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
+	replayed, err := observer.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, b.WorkerGeneration()), "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
 	observer.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -128,20 +127,26 @@ func TestProjectChatNative(t *testing.T) {
 
 func nativeTestSpec(t *testing.T, sandboxRoot, dir, gateway string) func(string, string) Spec {
 	t.Helper()
-	listen, target := "127.0.0.1", "127.0.0.1"
-	if gateway != "" {
-		listen, target = "0.0.0.0", "host.docker.internal"
-	}
-	script := filepath.Join(sandboxRoot, "..", "scripts", "mock-agent-model.mjs")
-	scenario := filepath.Join(dir, "scenario.json")
-	err := os.WriteFile(scenario, []byte(`{
+	return ScenarioSpec(t, sandboxRoot, dir, gateway, `{
 		"id":"project",
 		"turns":[
 			{"id":"write","actions":[{"kind":"shell","command":"printf project-shared > checkpoint.txt; cat checkpoint.txt","expect":["project-shared"]}],"reply":"WRITE_SUCCESS"},
 			{"id":"read","actions":[{"kind":"shell","command":"cat checkpoint.txt","expect":["project-shared"]}],"reply":"READ_SUCCESS"},
 			{"id":"continued","assert":[{"source":"prior_context","contains":"READ_SUCCESS"}],"reply":"RESUME_SUCCESS"}
 		]
-	}`), 0600)
+	}`)
+}
+
+// ScenarioSpec starts the local assertion model for native integration tests.
+func ScenarioSpec(t *testing.T, sandboxRoot, dir, gateway, data string) func(string, string) Spec {
+	t.Helper()
+	listen, target := "127.0.0.1", "127.0.0.1"
+	if gateway != "" {
+		listen, target = "0.0.0.0", "host.docker.internal"
+	}
+	script := filepath.Join(sandboxRoot, "..", "scripts", "mock-agent-model.mjs")
+	scenario := filepath.Join(dir, "scenario.json")
+	err := os.WriteFile(scenario, []byte(data), 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,27 +183,23 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build runtime: %s: %v", out, err)
 	}
+	return LaunchLocalProject(t, sandboxRoot, dir, binary)
+}
+
+// LaunchLocalProject runs a local binary through the test Gateway and private link.
+func LaunchLocalProject(t *testing.T, sandboxRoot, dir, binary string) *Sandbox {
+	t.Helper()
 	cwd := filepath.Join(dir, "workspace")
-	if err := os.Mkdir(cwd, 0700); err != nil {
+	if err := os.MkdirAll(cwd, 0700); err != nil {
 		t.Fatal(err)
 	}
-	secret := strings.Repeat("s", 32)
-	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: secret}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = gw.Close() })
-	identity := link.Agent{Pool: "local", Instance: "native", Key: link.Issue(secret, "local", "native")}
+	gw, control := testPool(t, "local")
+	identity := link.Agent{Generation: "launch", Pool: "local", Instance: "native", Key: link.Issue(gw.apiKey, "local", "native")}
 	binding := identity.Binding()
-	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != link.RuntimePath || r.Header.Get("Authorization") != "Bearer "+identity.Key {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		gw.guests.Serve(w, r, binding)
-	}))
-	t.Cleanup(host.Close)
-	addr, err := gw.bridge.listen("native", 0, binding, link.Target{Service: link.Session})
+	control.Config.Handler = http.NotFoundHandler()
+	pool := startTestGateway(t, control, gw.apiKey, func() *link.Agent { return &identity })
+	gw.bridge.observe(gw.bridge.begin(), identity.Instance, binding)
+	addr, err := gw.bridge.listenSession("native", binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,27 +210,31 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 	const password = "test-project-password"
 	runtime := exec.Command(binary, "-web", filepath.Join(sandboxRoot, "web"), "-gin-mode", "release")
 	runtime.Dir = cwd
-	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_PROJECT_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password, link.PoolEnv + "=" + identity.Pool, link.RuntimeInstanceEnv + "=" + identity.Instance, link.RuntimeKeyEnv + "=" + identity.Key, link.RuntimeServersEnv + "=" + host.URL}
+	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_PROJECT_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password, link.PoolEnv + "=" + identity.Pool, link.InstanceEnv + "=" + identity.Instance, link.RunnerKeyEnv + "=" + identity.Key, link.GenerationEnv + "=" + identity.Generation, link.RunnerCAEnv + "=" + pool.ca, link.GatewayEnv + "=" + pool.endpoint}
 	runtime.Stdout = os.Stderr
 	startTestService(t, runtime)
 	return &Sandbox{ID: qualifiedGatewayID("local", "native"), mgr: NewManager(gw, ManagerOptions{InstallationID: testInstallationID}), runtimeBinding: binding, WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
 }
 
-func liveRunner(t *testing.T) *GatewayClient {
+func liveGateway(t *testing.T) *GatewayClient {
 	t.Helper()
-	if os.Getenv("GRASP_LIVE_RUNNER") == "" {
-		t.Skip("set GRASP_LIVE_RUNNER for a dedicated local pool")
+	if os.Getenv("GRASP_LIVE_GATEWAY") == "" {
+		t.Skip("set GRASP_LIVE_GATEWAY for a dedicated local pool")
 	}
-	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	return liveGatewayAt(t, os.Getenv("GRASP_LIVE_GATEWAY"))
+}
+
+func liveGatewayAt(t *testing.T, endpoint string) *GatewayClient {
+	t.Helper()
+	pool := os.Getenv("GRASP_LIVE_POOL")
+	if pool == "" {
+		pool = "local"
+	}
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: pool, ControlURL: endpoint, APIKeyEnv: "GRASP_GATEWAY_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gw.Close() })
-	parent := &http.Server{}
-	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
-	if err := gw.ServeMachineTLS(parent, os.Getenv("GRASP_LINK_TLS_ADDR"), os.Getenv("GRASP_LINK_TLS_DIR")); err != nil {
-		t.Fatal(err)
-	}
 	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancelReady()
 	if err := gw.WaitTransportReady(ctxReady); err != nil {
@@ -238,44 +243,37 @@ func liveRunner(t *testing.T) *GatewayClient {
 	return gw
 }
 
-func liveOptions(t *testing.T) ManagerOptions {
+func liveOptions(t *testing.T, name string) ManagerOptions {
 	t.Helper()
 	bundle := os.Getenv("GRASP_RUNTIME_BUNDLE")
 	if bundle == "" {
 		t.Fatal("GRASP_RUNTIME_BUNDLE must point to the built sandbox-runtime.tgz")
 	}
-	store := NewBundleStore()
+	store := liveBundles(t, name)
 	listen := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
 	if listen == "" {
-		listen = "0.0.0.0:0"
+		t.Fatal("GRASP_LIVE_INJECT_LISTEN must match the test Gateway bootstrap source")
 	}
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		store.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: BundleHandler{Store: store}, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	advertise := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_ADVERTISE"))
-	if advertise == "" {
-		advertise = fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
-	}
 	return ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
-		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: func() string { return advertise },
+		Runtime: NewRuntimeBundle(bundle), InjectStore: store,
 	}
 }
 
 func startRunnerProject(t *testing.T, ctx context.Context) *Sandbox {
 	t.Helper()
-	m := NewManager(liveRunner(t), liveOptions(t))
+	name := NewContainerName()
+	m := NewManager(liveGateway(t), liveOptions(t, name))
 	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
 	ApplyPasswords(env, rand.Text())
-	sb, err := m.Create(ctx, Spec{Name: NewContainerName(), Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForProject())
+	sb, err := m.Create(ctx, Spec{Name: name, Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForProject())
 	if err != nil {
 		t.Fatal(err)
 	}

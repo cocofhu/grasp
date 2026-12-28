@@ -3,6 +3,7 @@ package tool
 
 import (
 	"context"
+	"io"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 )
@@ -23,9 +24,21 @@ type ToolName string
 
 type Invocation struct {
 	SessionID string
-	Token     string
+	Token     string `json:"-"`
+	// Restricted scopes have their own grants and no conversation worker.
+	Restricted bool
+	// HasTool checks companion permissions in the same invocation scope.
+	HasTool   func(string) bool `json:"-"`
 	Arguments map[string]any
+	// Download and Body are available only for transfers on the Runner listener.
+	Download func(io.Reader, int64) error `json:"-"`
+	Body     io.Reader                    `json:"-"`
+	Size     int64                        `json:"-"`
 }
+
+// Invocation carries a private bearer and can include sensitive arguments.
+func (Invocation) String() string   { return "[redacted]" }
+func (Invocation) GoString() string { return "[redacted]" }
 
 type Handler func(ctx context.Context, call Invocation) (text string, isError bool)
 

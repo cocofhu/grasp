@@ -27,13 +27,14 @@ func TestCatalogReadErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = agents.Close(t.Context()) }()
-	h := httpapi.Config{Agents: func() agentapi.Profiles { return agents }, WriteError: func(c *gin.Context, err error) {
+	writeError := func(c *gin.Context, err error) {
 		var failure *apperr.Error
 		if !errors.As(err, &failure) {
 			t.Fatal(err)
 		}
 		c.AbortWithStatus(failure.Status)
-	}}
+	}
+	h := httpapi.Handlers{Catalog: agents, Transport: httpapi.Transport{WriteError: writeError}}
 	router := gin.New()
 	router.GET("/agents", h.ListAgents)
 	router.GET("/agents/:name", h.GetAgent)

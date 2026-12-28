@@ -1,6 +1,6 @@
 // Package mcp implements the built-in grasp-tool MCP host.
 //
-// Each conversation has its own endpoint, grants and revocable token.
+// The Runner presents the active turn grant to the conversation endpoint.
 // A shared project sandbox never identifies the caller of a tool.
 package mcp
 
@@ -18,52 +18,30 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
-	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.
 var ErrUnauthorized = errors.New("mcp: token not bound to session")
 
-// Host manages per-session scoped endpoints and tokens.
+// Host resolves the authorization owner of each MCP request.
 type Host struct {
-	StoreInteraction func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error
-	workspaceTool    WorkspaceTool
-	tools            *toolregistry.Registry
-	mu               sync.RWMutex
-	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
-	store            toolregistry.ArtifactStore
-	artifactFiles    toolregistry.ArtifactFiles
-	artifactTurn     toolregistry.ArtifactTurn
-	// conversationHistory reads the current conversation from its original
-	// message store. The session token supplies scope; callers never choose a thread.
-	conversationHistory ConversationHistoryProvider
-	// scopes are consulted in order by authorize; the first that owns a sessionID
-	// decides. No scope source ⇒ every token is rejected.
+	tools      *toolregistry.Registry
+	mu         sync.RWMutex
+	activeCaps map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
+	// Local namespace owners take precedence over ordinary conversations.
 	scopes     []ScopeSource
 	toolScopes []toolScope
 	// When configured, session grants are refreshed from storage on every call.
-	activeSrc SessionSource
-	// Local registrations are used only when there is no shared store.
-	previewMem    map[string]PreviewPort
-	previewExpose previewexposeapi.Selector
-	previewStore  PreviewStore
-	previewOps    PreviewSandboxOps
-	// previewLocks serializes preview replacement per session and sandbox.
-	previewLocks  map[string]*previewLock
+	platform      PlatformSource
+	activeSrc     SessionSource
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription
 	streamTickers lifecycle.Tickers
-	// artifactPreview pins an artifact to its conversation.
-	artifactPreview ArtifactPreviewFunc
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit.
 	auditHook AuditHook
 }
-
-// ArtifactPreviewFunc pins an existing artifact name to a conversation.
-type ArtifactPreviewFunc func(ctx context.Context, sessionID, name string) error
 
 // AuditHook records an MCP tool invocation (already
 // intended for redaction by the implementation).
@@ -84,7 +62,6 @@ type SessionSource func(sessionID string) (*grantsapi.AgentCapabilities, bool)
 func NewTransport() *Host {
 	return &Host{
 		activeCaps:   map[string]*grantsapi.AgentCapabilities{},
-		previewMem:   map[string]PreviewPort{},
 		toolsListGen: map[string]int{},
 		toolSessions: map[string]map[string]*toolSession{},
 	}
@@ -165,13 +142,6 @@ func (h *Host) SetSessionSource(src SessionSource) error {
 	return nil
 }
 
-// SetArtifactPreviewHook wires persistence + WS notify for set_artifact_preview.
-func (h *Host) SetArtifactPreviewHook(fn ArtifactPreviewFunc) {
-	h.mu.Lock()
-	h.artifactPreview = fn
-	h.mu.Unlock()
-}
-
 // SetAuditHook wires MCP audit recording.
 func (h *Host) SetAuditHook(fn AuditHook) {
 	h.mu.Lock()
@@ -223,11 +193,11 @@ const (
 	tokenMismatch = "token_mismatch"
 )
 
-// checkScope asks the owning ScopeSource whether token may act on sessionID.
+// checkScope asks the namespace owner whether token may act on sessionID.
 // It returns "" when authorized, otherwise the denial reason.
 func (h *Host) checkScope(sessionID, token string) string {
-	scope := h.resolveScope(sessionID)
-	return scope.check(token)
+	_, reason := h.access(context.Background(), sessionID, token, false)
+	return reason
 }
 
 type resolvedScope struct {
@@ -268,12 +238,31 @@ func (h *Host) resolveScope(sessionID string) resolvedScope {
 
 func (h *Host) scopeLive(sessionID string) bool {
 	s := h.resolveScope(sessionID)
-	return s.owned && s.live
+	if s.owned {
+		return s.live
+	}
+	h.mu.RLock()
+	src := h.activeSrc
+	h.mu.RUnlock()
+	if src == nil {
+		return false
+	}
+	_, ok := src(sessionID)
+	return ok
 }
 
 // authorize verifies token is bound to sessionID and its owner is still live.
 func (h *Host) authorize(sessionID, token string) bool {
 	return h.checkScope(sessionID, token) == ""
+}
+
+// RequireSession checks the live bearer again when a tool accesses session data.
+// The chat can restart while the host refreshes the Agent's grants.
+func (h *Host) RequireSession(sessionID, token string) error {
+	if !h.authorize(sessionID, token) {
+		return ErrUnauthorized
+	}
+	return nil
 }
 
 // ReleaseSession frees tool connections and grants only after
@@ -284,7 +273,6 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 		return
 	}
 	h.mu.Lock()
-	delete(h.previewMem, sessionID)
 	delete(h.activeCaps, sessionID)
 	h.closeToolSessionsLocked(sessionID)
 	delete(h.toolsListGen, sessionID)
@@ -292,15 +280,7 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	log.Info().Str("session_id", sessionID).Str("reason", reason).Msg("mcp session released")
 }
 
-// BindArtifactStore runs during assembly before the first session is served.
-func (h *Host) BindArtifactStore(store toolregistry.ArtifactStore) {
-	if h.store != nil || store == nil {
-		panic("invalid artifact binding")
-	}
-	h.store = store
-}
-
-// NewToken mints a per-session MCP bearer token. crypto/rand failing is
+// NewToken mints a random secret for a dedicated, non-conversation namespace. crypto/rand failing is
 // catastrophic and must never yield a weak/predictable (all-zero) token that
 // would let any sandbox forge another session's identity — so we panic rather than
 // silently degrade authorization.

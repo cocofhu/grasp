@@ -31,20 +31,7 @@ var (
 	// ErrCodexLoginFileMissing is returned before the CLI starts when the installation
 	// has no Codex login file.
 	ErrCodexLoginFileMissing = i18n.NewError(sandboxmsg.RuntimeCodexLoginMissing, nil)
-	// ErrCodexLoginRejected marks a turn whose Codex login was refused
-	// and could not be renewed by the platform. Retrying cannot help until the
-	// user signs in again, so callers must not auto-retry it.
-	ErrCodexLoginRejected = codexoauth.ErrLoginRejected
 )
-
-// CodexLoginRejected is ErrCodexLoginRejected followed by the failure that
-// says why, when there is one.
-func CodexLoginRejected(detail error) error {
-	if detail == nil {
-		return ErrCodexLoginRejected
-	}
-	return i18n.NewError(sandboxmsg.RuntimeCodexLoginRejectedDetail, i18n.Args{"Login": ErrCodexLoginRejected, "Detail": detail})
-}
 
 // CodexLoginFileFromEnv returns the credential body when backend is Codex.
 // The caller must read it before mergeAuthEnv strips the key from the sandbox env.

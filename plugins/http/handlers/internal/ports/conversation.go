@@ -7,7 +7,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/usage/api/stats"
 )
 
 // Conversation exposes session commands and views needed by the HTTP transport.
@@ -35,7 +36,7 @@ type ConversationResidents interface {
 	Close(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	Restart(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	SandboxResources(id string, user string) (conversationapi.SandboxResources, error)
-	TaskInfo(ctx context.Context, id string, user string) (reporting.ConversationTaskInfo, error)
+	TaskInfo(ctx context.Context, id string, user string) (stats.ConversationTaskInfo, error)
 }
 
 // ConversationTranscript reads a session transcript and subscribes to live updates.
@@ -49,8 +50,9 @@ type ConversationTranscript interface {
 
 // ConversationTurnQueue submits and controls the owner’s queued turns.
 type ConversationTurnQueue interface {
+	DecideActionReview(ctx context.Context, id, user, turnID string, choice turn.ReviewChoice) (bool, error)
 	MessageReceipt(context.Context, string, string, string) (conversationopsapi.Receipt, error)
-	Cancel(id string, user string) error
+	Cancel(ctx context.Context, id, user string, input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error)
 	QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error)
 	SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error)
 	RemoveQueued(id string, user string, turnID string) error

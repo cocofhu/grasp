@@ -14,11 +14,11 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
-// deliveringChat delivers a file during the turn, as send_file does, and
+// deliveringChat delivers a file during the turn, as send_artifact does, and
 // records the prompt it was given.
 type deliveringChat struct {
 	first     string

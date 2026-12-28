@@ -52,16 +52,19 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 - 保存「设置 → 常规」，见[常规设置](/help/settings/)；
 - 维护用量统计中的模型单价；
 - 执行工作区维护操作；
-- 通过 SSH 网关接入任意沙箱。普通成员仅可进入本人 会话的沙箱；开启 `ssh_gateway.admins_only` 后仅管理员可接入，见[本地 IDE](/help/local-ide/)。
+- 通过 SSH 网关接入任意沙箱。普通成员仅可进入本人 会话的沙箱；开启 `plugins.ssh-gateway.admins_only` 后仅管理员可接入，见[本地 IDE](/help/local-ide/)。
 
 ## 访问地址 {#addresses}
 
 | 配置 | 默认值 | 用途 |
 | --- | --- | --- |
 | `server.public_advertise` / `GRASP_PUBLIC_ADVERTISE` | `http://localhost:<port>` | 浏览器访问 Grasp 的对外地址，用于生成预览代理链接 |
-| `server.mcp_advertise` / `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 Grasp 的地址，用于拉取运行时包与配置包及调用 MCP |
+| `server.mcp_listen` / `GRASP_MCP_LISTEN` | `:8094` | Runner 受限 HTTP 监听，修改后重启 Server |
+| `server.mcp_advertise` / `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Runner 可达的唯一 HTTP(S) 源地址。留空时使用受限监听端口 |
 
-`mcp_advertise` 必须能从**沙箱内部**直达，且指向实际提供 `/mcp/sessions/:sessionId` 的 API 入口，不能填写仅托管静态前端的域名；网关数据通道不会替代该路径。若沙箱启动后长时间不就绪或 Agent 无法调用 grasp-tool，请优先排查该项。完整通信方向见[系统架构](/guide/architecture/#network)。
+只向 Runner 开放本池 Gateway 和这个受限入口。跨信任边界时，为受限入口配置独立 HTTPS 域名，将流量转到 `mcp_listen`。地址只含协议、主机和可选端口。浏览器入口、Gateway 控制端口和 Server 的包读取端口对沙箱关闭。更换监听时先准备新入口，再切换下发地址。新地址从下一轮起生效，已开始的轮次保留原地址。
+
+受限入口仅接收 `POST /mcp/sessions/:sessionId` 的工具列表与调用，以及启用产物引用时的 `GET /mcp/sessions/:sessionId/references/:refId`。后者要求 `read_reference` 授权和本会话已附加的产物版本。禁止代理记录 Authorization 头。用不带凭据的 POST 检查监听应得 401，访问 `/api/live` 应得 404。
 
 ## 嵌入到其他门户 {#embedding}
 

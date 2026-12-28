@@ -26,6 +26,7 @@ import (
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -240,6 +241,7 @@ func New[T any](cfg Config[T]) *Session[T] {
 
 // Snapshot is the refresh-resume view of a session.
 type Snapshot struct {
+	Review            *conversationturn.ActionReview
 	SessionGeneration uint64
 	Revision          uint64
 	Waiting           int
@@ -252,6 +254,9 @@ type Snapshot struct {
 func (sn Snapshot) QueueState() map[string]any {
 	p := map[string]any{"waiting": sn.Waiting, "items": sn.Items, "busy": sn.Busy,
 		"sessionGeneration": sn.SessionGeneration, "revision": sn.Revision}
+	if sn.Review != nil {
+		p["actionReview"] = sn.Review
+	}
 	if sn.ActiveItem != nil {
 		p["activeItem"] = sn.ActiveItem
 	}
@@ -534,6 +539,13 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, nil
+	}
+	// Distinct stop controls can race while a cancelled worker drains.
+	// Closing still needs to remove the waiters in that case.
+	if !clearQueue && s.cancelRequested {
+		s.mu.Unlock()
+		s.transitionMu.Unlock()
+		return true, nil
 	}
 	dropped, err := s.prepareCancelLocked(clearQueue)
 	if err != nil {
@@ -867,7 +879,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	clear(s.steerMarks)
 	wasCancel := s.cancelRequested || interrupted
 	s.cancelRequested = false
-	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) || errors.Is(err, message.ErrExecutionLost) {
 		// Recovery needs the exact dispatched head and all its waiters. Drop
 		// only the local snapshot and let a new observer take ownership.
 		s.queue = nil

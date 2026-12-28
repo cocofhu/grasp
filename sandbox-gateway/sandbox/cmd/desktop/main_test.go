@@ -160,3 +160,32 @@ func TestRunBrowserMCP(t *testing.T) {
 		t.Fatalf("default command missing: %d", code)
 	}
 }
+
+func TestBuiltinMCPWorkingDirectory(t *testing.T) {
+	preset := []string{"browser-mcp", "--", "chrome-devtools-mcp", "--browser-url=http://127.0.0.1:9222"}
+	const installed = "/usr/local/bin/chrome-devtools-mcp"
+	for _, tc := range []struct {
+		args    []string
+		path    string
+		builtin bool
+	}{
+		{[]string{"mcp"}, "", true},
+		{preset, installed, true},
+		{preset, "/root/workspace/bin/chrome-devtools-mcp", false},
+		{append(preset, "--other"), installed, false},
+		{[]string{"browser-mcp", "--", "node", "server.js"}, installed, false},
+		{[]string{"browser-mcp", "--", "chrome-devtools-mcp", "./config"}, installed, false},
+		{[]string{"mcp", "custom"}, "", false},
+		{[]string{"launcher"}, "", false},
+	} {
+		lookup := func(name string) (string, error) {
+			if name != "chrome-devtools-mcp" {
+				t.Fatal(name)
+			}
+			return tc.path, nil
+		}
+		if builtinMCP(tc.args, lookup) != tc.builtin {
+			t.Errorf("unexpected cwd policy for %v (%s)", tc.args, tc.path)
+		}
+	}
+}

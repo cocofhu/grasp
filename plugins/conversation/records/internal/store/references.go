@@ -41,7 +41,7 @@ func (s referenceIndex) ReferenceTarget(ctx context.Context, userID, id string) 
 // In-progress tool deliveries share a row with the eventual reply. They
 // must not become an anchor whose contents change after it was pinned.
 func frozenMessages(db *gorm.DB) *gorm.DB {
-	return db.Where("role <> ? OR turn_id = ? OR status <> ?", messageapi.ConversationMessageRoleAssistant, "", messageapi.ConversationMessageStatusUnset)
+	return publishedMessages(db).Where("role <> ? OR turn_id = ? OR status <> ?", messageapi.ConversationMessageRoleAssistant, "", messageapi.ConversationMessageStatusUnset)
 }
 
 func (s referenceIndex) PinnedReferenceAnchor(ctx context.Context, sessionID string) (string, int, error) {
@@ -69,11 +69,11 @@ func projectInstructions(rows []conversationschema.ConversationMessage) []conver
 
 func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conversationturn.Instruction, bool) {
 	var anchor conversationschema.ConversationMessage
-	if s.connection().Select("id", "sequence").Where("session_id = ? AND id = ?", targetID, anchorID).First(&anchor).Error != nil {
+	if publishedMessages(s.connection()).Select("id", "sequence").Where("session_id = ? AND id = ?", targetID, anchorID).First(&anchor).Error != nil {
 		return nil, false
 	}
 	var rows []conversationschema.ConversationMessage
-	if err := s.connection().Select("id", "content", "annotations").
+	if err := publishedMessages(s.connection()).Select("id", "content", "annotations").
 		Where("session_id = ? AND role = ? AND (sequence <= ?)",
 			targetID, messageapi.ConversationMessageRoleUser, anchor.Sequence).
 		Order("sequence asc").Find(&rows).Error; err != nil {

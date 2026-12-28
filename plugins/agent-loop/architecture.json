@@ -1,15 +1,5 @@
 {
   "modules": {
-    "browser": {
-      "dir": "browser",
-      "layer": "entry",
-      "context": "入口",
-      "summary": "浏览器连接、页面控制与桌面预览",
-      "routes": [
-        "/sandbox-audio/:sandboxId/ws",
-        "/sandbox-vnc/:sandboxId/ws"
-      ]
-    },
     "chatcmd": {
       "dir": "chatcmd",
       "layer": "app",
@@ -17,16 +7,6 @@
       "summary": "对话命令解析及执行约定",
       "deps": [
         "conversation"
-      ]
-    },
-    "codexlogin": {
-      "dir": "codexlogin",
-      "layer": "app",
-      "context": "Agent 与模型",
-      "summary": "Codex 登录续期与运行沙箱通知",
-      "deps": [
-        "credential",
-        "runtime"
       ]
     },
     "conversationops": {
@@ -55,7 +35,7 @@
         "history",
         "modelconfig",
         "repositories",
-        "reporting",
+        "installation",
         "runtime",
         "sandbox",
         "sandboxops",
@@ -75,32 +55,14 @@
         "conversation",
         "gateway"
       ]
-    },
-    "preview": {
-      "dir": "preview",
-      "layer": "domain",
-      "context": "产物、预览与工具",
-      "summary": "应用预览、取点标注与问题反馈",
-      "routes": [
-        "/api/conversations/:id/preview",
-        "/api/conversations/:id/preview-issues",
-        "/preview/:sessionId/:port"
-      ],
-      "deps": [
-        "agentcatalog",
-        "conversation",
-        "sandbox"
-      ]
     }
   },
   "packages": {
     "routes": "http",
     "settings": "platform",
     ".": "root",
-    "codexlogin/codexlogintest": "testkit",
     "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",
-    "preview/previewtest": "testkit",
     "tools": "mcp",
     "messages": "platform",
     "internal/acpchunk": "conversationops",

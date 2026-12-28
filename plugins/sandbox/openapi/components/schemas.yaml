@@ -1,19 +1,3 @@
-InstallationSshGatewayDisabled:
-  type: object
-  required: [enabled]
-  properties:
-    enabled: {type: boolean, enum: [false]}
-InstallationSshGatewayEnabled:
-  type: object
-  required: [enabled, host, port, hostKeyFingerprint, adminsOnly, allowed, hasKey]
-  properties:
-    enabled: {type: boolean, enum: [true]}
-    host: {type: string}
-    port: {type: integer}
-    hostKeyFingerprint: {type: string}
-    adminsOnly: {type: boolean}
-    allowed: {type: boolean}
-    hasKey: {type: boolean}
 SandboxView:
   type: object
   required: [id, name, status, createdAt, updatedAt, containerStatus, keepAlive, busy, connected, hasCodeServer, hasAcp]
@@ -57,26 +41,6 @@ SandboxCleanupResult:
     stopped: {type: integer, minimum: 0}
     skipped: {type: integer, minimum: 0}
     failed: {type: integer, minimum: 0}
-SandboxClipboardState:
-  type: object
-  required: [generation, revision, owned]
-  properties:
-    generation: {type: string}
-    revision: {type: integer, minimum: 0}
-    owned: {type: boolean}
-SandboxDesktopStatus:
-  type: object
-  required: [mode, shellReady, agentActive, holder, apps]
-  properties:
-    mode: {type: string, description: Current bundle mode such as desktop or browser.}
-    shellReady: {type: boolean}
-    agentActive: {type: boolean}
-    holder: {type: string, description: Current desktop controller such as user or agent.}
-    expiresAt: {type: string}
-    fallbackReason: {type: string}
-    apps:
-      type: array
-      items: {type: string}
 SandboxLogView:
   type: object
   required: [content, live, found]

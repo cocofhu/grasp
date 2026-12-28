@@ -252,6 +252,7 @@ export interface ChatMessageMetadata {
 export type ArtifactKind = 'markdown' | 'json' | 'yaml' | 'html' | 'image' | 'text' | 'video' | 'audio' | 'pdf' | 'file'
 
 export interface ArtifactAttachment {
+  deliveryId?: string
   artifactId: string
   revision: number
   name: string
@@ -262,6 +263,10 @@ export interface ArtifactAttachment {
 }
 
 export interface Artifact {
+  local?: boolean
+  shared?: boolean
+  referenced?: boolean
+  ref?: string
   id: string
   name: string
   kind: ArtifactKind
@@ -275,7 +280,7 @@ export interface Artifact {
   updatedAt?: string
   /** Content revision used for conditional writes. */
   etag?: string
-  /** Same-name write_artifact overwrite count (1 on first write). */
+  /** Same-name register_artifact overwrite count (1 on first write). */
   revision?: number
   /** Omitted in session/inbox list responses; load via GET /api/artifacts/:id/content. */
   content?: string

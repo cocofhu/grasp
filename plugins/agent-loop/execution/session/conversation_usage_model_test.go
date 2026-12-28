@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 // Usage the coding tool names keeps its model. Codex reports "default"; that

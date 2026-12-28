@@ -11,13 +11,13 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_preview": {
-        "label": "App preview",
-        "desc": "Run an app in the sandbox and inspect page elements."
+      "list_handoff_targets": {
+        "label": "Find handoff targets",
+        "desc": "List titles, session IDs and availability of your other eligible chats in this project."
       },
       "agent_handoff": {
         "label": "Hand off a task",
-        "desc": "Start another agent in a new chat. Stop it at any time."
+        "desc": "Queue a task in one of your other chats in this project or start a new chat by agent name. Sharing versions also requires Share artifacts."
       }
     }
   }

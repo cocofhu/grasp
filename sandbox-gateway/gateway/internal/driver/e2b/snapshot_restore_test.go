@@ -1,10 +1,11 @@
 package e2b
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
+
 	"testing"
 
 	"sandbox-gateway/internal/driver"
@@ -336,7 +337,7 @@ func TestSnapshotRestoreCancellationKeepsUnknownAllocationUntilReconciled(t *tes
 	if err := d.Destroy(t.Context(), h.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(d.statePath(h.ID)); !os.IsNotExist(err) {
+	if err := d.journalExists(t.Context(), h.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("completed cleanup retained its journal: %v", err)
 	}
 	if status, err := d.Status(t.Context(), h.ID); err != nil || status != driver.StatusNotFound {

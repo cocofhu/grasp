@@ -41,12 +41,18 @@ func TestOpenResidentsUsesInstallationSettings(t *testing.T) {
 	if gateway.HomeBaseDir != before {
 		t.Fatal("registration changed process defaults before startup")
 	}
+	if out.SSHSessions() != nil {
+		t.Fatal("SSH sessions available before opening residents")
+	}
 	out.ConfigureGateway()
 	if gateway.HomeBaseDir != root {
 		t.Fatal("sandbox work directory was not installed")
 	}
 	client := &gateway.GatewayClient{}
 	service := out.OpenResidents(client, "test")
+	if out.SSHSessions() != service {
+		t.Fatal("SSH sessions do not use the reconciled service")
+	}
 	if service.MaxSandboxes() != 4 || service.IdleTTL() != 17*time.Minute {
 		t.Fatalf("resident policy: max=%d, idle=%v", service.MaxSandboxes(), service.IdleTTL())
 	}

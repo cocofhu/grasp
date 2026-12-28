@@ -7,6 +7,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 // SessionStores carries the installed owners' handles for one project.
@@ -18,4 +19,5 @@ type SessionStores struct {
 	Queues       *turnqueue.PendingStore
 	Turns        *turnqueue.ExecutionRecords
 	Residents    sandboxrecords.ExecutionResidents
+	Usage        usageinput.Reporter
 }

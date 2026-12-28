@@ -1,27 +1,17 @@
 package mcp
 
-import previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-
-type PreviewMode = previewtypes.PreviewMode
-
-const (
-	PreviewModeUnset  = previewtypes.PreviewModeUnset
-	PreviewModeDirect = previewtypes.PreviewModeDirect
-	PreviewModeVNC    = previewtypes.PreviewModeVNC
-)
-
 // toolName identifies the built-in tools recognized by MCP dispatch and logging.
 //
 //grasp:enum
 type toolName string
 
 const (
-	toolNameReadArtifact        toolName = "read_artifact"
-	toolNameWriteArtifact       toolName = "write_artifact"
-	toolNameListArtifacts       toolName = "list_artifacts"
-	toolNameGetHistory          toolName = "get_history"
-	toolNameReadReference       toolName = "read_reference"
-	toolNameUploadImageArtifact toolName = "upload_image_artifact"
+	toolNameGetArtifact      toolName = "get_artifact"
+	toolNameRegisterArtifact toolName = "register_artifact"
+	toolNameListArtifacts    toolName = "list_artifacts"
+	toolNameGetHistory       toolName = "get_history"
+	toolNameReadReference    toolName = "read_reference"
+	toolNameSendArtifact     toolName = "send_artifact"
 )
 
 // auditScalarArg identifies a scalar allowed in an audit summary.
@@ -30,6 +20,7 @@ const (
 type auditScalarArg string
 
 const (
+	auditScalarArgID      auditScalarArg = "artifact_id"
 	auditScalarArgName    auditScalarArg = "name"
 	auditScalarArgStatus  auditScalarArg = "status"
 	auditScalarArgError   auditScalarArg = "error"
@@ -37,17 +28,6 @@ const (
 	auditScalarArgPort    auditScalarArg = "port"
 	auditScalarArgLabel   auditScalarArg = "label"
 	auditScalarArgRef     auditScalarArg = "ref"
-)
-
-// historyArg identifies a field accepted when reading history or a reference.
-//
-//grasp:enum
-type historyArg string
-
-const (
-	historyArgView   historyArg = "view"
-	historyArgCursor historyArg = "cursor"
-	historyArgLimit  historyArg = "limit"
 )
 
 // rpcMethod identifies requests and notifications handled by the MCP JSON-RPC endpoint.

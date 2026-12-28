@@ -14,7 +14,9 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
+	ToolSpecListHandoffTargets         = catalog.Key("tool_spec.list_handoff_targets")
 	ToolSpecAgentHandoff               = catalog.Key("tool_spec.agent_handoff")
+	ToolSpecAgentHandoffTaskOnly       = catalog.Key("tool_spec.agent_handoff_task_only")
 	CommandAttachments                 = catalog.Key("command.attachments").WithCode(string(agentloopcodes.CommandHasAttachments))
 	CommandSkill                       = catalog.Key("command.skill")
 	CommandSkillRequired               = catalog.Key("command.skill_required").WithCode(string(agentloopcodes.SkillRequired))
@@ -52,9 +54,6 @@ var (
 	ConversationTurnLabel              = catalog.Key("conversation.turn_label")
 	ConversationTurnStatus             = catalog.Key("conversation.turn_status")
 	StatusSandboxGone                  = catalog.Key("status.sandbox_gone")
+	StatusWorkerLost                   = catalog.Key("status.worker_lost")
 	StatusTurnStopped                  = catalog.Key("status.turn_stopped")
-	ToolSpecSetPreview                 = catalog.Key("tool_spec.set_preview")
-	ToolSpecSetPreviewLabel            = catalog.Key("tool_spec.set_preview_label")
-	ToolSpecSetPreviewPort             = catalog.Key("tool_spec.set_preview_port")
-	ToolSpecSetPreviewURL              = catalog.Key("tool_spec.set_preview_url")
 )

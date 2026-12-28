@@ -15,14 +15,12 @@ import (
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 )
-
-const conversationEmbedUserKey = "conversation_embed_user"
 
 // sessionUser returns the signed-in username, or writes 401. Without auth the
 // caller is "anonymous".
@@ -38,15 +36,34 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
+// ConversationUser shares the authenticated user lookup with conversation routes.
+func (h *Handlers) ConversationUser() func(*gin.Context) (string, bool) {
+	return h.conversationReady
+}
+
 func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 	if h.Conversation == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
 		return "", false
 	}
-	if user := c.GetString(conversationEmbedUserKey); user != "" {
+	if user := c.GetString(mount.DrawerUserKey); user != "" {
 		return user, true
 	}
 	return h.sessionUser(c)
+}
+
+// OwnedSession resolves a session in the authenticated user's scope.
+func (h *Handlers) OwnedSession(c *gin.Context, id string) (conversationapi.SessionRecord, bool) {
+	user, ok := h.conversationReady(c)
+	if !ok {
+		return conversationapi.SessionRecord{}, false
+	}
+	session, err := h.Conversation.SessionRecord(id, user)
+	if err != nil {
+		writeError(c, err)
+		return conversationapi.SessionRecord{}, false
+	}
+	return session, true
 }
 
 // ListConversations handles GET /api/conversations?status=active.
@@ -128,17 +145,18 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 		return
 	}
 	artifacts := []attachments.Artifact{}
-	if h.Arts != nil {
-		artifacts, err = h.Arts.BySession(c.Request.Context(), sessionID)
+	if h.SessionArtifacts != nil {
+		artifacts, err = h.SessionArtifacts.ReadableArtifacts(c.Request.Context(), sessionID)
 		if err != nil {
 			writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
 			return
 		}
 	}
-	var preview *mcp.PreviewPort
+	var preview *previewtypes.PreviewPort
 	if sb.Running && sb.SessionID == sessionID {
 		preview = h.activePreview(sessionID)
 	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
 
@@ -262,19 +280,6 @@ func (h *Handlers) GetConversationEnv(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// ResolveReferenceSearch provides the authenticated subject and scoped reader.
-func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error)) {
-	user, ok := h.conversationReady(c)
-	if !ok {
-		return "", nil, nil
-	}
-	if h.ConversationRefs == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
-		return "", nil, nil
-	}
-	return user, h.ConversationRefs, writeError
-}
-
 // StartConversationTurn handles POST /api/conversations/:id/turns.
 func (h *Handlers) StartConversationTurn(c *gin.Context) {
 	user, ok := h.conversationReady(c)
@@ -286,6 +291,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
+	body.Embedded = c.GetString(mount.DrawerUserKey) != ""
 	if !validClientMessageID(body.ClientMessageID) {
 		writeError(c, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return
@@ -305,7 +311,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusAccepted, result)
 }
 
 // CancelConversationTurn handles POST /api/conversations/:id/turns/cancel.
@@ -314,11 +320,17 @@ func (h *Handlers) CancelConversationTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Conversation.Cancel(c.Param("id"), user); err != nil {
+	var input conversationopsapi.CancelInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		writeError(c, errInvalidRequestBody)
+		return
+	}
+	result, err := h.Conversation.Cancel(c.Request.Context(), c.Param("id"), user, input)
+	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, conversationopsapi.QueueAcknowledged{OK: true})
+	c.JSON(http.StatusOK, result)
 }
 
 // RemoveConversationQueued handles DELETE /api/conversations/:id/queue/:turnId.
@@ -377,7 +389,7 @@ const conversationWriteWait = 5 * time.Second
 //	{"type":"session","event":"queue_state|turn_begin|phase|status|turn_done|error",…}
 //	{"type":"acp","data":<raw ACP frame>}
 //
-// Client frames: {"type":"cancel"}. Turns start via POST …/turns and keep
+// Client frames: {"type":"cancel","turnId":"…","controlId":"…"}. Turns start via POST …/turns and keep
 // running when the socket drops. Only a matching streamId lets after skip frames.
 // A ping/pong heartbeat closes a half-open socket so the page reconnects
 // and replays from the last seq.
@@ -408,7 +420,9 @@ func (h *Handlers) serveConversationChat(c *gin.Context, user string, socketUpgr
 	chatsocket.Socket{
 		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
 		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
-		Write: writeChatJSON, Cancel: func(string) error { return h.Conversation.Cancel(id, user) },
+		Write: writeChatJSON, Cancel: func(input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error) {
+			return h.Conversation.Cancel(c.Request.Context(), id, user, input)
+		},
 	}.Serve(c)
 }
 

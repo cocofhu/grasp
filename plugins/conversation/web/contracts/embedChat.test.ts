@@ -6,7 +6,6 @@ import {
   clearAllEmbedSessions,
   clearEmbedSession,
   directPreviewEmbedUrl,
-  directPreviewReachableUrl,
   loadEmbedSession,
   parseEmbedPickMessage,
   parseEmbedThemeFromHash,
@@ -43,9 +42,8 @@ describe('embedChat', () => {
     expect(directPreviewEmbedUrl('http://10.0.0.5:18080/x', t, 'dark', 'zh-CN')).toBe(
       'http://10.0.0.5:18080/x#__grasp_embed&sessionId=r&ticket=a+b&theme=dark&lang=zh-CN',
     )
-    expect(directPreviewReachableUrl('http://127.0.0.1:18081/', '21.130.250.101')).toBe('http://21.130.250.101:18081/')
-    expect(directPreviewReachableUrl('http://127.0.0.1:18081/', 'localhost')).toBe('http://127.0.0.1:18081/')
-    expect(directPreviewReachableUrl('http://10.0.0.5:18081/', '21.130.250.101')).toBe('http://10.0.0.5:18081/')
+    const direct = 'https://p-ticket.apps.test:8443/shop/a%2Fb?tag=a%2Bb&tag=x+y&empty='
+    expect(directPreviewEmbedUrl(direct, t, 'light')).toBe(`${direct}#__grasp_embed&sessionId=r&ticket=a+b&theme=light`)
   })
 
   it('reads the host theme from the fragment and from messages', () => {

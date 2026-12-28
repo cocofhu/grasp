@@ -3,6 +3,9 @@ package daemon
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -12,28 +15,32 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/desktop"
+
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 )
 
 func TestRuntimePrivateAPI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	guest := link.Agent{Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text()}
+	guest := link.Agent{Generation: "current", Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text()}
 	var reg link.Registry
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != link.RuntimePath || r.Header.Get(link.InstanceHeader) != guest.Instance {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != link.RegistrationPath || r.Header.Get(link.InstanceHeader) != guest.Instance {
 			http.Error(w, "denied", 401)
 			return
 		}
-		reg.Serve(w, r, guest.Binding())
+		linktest.Register(&reg, w, r, guest.Binding())
 	}))
 	defer srv.Close()
+	guest.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
 	defer reg.Close()
 	done := make(chan error, 1)
 	dir := t.TempDir()
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.URL.Path) })
 	go func() {
-		done <- run(ctx, api, guest, []string{srv.URL}, func() (bool, string) { return true, "chat" }, dir)
+		done <- run(ctx, api, guest, "wss"+srv.URL[5:]+link.RegistrationPath, func() (bool, string) { return true, "chat" }, dir)
 	}()
 	for !reg.Connected(guest.Binding()) {
 		select {
@@ -45,7 +52,7 @@ func TestRuntimePrivateAPI(t *testing.T) {
 		}
 	}
 	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return reg.Request(ctx, guest.Binding(), link.Target{Service: link.Session})
+		return linktest.Request(ctx, &reg, guest.Binding(), link.Target{Service: link.Session})
 	}}}
 	resp, err := client.Get("http://api.invalid/chats")
 	if err != nil {
@@ -56,7 +63,7 @@ func TestRuntimePrivateAPI(t *testing.T) {
 	if err != nil || string(body) != "/chats" {
 		t.Fatal("missing response", err)
 	}
-	conn, err := reg.Request(ctx, guest.Binding(), link.Target{Service: link.Activity})
+	conn, err := linktest.Request(ctx, &reg, guest.Binding(), link.Target{Service: link.Activity})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,12 +133,12 @@ func TestEditorSocket(t *testing.T) {
 }
 
 func TestNoPartialRegistration(t *testing.T) {
-	t.Setenv(link.RuntimeKeyEnv, "short")
-	t.Setenv(link.RuntimeInstanceEnv, "guest")
+	t.Setenv(link.RunnerKeyEnv, "short")
+	t.Setenv(link.InstanceEnv, "guest")
 	if err := Run(http.NotFoundHandler(), nil); err == nil {
 		t.Fatal("accepted partial registration")
 	}
-	if _, ok := os.LookupEnv(link.RuntimeKeyEnv); ok {
+	if _, ok := os.LookupEnv(link.RunnerKeyEnv); ok {
 		t.Fatal("credential remains in child environment")
 	}
 }
@@ -163,5 +170,59 @@ printf '%s\n%s\n' "$PWD" "$last" > "$EDITOR_TEST_REPORT"
 	got, err := os.ReadFile(report)
 	if err != nil || string(got) != filepath.Dir(socket)+"\n"+workspace+"\n" {
 		t.Fatalf("editor cwd and workspace = %q, err=%v", got, err)
+	}
+}
+
+func TestActivityProtectsUserControl(t *testing.T) {
+	now := time.Now()
+	paths := desktop.Paths{RunDir: t.TempDir()}
+	store := desktop.NewControlStore(paths, func() time.Time { return now })
+	rt := runtime{control: store, activity: func() (bool, string) { return true, "background" }}
+	check := func(want byte) {
+		t.Helper()
+		if got := rt.activityStatus(); got != want {
+			t.Fatalf("activity=%d want %d", got, want)
+		}
+	}
+	check(link.ActivityBackground)
+	for _, client := range []string{"a", "b"} {
+		if _, err := store.Set(desktop.HolderUser, client); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(link.ActivityInteraction)
+	if _, err := store.Set(desktop.HolderAgent, "a"); err != nil {
+		t.Fatal(err)
+	}
+	check(link.ActivityInteraction)
+	now = now.Add(desktop.ControlTTL)
+	check(link.ActivityBackground)
+}
+
+func TestTerminalActivityEndsWithLastStream(t *testing.T) {
+	if _, err := os.Stat("/usr/sbin/sshd"); errors.Is(err, os.ErrNotExist) {
+		t.Skip("terminal service requires sshd")
+	}
+	rt := runtime{activity: func() (bool, string) { return false, "" }}
+	open := func(target link.Service) func() {
+		t.Helper()
+		_, end, err := rt.open(t.Context(), link.Target{Service: target})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return end
+	}
+	open(link.SSH)
+	if rt.activityStatus() != link.ActivityIdle {
+		t.Fatal("internal SSH counted as a terminal")
+	}
+	a, b := open(link.Terminal), open(link.Terminal)
+	a()
+	if rt.activityStatus() != link.ActivityInteraction {
+		t.Fatal("missed second terminal")
+	}
+	b()
+	if rt.activityStatus() != link.ActivityIdle {
+		t.Fatal("closed terminal retained the workspace")
 	}
 }

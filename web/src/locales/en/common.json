@@ -122,6 +122,8 @@
     },
     "htmlPreview": {
       "title": "Web preview",
+      "inspect": "Pick to annotate",
+      "cancelInspect": "Cancel annotation",
       "desktop": "Desktop",
       "mobile": "Mobile",
       "mobileWidth": "Mobile · 390px wide",

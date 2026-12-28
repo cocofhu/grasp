@@ -10,7 +10,7 @@ import (
 // transcript data never travel with the project allocation itself.
 type ChatBinding struct {
 	ID, ProjectID, SpaceID, UserID, WorkDir, AgentName         string
-	ChatID, ToolToken                                          string
+	ChatID                                                     string
 	SandboxID                                                  uint
 	ChatVersion                                                uint64
 	Closing                                                    bool

@@ -1,32 +1,94 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
+	"strconv"
 	"sync"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // eventLog 线程安全的事件日志追加缓冲。
 // 记录所有广播给前端的 op:event 载荷，刷新页面后一次性下发供前端重放；不做条数截断，保留完整会话上下文。
 type eventLog struct {
 	mu      sync.Mutex
-	entries []json.RawMessage
+	entries []logEntry
+	// Index the same immutable envelopes by operation within this chat.
+	turns   map[string]*turnLog
+	pending int
+}
+
+type logEntry struct {
+	op  string
+	raw json.RawMessage
+}
+
+type turnLog struct {
+	terminal int
+	replyID  string
+	last     int
+	frames   []json.RawMessage
 }
 
 // append 追加一条事件（已序列化的 JSON）。
-func (l *eventLog) append(raw json.RawMessage) {
+func (l *eventLog) append(raw json.RawMessage, op string) json.RawMessage {
 	if len(raw) == 0 {
-		return
+		return nil
 	}
 	l.mu.Lock()
-	l.entries = append(l.entries, raw)
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+	if link.IsTurnOperation(op) {
+		if l.turns == nil {
+			l.turns = make(map[string]*turnLog)
+		}
+		turn := l.turns[op]
+		if turn == nil {
+			turn = &turnLog{}
+			l.turns[op] = turn
+		}
+		// The source assigns positions before the first broadcast. The
+		// receipt and live readers share this exact immutable envelope.
+		turn.last++
+		body := bytes.Clone(raw[:len(raw)-1])
+		body = append(body, `,"turnSeq":`...)
+		body = strconv.AppendInt(body, int64(turn.last), 10)
+		raw = append(body, '}')
+		if turn.replyID != "" {
+			// Late notifications cannot recreate a released result.
+			return raw
+		}
+		turn.frames = append(turn.frames, raw)
+		if turn.terminal == 0 && isCompletion(raw) {
+			turn.terminal = turn.last
+			l.pending++
+		}
+	}
+	l.entries = append(l.entries, logEntry{op, raw})
+	return raw
+}
+
+// A cursor beyond this operation cannot authenticate an empty suffix.
+func (l *eventLog) suffix(id string, after int) ([]json.RawMessage, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	turn := l.turns[id]
+	if turn == nil {
+		return nil, after == 0
+	}
+	if turn.replyID != "" || after < 0 || after > turn.last {
+		return nil, false
+	}
+	return turn.frames[after:turn.last:turn.last], true
 }
 
 // snapshot 返回当前所有事件的副本（按时间顺序）。
 func (l *eventLog) snapshot() []json.RawMessage {
 	l.mu.Lock()
 	cp := make([]json.RawMessage, len(l.entries))
-	copy(cp, l.entries)
+	for i, entry := range l.entries {
+		cp[i] = entry.raw
+	}
 	l.mu.Unlock()
 	return cp
 }
@@ -35,6 +97,12 @@ func (l *eventLog) snapshot() []json.RawMessage {
 func (l *eventLog) clear() {
 	l.mu.Lock()
 	l.entries = nil
+	// A provider reset is not a delivery receipt.
+	for id, turn := range l.turns {
+		if turn.terminal == 0 {
+			delete(l.turns, id)
+		}
+	}
 	l.mu.Unlock()
 }
 
@@ -113,11 +181,4 @@ func isPromptBegin(raw json.RawMessage) bool {
 		Data struct{ Type string }
 	}
 	return json.Unmarshal(raw, &frame) == nil && frame.Data.Type == "prompt_begin"
-}
-
-func isEventBroadcast(payload []byte) bool {
-	var frame struct {
-		Op string `json:"op"`
-	}
-	return json.Unmarshal(payload, &frame) == nil && frame.Op == "event"
 }

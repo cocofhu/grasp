@@ -323,20 +323,19 @@
         "lints": "Check lints",
         "task": "Subtask",
         "grasp": {
-          "write_artifact": "Write artifact",
-          "read_artifact": "Read artifact",
+          "register_artifact": "Register artifact",
+          "get_artifact": "Get artifact",
           "list_artifacts": "List artifacts",
-          "upload_image_artifact": "Upload image",
-          "upload_file_artifact": "Upload files",
-          "send_file": "Send files",
           "send_artifact": "Send artifacts",
-          "set_artifact_preview": "Pin preview",
+          "share_artifact": "Share artifact",
+          "pin_artifact": "Pin artifact",
           "set_preview": "Register preview",
           "ask_question": "Ask you",
           "ask_form": "Ask for a form",
           "get_history": "Read history",
           "read_reference": "Read references",
           "workspace_create": "Create a workspace",
+          "list_handoff_targets": "Find handoff targets",
           "agent_handoff": "Hand off a task"
         }
       },
@@ -372,6 +371,7 @@
     },
     "appPreview": {
       "loading": "Loading preview…",
+      "noRegistration": "No app preview has been registered.",
       "noPorts": "The Agent's sandbox has not started yet; no desktop to watch",
       "loadFailed": "Failed to load the preview. Retry available.",
       "sandboxRecycled": "Sandbox recycled; preview unavailable",
@@ -565,6 +565,17 @@
         "logs": "Open sandbox",
         "edit": "Edit repository",
         "editRepo": "Edit {name}"
+      },
+      "review": {
+        "title": "Check the external action",
+        "send": "Send",
+        "publish": "Publish",
+        "handoff": "Task handoff",
+        "write": "External write",
+        "reason": "The action was sent, but no success or failure receipt was found. Check the result in the external service.",
+        "effect": "Messages on hold: {n}. Continue runs them in order. Cancel removes only these messages. Neither choice repeats or undoes the action.",
+        "continue": "Continue chat",
+        "cancel": "Cancel held messages"
       },
       "chat": {
         "loadingHistory": "Loading messages…",

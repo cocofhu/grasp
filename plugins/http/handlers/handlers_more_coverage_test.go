@@ -47,7 +47,7 @@ func TestArtifactContentReturnsETag(t *testing.T) {
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "chat-et")
 	content := `{"summary":"x"}`
-	if _, err := hn.h.Arts.Save(context.Background(), "chat-et", "report.md", "json", content); err != nil {
+	if _, err := hn.artifacts.Save(context.Background(), "chat-et", "report.md", "json", content); err != nil {
 		t.Fatal(err)
 	}
 	var art artifactschema.Artifact
@@ -70,10 +70,10 @@ func TestArtifactVersionListAndContent(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
 	seedArtifactOwner(t, hn.db, "chat-ver")
-	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":1}`); err != nil {
+	if _, err := hn.artifacts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hn.h.Arts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":2}`); err != nil {
+	if _, err := hn.artifacts.Save(context.Background(), "chat-ver", "report.md", "json", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
 	var art artifactschema.Artifact

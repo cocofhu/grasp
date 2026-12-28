@@ -119,7 +119,7 @@ func TestLateAllocationChecksGatewayOwnership(t *testing.T) {
 				}
 				return nil
 			}
-			svc.startProject(row)
+			svc.startProject(row, "")
 			guests, err := svc.Manager().ListManaged(t.Context())
 			if err != nil || id == "" || (adopted && (len(guests) != 1 || guests[0].ID != id)) || (!adopted && len(guests) != 0) {
 				t.Fatalf("late create %q, adopted=%v, guests=%v, err=%v", id, adopted, guests, err)

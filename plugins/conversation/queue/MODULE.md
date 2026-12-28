@@ -4,17 +4,29 @@
 
 Conversation and sessions.
 
+## Active turn replay
+
+[CommitDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner checkpoints external actions before staging the projected envelope in Redis under the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
+
+The live reader applies the same committed envelope that subscribers and the next owner receive. A retry at the same position returns the first commit. A later copy of the same external receipt advances the position with an empty session update, preserving the original tool result.
+
+[TurnPrefix](deltas.go) returns that contiguous position and its original envelopes for local reconstruction. It does not publish to existing viewers. The chat WebSocket still uses `streamId` and `after` with the session-wide `seq`, which also orders control and file events. Each managed ACP frame includes `userMsgId` and `turnSeq`. A busy queue snapshot identifies the active turn and its last confirmed position. Neither cursor acknowledges terminal storage or browser rendering.
+
 ## Responsibilities
 
-Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and short-lived edit requests. The queue invokes delivery callbacks supplied by the chat application.
+Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and worker edit requests. The queue invokes delivery callbacks supplied by the chat application.
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A transient write failure leaves the previous queue visible. A lost fence retires the stale local snapshot. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
 PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
 
-The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
+The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The writer stages the new input and FIFO payloads before acquiring SQL locks. The admission guard saves the queued user row in the same transaction as the FIFO and the receipt. Unexpected row counts abort the edit.
 
 Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
+
+The [action review](action_review.go) uses the existing execution row for one tenant and session. A live claim can checkpoint delivered calls and their first result. Retirement releases capacity and atomically retains the unresolved call IDs, kinds and ordered waiter IDs. A nonempty review ID excludes that head from recovery and prevents admission, reorder, withdrawal and activation. A decision locks the same FIFO, compares the retired turn ID and checks every unstarted waiter before clearing the hold. Cancellation removes the corresponding inputs transactionally and keeps submission receipts. The execution row remains available for the next epoch.
+
+The [action checkpoint](action_state.go) can contain multiple full receipts. The unsized `action_state` string maps to PostgreSQL `text` and MySQL `longtext`. Even individually small receipts can exceed the 65,535-byte MySQL `text` limit together. A failed write leaves the event unacknowledged. [Server database tests](action_capacity_test.go) compare each receipt after takeover and check the review and cleanup for both decisions.
 
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
@@ -59,6 +71,19 @@ The session, pending queue, and stream types expose the current turn state to th
 
 ## Invariants
 
+The [platform grant](platform_access.go) is embedded in the active
+`chat_executions` row. The current FIFO head supplies the Worker generation
+and dispatch state. Issuance checks both rows in FIFO lock order, including
+the claim, epoch and database clock. Only the digest, deadline and original
+binding are stored. The caller receives the bearer after commit.
+
+A live lease heartbeat extends an unexpired grant by five minutes. An
+expired lease blocks calls until another controller takes over the same
+operation with the same Worker. A new controller observes without issuing.
+A cancellation checkpoint or a terminal transcript write clears the digest
+and deadline in the same transaction. The retained binding bars reissue
+until the head leaves. A new turn starts with no grant.
+
 Only a matching steering claim can return an undelivered item to the queue. A failed release records non-delivery for recovery. Queue order and cancellation also cover pending releases.
 
 When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. A live worker finalizes its active turn. When clearing a queue before recovery, the owner can identify an active turn that never reached the Agent and settle it in the same transaction.
@@ -79,13 +104,15 @@ A terminal event ends the subscription. The socket writer drains through that ev
 
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
+[A stop](cancel.go) uses the tenant-scoped edit row as its receipt. Its key binds the session and control UUID. The row retains both original IDs, the observed activation and the decision until session deletion. A conflicting target is rejected. The primary key elects a single publisher and a conditional update admits delivery once before expiry. The worker checks the activation and turn again under the transition lock. An expired delivery stays rejected on retry. Only explicit close uses the worker edit that clears waiters.
+
 ## In-process state
 
 Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It checks active claims even when the only item is the running prompt, so a peer can append an input or close a session.
 
 A remote edit carries the operation, the active claim and IDs. An append also carries the transfer ID. On return, the sender retires the reservation before deleting its private S3 archive. Recovery retries deletion for expired transfers. Shared message objects live under a separate prefix.
 
-The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
+The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the user row, waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
 
 ## Tests
 

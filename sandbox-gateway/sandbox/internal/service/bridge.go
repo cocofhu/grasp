@@ -30,6 +30,10 @@ type PromptQueueEntry struct {
 // Bridge 聚合单个聊天会话的 ACP 会话、权限等待与 WebSocket 广播（应用服务层）。
 // 多个会话由 ChatManager 按 chat id 管理；default 会话即历史上的全局单例。
 type Bridge struct {
+	// Installed once before serving the private Worker socket. Its lifetime
+	// follows execution, independently of the current controller connection.
+	BeginPlatformTurn func(context.Context, string) func()
+
 	// 会话元数据（id 创建后不变；title 由 ChatManager 在 mu 下修改）
 	id        string
 	title     string
@@ -44,6 +48,9 @@ type Bridge struct {
 	agentCtx        context.Context
 	agentCancel     context.CancelFunc
 	agentGeneration uint64 // guarded by mu; scopes delayed exit notifications
+	// Native process whose discovery pipe expires before the next managed
+	// prompt. A new process can resume the chat on a fresh pipe.
+	platformGeneration uint64
 	// opened: an agent of this backend process started. Until one does,
 	// connects continue the session persisted by the previous process.
 	opened bool
@@ -119,8 +126,8 @@ type Bridge struct {
 
 	// 会话校验与入队串行，并与 Connect / watcher 清队列互斥；泵送由 turnMu 保证单 worker。
 	enqueueMu sync.Mutex
-	// Guarded by enqueueMu. True means accepted, false means an observer
-	// confirmed absence and closed admission for that durable operation.
+	// Guarded by enqueueMu. False fences a durable operation confirmed
+	// absent or removed from the queue before it could run.
 	admittedOps map[string]bool
 	execution   Operation
 

@@ -3,7 +3,7 @@ version: 1.0.0
 description: Authenticated agent tool transport.
 server: true
 exports: [mcp]
-requires: [preview-expose, identity]
+requires: [identity]
 imports: [agent, conversation]
 public: [host, api, api/preview, messages]
 shared:

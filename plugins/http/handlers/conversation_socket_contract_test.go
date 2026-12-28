@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,11 +20,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func TestM4ConversationSocketContract(t *testing.T) {
@@ -42,32 +43,16 @@ func TestM4ConversationSocketContract(t *testing.T) {
 	browserHeaders.Set("Cookie", (&http.Cookie{Name: "cf_session", Value: hn.cookie}).String())
 	wrongOrigin := browserHeaders.Clone()
 	wrongOrigin.Set("Origin", "https://unrelated.example")
-	newDrawerDialer := func(sessionID string) *websocket.Dialer {
-		token := strings.TrimPrefix(m4ConversationQueueBearer(t, hn, sessionID, session.UserID)["Authorization"], "Bearer ")
-		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-conversation-embed", token}}
-	}
 	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
-	drawer := newDrawerDialer(session.ID)
-	drawerHeaders := withOrigin.Clone()
-	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
-	for _, invalid := range []struct {
-		path, cacheControl string
-		headers            http.Header
-	}{
-		{browserURI + "/chat", "", browserHeaders},
-		{drawerURI, "no-store", drawerHeaders},
-	} {
-		assertM4InvalidSocketNegotiation(t, server, invalid.path, invalid.cacheControl, invalid.headers)
-	}
+	assertM4InvalidSocketNegotiation(t, server, browserURI+"/chat", "", browserHeaders)
 	for _, denied := range []m4ConversationSocketDenial{
 		{"browser_anonymous", browserURI + "/chat", "authentication_required", "", plain, withOrigin, 401},
 		{"browser_origin", browserURI + "/chat", "cross_origin_session_request", "", plain, wrongOrigin, 403},
 		{"browser_owner", "/api/conversations/wrong-owner/chat", "session_not_found", "", plain, browserHeaders, 404},
-		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
-		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
 	} {
 		assertM4ConversationSocketDenial(t, server.URL, denied)
 	}
+	drawer := checkM4DrawerHandshake(t, hn, server, drawerURI, session.ID, session.UserID)
 	connect := func(dialer *websocket.Dialer, path string, headers http.Header, protocol string) *websocket.Conn {
 		t.Helper()
 		conn, response, err := dialer.DialContext(t.Context(), wsURL(server.URL, path), headers)
@@ -117,13 +102,15 @@ func TestM4ConversationSocketContract(t *testing.T) {
 		t.Fatalf("wrong head and replay: %+v and %+v", current, later)
 	}
 
-	embedded := connect(drawer, drawerURI+"?after=invalid", withOrigin, "grasp-conversation-embed")
-	embeddedHead := readM4ConversationSocketFrame(t, embedded)
-	embeddedTurn := readM4ConversationSocketACP(t, embedded)
-	if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
-		t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
+	if drawer != nil {
+		embedded := connect(drawer, drawerURI+"?after=invalid", withOrigin, "grasp-conversation-embed")
+		embeddedHead := readM4ConversationSocketFrame(t, embedded)
+		embeddedTurn := readM4ConversationSocketACP(t, embedded)
+		if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
+			t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
+		}
+		assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx, userMsgID)
 	}
-	assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx)
 	assertCorrelatedConversationQueue(t, hn, reconnected, session.ID)
 
 	// Only the requester should reconnect. The original turn and both
@@ -132,6 +119,48 @@ func TestM4ConversationSocketContract(t *testing.T) {
 	assertM4ConversationCancelRetry(t, reconnected, userMsgID, func() *websocket.Conn {
 		return connect(plain, browserURI+"/chat", browserHeaders, "")
 	})
+}
+
+func assertEmbedSocketAbsent(t *testing.T, server *httptest.Server, path string) {
+	t.Helper()
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), wsURL(server.URL, path), http.Header{"Origin": {server.URL}})
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !errors.Is(err, websocket.ErrBadHandshake) || response == nil || response.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected unmounted %s, response=%v err=%v", path, response, err)
+	}
+	body, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if err != nil || string(body) != "not found: "+path {
+		t.Fatalf("expected router 404 for %s, body=%q err=%v", path, body, err)
+	}
+}
+
+func checkM4DrawerHandshake(t *testing.T, hn *harness, server *httptest.Server, drawerURI, id, user string) *websocket.Dialer {
+	t.Helper()
+	if !embedSelected() {
+		assertEmbedSocketAbsent(t, server, drawerURI)
+		return nil
+	}
+	newDrawerDialer := func(sessionID string) *websocket.Dialer {
+		token := strings.TrimPrefix(m4ConversationQueueBearer(t, hn, sessionID, user)["Authorization"], "Bearer ")
+		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-conversation-embed", token}}
+	}
+	withOrigin := http.Header{"Origin": {server.URL}}
+	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	drawer := newDrawerDialer(id)
+	drawerHeaders := withOrigin.Clone()
+	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
+	assertM4InvalidSocketNegotiation(t, server, drawerURI, "no-store", drawerHeaders)
+	for _, denied := range []m4ConversationSocketDenial{
+		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
+		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
+	} {
+		assertM4ConversationSocketDenial(t, server.URL, denied)
+	}
+	return drawer
 }
 
 func assertStaleConversationCursor(t *testing.T, stale *websocket.Conn, streamID string) {
@@ -148,7 +177,7 @@ func assertStaleConversationCursor(t *testing.T, stale *websocket.Conn, streamID
 func installM4ConversationStopFailure(t *testing.T, hn *harness) *atomic.Bool {
 	t.Helper()
 	var rejectStop atomic.Bool
-	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
+	if err := hn.db.Callback().Update().Before("gorm:update").Register("test:fail-cancel", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
 			_ = tx.AddError(errors.New("temporary queue write failure"))
 		}
@@ -160,31 +189,46 @@ func installM4ConversationStopFailure(t *testing.T, hn *harness) *atomic.Bool {
 
 func assertM4ConversationCancelRetry(t *testing.T, conn *websocket.Conn, userMsgID string, reconnect func() *websocket.Conn) {
 	t.Helper()
-	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
-		t.Fatal(err)
+	control := map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}
+	retry := conn
+	for attempt := range 2 {
+		if err := retry.WriteJSON(control); err != nil {
+			t.Fatal(err)
+		}
+		var closed *websocket.CloseError
+		for {
+			_, data, err := retry.ReadMessage()
+			if err == nil && attempt != 0 {
+				var replay struct{ Type string }
+				if json.Unmarshal(data, &replay) != nil || replay.Type == "cancel_ack" {
+					t.Fatalf("unexpected retry response: %s", data)
+				}
+				continue
+			}
+			if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
+				t.Fatalf("expected explicit cancel failure, got %v", err)
+			}
+			break
+		}
+		retry = reconnect()
+		head := readM4ConversationSocketFrame(t, retry)
+		if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
+			t.Fatalf("rejected cancellation changed queue: %+v", head)
+		}
 	}
-	_, _, err := conn.ReadMessage()
-	var closed *websocket.CloseError
-	if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
-		t.Fatalf("expected explicit cancel failure, got %v", err)
-	}
-	retry := reconnect()
-	head := readM4ConversationSocketFrame(t, retry)
-	if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
-		t.Fatalf("rejected cancellation changed queue: %+v", head)
-	}
+	// The original rejection is final. A new click can issue a new control.
 	assertM4ConversationBrowserCancel(t, retry, userMsgID)
 }
 
 func assertM4ConversationBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID string) {
 	t.Helper()
-	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	if err := conn.WriteJSON(map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}); err != nil {
 		t.Fatal(err)
 	}
 	for {
 		terminal := readM4ConversationSocketFrame(t, conn)
 		if terminal.Event == "turn_done" {
-			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != userMsgID {
+			if !terminal.Interrupted || terminal.Waiting != 2 || terminal.UserMsgID != userMsgID {
 				t.Fatalf("wrong browser terminal frame: %+v", terminal)
 			}
 			return
@@ -206,7 +250,7 @@ func assertCorrelatedConversationQueue(t *testing.T, hn *harness, conn *websocke
 	for _, key := range clientIDs {
 		w := hn.do(http.MethodPost, path, map[string]any{"clientMessageId": key, "text": "hold this turn"})
 		var accepted struct{ UserMsgID string }
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
+		if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
 			t.Fatalf("submit: %d %s", w.Code, w.Body)
 		}
 		ids = append(ids, accepted.UserMsgID)
@@ -231,7 +275,7 @@ func startM4ConversationSocketTurn(t *testing.T, hn *harness, first *websocket.C
 		t.Fatalf("invalid client message ID: %d %s", w.Code, w.Body)
 	}
 	w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn", "clientMessageId": clientMessageID})
-	if w.Code != http.StatusOK {
+	if w.Code != http.StatusAccepted {
 		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
 	}
 	var accepted struct{ UserMsgID string }
@@ -299,9 +343,9 @@ func assertM4ConversationSocketDenial(t *testing.T, serverURL string, denied m4C
 	t.Logf("CONVERSATION_SOCKET %s status=%d cache=%q body=%v", denied.name, denied.status, denied.cacheControl, value)
 }
 
-func assertM4ConversationDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, active context.Context) {
+func assertM4ConversationDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, active context.Context, userMsgID string) {
 	t.Helper()
-	if err := embedded.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	if err := embedded.WriteJSON(map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}); err != nil {
 		t.Fatal(err)
 	}
 	pongRead := errors.New("fixture received pong after reader processed cancel")
@@ -398,6 +442,6 @@ func seedSocketProject(t *testing.T, hn *harness) conversationschema.Conversatio
 	hn.fg.Seed(sandbox.Name)
 	session := conversationschema.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running}
 	seedM4HTTPRows(t, hn, &session, &conversationschema.Conversation{ID: "wrong-owner", UserID: "different-user", Status: sessionstate.Running})
-	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
+	t.Cleanup(func() { _, _ = hn.h.Conversation.Close(context.Background(), session.ID, session.UserID) })
 	return session
 }

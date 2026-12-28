@@ -1,0 +1,252 @@
+package ledgertest
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
+)
+
+// Fake keeps operation receipts and their event projections in memory.
+type Fake struct {
+	mu       sync.RWMutex
+	receipts map[string]memoryReceipt
+	nextID   uint
+}
+
+type memoryReceipt struct {
+	entry  usageinput.Report
+	events []api.Event
+	total  int64
+}
+
+// NewFake constructs an empty ledger for contract and caller tests.
+func NewFake() *Fake {
+	return &Fake{receipts: make(map[string]memoryReceipt)}
+}
+
+var (
+	_ api.Reader          = (*Fake)(nil)
+	_ usageinput.Reporter = (*Fake)(nil)
+)
+
+func (f *Fake) Report(_ context.Context, entry usageinput.Report) {
+	if entry.Usage != nil && entry.Usage.LedgerRecorded || entry.ID == "" && entry.Usage == nil && len(entry.ByModel) == 0 {
+		return
+	}
+	if entry.ID == "" {
+		entry.ID = rand.Text()
+	}
+	if entry.At.IsZero() {
+		entry.At = time.Now().UTC()
+	}
+	reportID := fmt.Sprintf("%x", sha256.Sum256([]byte(string(entry.Source)+"\x00"+entry.SessionID+"\x00"+entry.ID)))
+	events := projectEvents(entry, reportID)
+	var total int64
+	for _, event := range events {
+		total += event.Total()
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if old, ok := f.receipts[reportID]; ok {
+		reported, previouslyReported := len(events) > 0, len(old.events) > 0
+		upgrades := !previouslyReported && reported || old.entry.Partial && (!entry.Partial || total > old.total)
+		if !upgrades || previouslyReported && !reported {
+			return
+		}
+		// A replacement updates the measurement and its current snapshot.
+		metadata := old.entry
+		metadata.At, metadata.Partial, metadata.Status = entry.At, entry.Partial, entry.Status
+		entry = metadata
+	}
+	entry.Usage, entry.ByModel = nil, nil
+	for i := range events {
+		f.nextID++
+		events[i].ID = f.nextID
+	}
+	f.receipts[reportID] = memoryReceipt{entry: entry, events: events, total: total}
+}
+
+func projectEvents(entry usageinput.Report, reportID string) []api.Event {
+	buckets := make(tokens.TokenUsageByModel, len(entry.ByModel))
+	var covered tokens.TokenUsage
+	for key, bucket := range entry.ByModel {
+		part := bucket.AsTokenUsage()
+		if !part.Valid() {
+			return nil
+		}
+		buckets[key] = bucket
+		tokens.AddTokenUsage(&covered, &part)
+	}
+	if entry.Usage != nil {
+		usage := entry.Usage
+		if !usage.Valid() {
+			return nil
+		}
+		remainder := tokens.ModelTokenUsage{
+			InputTokens:      max(usage.InputTokens-covered.InputTokens, 0),
+			OutputTokens:     max(usage.OutputTokens-covered.OutputTokens, 0),
+			CacheReadTokens:  max(usage.CacheReadTokens-covered.CacheReadTokens, 0),
+			CacheWriteTokens: max(usage.CacheWriteTokens-covered.CacheWriteTokens, 0),
+			Source:           tokens.TokenUsageSourceUnknown,
+		}
+		if remainder.Total() > 0 {
+			buckets = tokens.AddTokenUsageByModel(buckets,
+				tokens.TokenUsageByModel{tokens.TokenUsageModelUnknown: remainder})
+		}
+	}
+	status := api.Status(entry.Status)
+	if status == api.StatusUnset {
+		status = api.StatusOK
+	}
+	base := api.Event{
+		ReportID: reportID, CreatedAt: entry.At, Source: api.Source(entry.Source), Phase: api.Phase(entry.Phase), Status: status,
+		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
+	}
+	events := make([]api.Event, 0, len(buckets))
+	for key, bucket := range buckets {
+		if bucket.Total() <= 0 {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if key == "" {
+			key = tokens.TokenUsageModelUnknown
+		}
+		event := base
+		event.ModelKey, event.ModelSource, event.ModelFilled = key, api.ModelSource(bucket.Source), bucket.Filled
+		event.InputTokens, event.OutputTokens = bucket.InputTokens, bucket.OutputTokens
+		event.CacheReadTokens, event.CacheWriteTokens = bucket.CacheReadTokens, bucket.CacheWriteTokens
+		events = append(events, event)
+	}
+	if len(events) == 0 && (entry.Usage != nil || len(entry.ByModel) > 0) {
+		base.ModelKey, base.ModelSource = tokens.TokenUsageModelUnknown, api.ModelSourceUnknown
+		events = append(events, base)
+	}
+	return events
+}
+
+func (f *Fake) snapshot() []memoryReceipt {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return slices.Collect(maps.Values(f.receipts))
+}
+
+func (f *Fake) Events(ctx context.Context, filter api.EventFilter, cursor api.EventCursor) ([]api.Event, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	events := make([]api.Event, 0)
+	for _, receipt := range f.snapshot() {
+		for _, event := range receipt.events {
+			if event.ID <= cursor.AfterID || filter.Since != nil && event.CreatedAt.Before(*filter.Since) ||
+				len(filter.Sources) > 0 && !slices.Contains(filter.Sources, event.Source) {
+				continue
+			}
+			events = append(events, event)
+		}
+	}
+	slices.SortFunc(events, func(a, b api.Event) int { return cmp.Compare(a.ID, b.ID) })
+	return events[:min(len(events), api.EventPageSize)], nil
+}
+
+func (f *Fake) Accounting(ctx context.Context, filter api.ReceiptFilter) (api.AccountingStatus, error) {
+	if err := ctx.Err(); err != nil {
+		return api.AccountingStatus{}, err
+	}
+	var out api.AccountingStatus
+	for _, receipt := range f.snapshot() {
+		if (len(receipt.events) == 0 || receipt.entry.Partial) && matchesReceipt(filter, receipt.entry) {
+			out.IncompleteTurns++
+		}
+	}
+	out.Incomplete = out.IncompleteTurns > 0
+	return out, nil
+}
+
+func matchesReceipt(f api.ReceiptFilter, e usageinput.Report) bool {
+	return (f.Since == nil || !e.At.Before(*f.Since)) &&
+		(f.Through == nil || !e.At.After(*f.Through)) &&
+		(len(f.Source) == 0 || api.Source(e.Source) == f.Source) &&
+		(f.SessionID == "" || e.SessionID == f.SessionID) &&
+		(f.Phase == api.PhaseUnset || api.Phase(e.Phase) == f.Phase) &&
+		(f.Status == api.StatusUnset || api.Status(e.Status) == f.Status)
+}
+
+func (f *Fake) PlatformTotals(ctx context.Context, since, through time.Time) (api.Totals, error) {
+	if err := ctx.Err(); err != nil {
+		return api.Totals{}, err
+	}
+	var out api.Totals
+	for _, receipt := range f.snapshot() {
+		for _, event := range receipt.events {
+			out.Reports++
+			out.Cumulative += event.Total()
+			if !event.CreatedAt.Before(since) && !event.CreatedAt.After(through) {
+				out.Today += event.Total()
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *Fake) SourceTotals(ctx context.Context) ([]api.SourceTotal, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sources := make(map[api.Source]int64)
+	for _, receipt := range f.snapshot() {
+		for _, event := range receipt.events {
+			sources[event.Source] += event.Total()
+		}
+	}
+	var out []api.SourceTotal
+	for _, source := range slices.Sorted(maps.Keys(sources)) {
+		out = append(out, api.SourceTotal{Source: source, Total: sources[source]})
+	}
+	return out, nil
+}
+
+func (f *Fake) SessionUsage(ctx context.Context, sessionID string) (api.UsageByModel, error) {
+	if err := ctx.Err(); err != nil {
+		return api.UsageByModel{}, err
+	}
+	var out api.UsageByModel
+	buckets := make(map[string]api.ModelUsage)
+	for _, receipt := range f.snapshot() {
+		if receipt.entry.Source == tokens.TokenLedgerSourceConversation && receipt.entry.SessionID == sessionID {
+			if len(receipt.events) > 0 {
+				out.Reported++
+			}
+			if len(receipt.events) == 0 || receipt.entry.Partial {
+				out.Incomplete++
+			}
+		}
+		for _, event := range receipt.events {
+			if event.Source != api.SourceConversation || event.SessionID != sessionID {
+				continue
+			}
+			bucket := buckets[event.ModelKey]
+			bucket.InputTokens += event.InputTokens
+			bucket.OutputTokens += event.OutputTokens
+			bucket.CacheReadTokens += event.CacheReadTokens
+			bucket.CacheWriteTokens += event.CacheWriteTokens
+			bucket.Filled = bucket.Filled || event.ModelFilled || event.ModelSource == api.ModelSourceBridge
+			buckets[event.ModelKey] = bucket
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(buckets)) {
+		out.Buckets = append(out.Buckets, api.ModelBucket{ModelKey: key, ModelUsage: buckets[key]})
+	}
+	return out, nil
+}

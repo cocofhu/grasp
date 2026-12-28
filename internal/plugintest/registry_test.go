@@ -32,7 +32,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "workspace-changes") {
 				t.Fatalf("%s: %v", tc.settings, err)
 			}
-			if !reflect.ValueOf(*runtime.bindings).IsZero() {
+			if !reflect.ValueOf(runtime.features.Bindings).IsZero() {
 				t.Fatal("partial outputs reached the host")
 			}
 			if err := h.Start(t.Context()); err == nil {
@@ -55,11 +55,11 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
 	h := Assemble(t, databasetest.TemporarySQLite(t))
 	files, hasFiles := h.Artifacts, h.Artifacts != nil
-	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.BindWorkspace == nil || files.Service == nil) {
+	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.Service == nil) {
 		t.Fatal("inconsistent artifact capability")
 	}
 	hooks, hasHooks := h.Changes, h.Changes != nil
-	if hasHooks != Selected("workspace-changes") || hasHooks && (hooks.Bind == nil || hooks.Archive == nil || hooks.Retire == nil || hooks.Reader == nil) {
+	if hasHooks != Selected("workspace-changes") || hasHooks && (hooks.Bind == nil || hooks.Archive == nil || hooks.Retire == nil) {
 		t.Fatal("inconsistent observers")
 	}
 	if (h.References != nil) != Selected("reference") {

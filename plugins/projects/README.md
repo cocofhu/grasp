@@ -13,7 +13,7 @@
 
 ## 修改与排查
 
-- 通过 [workspace_create](tools/tools.go) 新建工作区时需要显式授权。再次提交同一创建请求前，先查看各仓库已记录的检出结果。
+- [workspace_create](tools/tools.go) 通过 `Outputs.WorkspaceCreate` 接收调用。[工作区服务](workspaces/tool.go) 校验仓库选择并按源会话计算请求标识。`Outputs.Connect` 接入 [Agent Loop 的会话服务](../agent-loop/execution/session/workspace_tools.go)，由它复核令牌和授权，确定当前项目与源工作区。重试同一请求会返回已记录的检出结果。
 - 独立副本的创建与恢复从 [snapshot.go](workspaces/snapshot.go) 开始排查。检查原始检出来源和目标工作区的快照状态。
 - 需要查看用户界面上的文件差异时，转到[工作区改动插件](../workspace-changes/README.md)。
 

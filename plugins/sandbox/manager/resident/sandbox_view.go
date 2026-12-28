@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -29,7 +28,7 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 		return "", 0, "", err
 	}
 	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", 0, "", fmt.Errorf("runner unavailable")
+		return "", 0, "", fmt.Errorf("gateway unavailable")
 	}
 	addr, err := s.mgr.EndpointAddr(ctx, row.Name, "session")
 	if err != nil {
@@ -54,75 +53,13 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatM
 	return gateway.GetChatModelSettings(ctx, host, port, password)
 }
 
-// IDEUpstream uses the adapter returned by the current attach or restore.
-func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
-	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", errors.New("runner unavailable")
-	}
-	sb, _, err := s.EnsureRunning(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if sb.IDEAddress == "" {
-		return "", errors.New("sandbox has no IDE endpoint")
-	}
-	return sb.IDEAddress, nil
-}
-
-// resumeForAccess restores the project for an explicit terminal or preview request.
+// resumeForAccess restores the project for an explicit access by name.
 func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil
 	}
 	_, _, err := s.ensureObserved(ctx, row)
 	return err
-}
-
-// DialSSH opens a root SSH client to sandbox id for the SSH gateway and holds
-// it against idle reclaim until release is called. Like the web terminal it
-// wakes a paused project. Waking, dialing
-// and taking the hold share the recovery lock, so an idle save either finishes
-// before the wake or sees the hold.
-func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error) {
-	return s.dialSSH(ctx, id, workspaceLease)
-}
-
-func (s *Service) dialSSH(ctx context.Context, id uint, ttl time.Duration) (*ssh.Client, func(), error) {
-	row, err := s.Get(id)
-	if err != nil {
-		return nil, nil, errSSHNoAccess(id)
-	}
-	if s.mgr == nil || row.Name == "" {
-		return nil, nil, errSandboxNotReady
-	}
-	unlock, err := s.lockSandboxRecovery(ctx, row.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer unlock()
-	sb, _, err := s.ensureRunningLocked(ctx, row)
-	if err != nil {
-		return nil, nil, err
-	}
-	cli, err := sb.DialSSH(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	release, err := s.holdExternalSession(ctx, row.ID, cli, ttl)
-	if err != nil {
-		_ = cli.Close()
-		return nil, nil, err
-	}
-	return cli.Client, release, nil
-}
-
-// AuthorizeSSH does not reveal whether another user's project exists.
-func (s *Service) AuthorizeSSH(username string, id uint) error {
-	row, err := sandboxrecords.NewRecords(s.db).GetOwned(context.Background(), id, username)
-	if err != nil || row.CleanupPending {
-		return errSSHNoAccess(id)
-	}
-	return nil
 }
 
 // EnsureRunningByName wakes an explicitly accessed project.

@@ -10,7 +10,7 @@ import (
 
 // TestLiveRunnerCreate exercises image defaults and authenticated services.
 func TestLiveRunnerCreate(t *testing.T) {
-	gw := liveRunner(t)
+	gw := liveGateway(t)
 	apiKey := strings.TrimSpace(os.Getenv("GRASP_CURSOR_API_KEY"))
 	if apiKey == "" {
 		t.Fatal("GRASP_CURSOR_API_KEY required")
@@ -20,8 +20,8 @@ func TestLiveRunnerCreate(t *testing.T) {
 		model = "cursor-grok-4.5-high-fast"
 	}
 
-	opts := liveOptions(t)
-	opts.SyncConfigHome = true
+	name := "runner-live-" + time.Now().Format("150405")
+	opts := liveOptions(t, name)
 	opts.CreateTimeout = 20 * time.Minute
 	m := NewManager(gw, opts)
 
@@ -41,7 +41,7 @@ func TestLiveRunnerCreate(t *testing.T) {
 	}
 
 	sb, err := m.Create(ctx, Spec{
-		Name:      "runner-live-" + time.Now().Format("150405"),
+		Name:      name,
 		Env:       env,
 		Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25},
 	})
@@ -59,17 +59,20 @@ func TestLiveRunnerCreate(t *testing.T) {
 	if got.Image != caps.DefaultImage {
 		t.Fatalf("image = %q, want gateway default %q", got.Image, caps.DefaultImage)
 	}
-	if got.Endpoint("session") == "" || got.Endpoint("ssh") == "" {
-		t.Fatalf("missing endpoints: %+v", got.Endpoints)
+	if got.Endpoint("session") == "" || got.Endpoint("ssh") != "" || got.RuntimeBinding == "" {
+		t.Fatalf("unexpected endpoints: %+v", got.Endpoints)
 	}
-	if got.Endpoint("cdp") == "" || got.Endpoint("novnc") == "" {
-		t.Fatalf("missing cdp/novnc (preview stack): %+v", got.Endpoints)
+	if len(got.Endpoints) != 1 || got.Endpoint("cdp") != "" || got.Endpoint("novnc") != "" {
+		t.Fatalf("unexpected desktop adapters: %+v", got.Endpoints)
 	}
 
+	if _, err := sb.Exec(ctx, 10*time.Second, "true"); err != nil {
+		t.Fatalf("SSH stream: %v", err)
+	}
 	if err := WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 3*time.Minute); err != nil {
 		t.Fatalf("ACP ready: %v", err)
 	}
 	// Env may live on the entrypoint child, not PID 1; assert via login cookie path
 	// (already covered by WaitForACPReady) and gateway image/endpoints above.
-	t.Logf("ok id=%s image=%s session=%s novnc=%s cdp=%s", sb.ID, got.Image, got.Endpoint("session"), got.Endpoint("novnc"), got.Endpoint("cdp"))
+	t.Logf("ok id=%s image=%s session=%s", sb.ID, got.Image, got.Endpoint("session"))
 }

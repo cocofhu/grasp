@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -45,6 +44,9 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 		c.phase = ConversationPhaseIdle
 		c.sandboxID = 0
 		c.mu.Unlock()
+		if review, err := c.svc.runtime.PendingStore().ActionReview(context.Background(), c.id); err == nil && review != nil {
+			payload["actionReview"] = review
+		}
 		keep = turnqueue.KeepEnd
 	}
 	c.stream.Session(event, payload, keep)
@@ -72,52 +74,6 @@ func (c *conversationChat) publishPhase() {
 		payload["steerable"] = c.svc.steerable(c.id)
 	}
 	c.stream.Session(string(ConversationEventPhase), payload, turnqueue.KeepAppend)
-}
-
-func (c *conversationChat) onAcp(raw json.RawMessage) {
-	c.acpMu.Lock()
-	defer c.acpMu.Unlock()
-	c.mu.Lock()
-	c.reply.Add(raw)
-	c.events.Add(raw)
-	// The guest replays from the start of the same operation on reconnect.
-	// Rebuild the reply but only append new positions to the shared stream.
-	c.acpPosition++
-	publish := c.acpPosition > c.acpPublished
-	if publish {
-		c.acpPending = append(c.acpPending, append(json.RawMessage(nil), raw...))
-	}
-	target := c.turnID
-	c.mu.Unlock()
-	// A replay can be the first successful acknowledgement of a steer.
-	if item := gateway.DeliveredSteer(raw, target); item != "" {
-		if err := c.svc.runtime.PendingStore().ConfirmSteer(c.id, item); err != nil {
-			log.Warn().Err(err).Str("session", c.id).Msg("conversation: record steer delivery")
-		}
-	}
-	c.flushAcp()
-}
-
-// Retry a missing position before sending any later chunks. Observation
-// restarts from zero, so only the contiguous committed prefix survives it.
-func (c *conversationChat) flushAcp() {
-	for {
-		c.mu.Lock()
-		if len(c.acpPending) == 0 {
-			c.mu.Unlock()
-			return
-		}
-		raw, position := c.acpPending[0], c.acpPublished+1
-		c.mu.Unlock()
-		if !c.stream.PublishAcp(raw, position) {
-			return
-		}
-		c.mu.Lock()
-		c.acpPublished = position
-		c.acpPending[0] = nil
-		c.acpPending = c.acpPending[1:]
-		c.mu.Unlock()
-	}
 }
 
 // applyConversationResumeSnapshot attaches the session fields that KeepNone frames
@@ -155,7 +111,7 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if session.Status != sessionstate.Running {
 		return attachments.Turn{}, errors.New("inactive session")
 	}
-	running, err := s.sessionSandboxRunning(session)
+	running, err := s.sessionSandboxRunning(ctx, session)
 	if err != nil {
 		return attachments.Turn{}, err
 	}
@@ -171,10 +127,13 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if len(rows) == 0 || !rows[0].Started || json.Unmarshal(rows[0].Payload, &active) != nil || active.ID != rows[0].ID || active.Command.ChangesContext() || active.PendingResult != nil {
 		return attachments.Turn{}, errors.New("there is no active Conversation turn")
 	}
+	if err := turnqueue.CheckPlatformCall(ctx, sessionID, active.ID); err != nil {
+		return attachments.Turn{}, err
+	}
 	if _, err := store.ActiveEpoch(ctx, sessionID, active.ID, active.Claim); err != nil {
 		return attachments.Turn{}, err
 	}
-	return attachments.Turn{SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+	return attachments.Turn{ChatID: session.ChatID, SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
 // StoreInteraction binds MCP calls routed to any controller to the current
@@ -200,6 +159,9 @@ func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questi
 		}
 		if !owned {
 			return turnqueue.ErrQueueReplaced
+		}
+		if err := turnqueue.CheckPlatformCall(ctx, sessionID, turn.TurnID); err != nil {
+			return err
 		}
 		return replies.StoreInteraction(ctx, target, questions, forms)
 	})

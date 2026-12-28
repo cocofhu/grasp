@@ -7,10 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/url"
 	"runtime/debug"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -126,6 +125,8 @@ type ACPClient struct {
 	cwd                    string
 	mcpServers             json.RawMessage // JSON array, may be nil
 	chatID, chatGeneration string
+	runtimeBinding         string
+	dialTurn               func(context.Context, string) (net.Conn, error)
 
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
 	blobs blob.Store
@@ -388,11 +389,7 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 
 // openBridge authenticates a new socket. The caller holds a reader before
 // dialing so the bridge's initial state cannot be discarded.
-func (c *ACPClient) openBridge(ctx context.Context, observeID string) error {
-	uri := chatURL("/ws", c.chatID)
-	if observeID != "" {
-		uri += "&observeOp=" + url.QueryEscape(observeID) + "&epoch=" + strconv.FormatInt(currentExecution(ctx).epoch, 10)
-	}
+func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(context.Context, string, string) (net.Conn, error)) error {
 	url := fmt.Sprintf("ws://%s:%d%s", c.host, c.port, uri)
 	c.lg.Info().Str("url", url).Msg("acp connecting")
 
@@ -407,16 +404,17 @@ func (c *ACPClient) openBridge(ctx context.Context, observeID string) error {
 		return fmt.Errorf("Authentication required: %w", err)
 	}
 	reqHeader := http.Header{"Cookie": []string{cookie}}
+	platformHeaders(ctx, uri, reqHeader)
 	if c.chatID != "" {
 		reqHeader.Set("X-Grasp-Generation", c.chatGeneration)
 		signChat(reqHeader, c.password, http.MethodGet, uri, nil)
 	}
 
-	dialer := websocket.Dialer{HandshakeTimeout: 30 * time.Second}
+	dialer := websocket.Dialer{NetDialContext: dial, HandshakeTimeout: 30 * time.Second}
 	conn, response, err := dialer.DialContext(ctx, url, reqHeader)
 	if err != nil {
-		if response != nil && response.StatusCode == http.StatusNotFound && c.chatID != "" {
-			return ErrTurnUnavailable
+		if loss := c.turnLoss(uri, response); loss != nil {
+			return loss
 		}
 		return fmt.Errorf("ws dial: %w", err)
 	}
@@ -434,7 +432,7 @@ func (c *ACPClient) openBridge(ctx context.Context, observeID string) error {
 func (c *ACPClient) connectOnce(ctx context.Context) error {
 	release := c.acquireReader()
 	defer release()
-	if err := c.openBridge(ctx, ""); err != nil {
+	if err := c.openBridge(ctx, chatURL("/ws", c.chatID), nil); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -537,6 +535,9 @@ func (c *ACPClient) ChatStructured(ctx context.Context, text string, images []bl
 // receives the full WS frame ({op:"event", data:{...}}). It returns when the
 // turn completes (prompt_done) or errors.
 func (c *ACPClient) ChatStream(ctx context.Context, text string, images []blob.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
+	if c.chatID != "" || currentExecution(ctx).id != "" {
+		return nil, errors.New("interactive prompts require a standalone session")
+	}
 	return c.runTurn(ctx, text, images, onEvent)
 }
 

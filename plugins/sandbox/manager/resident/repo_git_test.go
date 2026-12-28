@@ -7,14 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"path"
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -44,8 +45,8 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
-	store := gateway.NewBundleStore()
-	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control.example" }, WorkspaceDir: "/root/workspace"})
+	store := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
+	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, WorkspaceDir: "/root/workspace"})
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
 	if err != nil {
 		t.Fatal(err)
@@ -72,10 +73,12 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	if err := json.Unmarshal([]byte(env[gateway.EnvRepoAuthors]), &authors); err != nil || len(authors) != 1 || authors[0].Name != "web" || authors[0].UserName != "Bot" || authors[0].UserEmail != "bot@example.com" {
 		t.Fatalf("authors = %+v, err=%v", authors, err)
 	}
-	part := strings.Split(strings.Split(env["SANDBOX_INJECT"], ",")[0], "|")[0]
-	token := strings.TrimPrefix(env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
-	blob, ok := store.Get(path.Base(part), token)
-	if !ok {
+	b := ds.fg.LastBatch()
+	if b == nil || b.Files[0].Role != "git" {
+		t.Fatal("missing Git batch")
+	}
+	blob, err := store.Read(t.Context(), b.Grant+"."+b.Files[0].Digest, b.Token)
+	if err != nil {
 		t.Fatal("missing authorization stage")
 	}
 	gz, err := gzip.NewReader(bytes.NewReader(blob))

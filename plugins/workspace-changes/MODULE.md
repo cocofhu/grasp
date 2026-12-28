@@ -21,7 +21,7 @@ This module owns `workspace_change_baselines`, `workspace_change_snapshots`, `wo
 
 ## Public API
 
-The [feature plugin](README.md) enables the reader and capture services. The server authorizes the conversation, maps it to a stable workspace ID and resolves the current directory. Each capture receives a [Git snapshot reader](../projects/workspaces/api/worktree/snapshots.go) bound to that directory. It can transfer Git objects and compare snapshots without managing a sandbox. Metadata reads and file content requests use the same workspace ID.
+The [feature plugin](README.md) enables the reader and capture services. The [routes](routes/routes.go) receive the reader and the project through generated inputs. They bind the project’s session lookup and checkout resolver when the router is mounted. Each request checks the signed-in user’s ownership of the conversation before selecting its workspace. Each capture receives a [Git snapshot reader](../projects/workspaces/api/worktree/snapshots.go) bound to that directory. It can transfer Git objects and compare snapshots without managing a sandbox. Metadata reads and file content requests use the same workspace ID.
 
 The [resident observer](module.go) requests one final comparison per authorized checkout before the sandbox creates its recovery point. The sandbox supplies a scoped directory opener. The [HTTP adapter](httpapi/changes.go) opens that directory only for a manual refresh. Listing snapshots can check availability without contacting the guest.
 

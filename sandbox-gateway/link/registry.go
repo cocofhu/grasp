@@ -2,7 +2,6 @@ package link
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"sync"
 
@@ -10,69 +9,105 @@ import (
 	"github.com/libp2p/go-yamux/v5"
 )
 
-// Registry belongs to one Server replica. A key must already be authorized
-// and include the pool and allocation identity. Never use a user-supplied URL.
+// Registry holds only local transports. The admission check travels with
+// the exact session it protects, even if the slot changes during a lookup.
 type Registry struct {
 	mu     sync.Mutex
-	slots  map[string]*yamux.Session
+	slots  map[string]*Connection
 	closed bool
 }
 
-func (r *Registry) Connected(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	s := r.slots[key]
-	return s != nil && !s.IsClosed()
+// Connection is one negotiated Runner transport. Its launch may have other
+// connections, each with a different ownership check.
+type Connection struct {
+	closeSocket func() error
+	peer        *yamux.Session
+	current     func(context.Context) bool
+	generation  string
 }
 
-// Serve accepts an authenticated machine link. Browser credentials or a
-// cross-site WebSocket request can never upgrade it.
-func (r *Registry) Serve(w http.ResponseWriter, req *http.Request, key string) {
-	if key == "" || req.Method != http.MethodGet || req.Header.Get("Origin") != "" || req.Header.Get("Sec-WebSocket-Protocol") != protocol {
+func (s *Connection) Close() {
+	// Retiring a replaced connection must not wait on a dead peer's close handshake.
+	_ = s.closeSocket()
+	_ = s.peer.Close()
+}
+
+func (s *Connection) Done() <-chan struct{} { return s.peer.CloseChan() }
+
+func (r *Registry) active(ctx context.Context, key string) *Connection {
+	r.mu.Lock()
+	s := r.slots[key]
+	r.mu.Unlock()
+	if s == nil || s.peer.IsClosed() || !s.current(ctx) {
+		return nil
+	}
+	// Redis I/O can overlap a local replacement or a shutdown.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.slots[key] != s || s.peer.IsClosed() {
+		return nil
+	}
+	return s
+}
+
+func (r *Registry) Connected(key string) bool {
+	return r.Generation(context.Background(), key) != ""
+}
+
+func (r *Registry) Generation(ctx context.Context, key string) string {
+	if s := r.active(ctx, key); s != nil {
+		return s.generation
+	}
+	return ""
+}
+
+// Accept negotiates the authenticated machine transport before the caller
+// publishes any route. The caller owns the returned session.
+func Accept(w http.ResponseWriter, req *http.Request) *Connection {
+	if req.Method != http.MethodGet || req.Header.Get("Origin") != "" || req.Header.Get("Sec-WebSocket-Protocol") != protocol {
 		http.Error(w, "invalid link", http.StatusBadRequest)
-		return
+		return nil
 	}
 	c, err := websocket.Accept(w, req, &websocket.AcceptOptions{Subprotocols: []string{protocol}})
 	if err != nil {
-		return
+		return nil
 	}
-	defer func() { _ = c.CloseNow() }()
 	cfg := config()
 	cfg.MaxIncomingStreams = 0
 	s, err := yamux.Client(websocket.NetConn(req.Context(), c, websocket.MessageBinary), cfg, nil)
 	if err != nil {
-		return
+		_ = c.CloseNow()
+		return nil
 	}
-	defer func() { _ = s.Close() }()
-	if !r.install(key, s) {
-		return
-	}
-	defer r.remove(key, s)
-	select {
-	case <-s.CloseChan():
-	case <-req.Context().Done():
-	}
+	return &Connection{peer: s, closeSocket: c.CloseNow}
 }
 
-func (r *Registry) install(key string, s *yamux.Session) bool {
+// Install publishes a new session after the caller has acquired ownership.
+// Do not hold the registry mutex across network operations.
+func (r *Registry) Install(key string, s *Connection, generation string, current func(context.Context) bool) bool {
+	if key == "" || s == nil || !validID(generation) || current == nil {
+		return false
+	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.closed {
+		r.mu.Unlock()
 		return false
 	}
 	if r.slots == nil {
-		r.slots = make(map[string]*yamux.Session)
+		r.slots = make(map[string]*Connection)
 	}
-	// Do not evict a live peer on duplicate registration. Reconnecting agents
-	// retry once liveness detection retires their previous session.
-	if old := r.slots[key]; old != nil && !old.IsClosed() {
-		return false
-	}
+	old := r.slots[key]
+	s.current = current
+	s.generation = generation
 	r.slots[key] = s
+	r.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
 	return true
 }
 
-func (r *Registry) remove(key string, s *yamux.Session) {
+func (r *Registry) Remove(key string, s *Connection) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.slots[key] == s {
@@ -80,18 +115,29 @@ func (r *Registry) remove(key string, s *yamux.Session) {
 	}
 }
 
-// Open never falls back to a saved address or another allocation.
-func (r *Registry) Open(ctx context.Context, key string) (net.Conn, error) {
+// Pin the selected connection across the potentially blocking stream open.
+// Opening a yamux stream alone does not dispatch a service to the Runner.
+func (r *Registry) open(ctx context.Context, key, generation string) (*yamux.Stream, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	s := r.slots[key]
-	r.mu.Unlock()
-	if s == nil || s.IsClosed() {
+	s := r.active(ctx, key)
+	if s == nil {
+		// Publication of a Redis lease precedes local installation.
 		return nil, ErrOffline
 	}
-	return s.Open(ctx)
+	if s.generation != generation {
+		return nil, ErrRelocate
+	}
+	c, err := s.peer.OpenStream(ctx)
+	if err != nil {
+		return nil, ErrRelocate
+	}
+	if r.active(ctx, key) != s {
+		_ = c.Close()
+		return nil, ErrRelocate
+	}
+	return c, nil
 }
 
 func (r *Registry) Disconnect(key string) {
@@ -100,7 +146,7 @@ func (r *Registry) Disconnect(key string) {
 	delete(r.slots, key)
 	r.mu.Unlock()
 	if s != nil {
-		_ = s.Close()
+		s.Close()
 	}
 }
 
@@ -111,6 +157,6 @@ func (r *Registry) Close() {
 	r.slots = nil
 	r.mu.Unlock()
 	for _, s := range slots {
-		_ = s.Close()
+		s.Close()
 	}
 }

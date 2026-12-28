@@ -16,6 +16,7 @@ import (
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
+	pluginUsage "github.com/cocofhu/grasp/plugins/usage"
 )
 
 type serviceInputs struct {
@@ -24,6 +25,7 @@ type serviceInputs struct {
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
+	Usage        pluginUsage.Outputs
 	Identity     pluginIdentity.Outputs
 	Redis        pluginRedis.Outputs
 	Agent        pluginAgent.Outputs
@@ -62,6 +64,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.Backups) {
 				return stop, fmt.Errorf("storage.Outputs.Backups is nil")
 			}
+			if registry.IsNil(value.Bootstrap) {
+				return stop, fmt.Errorf("storage.Outputs.Bootstrap is nil")
+			}
 			out.Storage = value
 			return stop, nil
 		}},
@@ -73,15 +78,34 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			out.CodeHosting = value
 			return stop, nil
 		}},
+		lifecycle.Step{Name: "usage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "usage", true, pluginUsage.Inputs{
+				DB:     out.Storage.DB,
+				Bucket: out.Storage.UsageBucket,
+			}, pluginUsage.Register)
+			if err != nil {
+				return stop, err
+			}
+			if registry.IsNil(value.Reporter) {
+				return stop, fmt.Errorf("usage.Outputs.Reporter is nil")
+			}
+			if value.Ledger == nil {
+				return stop, fmt.Errorf("usage.Outputs.Ledger is nil")
+			}
+			out.Usage = value
+			return stop, nil
+		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", true, pluginIdentity.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", false, pluginIdentity.Inputs{
 				Context:       boot.Context,
 				CurrentConfig: boot.Identity,
-				UsageBucket:   out.Storage.UsageBucket,
 				Storage:       out.Storage.Service,
 			}, pluginIdentity.Register)
 			if err != nil {
 				return stop, err
+			}
+			if registry.IsNil(value.GatewayKeys) {
+				return stop, fmt.Errorf("identity.Outputs.GatewayKeys is nil")
 			}
 			if registry.IsNil(value.Settings) {
 				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
@@ -92,14 +116,11 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.BindSandbox == nil {
 				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
 			}
-			if registry.IsNil(value.Usage) {
-				return stop, fmt.Errorf("identity.Outputs.Usage is nil")
-			}
 			if registry.IsNil(value.Installation) {
 				return stop, fmt.Errorf("identity.Outputs.Installation is nil")
 			}
-			if registry.IsNil(value.Embedding) {
-				return stop, fmt.Errorf("identity.Outputs.Embedding is nil")
+			if value.Pricing == nil {
+				return stop, fmt.Errorf("identity.Outputs.Pricing is nil")
 			}
 			if registry.IsNil(value.Audit) {
 				return stop, fmt.Errorf("identity.Outputs.Audit is nil")
@@ -124,6 +145,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.Wakeups) {
 				return stop, fmt.Errorf("redis.Outputs.Wakeups is nil")
 			}
+			if registry.IsNil(value.Deltas) {
+				return stop, fmt.Errorf("redis.Outputs.Deltas is nil")
+			}
 			out.Redis = value
 			return stop, nil
 		}},
@@ -141,6 +165,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if registry.IsNil(value.CodexDevice) {
 				return stop, fmt.Errorf("agent.Outputs.CodexDevice is nil")
+			}
+			if value.Logins == nil {
+				return stop, fmt.Errorf("agent.Outputs.Logins is nil")
 			}
 			if registry.IsNil(value.Shared) {
 				return stop, fmt.Errorf("agent.Outputs.Shared is nil")
@@ -178,6 +205,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
+			if value.WorkspaceCreate == nil {
+				return stop, fmt.Errorf("projects.Outputs.WorkspaceCreate is nil")
+			}
 			if value.Service == nil {
 				return stop, fmt.Errorf("projects.Outputs.Service is nil")
 			}
@@ -201,16 +231,14 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 				Context:            boot.Context,
 				MaxConcurrentTurns: boot.ConcurrentTurns,
 				Storage:            out.Storage.Service,
+				Deltas:             out.Redis.Deltas,
 				Wakeups:            out.Redis.Wakeups,
 			}, pluginConversation.Register)
 			if err != nil {
 				return stop, err
 			}
-			if value.Reporting == nil {
-				return stop, fmt.Errorf("conversation.Outputs.Reporting is nil")
-			}
-			if value.Dashboard == nil {
-				return stop, fmt.Errorf("conversation.Outputs.Dashboard is nil")
+			if registry.IsNil(value.PlatformStatus) {
+				return stop, fmt.Errorf("conversation.Outputs.PlatformStatus is nil")
 			}
 			if value.Queues == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")
@@ -226,6 +254,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if value.Notifications == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
+			}
+			if registry.IsNil(value.ArtifactPins) {
+				return stop, fmt.Errorf("conversation.Outputs.ArtifactPins is nil")
 			}
 			if value.ArtifactSessions == nil {
 				return stop, fmt.Errorf("conversation.Outputs.ArtifactSessions is nil")

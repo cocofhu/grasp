@@ -10,13 +10,12 @@ configured as installation credentials, not in this platform config table.
 
 | Environment variable | YAML path | Type | Default | Property | Description |
 | --- | --- | --- | --- | --- | --- |
-| `GRASP_LINK_TLS_ADDR` | `server.link_tls_addr` | string | `Not set` | Public | Optional HTTPS listener for machine links. Set together with link_tls_dir. |
-| `GRASP_LINK_TLS_DIR` | `server.link_tls_dir` | string | `Not set` | Public | Directory with tls.crt and tls.key for the machine link listener. |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database, explicit secrets key and pinned tenant on all cluster replicas. |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
-| `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
+| `GRASP_MCP_LISTEN` | `server.mcp_listen` | host:port | `:8094` | Public | Dedicated HTTP listener for Runner platform tools and authorized references |
+| `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | HTTP(S) origin of the restricted listener as reached by the Runner |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |
 | `GRASP_FRAME_ANCESTORS` | `server.frame_ancestors` | origin list | `Not set` | Public | Origins allowed to embed workspace pages in an iframe (space or comma separated, e.g. https://portal.example.com); empty forbids embedding |
 | `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes). Use rotate-secrets offline to change the key. Required at startup. |
@@ -25,12 +24,12 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
 | `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start. |
-| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
+| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Optional Redis URL for session notifications. Environment only. Leave empty for database polling. |
-| `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `local (GRASP_RUNNER_SECRET)` | Sensitive | Runner pools as YAML or JSON. Use api_key_env for secrets. |
-| `GRASP_SANDBOX_DEFAULT_RUNNER` | `sandbox.default_runner` | string | `Not set` | Public | Runner pool for new sandboxes; existing sandboxes retain their binding |
+| `GRASP_SANDBOX_POOLS` | `sandbox.pools` | string | `Not set` | Sensitive | Required YAML or JSON array of pools with id, control_url and a distinct credential (prefer api_key_env). HTTPS can use a private ca_file. |
+| `GRASP_SANDBOX_DEFAULT_POOL` | `sandbox.default_pool` | string | `Not set` | Public | Gateway pool for new sandboxes; existing sandboxes retain their binding |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
 | `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |
@@ -42,14 +41,14 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SANDBOX_SSH_KEY_PATH` | `sandbox.ssh_key_path` | path | `Not set` | Sensitive | Required path to the read-only SSH private key used to reach sandboxes |
 | `GRASP_SANDBOX_WORK_DIR` | `sandbox.work_dir` | path | `Not set` | Public | Host work directory for ConfigHome |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
-| `GRASP_SSH_GATEWAY_ENABLED` | `ssh_gateway.enabled` | boolean | `false` | Public | Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings) |
-| `GRASP_SSH_GATEWAY_LISTEN` | `ssh_gateway.listen` | host:port | `:2222` | Public | SSH gateway listen address; expose this TCP port in the deployment |
-| `GRASP_SSH_GATEWAY_PUBLIC_HOST` | `ssh_gateway.public_host` | string | `Not set` | Public | Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with |
-| `GRASP_SSH_GATEWAY_PUBLIC_PORT` | `ssh_gateway.public_port` | integer | `listen port` | Public | Gateway port users connect to (set when a port mapping or load balancer changes it) |
-| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `Not set` | Sensitive | Read-only host private key path required when the SSH gateway is enabled |
-| `GRASP_SSH_GATEWAY_MAX_CONNS` | `ssh_gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
-| `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
-| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
+| `GRASP_SSH_GATEWAY_ENABLED` | `plugins.ssh-gateway.enabled` | boolean | `false` | Public | Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings) |
+| `GRASP_SSH_GATEWAY_LISTEN` | `plugins.ssh-gateway.listen` | host:port | `:2222` | Public | SSH gateway listen address; expose this TCP port in the deployment |
+| `GRASP_SSH_GATEWAY_PUBLIC_HOST` | `plugins.ssh-gateway.public_host` | string | `Not set` | Public | Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with |
+| `GRASP_SSH_GATEWAY_PUBLIC_PORT` | `plugins.ssh-gateway.public_port` | integer | `listen port` | Public | Gateway port users connect to (set when a port mapping or load balancer changes it) |
+| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `plugins.ssh-gateway.host_key_path` | path | `Not set` | Sensitive | Read-only host private key path required when the SSH gateway is enabled |
+| `GRASP_SSH_GATEWAY_MAX_CONNS` | `plugins.ssh-gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
+| `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `plugins.ssh-gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
+| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `plugins.ssh-gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
 | `GRASP_TENANT_ID` | `database.tenant_id` | string | `Not set` | Public | Pin this node to an existing installation. A mismatched database fails startup. |
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `postgres` | Public | Defaults to PostgreSQL. Set mysql to use a MySQL server. |
 | `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. |

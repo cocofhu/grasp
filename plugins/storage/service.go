@@ -20,6 +20,7 @@ type Service struct {
 	DB          *gorm.DB
 	Blobs       blob.Store
 	Backups     objectstore.Store
+	Bootstrap   objectstore.ImmutableBucket
 	Usage       objectstore.Bucket
 	stopCleanup func()
 }
@@ -75,8 +76,12 @@ func openObjects(db *gorm.DB, bucket *objectstore.S3, maxBytes int64) (*Service,
 	if err != nil {
 		return nil, err
 	}
+	bootstrap, err := bucket.Scope(prefix+"bootstrap", 0)
+	if err != nil {
+		return nil, err
+	}
 	blobs := blob.New(files)
-	return &Service{DB: db, Blobs: blobs, Usage: usage, Backups: backups, stopCleanup: blobs.StartCleanup(files)}, nil
+	return &Service{DB: db, Blobs: blobs, Usage: usage, Backups: backups, Bootstrap: bootstrap, stopCleanup: blobs.StartCleanup(files)}, nil
 }
 
 func (s *Service) Database() *gorm.DB { return s.DB }

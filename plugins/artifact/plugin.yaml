@@ -8,14 +8,12 @@ imports: [agent, mcp]
 requires: [storage, http, conversation]
 extension: true
 tools:
-  - {name: set_artifact_preview, group: collaboration, preset: true}
+  - {name: pin_artifact, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}
-  - {name: read_artifact, group: artifacts, preset: true}
-  - {name: write_artifact, group: artifacts, preset: true}
+  - {name: get_artifact, group: artifacts, preset: true}
+  - {name: share_artifact, group: artifacts, preset: true}
+  - {name: register_artifact, group: artifacts, preset: true}
   - {name: send_artifact, group: artifacts, preset: true}
-  - {name: upload_file_artifact, group: files, preset: true}
-  - {name: upload_image_artifact, group: files, preset: true}
-  - {name: send_file, group: files, preset: true}
 mount: true
 routes:
   - GET /api/artifacts
@@ -29,6 +27,12 @@ routes:
   - HEAD /api/artifacts/:id/raw
   - GET /api/conversations/:id/artifacts
   - GET /api/conversations/:id/artifacts/pack
+  - GET /api/conversations/:id/artifacts/:artifactId/versions
+  - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/download
+  - HEAD /api/conversations/:id/artifacts/:artifactId/versions/:rev/download
+  - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares
+  - PUT /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target
+  - DELETE /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target
   - GET /embed-api/conversations/:sessionId/artifacts
   - GET /embed/sessions/:sessionId/artifacts
   - POST /_internal/doctor/artifact-sessions
@@ -36,5 +40,7 @@ routes:
 schemas: [plugins/artifact]
 tables:
   - artifact_deliveries
+  - artifact_registrations
+  - artifact_shares
   - artifact_versions
   - artifacts

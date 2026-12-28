@@ -3,8 +3,9 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,93 +17,70 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
+type fileProject struct {
+	turn attachments.Turn
+	body []byte
+}
+
+func (p *fileProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
+	return p.turn, nil
+}
+func (*fileProject) NotifySession(string) {}
+
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	h := newHarness(t)
-	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
+	files := &fileProject{body: []byte("%PDF-1.7\noriginal report bytes\n")}
+	var inputs plugintest.NodeInputs
+	inputs.UseProject(files)
+	h := newHarnessWithInputs(t, inputs)
+	caps := &grants.AgentCapabilities{Tools: []string{"send_artifact", "register_artifact"}}
 	if err := h.agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
 	project := "deliveries"
 	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: project, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
-	token := mcp.NewToken()
-	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
+	token := "fixture-chat-files"
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files",
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
-	provider := plugintest.Assemble(t, h.db).Artifacts
-	options := attachments.DeliveryOptions{Replies: conversation.NewFileDeliveryReplies(h.db)}
-	body := []byte("%PDF-1.7\noriginal report bytes\n")
-	options.Open = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
-		if sessionID != "conversation-files" || path != "output/report.pdf" {
-			t.Errorf("unexpected source: %s %s", sessionID, path)
-		}
-		return io.NopCloser(bytes.NewReader(body)), "conversation-files", nil
-	}
-	options.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
-		return attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
-	}
-	h.host.SetArtifactDelivery(provider.Delivery(options), options.CurrentTurn)
+	files.turn = attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}
 	h.host.SetActiveSession("conversation-files", caps)
-	call := func(tool string, args map[string]any, credential string) (attachments.ArtifactAttachment, bool, int) {
-		t.Helper()
-		request, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
-		r := httptest.NewRequest("POST", "/mcp/sessions/conversation-files", bytes.NewReader(request))
-		r.Header.Set("Authorization", "Bearer "+credential)
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		h.r.ServeHTTP(w, r)
-		var response struct {
-			Result struct {
-				IsError bool `json:"isError"`
-				Content []struct {
-					Text string `json:"text"`
-				} `json:"content"`
-			} `json:"result"`
-		}
-		if w.Code != 200 {
-			return attachments.ArtifactAttachment{}, true, w.Code
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
-			t.Fatal(err)
-		}
-		if response.Result.IsError {
-			return attachments.ArtifactAttachment{}, true, w.Code
-		}
-		if len(response.Result.Content) != 1 {
-			t.Fatalf("response=%s", w.Body.String())
-		}
-		var attachment attachments.ArtifactAttachment
-		if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &attachment); err != nil {
-			t.Fatal(err)
-		}
-		return attachment, false, w.Code
+	imported, failure, status := h.registerFile(t, "conversation-files", token, "报告.pdf", files.body)
+	if status != http.StatusOK || failure != "" || imported.Revision != 1 || imported.ArtifactID == "" || imported.Caption != "" {
+		t.Fatalf("upload=%+v error=%q status=%d", imported, failure, status)
 	}
-	args := map[string]any{"path": "output/report.pdf", "name": "报告.pdf", "caption": "报告"}
-	file, isErr, status := call("send_file", args, token)
-	if status != 200 || isErr || file.Kind != "pdf" || file.Revision != 1 {
-		t.Fatalf("send=%+v error=%v status=%d", file, isErr, status)
+	var count int64
+	if err := h.db.Model(&conversationschema.ConversationMessage{}).Where("turn_id = ?", files.turn.TurnID).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("upload alone created a reply: %d, %v", count, err)
 	}
-	if _, _, status = call("send_file", args, "wrong"); status != http.StatusUnauthorized {
+	args := map[string]any{"artifact_id": imported.ArtifactID, "revision": 1, "operation_id": "send-first", "caption": "报告"}
+	file, failure, status := h.callFileTool(t, "send_artifact", args, token)
+	if status != 200 || failure != "" || file.ArtifactID != imported.ArtifactID || file.Kind != "pdf" || file.Revision != 1 {
+		t.Fatalf("send=%+v error=%v status=%d", file, failure, status)
+	}
+	if _, _, status = h.callFileTool(t, "send_artifact", args, "wrong"); status != http.StatusUnauthorized {
 		t.Fatalf("wrong credential status=%d", status)
 	}
-	duplicate, isErr, _ := call("send_file", args, token)
-	if isErr || duplicate != file {
-		t.Fatalf("duplicate=%+v error=%v", duplicate, isErr)
+	duplicate, failure, status := h.callFileTool(t, "send_artifact", args, token)
+	if status != http.StatusOK || failure != "" || duplicate != file {
+		t.Fatalf("duplicate=%+v error=%v", duplicate, failure)
 	}
-	requireArtifactRanges(t, h, file, body)
-	first := append([]byte(nil), body...)
-	body = []byte("%PDF-1.7\nupdated report bytes\n")
-	updated, isErr, _ := call("send_file", args, token)
-	if isErr || updated.ArtifactID != file.ArtifactID || updated.Revision != 2 {
-		t.Fatalf("updated=%+v error=%v", updated, isErr)
+	requireArtifactRanges(t, h, file, files.body)
+	first := append([]byte(nil), files.body...)
+	files.body = []byte("%PDF-1.7\nupdated report bytes\n")
+	updated, failure, status := h.uploadFile(t, "conversation-files", token, "报告.pdf", files.body, "send_artifact")
+	if status != http.StatusOK || failure != "" || updated.ArtifactID != file.ArtifactID || updated.Revision != 2 {
+		t.Fatalf("updated=%+v error=%v", updated, failure)
 	}
 	w := h.do("GET", "/api/artifacts/"+file.ArtifactID+"/download?revision=1", nil)
 	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), first) {
@@ -111,13 +89,90 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("disposition=%s", w.Header().Get("Content-Disposition"))
 	}
-	if _, isErr, _ = call("send_artifact", map[string]any{"artifact_id": "missing"}, token); !isErr {
-		t.Fatal("sent unknown artifact")
+	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"artifact_id": "missing", "revision": 1, "operation_id": "unknown"}, token); status != http.StatusOK || failure != "artifact not found or not readable in current scope" {
+		t.Fatalf("unknown artifact: %d %q", status, failure)
+	}
+	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"path": "missing.pdf", "operation_id": "path"}, token); status != http.StatusOK || failure == "" {
+		t.Fatalf("public path send: %d %q", status, failure)
+	}
+	if replay, failure, status := h.callFileTool(t, "send_artifact", args, token); status != http.StatusOK || failure != "" || replay != file {
+		t.Fatalf("replay: %+v %d %q", replay, status, failure)
 	}
 	var reply conversationschema.ConversationMessage
-	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
+	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 || reply.Files[0] != file || reply.Files[1] != updated {
 		t.Fatalf("reply=%+v err=%v", reply, err)
 	}
+}
+
+func (h *harness) callFileTool(t *testing.T, tool string, args map[string]any, credential string) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
+	request, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/mcp/sessions/conversation-files", bytes.NewReader(request))
+	r.Header.Set("Authorization", "Bearer "+credential)
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.r.ServeHTTP(w, r)
+	return fileResult(t, w)
+}
+
+func (h *harness) registerFile(t *testing.T, session, token, name string, data []byte) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
+	return h.uploadFile(t, session, token, name, data, "register_artifact")
+}
+
+func (h *harness) uploadFile(t *testing.T, session, token, name string, data []byte, tool string) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
+	host := mcp.NewTransport()
+	defer host.Stop()
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, h.artifacts, h.features.Artifacts.Delivery)
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.BindPlatform(func(ctx context.Context, id, bearer string) (context.Context, *grants.AgentCapabilities, error) {
+		if !h.host.AuthorizeSession(id, bearer) {
+			return ctx, nil, mcp.ErrUnauthorized
+		}
+		return ctx, h.host.ActiveCaps(id), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := mcptest.UploadRequest(t, session, token, tool, name, fmt.Sprintf("%x", sha256.Sum256(data)), data)
+	w := httptest.NewRecorder()
+	h.routes.Runner(&handlers.Handlers{MCP: host}).ServeHTTP(w, r)
+	return fileResult(t, w)
+}
+
+func fileResult(t *testing.T, w *httptest.ResponseRecorder) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
+	var response struct {
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if w.Code != 200 {
+		return attachments.ArtifactAttachment{}, w.Body.String(), w.Code
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Result.Content) != 1 {
+		t.Fatalf("response=%s", w.Body.String())
+	}
+	if response.Result.IsError {
+		return attachments.ArtifactAttachment{}, response.Result.Content[0].Text, w.Code
+	}
+	var attachment attachments.ArtifactAttachment
+	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &attachment); err != nil {
+		t.Fatal(err)
+	}
+	return attachment, "", w.Code
 }
 
 func requireArtifactRanges(t *testing.T, h *harness, file attachments.ArtifactAttachment, body []byte) {
@@ -142,3 +197,5 @@ func requireArtifactRanges(t *testing.T, h *harness, file attachments.ArtifactAt
 		t.Fatalf("HEAD=%d %s", w.Code, w.Body.String())
 	}
 }
+
+func (*fileProject) RequireTool(context.Context, string, string, string) error { return nil }

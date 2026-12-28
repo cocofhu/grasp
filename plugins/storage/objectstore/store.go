@@ -17,6 +17,10 @@ import (
 // ErrTooLarge rejects an archive above the configured cap.
 var ErrTooLarge = errors.New("object exceeds the configured size limit")
 
+// ErrCreateUncertain means a conditional PUT lost its transport response.
+// The caller must verify the original key before relying on its contents.
+var ErrCreateUncertain = errors.New("conditional create outcome unknown")
+
 // Object describes a stored archive.
 type Object struct {
 	Size   int64
@@ -35,6 +39,15 @@ type Store interface {
 // The prefix denotes a directory, never a partial key.
 type Bucket interface {
 	Store
+	List(context.Context, string) ([]string, error)
+}
+
+// ImmutableBucket only admits conditional creates. Published keys cannot be
+// overwritten by a retry or another publisher.
+type ImmutableBucket interface {
+	Create(ctx context.Context, key string, value []byte) error
+	Open(ctx context.Context, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, key string) error
 	List(context.Context, string) ([]string, error)
 }
 

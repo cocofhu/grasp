@@ -22,7 +22,9 @@ tags:
     description: Agent profiles, shared defaults, templates, workspace history and ZIP exchange
 
   - name: reporting
-    description: Installation analytics and platform status
+    description: Platform status
+  - name: tokenledger
+    description: Token usage analytics, events and model prices
   - name: conversation
     description: Conversations and usage
   - name: repositories

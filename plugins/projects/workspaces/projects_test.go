@@ -306,7 +306,7 @@ func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
 		f.repositories[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, RepoURL: url, DefaultBranch: "main",
 			CommitName: "Tester", CommitEmail: "tester@example.invalid"}
 	}
-	t.Cleanup(f.commands.Set(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(f.commands.Set(func(ctx context.Context, command string, stdin io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			return nil, fmt.Errorf("unexpected command %s", command)
 		}

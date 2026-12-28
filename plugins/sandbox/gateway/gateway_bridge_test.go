@@ -3,42 +3,33 @@ package gateway
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/go-rod/rod/lib/launcher"
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/link"
-	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func transportFixture(t *testing.T, driver string, targets map[int]string) (*GatewayClient, *httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var channels atomic.Int32
-	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	t.Cleanup(server.Close)
+	g, control := testPool(t, "local")
+	key := g.apiKey
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	t.Cleanup(func() { cancel(); _ = g.Close() })
-	runner := link.Agent{Pool: g.id, Key: key}
-	guest := link.Agent{Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	t.Cleanup(cancel)
+	guest := link.Agent{Generation: "current", Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
+	var pool *testGateway
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+key {
 			http.Error(w, "denied", 401)
 			return
@@ -47,19 +38,18 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: driver, Version: 2})
 		case "/api/v1/sandboxes/sb-one":
-			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RuntimeBinding: guest.Binding()})
+			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", WorkspaceDir: "/root/workspace", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RunnerOnline: pool.Connected(guest.Binding()), RuntimeBinding: guest.Binding()})
 		default:
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(ctx, []string{server.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	pool = startTestGateway(t, control, g.apiKey, func() *link.Agent { return &guest })
+	guest.RootCA = pool.ca
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = guest.Run(ctx, []string{server.URL}, func(ctx context.Context, l net.Listener) {
+		_ = guest.Run(ctx, pool.endpoint, func(ctx context.Context, l net.Listener) {
 			for {
 				c, err := l.Accept()
 				if err != nil {
@@ -67,7 +57,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 				}
 				go func() {
 					defer func() { _ = c.Close() }()
-					_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) {
+					_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
 						port := map[link.Service]int{link.Session: 8765, link.SSH: 22, link.IDE: 8744, link.Desktop: 6080, link.Browser: 9222, link.Application: int(t.Port)}[t.Service]
 						conn, err := net.DialTimeout("tcp", targets[port], time.Second)
 						if err != nil {
@@ -80,13 +70,13 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 			}
 		}, nil)
 	}()
-	for !g.guests.Connected(guest.Binding()) {
+	for !pool.Connected(guest.Binding()) {
 		if ctx.Err() != nil {
 			t.Fatal("runtime unavailable")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	return g, server, &channels
+	return g, control, &channels
 }
 
 func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
@@ -98,8 +88,8 @@ func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
 			sb := runtimeSandbox(t, ctx, g)
 			client := &http.Client{Timeout: 5 * time.Second}
 			defer client.CloseIdleConnections()
-			checkRuntimeHTTPAndWS(t, ctx, sb, client)
-			checkRuntimeCDP(t, ctx, sb)
+			checkRuntimeHTTPAndWS(t, ctx, g, sb, client)
+			checkRuntimeCDP(t, ctx, g, sb)
 			checkRuntimePreview(t, ctx, g, client, channels, keyLeaked)
 		})
 	}
@@ -117,7 +107,8 @@ func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.In
 			return
 		}
 		if websocket.IsWebSocketUpgrade(r) {
-			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			headers := http.Header{"X-Target-Path": {r.URL.Path}}
+			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, headers)
 			if err != nil {
 				return
 			}
@@ -142,8 +133,20 @@ func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.In
 	}))
 	t.Cleanup(target.Close)
 	targets := map[int]string{}
-	for _, port := range []int{8765, 8744, 9222, 6080, 5173} {
+	for _, port := range []int{8765, 9222, 5173} {
 		targets[port] = strings.TrimPrefix(target.URL, "http://")
+	}
+	// Separate upstreams so routing IDE and desktop to each other's echo
+	// server cannot pass the HTTP and WebSocket payload checks.
+	for port, service := range map[int]string{8744: "ide", 6080: "desktop"} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host != service+".invalid" {
+				t.Errorf("%s reached the %s service", r.Host, service)
+			}
+			target.Config.Handler.ServeHTTP(w, r)
+		}))
+		t.Cleanup(upstream.Close)
+		targets[port] = upstream.Listener.Addr().String()
 	}
 	g, _, channels := transportFixture(t, backend, targets)
 	return g, channels, keyLeaked
@@ -161,17 +164,33 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 	return sb
 }
 
-func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, httpClient *http.Client) {
+func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, httpClient *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
-	for _, key := range []string{"session", "ide", "novnc"} {
+	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	handle, err := mgr.sandboxFromGW(sb)
+	if err != nil || handle.IDE == nil || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
+		t.Fatal("expected IDE and desktop streams without adapters", err, sb.Endpoints)
+	}
+	for _, key := range []string{"session", "ide", "desktop"} {
 		addr := sb.Endpoint(key)
-		if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
+		client, dialer := httpClient, websocket.DefaultDialer
+		if key != "session" {
+			addr = key + ".invalid"
+			dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+				if key == "ide" {
+					return handle.IDE(ctx)
+				}
+				return mgr.OpenDesktop(ctx, sb.ID, sb.RuntimeBinding)
+			}
+			client = &http.Client{Timeout: httpClient.Timeout, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+			dialer = &websocket.Dialer{NetDialContext: dial}
+		} else if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
 			t.Fatalf("not adapted: %s", addr)
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/events", bytes.NewReader(payload))
 		req.Header.Set("Cookie", "agentchat_session=retained")
-		resp, err := httpClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,9 +199,16 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, htt
 		if err != nil || !bytes.Equal(body, payload) || resp.Header.Get("X-Target-Cookie") != "agentchat_session=retained" {
 			t.Fatalf("%s HTTP body/cookie changed: status=%d bytes=%d cookie=%q err=%v", key, resp.StatusCode, len(body), resp.Header.Get("X-Target-Cookie"), err)
 		}
-		ws, _, err := websocket.DefaultDialer.DialContext(ctx, "ws://"+addr+"/websocket", nil)
+		wsPath := "/websocket"
+		if key == "session" {
+			wsPath = "/ws"
+		}
+		ws, upgrade, err := dialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if got := upgrade.Header.Get("X-Target-Path"); key == "session" && got != "/ws" {
+			t.Errorf("session WS path = %q, want /ws", got)
 		}
 		if err := ws.WriteMessage(websocket.BinaryMessage, payload); err != nil {
 			t.Fatal(err)
@@ -195,31 +221,59 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, htt
 	}
 }
 
-func checkRuntimeCDP(t *testing.T, ctx context.Context, sb *GWSandbox) {
+func checkRuntimeCDP(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox) {
 	t.Helper()
-	wsURL, err := launcher.ResolveURL("http://" + sb.Endpoint("cdp"))
-	if err != nil || !strings.HasPrefix(wsURL, "ws://"+sb.Endpoint("cdp")+"/devtools/") {
-		t.Fatalf("CDP discovery escaped the gateway: %s %v", wsURL, err)
+	mgr := &Manager{gw: g}
+	binding, err := mgr.Desktop(ctx, sb.ID)
+	if err != nil || binding != sb.RuntimeBinding || sb.Endpoint("cdp") != "" {
+		t.Fatalf("invalid desktop launch: %v %v", sb.Endpoints, err)
 	}
-	ws, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, nil)
+	open := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return mgr.OpenBrowser(ctx, sb.ID, binding)
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: open, DisableKeepAlives: true}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:9222/json/version", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = ws.Close()
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var v struct{ WebSocketDebuggerURL string }
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil || v.WebSocketDebuggerURL != "ws://192.0.2.200:9222/devtools/browser/retained" {
+		t.Fatalf("CDP discovery: %q %v", v.WebSocketDebuggerURL, err)
+	}
+	dialer := websocket.Dialer{NetDialContext: open}
+	ws, upgrade, err := dialer.DialContext(ctx, "ws://127.0.0.1:9222/devtools/browser/retained", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ws.Close() }()
+	if upgrade.Header.Get("X-Target-Path") != "/devtools/browser/retained" {
+		t.Fatal("CDP upgrade escaped the gateway")
+	}
 }
 
 func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, httpClient *http.Client, channels *atomic.Int32, keyLeaked *atomic.Bool) {
 	t.Helper()
 	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
-	preview, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
+	before := channels.Load()
+	id := qualifiedGatewayID("local", "sb-one")
+	preview, err := mgr.ApplicationDialer(ctx, id, 5173)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reused, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
-	if err != nil || reused != preview {
-		t.Fatalf("dynamic preview mapping: %s %s %v", preview, reused, err)
+	second, err := mgr.ApplicationDialer(ctx, id, 5173)
+	if err != nil || channels.Load() != before {
+		t.Fatalf("application opened before dial: %v", err)
 	}
-	resp, err := httpClient.Get("http://" + preview)
+	client := &http.Client{Timeout: httpClient.Timeout, Transport: &http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return preview(ctx) },
+	}}
+	resp, err := client.Get("http://127.0.0.1:5173")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,18 +282,23 @@ func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, ht
 	if string(body) != "retained-workspace" || keyLeaked.Load() || channels.Load() < 8 {
 		t.Fatalf("transport changed application behavior: body=%s leaked=%t channels=%d", body, keyLeaked.Load(), channels.Load())
 	}
+	if channels.Load() != before+1 {
+		t.Fatal("expected one application stream")
+	}
 	if err := g.Destroy(ctx, qualifiedGatewayID("local", "sb-one")); err != nil {
 		t.Fatal(err)
 	}
-	if conn, err := net.DialTimeout("tcp", preview, time.Second); err == nil {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if conn, err := second(ctx); err == nil {
 		_ = conn.Close()
-		t.Fatal("destroy retained a listener")
+		t.Fatal("destroy retained the application dialer")
 	}
 }
 
 func TestRuntimeSSHInputOutputAndExitStatus(t *testing.T) {
 	output := bytes.Repeat([]byte{0, 1, 255, 'a'}, 32_000)
-	creds := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
+	sb := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
 		if string(input) != "retained-file-contents" || !strings.Contains(command, "bash") {
 			return 90
 		}
@@ -247,14 +306,8 @@ func TestRuntimeSSHInputOutputAndExitStatus(t *testing.T) {
 		_, _ = io.WriteString(channel.Stderr(), "stderr-retained")
 		return 7
 	})
-	g, _, _ := transportFixture(t, "e2b", map[int]string{22: net.JoinHostPort(creds.host, strconv.Itoa(creds.port)), 8765: net.JoinHostPort(creds.host, strconv.Itoa(creds.port))})
-	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	creds.host, creds.port = hostPortOf(sb.Endpoint("ssh"))
 	command, _ := newSafeCmd("bash", "-s")
-	got, err := creds.runInput(context.Background(), 5*time.Second, command, strings.NewReader("retained-file-contents"))
+	got, err := sb.creds().runInput(context.Background(), 5*time.Second, command, strings.NewReader("retained-file-contents"))
 	var exit *ssh.ExitError
 	// The two SSH channels can be read in either order. Preserve all bytes
 	// without assuming stderr cannot land between two stdout packets.
@@ -302,13 +355,13 @@ func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
 	if err := g.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.bridge.listen("sb-one", 0, "closed", link.Target{Service: link.Session}); err == nil {
+	if _, err := g.bridge.listenSession("sb-one", "closed"); err == nil {
 		t.Fatal("closed bridge accepted endpoint")
 	}
 }
 
 func TestRunnerDiscoveryAndProfileFailClosed(t *testing.T) {
-	g := poolClient(t)
+	g := offlinePool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	if g.WaitTransportReady(ctx) == nil {

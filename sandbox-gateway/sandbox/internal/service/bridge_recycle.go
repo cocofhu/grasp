@@ -13,6 +13,8 @@ import (
 	"backend/internal/agents"
 	"backend/internal/i18n"
 	"backend/internal/provider"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const (
@@ -46,7 +48,8 @@ func (b *Bridge) agent() provider.Provider {
 // recycled: for the others a new process would lose the conversation.
 func (b *Bridge) recycleStaleAgent() {
 	b.mu.Lock()
-	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig}
+	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig,
+		usedPlatform: b.platformGeneration != 0 && b.platformGeneration == b.agentGeneration}
 	b.mu.Unlock()
 	sess := open.sess
 	why := b.staleReason(open)
@@ -71,7 +74,7 @@ func (b *Bridge) recycleStaleAgent() {
 		b.turnMu.Unlock()
 	}()
 	log.Printf("acp: %s; rebuilding the Agent process before the turn and resuming session %s", why, sess.SessionID())
-	next, err := b.replaceLocked(sess)
+	next, err := b.replaceBeforePromptLocked(open)
 	if err != nil {
 		// The old process is gone and its watcher no longer owns the chat,
 		// so the queue and the notice are left to this path.
@@ -86,12 +89,42 @@ func (b *Bridge) recycleStaleAgent() {
 	b.Broadcast(b.ConnectedPayload(next))
 }
 
+// The pump still owns recycling and ensureMu. Retry only Open, before
+// reservation, platform activation or prompt delivery. If it fails again,
+// fence just that unsent head so observe can settle it without a new send.
+// Each remaining head gets its own attempt on the original native session.
+func (b *Bridge) replaceBeforePromptLocked(open openedSession) (provider.Session, error) {
+	next, err := b.replaceLocked(open.sess)
+	for err != nil && open.usedPlatform && b.pendingRebuild != nil {
+		b.queueMu.Lock()
+		if len(b.promptQueue) == 0 || !link.IsTurnOperation(b.promptQueue[0].OpID) {
+			b.queueMu.Unlock()
+			b.pendingRebuild.refreshPlatform = true
+			return nil, err
+		}
+		op := b.promptQueue[0].OpID
+		b.queueMu.Unlock()
+		log.Printf("acp: platform refresh failed before prompt delivery, retrying: %v", err)
+		next, err = b.resumeRebuildLocked(*b.pendingRebuild)
+		if err == nil {
+			return next, nil
+		}
+		b.enqueueMu.Lock()
+		if b.removeQueuedPrompt(op) {
+			b.admittedOps[op] = false
+		}
+		b.enqueueMu.Unlock()
+	}
+	return next, err
+}
+
 // openedSession is what the bridge recorded when sess opened.
 type openedSession struct {
-	sess   provider.Session
-	at     time.Time
-	thaw   int64
-	config string
+	sess         provider.Session
+	at           time.Time
+	thaw         int64
+	config       string
+	usedPlatform bool
 }
 
 // staleReason says why the session should be replaced, or "" to keep it.
@@ -108,21 +141,28 @@ func (b *Bridge) staleReason(o openedSession) string {
 	if configStamp(o.sess) != o.config {
 		return i18n.T(i18n.RecycleAuthChanged)
 	}
+	// The queue pump also runs at turn end. Only refresh a native
+	// transport or probe it for a new admission, outside all locks.
+	if !b.hasQueuedPrompt() {
+		return ""
+	}
+	if o.usedPlatform {
+		return "the previous prompt's platform stdio binding expired"
+	}
 	if p, ok := o.sess.(provider.SessionProber); ok {
-		// The queue pump also runs at turn end. Only probe for a new
-		// admission, outside all locks, before a prompt can have side effects.
-		b.queueMu.Lock()
-		queued := len(b.promptQueue) != 0
-		b.queueMu.Unlock()
-		if queued {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if p.Probe(ctx) != nil {
-				return i18n.T(i18n.RecycleUnresponsive)
-			}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if p.Probe(ctx) != nil {
+			return i18n.T(i18n.RecycleUnresponsive)
 		}
 	}
 	return ""
+}
+
+func (b *Bridge) hasQueuedPrompt() bool {
+	b.queueMu.Lock()
+	defer b.queueMu.Unlock()
+	return len(b.promptQueue) != 0
 }
 
 // configStamp identifies the content of the files a session read at start;

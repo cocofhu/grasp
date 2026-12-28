@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -93,12 +93,13 @@ func TestPartialColdRestoreNeverReusesPreviousReleaseProof(t *testing.T) {
 
 func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 	svc, base, st := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	drv := base
 	svc.drv = drv
 	sb, err := svc.Create(t.Context(), CreateRequest{
 		Image: "custom-image:pinned", WorkspaceDir: "/workspace/custom", Mounts: []string{"/host/shared:/shared:ro", "/host/config:/config"},
-		Config: &driver.ConfigInject{HostPath: "/host/agent", ConfigRoot: "/root/.agent"},
-		Env:    map[string]string{"GRASP_RUNTIME_URL": "http://old.invalid/runtime", "SANDBOX_INJECT": "http://expired.invalid/config", "SSH_KEY": "retained-key"},
+		Config:    &driver.ConfigInject{HostPath: "/host/agent", ConfigRoot: "/root/.agent"},
+		Bootstrap: testBatch(), Env: map[string]string{"SSH_KEY": "retained-key"},
 		Labels: map[string]string{"owner": "test"}, CPUCores: 4, MemoryMB: 8192, DiskGi: 50,
 	})
 	if err != nil {
@@ -117,7 +118,7 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 		t.Fatalf("stop retained the workload: %s", live)
 	}
 	// A process restart and changed defaults must not invalidate a saved sandbox.
-	restarted := New(drv, st, Config{Pool: fixturePool(), Image: "different-default", WorkspaceDir: "/different/default", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
+	restarted := New(drv, st, Config{Delivery: svc.cfg.Delivery, Pool: fixturePool(), Image: "different-default", WorkspaceDir: "/different/default", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
 	restarted.ReconcileOnStartup(t.Context())
 	stopped, err := restarted.Get(sb.ID)
 	if err != nil || stopped.Status != models.StatusStopped || !stopped.WorkloadReleased || stopped.Error != "" {
@@ -126,7 +127,7 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 	if status, err := restarted.Status(t.Context(), sb.ID); err != nil || status != driver.StatusStopped {
 		t.Fatalf("released sandbox observed as missing: %s %v", status, err)
 	}
-	opts := driver.StartOptions{RuntimeURL: "http://fresh.invalid/runtime", RuntimeHeaders: "Authorization: Bearer fresh"}
+	opts := driver.StartOptions{Bootstrap: testBatch()}
 	if err := restarted.StartPrepared(t.Context(), sb.ID, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -144,16 +145,15 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 		!reflect.DeepEqual(created.Labels, original.Labels) || created.Resources != original.Resources {
 		t.Fatalf("recreated with different source inputs:\noriginal=%+v\ncreated=%+v", original, created)
 	}
-	if created.Env["SSH_KEY"] != "retained-key" || created.Env["GRASP_RUNTIME_URL"] != opts.RuntimeURL ||
-		created.Env["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders || created.Env["SANDBOX_INJECT"] != "" {
+	if created.Env["SSH_KEY"] != "retained-key" || !receivedBoot(created.Env) || created.Env["GRASP_RUNTIME_URL"] == original.Env["GRASP_RUNTIME_URL"] || created.Env["SANDBOX_INJECT"] != "" {
 		t.Fatalf("recreation lost grants or reused expired bootstrap inputs: %+v", created.Env)
 	}
 }
 
 func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *testing.T) {
 	svc, base, _ := testService(t)
-	sb, err := svc.Create(t.Context(), CreateRequest{Config: &driver.ConfigInject{BundleURL: "http://expired.invalid/config", Headers: "expired"},
-		Env: map[string]string{"GRASP_RUNTIME_URL": "http://old.invalid/runtime"}})
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
+	sb, err := svc.Create(t.Context(), CreateRequest{Bootstrap: testBatch()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,8 +163,8 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 	}
 	failing := &failCreateDriver{Driver: base, createErr: errors.New("provider unavailable")}
 	svc.drv = failing
-	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{RuntimeURL: "http://fresh.invalid/runtime", RestoreEnv: map[string]string{
-		"SANDBOX_INJECT": "http://fresh.invalid/config", "SANDBOX_INJECT_HEADERS": "fresh-grant", "NEW_TOOL_TOKEN": "fresh-token",
+	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{Bootstrap: testBatch(), RestoreEnv: map[string]string{
+		"NEW_TOOL_TOKEN": "fresh-token",
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -176,19 +176,22 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 		t.Fatalf("lost retry state: %+v %v", got, err)
 	}
 	failing.createErr = nil
-	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); err != nil {
+	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); !errors.Is(err, ErrRestoreInputs) {
+		t.Fatal("retry accepted an old batch")
+	}
+	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, svc, sb.ID)
-	if spec := base.LastCreate(); spec.Config != nil || spec.Env["SANDBOX_INJECT"] != "http://fresh.invalid/config" ||
-		spec.Env["SANDBOX_INJECT_HEADERS"] != "fresh-grant" || spec.Env["NEW_TOOL_TOKEN"] != "fresh-token" {
+	if spec := base.LastCreate(); spec.Config != nil || !receivedBoot(spec.Env) || spec.Env["NEW_TOOL_TOKEN"] != "fresh-token" {
 		t.Fatalf("retry reused expired config: %+v", spec)
 	}
 }
 
 func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	svc, drv, _ := testService(t)
-	db, err := database.OpenWithDialector(sqlite.Open(fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -870,7 +873,37 @@ func TestPendingCleanupReleasesCapacityOnlyAfterConfirmedRuntimeExit(t *testing.
 func sameInputs(a, b map[string]string) bool {
 	a = maps.Clone(a)
 	b = maps.Clone(b)
-	delete(a, "GRASP_RUNTIME_KEY")
-	delete(b, "GRASP_RUNTIME_KEY")
+	delete(a, "GRASP_RUNNER_KEY")
+	delete(b, "GRASP_RUNNER_KEY")
+	delete(a, "GRASP_RUNNER_GENERATION")
+	delete(b, "GRASP_RUNNER_GENERATION")
 	return maps.Equal(a, b)
+}
+
+func TestColdRestoreAfterImageEviction(t *testing.T) {
+	svc, base, st := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
+	sb, err := svc.Create(t.Context(), CreateRequest{Image: "evicted:test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	if err = svc.Stop(t.Context(), sb.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	drv := &pullGateDriver{Driver: base}
+	restarted := New(drv, st, Config{Delivery: svc.cfg.Delivery, Pool: fixturePool(), Image: "evicted:test", WorkspaceDir: "/root/workspace", FinalizeTimeout: 3 * time.Second, Resources: testResources()})
+	if err = restarted.StartPrepared(t.Context(), sb.ID, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, restarted, sb.ID)
+	row, err := restarted.Get(sb.ID)
+	if err != nil || row.WorkloadReleased || row.Status != models.StatusRunning {
+		t.Fatalf("restore status was not persisted after the image pull: %v", err)
+	}
+	drv.mu.Lock()
+	defer drv.mu.Unlock()
+	if drv.pulls != 1 {
+		t.Fatalf("got %d image pulls, want one", drv.pulls)
+	}
 }

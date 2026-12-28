@@ -6,10 +6,18 @@
     "column id bigint NO \u003cnull\u003e",
     "column installation_id character varying 24 NO \u003cnull\u003e"
   ],
+  "gateway_state": [
+    "BASE TABLE",
+    "CREATE UNIQUE INDEX gateway_state_pkey ON gateway_state USING btree (name)",
+    "column body text NO \u003cnull\u003e",
+    "column name text NO \u003cnull\u003e",
+    "column revision text NO \u003cnull\u003e"
+  ],
   "sandboxes": [
     "BASE TABLE",
     "CREATE INDEX idx_sandboxes_name ON sandboxes USING btree (name)",
     "CREATE INDEX idx_sandboxes_status ON sandboxes USING btree (status)",
+    "CREATE UNIQUE INDEX idx_sandboxes_reservation_key ON sandboxes USING btree (reservation_key)",
     "CREATE UNIQUE INDEX sandboxes_pkey ON sandboxes USING btree (id)",
     "column cpu_cores numeric YES \u003cnull\u003e",
     "column created_at timestamp with time zone YES \u003cnull\u003e",
@@ -22,6 +30,7 @@
     "column memory_mb bigint YES \u003cnull\u003e",
     "column name text YES \u003cnull\u003e",
     "column namespace text YES \u003cnull\u003e",
+    "column reservation_key text YES \u003cnull\u003e",
     "column spec text YES \u003cnull\u003e",
     "column status text YES \u003cnull\u003e",
     "column updated_at timestamp with time zone YES \u003cnull\u003e",

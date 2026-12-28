@@ -40,12 +40,34 @@ func matchesRecord(sb *models.Sandbox, spec driver.Spec) bool {
 		spec.Resources == resources
 }
 
+// Preparation preserves the original spec, including any older unconfirmed
+// generation, until issuing a replacement becomes possible.
+type reinstallPreparation struct {
+	ID             string `json:"id"`
+	PreviousStatus string `json:"previousStatus"`
+}
+
+type savedSpec struct {
+	driver.Spec
+	Preparing *reinstallPreparation `json:"preparing,omitempty"`
+	// Only a previously running launch can wait past the provisioning deadline.
+	ReadinessBinding string `json:"readinessBinding,omitempty"`
+}
+
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
-	if !matchesRecord(sb, spec) {
+	return saveIntent(sb, spec, nil)
+}
+
+func saveIntent(sb *models.Sandbox, spec driver.Spec, prep *reinstallPreparation) error {
+	return saveLaunch(sb, savedSpec{Spec: spec, Preparing: prep})
+}
+
+func saveLaunch(sb *models.Sandbox, intent savedSpec) error {
+	if !matchesRecord(sb, intent.Spec) {
 		return errInvalidSpec
 	}
-	spec.Env, spec.Labels = nil, nil // These inputs have their own authoritative columns.
-	data, err := json.Marshal(spec)
+	intent.Env, intent.Labels = nil, nil // These inputs have their own authoritative columns.
+	data, err := json.Marshal(intent)
 	if err == nil {
 		sb.SpecJSON = string(data)
 	}
@@ -71,7 +93,7 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
-	if binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "" {
+	if binding(spec.Env) == "" || spec.Env[link.InstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || link.ValidateGateway(spec.Env[link.GatewayEnv]) != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
 	if workspace, supplied := spec.Env["WORKSPACE_DIR"]; supplied && workspace != dir {
@@ -81,6 +103,9 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 }
 
 func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
+	if err := s.checkNamespace(sb); err != nil {
+		return driver.Spec{}, err
+	}
 	spec, err := loadSpec(sb)
 	if err != nil {
 		return driver.Spec{}, err
@@ -97,10 +122,11 @@ func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
 // RecoveryMetadata exposes the saved workspace and labels without exposing
 // credentials from the environment or the configuration bundle.
 type RecoveryMetadata struct {
-	RuntimeBinding string
-	WorkspaceDir   string
-	Labels         map[string]string
-	EnvKeys        []string
+	RestoreRevision string `json:"-"`
+	RuntimeBinding  string
+	WorkspaceDir    string
+	Labels          map[string]string
+	EnvKeys         []string
 }
 
 // SavedMetadata reads the same validated specification used by lifecycle operations.
@@ -112,11 +138,11 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 	keys := make([]string, 0, len(spec.Env))
 	for key := range spec.Env {
 		switch key {
-		case link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeServersEnv, link.RuntimeInstanceEnv, link.PoolEnv:
+		case link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.GatewayEnv, link.InstanceEnv, link.PoolEnv:
 			continue
 		}
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	return RecoveryMetadata{RuntimeBinding: binding(spec.Env), WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
+	return RecoveryMetadata{RestoreRevision: spec.RestoreRevision, RuntimeBinding: binding(spec.Env), WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
 }

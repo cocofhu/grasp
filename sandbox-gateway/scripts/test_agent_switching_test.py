@@ -175,36 +175,40 @@ class MatrixContracts(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'session cleanup failed'):
                 test.close()
 
-    def test_cleanup_only_removes_this_runner_pool_and_reports_failure(self):
+    def test_cleanup_only_removes_this_gateway_pool_and_reports_failure(self):
         with tempfile.TemporaryDirectory() as data:
             test = runner.E2E.__new__(runner.E2E)
             test.sessions, test.processes, test.handles = [], [], []
             test.args, test.data = SimpleNamespace(keep_data=True), Path(data)
             test.pool = 'ci-test'
-            with patch('runner_fixture.subprocess.check_output', return_value='a\nb\n') as listing, \
-                    patch('runner_fixture.subprocess.run') as remove:
+            with patch('gateway_fixture.subprocess.check_output', return_value='a\nb\n') as listing, \
+                    patch('gateway_fixture.subprocess.run') as remove:
                 test.close()
                 listing.assert_called_once_with(
-                    ['docker', 'ps', '-aq', '--filter', 'label=grasp.runner.id=ci-test'], text=True,
+                    ['docker', 'ps', '-aq', '--filter', 'label=grasp.gateway.id=ci-test'], text=True,
                 )
-                remove.assert_called_once_with(['docker', 'rm', '-f', 'a', 'b'], check=True)
+                remove.assert_called_once_with(['docker', 'rm', '-fv', 'a', 'b'], check=True)
                 remove.side_effect = OSError('synthetic cleanup failure')
                 with self.assertRaisesRegex(AssertionError, 'sandbox cleanup failed'):
                     test.close()
 
-    def test_runner_fixture_binds_the_project_and_server_to_the_same_tls_origin(self):
-        from runner_fixture import runner_environment
+    def test_gateway_fixture_keeps_registration_on_the_pool(self):
+        from gateway_fixture import gateway_environment, server_pool
         with tempfile.TemporaryDirectory() as data, \
-                patch('runner_fixture.subprocess.check_output', return_value='172.17.0.1\n'), \
-                patch('runner_fixture.subprocess.run') as generate:
+                patch('gateway_fixture.subprocess.check_output', return_value='172.17.0.1\n'), \
+                patch('gateway_fixture.subprocess.run') as generate:
             env = {}
-            tls = Path(data) / 'link-tls'
-            pool = runner_environment(Path(data), 'synthetic', 18443, env)
-            self.assertEqual(env['GRASP_LINK_TLS_ADDR'], '172.17.0.1:18443')
-            self.assertEqual(env['GRASP_LINK_TLS_DIR'], str(tls))
-            self.assertEqual(pool['GRASP_RUNNER_SERVERS'], 'https://172.17.0.1:18443')
-            self.assertEqual(pool['GRASP_RUNNER_CA_FILE'], str(tls / 'tls.crt'))
-            self.assertRegex(pool['GRASP_RUNNER_ID'], r'^ci-[a-f0-9]{16}$')
+            tls = Path(data) / 'runner-tls'
+            pool = gateway_environment(Path(data), 'synthetic', 18443, env, control_port=18090)
+            self.assertEqual(pool['SBGW_CONTROL_ADDR'], '127.0.0.1:18090')
+            self.assertEqual(server_pool(pool), {
+                'id': pool['SBGW_POOL_ID'], 'control_url': 'http://127.0.0.1:18090', 'api_key': 'synthetic',
+            })
+            self.assertEqual(pool['SBGW_RUNNER_ADDR'], '172.17.0.1:18443')
+            self.assertEqual(pool['SBGW_RUNNER_TLS_DIR'], str(tls))
+            self.assertEqual(pool['SBGW_RUNNER_URL'], 'wss://172.17.0.1:18443/runner')
+            self.assertEqual(pool['SBGW_RUNNER_CA_FILE'], str(tls / 'tls.crt'))
+            self.assertRegex(pool['SBGW_POOL_ID'], r'^ci-[a-f0-9]{16}$')
             self.assertEqual(generate.call_args.args[0][-2:], [tls, '172.17.0.1'])
 
 
@@ -270,9 +274,10 @@ class BilingualRegressionTests(unittest.TestCase):
         run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
         run.base = 'http://127.0.0.1:1234'
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
-        databases = [SimpleNamespace(runner={'SBGW_DB_DSN': f'postgresql://db/runner_{n}'}) for n in range(2)]
+        databases = [SimpleNamespace(gateway={'SBGW_DB_DSN': f'postgresql://db/gateway_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
-                patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test'}), \
+                patch.object(bilingual, 'gateway_environment', return_value={'SBGW_POOL_ID': 'ci-test', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}), \
+                patch.object(bilingual, 'wait_gateway') as ready, \
                 patch.object(bilingual, 'provision_postgres', side_effect=databases), \
                 patch.object(bilingual, 'provision_storage', autospec=True) as provision, \
                 patch.object(bilingual.subprocess, 'check_output', return_value='code'):
@@ -280,8 +285,9 @@ class BilingualRegressionTests(unittest.TestCase):
             run.start_platform()
             run.start_platform()
             self.assertEqual([call.args[2] for call in provision.call_args_list], databases)
-            runner_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
-            self.assertEqual(runner_dsns, [db.runner['SBGW_DB_DSN'] for db in databases])
+            gateway_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
+            self.assertEqual([call.args[0]["SBGW_DB_DSN"] for call in ready.call_args_list], gateway_dsns)
+            self.assertEqual(gateway_dsns, [db.gateway['SBGW_DB_DSN'] for db in databases])
         passwords = [call.args[1]['password'] for call in run.req.call_args_list]
         self.assertEqual(len(set(passwords)), 2)
 

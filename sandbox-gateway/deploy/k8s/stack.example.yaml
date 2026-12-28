@@ -1,8 +1,7 @@
 # Copy outside the repository and customize before applying. Secrets are
 # created separately as described in README.md. Image tags are examples;
-# pin reviewed release digests for production. Grasp and gateway must include
-# the backend configuration split documented in ../../../CONFIGURATION.md;
-# replace the control-plane image tags below with builds containing that change.
+# Use matching Server (with Runtime), Gateway and bootstrap builds.
+# Replace all three revision tags and both storage class placeholders.
 apiVersion: v1
 kind: Service
 metadata:
@@ -52,11 +51,11 @@ spec:
                 secretKeyRef:
                   name: grasp-postgres
                   key: GRASP_PG_SERVER_PASSWORD
-            - name: GRASP_PG_RUNNER_PASSWORD
+            - name: GRASP_PG_GATEWAY_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: grasp-postgres
-                  key: GRASP_PG_RUNNER_PASSWORD
+                  key: GRASP_PG_GATEWAY_PASSWORD
           readinessProbe:
             exec:
               command:
@@ -64,7 +63,7 @@ spec:
                 - -ec
                 - |
                   PGPASSWORD="$GRASP_PG_SERVER_PASSWORD" psql -w -h 127.0.0.1 -U grasp -d grasp -qc 'SELECT 1'
-                  PGPASSWORD="$GRASP_PG_RUNNER_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
+                  PGPASSWORD="$GRASP_PG_GATEWAY_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
             periodSeconds: 5
             timeoutSeconds: 4
           volumeMounts:
@@ -88,6 +87,91 @@ spec:
             storage: 25Gi
 ---
 apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-redis
+  namespace: grasp-system
+spec:
+  selector: {app: gateway-redis}
+  ports:
+    - {name: redis, port: 6379}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-redis
+  namespace: grasp-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: gateway-redis}
+  template:
+    metadata:
+      labels: {app: gateway-redis}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef: {name: gateway-state, key: REDIS_PASSWORD}
+          # No persistent stale leases. Keep the password out of argv.
+          command: ["sh", "-ec"]
+          args:
+            - |
+              test -n "$REDISCLI_AUTH"
+              printf 'requirepass %s\nsave ""\nappendonly no\n' "$REDISCLI_AUTH" | exec redis-server -
+          readinessProbe:
+            exec: {command: ["sh", "-ec", "redis-cli ping | grep -qx PONG"]}
+            periodSeconds: 5
+---
+# A stable DNS name per ordinal, separate from the load-balanced pool.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-peers
+  namespace: grasp-system
+spec:
+  clusterIP: None
+  selector: {app: sandbox-gateway}
+  ports:
+    - {name: peer, port: 8443}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-tls-proxy
+  namespace: grasp-system
+data:
+  default.conf: |
+    map $http_upgrade $connection_upgrade {
+      default upgrade;
+      '' close;
+    }
+    access_log off;
+    ssl_certificate /etc/pool/tls.crt;
+    ssl_certificate_key /etc/pool/tls.key;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_next_upstream off;
+    proxy_read_timeout 1d;
+    proxy_send_timeout 1d;
+    proxy_buffering off;
+    server {
+      listen 8443 ssl;
+      location / { proxy_pass http://127.0.0.1:8090; }
+    }
+    server {
+      listen 8444 ssl;
+      location = /runner { proxy_pass http://127.0.0.1:8093; }
+      location / { return 404; }
+    }
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: sandbox-gateway-config
@@ -99,7 +183,7 @@ data:
       driver: postgres
       dsn: postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable
     kubernetes:
-      image: ghcr.io/cocofhu/universal-sandbox:5.2.0
+      image: ghcr.io/cocofhu/universal-sandbox:replace-with-revision
       inCluster: true
       namespace: grasp-sandboxes
       storageClass: replace-with-your-storage-class
@@ -113,15 +197,31 @@ data:
     orphanGC:
       enabled: false
 ---
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: v1
+kind: Service
 metadata:
   name: sandbox-gateway
   namespace: grasp-system
 spec:
-  replicas: 1
-  strategy:
-    type: Recreate
+  selector:
+    app: sandbox-gateway
+  ports:
+    - name: control
+      port: 8090
+    - name: bootstrap
+      port: 8091
+    - name: registration
+      port: 8444
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: sandbox-gateway
+  namespace: grasp-system
+spec:
+  serviceName: gateway-peers
+  replicas: 2
+  updateStrategy: {type: RollingUpdate}
   selector:
     matchLabels:
       app: sandbox-gateway
@@ -131,6 +231,7 @@ spec:
         app: sandbox-gateway
     spec:
       serviceAccountName: sandbox-gateway
+      terminationGracePeriodSeconds: 45
       nodeSelector:
         kubernetes.io/os: linux
         kubernetes.io/arch: amd64
@@ -140,31 +241,64 @@ spec:
           command: ["sh", "-ec", "until pg_isready -q -h grasp-postgres -U postgres; do sleep 2; done"]
       containers:
         - name: gateway
-          image: ghcr.io/cocofhu/sandbox-gateway:5.2.0
+          image: ghcr.io/cocofhu/sandbox-gateway:replace-with-revision
           env:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
                   name: grasp-postgres
-                  key: GRASP_PG_RUNNER_PASSWORD
-            - name: GRASP_RUNNER_ID
+                  key: GRASP_PG_GATEWAY_PASSWORD
+            - name: SBGW_POOL_ID
               value: cluster
-            - name: GRASP_RUNNER_SERVERS
-              value: https://grasp.example.com
+            - name: SBGW_REPLICA_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: SBGW_REPLICA_ORIGINS
+              value: sandbox-gateway-0=https://sandbox-gateway-0.gateway-peers.grasp-system.svc:8443,sandbox-gateway-1=https://sandbox-gateway-1.gateway-peers.grasp-system.svc:8443
+            - name: SSL_CERT_FILE
+              value: /etc/pool-ca/ca.crt
+            - name: SBGW_RUNNER_CA_FILE
+              value: /etc/pool-ca/ca.crt
+            - name: SBGW_RUNNER_URL
+              value: wss://sandbox-gateway.grasp-system.svc:8444/runner
+            - name: SBGW_RUNNER_ADDR
+              value: ":8093"
+            - name: SBGW_BOOTSTRAP_ADDR
+              value: ":8091"
+            - name: SBGW_BOOTSTRAP_URL
+              value: http://sandbox-gateway.grasp-system.svc:8091
+            - name: SBGW_BOOTSTRAP_SOURCE
+              value: http://grasp:8092
+            - name: SBGW_CONTROL_ADDR
+              value: ":8090"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: gateway-state, key: REDIS_PASSWORD}
+            - name: SBGW_REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@gateway-redis:6379/0
+            - name: SBGW_STATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-state
+                  key: SBGW_STATE_KEY
             - name: SBGW_CONFIG
               value: /etc/sandbox-gateway/config.yaml
             - name: SBGW_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: runner-secret
+                  key: gateway-secret
           startupProbe:
-            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
+            httpGet: {path: /healthz, port: 8090}
             periodSeconds: 5
             failureThreshold: 120
           readinessProbe:
-            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
+            httpGet: {path: /readyz, port: 8090}
             periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8090}
+            periodSeconds: 10
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 512Mi}
@@ -172,7 +306,23 @@ spec:
             - name: config
               mountPath: /etc/sandbox-gateway
               readOnly: true
+            - {name: pool-ca, mountPath: /etc/pool-ca, readOnly: true}
+        - name: tls
+          image: nginx:stable-alpine
+          readinessProbe:
+            httpGet: {scheme: HTTPS, path: /readyz, port: 8443}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: proxy, mountPath: /etc/nginx/conf.d, readOnly: true}
+            - {name: pool-tls, mountPath: /etc/pool, readOnly: true}
       volumes:
+        - name: pool-ca
+          configMap: {name: gateway-ca}
+        - name: pool-tls
+          secret: {secretName: gateway-tls}
+        - name: proxy
+          configMap: {name: gateway-tls-proxy}
         - name: config
           configMap:
             name: sandbox-gateway-config
@@ -188,7 +338,8 @@ data:
       port: 8080
       deployment_mode: production
       public_advertise: https://grasp.example.com
-      mcp_advertise: http://grasp.grasp-system.svc.cluster.local:8080
+      mcp_listen: ":8094"
+      mcp_advertise: http://grasp-runner-tools.grasp-system.svc.cluster.local:8094
       # For Ingress, replace this documentation range with the CIDR the
       # controller pods connect from, such as their dedicated pod subnet.
       # Pod IPs change on restart, so avoid single /32 addresses. Use [] for direct access.
@@ -198,18 +349,20 @@ data:
       dsn: postgresql://grasp@grasp-postgres:5432/grasp?sslmode=disable
     sandbox:
       ssh_key_path: /run/grasp-keys/sandbox
-      runners:
+      pools:
         - id: cluster
-          api_key_env: GRASP_RUNNER_SECRET
+          control_url: http://sandbox-gateway:8090
+          api_key_env: GRASP_GATEWAY_SECRET
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
     # Service at the end of this file.
-    ssh_gateway:
-      enabled: false
-      listen: ":2222"
-      public_host: ssh.grasp.example.com
-      host_key_path: /run/grasp-keys/gateway
+    plugins:
+      ssh-gateway:
+        enabled: false
+        listen: ":2222"
+        public_host: ssh.grasp.example.com
+        host_key_path: /run/grasp-keys/gateway
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -239,7 +392,7 @@ spec:
           command: ["sh", "-ec", "until pg_isready -q -h grasp-postgres -U postgres; do sleep 2; done"]
       containers:
         - name: grasp
-          image: ghcr.io/cocofhu/grasp:5.2.0
+          image: ghcr.io/cocofhu/grasp:replace-with-revision
           envFrom:
             - secretRef:
                 name: grasp-object-store
@@ -249,6 +402,8 @@ spec:
                 secretKeyRef:
                   name: grasp-postgres
                   key: GRASP_PG_SERVER_PASSWORD
+            - name: GRASP_BOOTSTRAP_ADDR
+              value: ":8092"
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
             - name: GRASP_SECRETS_KEY
@@ -256,11 +411,11 @@ spec:
                 secretKeyRef:
                   name: grasp-secrets
                   key: secrets-key
-            - name: GRASP_RUNNER_SECRET
+            - name: GRASP_GATEWAY_SECRET
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: runner-secret
+                  key: gateway-secret
           ports:
             - name: http
               containerPort: 8080
@@ -307,24 +462,23 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: bootstrap-reader
+      port: 8092
 ---
-# Machine links must register before /api/health is ready. Only the two
-# WebSocket paths below use this Service on the TLS ingress.
+# Restrict Runner egress to this port and the pool Gateway's Runner and bootstrap ports.
 apiVersion: v1
 kind: Service
 metadata:
-  name: grasp-links
+  name: grasp-runner-tools
   namespace: grasp-system
 spec:
-  publishNotReadyAddresses: true
   selector:
     app: grasp
   ports:
-    - name: http
-      port: 8080
-      targetPort: http
-# Uncomment with ssh_gateway.enabled. Point public_host's DNS at this load
-# balancer; set ssh_gateway.public_port if the external port differs.
+    - name: runner-tools
+      port: 8094
+# Uncomment with plugins.ssh-gateway.enabled. Point public_host's DNS at this load
+# balancer; set plugins.ssh-gateway.public_port if the external port differs.
 # ---
 # apiVersion: v1
 # kind: Service

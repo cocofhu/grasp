@@ -39,6 +39,38 @@ describe('Conversation message sync', () => {
     expect(live.id).toBe('live:local')
   })
 
+  it('fills a missing delivery before a later live copy of the same revision without retiring the stream early', () => {
+    const a = { deliveryId: 'a', artifactId: 'file', revision: 1, kind: 'text' as const, name: 'same.txt', sizeBytes: 4, caption: 'same' }
+    const b = { ...a, deliveryId: 'b' }
+    const live = { ...emptyAgentTurn('live:id', true), turnId: 'id', files: [b] }
+    const saved = { ...emptyAgentTurn('a:reply:id', false), turnId: 'id', files: [a, b] }
+    const filled = reconcileTranscript([user('id'), saved], [live], [], 'id', 'id')
+    expect(filled.turns[1]?.files).toEqual([a, b])
+    const partial = { ...saved, finalized: true, files: [a] }
+    const retry = reconcileTranscript([user('id'), partial], [{ ...live, turnSeq: 7, files: [a, b] }], [], 'id', 'id')
+    expect(retry.settled).toBe(false)
+    expect(retry.turns[1]?.files).toEqual([a, b])
+    const done = reconcileTranscript([user('id'), { ...saved, finalized: true }], retry.turns, [], 'id', 'id')
+    expect(done.settled).toBe(true)
+    expect(done.turns[1]?.files).toEqual([a, b])
+  })
+
+  it('pairs a reply across a system notice by turn ID even next to an identical prompt', () => {
+    const live = { ...emptyAgentTurn('live:second', true), turnSeq: 1, text: 'Hello' }
+    const notice = { ...emptyAgentTurn('s:notice', false), role: 'system' as const }
+    const first = { ...emptyAgentTurn('a:first', false), turnId: 'first', text: 'earlier', finalized: true }
+    const partial = { ...emptyAgentTurn('a:second', false), turnId: 'second' }
+    const rows = [user('first'), user('second'), first, notice]
+    const during = reconcileTranscript([...rows, partial], [user('second'), live], [], 'second', 'second')
+    expect(during.turns.map(t => t.id)).toEqual(['u:first', 'u:second', 'a:first', 's:notice', 'live:second'])
+    expect(during.turns.at(-1)?.text).toBe('Hello')
+    expect(during.settled).toBe(false)
+    const saved = [...rows, { ...partial, finalized: true, text: 'Hello, world' }]
+    const final = reconcileTranscript(saved, during.turns, [], 'second', 'second')
+    expect(final.settled).toBe(true)
+    expect(final.turns).toEqual(saved)
+  })
+
   it.each(['stopped', 'failed'])('retains %s output without carrying a settled send into the next recovery', status => {
     const live = { ...emptyAgentTurn('live:id', false), text: 'partial output' }
     const saved = [user('id'), { ...emptyAgentTurn('a:reply:id', false), turnId: 'id', status, error: 'interrupted', finalized: true }]

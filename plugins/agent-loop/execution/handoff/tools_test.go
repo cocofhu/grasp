@@ -1,6 +1,7 @@
 package handoff
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
@@ -14,7 +15,7 @@ func TestHandoffModeRejectsNonCanonicalProperties(t *testing.T) {
 			if duplicate {
 				args["workspaceMode"] = "inherit"
 			}
-			if _, err := decodeWorkspaceTool(grants.WorkspaceToolHandoff, args); err == nil {
+			if decodeHandoff(&handoffInput{}, args) {
 				t.Errorf("accepted unexpected field %s (duplicate=%v)", key, duplicate)
 			}
 		}
@@ -24,63 +25,52 @@ func TestHandoffModeRejectsNonCanonicalProperties(t *testing.T) {
 		if want == workspaceapi.WorkspaceIsolate {
 			args["workspaceMode"] = string(want)
 		}
-		if in, err := decodeWorkspaceTool(grants.WorkspaceToolHandoff, args); err != nil || in.WorkspaceMode != want {
-			t.Fatalf("expected %q, got %q: %v", want, in.WorkspaceMode, err)
+		var in handoffInput
+		if !decodeHandoff(&in, args) || in.WorkspaceMode != want {
+			t.Fatalf("expected %q, got %q", want, in.WorkspaceMode)
 		}
 	}
 }
 
-func TestWorkspaceRejectsInvalidPropertiesBeforeExecution(t *testing.T) {
-	// An empty executor makes any lookup or mutation fail this test.
-	for _, args := range []map[string]any{
-		{"name": "new", "repos": nil},
-		{"name": "new", "repos": "main"},
-		{"name": "new", "Name": "ambiguous"},
-		{"name": "new", "branch": nil},
-		{"name": "new", "requestId": nil},
-		{"name": "new", "repos": []any{nil}},
-		{"name": "new", "repos": []any{map[string]any{}}},
-		{"name": "new", "repos": []any{map[string]any{"RepositoryId": "web"}}},
-		{"name": "new", "repos": []any{map[string]any{"repositoryId": "web", "required": nil}}},
-		{"name": "new", "repos": []any{map[string]any{"repositoryId": "web", "required": "false"}}},
-		{"name": "new", "repos": []any{map[string]any{"repositoryId": "web", "Branch": "old", "branch": "new"}}},
-		{"name": "new", "repos": []any{map[string]any{"repositoryId": "web", "baseRef": nil}}},
-	} {
-		if _, err := (Executor{}).Execute(t.Context(), "session", "token", string(grants.WorkspaceToolCreate), args); err == nil {
-			t.Errorf("accepted invalid workspace %+v", args)
-		}
-	}
+func TestHandoffRejectsNullProperties(t *testing.T) {
 	for _, key := range []string{"requestId", "agentName", "prompt", "workspaceMode"} {
 		args := map[string]any{"agentName": "reviewer", "prompt": "review"}
 		args[key] = nil
-		if _, err := decodeWorkspaceTool(grants.WorkspaceToolHandoff, args); err == nil {
+		if decodeHandoff(&handoffInput{}, args) {
 			t.Errorf("accepted null %s", key)
 		}
 	}
 }
 
-func TestWorkspaceRepositorySelection(t *testing.T) {
-	args := map[string]any{"name": "new", "requestId": "retry", "branch": "workspace"}
-	inherit, err := decodeWorkspaceTool(grants.WorkspaceToolCreate, args)
-	if err != nil || inherit.Create.Repos != nil || inherit.RequestID != "retry" || inherit.Create.Branch != "workspace" {
-		t.Fatalf("absent repositories must inherit: %+v, %v", inherit, err)
+func TestHandoffDestinationAndVersions(t *testing.T) {
+	version := map[string]any{"artifactId": "file", "revision": json.Number("2")}
+	for _, args := range []map[string]any{
+		{}, {"agentName": "a", "targetSessionId": "b"}, {"agentName": "", "targetSessionId": "b"},
+		{"agentName": "a", "targetSessionId": ""}, {"targetSessionId": nil}, {"targetSessionId": " b"},
+		{"targetSessionId": "b", "workspaceMode": "inherit"}, {"targetSessionId": "b", "workspaceMode": "isolated"},
+		{"targetSessionId": "b", "sourceSessionId": "a"}, {"targetSessionId": "b", "projectId": "other"},
+	} {
+		args["prompt"] = "review"
+		if decodeHandoff(&handoffInput{}, args) {
+			t.Errorf("accepted destination %+v", args)
+		}
 	}
-	args["repos"] = []any{}
-	empty, err := decodeWorkspaceTool(grants.WorkspaceToolCreate, args)
-	if err != nil || empty.Create.Repos == nil || len(empty.Create.Repos) != 0 {
-		t.Fatalf("empty repositories must remain empty: %+v, %v", empty, err)
+	args := map[string]any{"targetSessionId": "b", "prompt": "review"}
+	for _, bad := range []any{
+		nil, []any{}, []any{nil}, []any{version, version}, make([]any, grants.HandoffArtifactLimit+1),
+		[]any{map[string]any{"artifactId": "file"}}, []any{map[string]any{"artifactId": "file", "revision": "2"}},
+		[]any{map[string]any{"artifactId": "file", "revision": json.Number("0")}},
+		[]any{map[string]any{"artifactId": "file", "revision": json.Number("1.1")}},
+		[]any{map[string]any{"artifactId": "file", "revision": json.Number("2"), "path": "other"}},
+	} {
+		args["artifacts"] = bad
+		if decodeHandoff(&handoffInput{}, args) {
+			t.Errorf("accepted versions %+v", bad)
+		}
 	}
-	args["repos"] = []any{
-		map[string]any{"repositoryId": "one", "branch": "checkout", "baseRef": "main", "required": false},
-		map[string]any{"repositoryId": "two"},
-	}
-	in, err := decodeWorkspaceTool(grants.WorkspaceToolCreate, args)
-	if err != nil || len(in.Create.Repos) != 2 {
-		t.Fatalf("explicit selection: %+v, %v", in, err)
-	}
-	one, two := in.Create.Repos[0], in.Create.Repos[1]
-	if one.RepositoryID != "one" || one.Branch != "checkout" || one.BaseRef != "main" ||
-		one.Required == nil || *one.Required || two.RepositoryID != "two" || two.Required != nil {
-		t.Fatalf("unexpected repository values: %+v", in.Create.Repos)
+	args["artifacts"] = []any{version}
+	var in handoffInput
+	if !decodeHandoff(&in, args) || in.TargetSessionID != "b" || len(in.Artifacts) != 1 || in.Artifacts[0].ID != "file" || in.Artifacts[0].Revision != 2 {
+		t.Fatalf("wrong target or versions: %+v", in)
 	}
 }

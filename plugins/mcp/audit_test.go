@@ -7,19 +7,13 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	host "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 type events []auditapi.Record
 
 func (e *events) Record(r auditapi.Record) { *e = append(*e, r) }
-
-type historyReader struct{}
-
-func (historyReader) ReadConversationHistory(context.Context, string, host.ConversationHistoryRequest) (host.ConversationHistoryPage, error) {
-	return host.ConversationHistoryPage{Summary: "private body"}, nil
-}
 
 func TestAuditRecorderRequired(t *testing.T) {
 	if _, err := registry.Register(registry.NewHost(), "mcp", Inputs{}, Register); err == nil {
@@ -37,7 +31,11 @@ func TestRegisteredMCPAuditsToolCalls(t *testing.T) {
 	if code, _ := out.Host.ServeRPC("active", "test", nil); code != 503 {
 		t.Fatalf("incomplete catalog HTTP %d", code)
 	}
-	if err := out.Host.InstallTools(out.Host.ToolInputs()); err != nil {
+	tools := out.Host.ToolInputs()
+	tools.Conversation.GetHistory = func(context.Context, toolapi.Invocation) (string, bool) {
+		return `{"summary":"private body"}`, false
+	}
+	if err := out.Host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
 	if err := out.Host.InstallTools(out.Host.ToolInputs()); err == nil {
@@ -53,7 +51,6 @@ func TestRegisteredMCPAuditsToolCalls(t *testing.T) {
 	})
 	out.Host.AddScopeSource(func(session string) (string, bool, bool) { return "test", true, session == "active" })
 	out.Host.SetActiveSession("active", &grants.AgentCapabilities{Tools: []string{"get_history"}})
-	out.Host.SetConversationHistoryProvider(historyReader{})
 	call := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history"}}`)
 	if _, response := out.Host.ServeRPC("active", "test", call); !strings.Contains(string(response), "private body") {
 		t.Fatalf("history response: %s", response)

@@ -30,7 +30,6 @@ func (a *AuthConfig) ApplyEnv(env source.Env) {
 // It contains no credentials or runner connection details.
 type Config struct {
 	Auth                   AuthConfig
-	AdminsOnly             bool
 	IdleTTLMinutes         int
 	MaxSandboxes           int
 	MemoryMB               int

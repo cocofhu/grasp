@@ -1,4 +1,4 @@
-// Package daemon runs the project services behind outbound Grasp links.
+// Package daemon runs the project services behind the outbound Runner link.
 package daemon
 
 import (
@@ -13,8 +13,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
+
+	"backend/internal/desktop"
 
 	"github.com/rs/zerolog/log"
 
@@ -22,9 +25,12 @@ import (
 )
 
 type runtime struct {
-	activity func() (bool, string)
-	dir      string
-	editor   editor
+	api       http.Handler
+	activity  func() (bool, string)
+	terminals atomic.Int64
+	control   *desktop.ControlStore
+	dir       string
+	editor    editor
 }
 
 // Run starts the authenticated project API on a private Unix socket. The
@@ -32,9 +38,9 @@ type runtime struct {
 func Run(api http.Handler, activity func() (bool, string)) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	agent := link.Agent{RootCA: os.Getenv(link.RuntimeCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.RuntimeInstanceEnv), Key: os.Getenv(link.RuntimeKeyEnv)}
-	origins := strings.Split(os.Getenv(link.RuntimeServersEnv), ",")
-	for _, key := range []string{link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv} {
+	agent := link.Agent{IdentityFile: os.Getenv(link.IdentityFileEnv), Generation: os.Getenv(link.GenerationEnv), RootCA: os.Getenv(link.RunnerCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.InstanceEnv), Key: os.Getenv(link.RunnerKeyEnv)}
+	endpoint := os.Getenv(link.GatewayEnv)
+	for _, key := range []string{link.IdentityFileEnv, link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.InstanceEnv, link.GatewayEnv, link.PoolEnv} {
 		if err := os.Unsetenv(key); err != nil {
 			return err
 		}
@@ -42,11 +48,16 @@ func Run(api http.Handler, activity func() (bool, string)) error {
 	if agent.Binding() == "" {
 		return errors.New("invalid runtime identity")
 	}
-	return run(ctx, api, agent, origins, activity, "/run")
+	return run(ctx, api, agent, endpoint, activity, "/run")
 }
 
-func run(ctx context.Context, api http.Handler, agent link.Agent, origins []string, activity func() (bool, string), root string) error {
+func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint string, activity func() (bool, string), root string) error {
 	dir, err := os.MkdirTemp(root, "grasp-")
+	// An unprivileged local Runner may not own /run. Keep the socket in
+	// a fresh 0700 directory, just like the private Chat Worker sockets.
+	if root == "/run" && os.Geteuid() != 0 && errors.Is(err, os.ErrPermission) {
+		dir, err = os.MkdirTemp("", "grasp-")
+	}
 	if err != nil {
 		return err
 	}
@@ -56,11 +67,19 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, origins []stri
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	srv := &http.Server{Handler: api, ReadHeaderTimeout: 15 * time.Second}
+	session := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if turnPath(req.URL.Path) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		api.ServeHTTP(w, req)
+	})
+	srv := &http.Server{Handler: session, ReadHeaderTimeout: 15 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
-	rt := runtime{dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
-	err = agent.Run(ctx, origins, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
+	rt := runtime{api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
+		control: desktop.NewControlStore(desktop.DefaultPaths(), nil)}
+	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
 	_ = srv.Close()
 	rt.editor.wg.Wait()
@@ -83,7 +102,16 @@ func (r *runtime) serve(ctx context.Context, ln net.Listener) {
 		}
 		tasks.Go(func() {
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) { return r.open(ctx, t) })
+			_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
+				log.Debug().Str("operation", t.Operation).Str("connection", t.Connection).Msg("Runner received service request")
+				if t.Service == link.Turn {
+					if r.api == nil || !link.IsTurnOperation(t.Operation) {
+						return nil, nil, link.ErrService
+					}
+					return func(conn net.Conn) { r.turn(ctx, t.Operation, conn) }, nil, nil
+				}
+				return r.open(ctx, t.Target)
+			})
 		})
 	}
 }
@@ -94,8 +122,18 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 	}
 	if t.Service == link.Activity {
 		return func(c net.Conn) {
-			_, _ = c.Write([]byte{activityStatus(r.activity())})
+			_, _ = c.Write([]byte{r.activityStatus()})
 		}, nil, nil
+	}
+	// Reserve a terminal before the open ACK. ServeService runs cleanup
+	// even if that ACK fails. Internal SSH probes never reserve a terminal.
+	if t.Service == link.Terminal {
+		serve, _, err := serveSSH(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.terminals.Add(1)
+		return serve, func() { r.terminals.Add(-1) }, nil
 	}
 	if t.Service == link.SSH {
 		return serveSSH(ctx)
@@ -105,6 +143,17 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 		return nil, nil, err
 	}
 	return func(c net.Conn) { link.Relay(ctx, c, local) }, func() { _ = local.Close() }, nil
+}
+
+func (r *runtime) activityStatus() byte {
+	state := activityStatus(r.activity())
+	if state == link.ActivityIdle || state == link.ActivityBackground {
+		// Viewing the desktop or keeping a WSS transport open is passive.
+		if r.terminals.Load() > 0 || r.control != nil && r.control.Read().Holder == desktop.HolderUser {
+			return link.ActivityInteraction
+		}
+	}
+	return state
 }
 
 func activityStatus(busy bool, reason string) byte {

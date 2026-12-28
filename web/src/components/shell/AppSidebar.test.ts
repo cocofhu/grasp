@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { selectedPlugins } from '@/plugins/api/product'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import shell from '@/locales/zh-CN/shell.json'
@@ -33,12 +34,13 @@ vi.mock('@plugins/conversation/web/contracts/client', async () => {
     authApi: { logout: vi.fn().mockResolvedValue(undefined) },
   }
 })
+const logout = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 vi.mock('@plugins/identity/web/contracts/client', async () => {
   const actual = await vi.importActual<typeof import('@plugins/identity/web/contracts/client')>('@plugins/identity/web/contracts/client')
   return {
     ...actual,
     api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
-    authApi: { logout: vi.fn().mockResolvedValue(undefined) },
+    authApi: { logout },
   }
 })
 
@@ -292,12 +294,16 @@ describe('AppSidebar', () => {
     wrapper.unmount()
   })
 
-  it('logout clears leftover embed drawer tokens', async () => {
-    localStorage.setItem('grasp.embed.session-1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
+  it('logs out and clears drawer tokens when embedded sessions are enabled', async () => {
+    const hasDrawer = selectedPlugins.has('web') && selectedPlugins.has('page-harness')
+    if (hasDrawer) {
+      localStorage.setItem('grasp.embed.session-1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
+    }
     const wrapper = mountSidebar()
     wrapper.getComponent(SidebarAccountMenu).vm.$emit('logout')
     await flushPromises()
-    expect(localStorage.getItem('grasp.embed.session-1')).toBeNull()
+    expect(logout).toHaveBeenCalledOnce()
+    if (hasDrawer) expect(localStorage.getItem('grasp.embed.session-1')).toBeNull()
     wrapper.unmount()
   })
 })

@@ -9,10 +9,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // ConversationCreationKey binds an owner-scoped request digest to a random session ID.
@@ -34,23 +34,22 @@ type Conversation struct {
 	WorkspaceKind    workspaceapi.WorkspaceKind `gorm:"size:16" json:"workspaceKind"`
 	SpaceID          string                     `gorm:"size:64;not null;index" json:"spaceId"`
 	SourceSessionID  string                     `json:"sourceSessionId,omitempty"`
-	// A sandbox is shared, but every conversation owns its bridge and grants.
-	ChatID    string `gorm:"size:64" json:"-"`
-	ToolToken string `json:"-"`
+	// A sandbox is shared, but every conversation owns its bridge.
+	ChatID string `gorm:"size:64" json:"-"`
 	// ChatVersion fences delayed cleanup against a restarted conversation.
 	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
 	// HistoryRevision changes with transcript writes, including short turns
 	// that can start and finish between two reads of the pending queue.
-	HistoryRevision uint64 `gorm:"not null;default:0" json:"-"`
-	WorkDir         string `json:"-"`
-	PreviewArtifact string `json:"-"`
-	CreateDigest    string `json:"-"`
-	ID              string `gorm:"primaryKey" json:"id"`
-	UserID          string `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
-	Title           string `json:"title"`
-	AvatarShape     string `gorm:"size:16;not null;default:circle" json:"-"`
-	AvatarColor     string `gorm:"size:16;not null;default:blue" json:"-"`
-	AgentName       string `gorm:"index" json:"agentName"`
+	HistoryRevision uint64               `gorm:"not null;default:0" json:"-"`
+	WorkDir         string               `json:"-"`
+	PreviewArtifact *attachments.FileRef `gorm:"serializer:json" json:"-"`
+	CreateDigest    string               `json:"-"`
+	ID              string               `gorm:"primaryKey" json:"id"`
+	UserID          string               `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
+	Title           string               `json:"title"`
+	AvatarShape     string               `gorm:"size:16;not null;default:circle" json:"-"`
+	AvatarColor     string               `gorm:"size:16;not null;default:blue" json:"-"`
+	AgentName       string               `gorm:"index" json:"agentName"`
 	// InitialModelID is the model chosen for this session's first chat.
 	// Empty follows the Agent configuration's primary model and does not change it.
 	// Switching models later does not rewrite this value.
@@ -118,7 +117,7 @@ type ConversationMessage struct {
 	// ask_question / ask_form; the user answers them with the next message.
 	Questions []message.ReactQuestion `gorm:"serializer:json" json:"questions,omitempty"`
 	Forms     []message.ReactForm     `gorm:"serializer:json" json:"forms,omitempty"`
-	// Status: ok | failed | stopped for turns, or context_new | context_compact for system commands.
+	// Queued inputs are private until activation. Finished turns and system commands have terminal statuses.
 	Status       message.ConversationMessageStatus `json:"status,omitempty"`
 	Error        string                            `json:"error,omitempty"`
 	Usage        *tokens.TokenUsage                `gorm:"serializer:json" json:"usage,omitempty"`

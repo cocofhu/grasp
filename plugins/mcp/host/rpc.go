@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -57,10 +56,23 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	if h.catalog() == nil {
 		return 503, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32002, Message: "tools not ready"}})
 	}
+	// A bearer belongs only in the authorization header. Reject a reflected
+	// credential before parsing client IDs, parameters or audit fields.
+	if token != "" && bytes.Contains(body, []byte(token)) {
+		return 400, nil
+	}
 	var req rpcRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp rpc parse error")
 		return 400, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
+	}
+	// Handshakes and session management terminate at the local stdio process.
+	if isRunner(ctx) && req.Method != rpcMethodToolsCall && req.Method != rpcMethodToolsList {
+		return 400, nil
+	}
+	_, binary := ctx.Value(uploadKey{}).(upload)
+	if (binary || ctx.Value(downloadKey{}) != nil) && (req.Method != rpcMethodToolsCall || len(req.ID) == 0 || string(req.ID) == jsonLiteralNull) {
+		return 400, nil
 	}
 	// Notifications (no id) get no JSON-RPC response.
 	isNotification := len(req.ID) == 0 || string(req.ID) == jsonLiteralNull
@@ -86,7 +98,11 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	case rpcMethodPing:
 		return h.ok(req, map[string]any{})
 	case rpcMethodToolsList:
-		return h.ok(req, map[string]any{"tools": h.listedTools(sessionID)})
+		p, reason := h.access(ctx, sessionID, token, true)
+		if reason != "" {
+			return 401, nil
+		}
+		return h.ok(req, map[string]any{"tools": h.listFor(p.caps)})
 	case rpcMethodToolsCall:
 		return h.callTool(ctx, sessionID, token, req)
 	default:
@@ -133,6 +149,9 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 		args = map[string]any{}
 	}
 	text, isErr := h.runTool(ctx, sessionID, token, p.Name, args)
+	if token != "" && strings.Contains(text, token) {
+		text, isErr = ErrUnauthorized.Error(), true
+	}
 	args = redactToolArgs(p.Name, args)
 	loggedResult := text
 	if entry, ok := h.tools.Lookup(toolapi.ToolName(p.Name)); ok && !isErr && entry.OmitBody != "" {
@@ -154,14 +173,12 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 // audit callbacks, including for rejected calls.
 func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
-	case string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
+	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
-	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
-		if content, ok := args["content"].(string); ok {
-			out := maps.Clone(args)
-			out["content"] = fmt.Sprintf("[file body omitted: %d bytes]", len(content))
-			return out
-		}
+	case string(toolNameGetArtifact):
+		return map[string]any{"artifact_id": whitelistArg(args, "artifact_id"), "ref": whitelistArg(args, "ref")}
+	case string(toolNameRegisterArtifact), string(toolNameSendArtifact):
+		return map[string]any{"name": whitelistArg(args, "name")}
 	default:
 		if strings.HasPrefix(name, "page_") {
 			return nil

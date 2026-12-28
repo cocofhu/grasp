@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -57,66 +59,161 @@ func artifactFileKind(name, media string) attachments.ArtifactKind {
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
 func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (artifactschema.Artifact, error) {
-	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
-		return artifactschema.Artifact{}, errors.New("invalid artifact name")
-	}
-	if sessionID == "" {
-		return artifactschema.Artifact{}, errors.New("file does not belong to this session")
-	}
-	db := s.db.For(ctx)
-	store, err := filestore.FromDB(db)
+	file, err := s.prepare(ctx, sessionID, name, reader)
 	if err != nil {
 		return artifactschema.Artifact{}, err
+	}
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
+			return err
+		}
+		return file.publish(ctx, tx)
+	})
+	file.Content = ""
+	return file.Artifact, err
+}
+
+type stagedFile struct{ artifactschema.Artifact }
+
+func (s *ArtifactService) prepare(ctx context.Context, sessionID, name string, reader io.Reader) (stagedFile, error) {
+	if strings.TrimSpace(name) == "" || name == "." || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
+		return stagedFile{}, errors.New("invalid artifact name")
+	}
+	if sessionID == "" {
+		return stagedFile{}, errors.New("file does not belong to this session")
+	}
+	store, err := filestore.FromDB(s.db.For(ctx))
+	if err != nil {
+		return stagedFile{}, err
 	}
 	buffer := bufio.NewReader(reader)
 	media, kind, encoding := artifactFileFormat(name, buffer)
 	ref, size, err := store.PutBounded(ctx, buffer, encoding, s.maxFileBytes)
 	if err != nil {
-		return artifactschema.Artifact{}, err
+		return stagedFile{}, err
 	}
-	_, digest, _ := filestore.Parse(ref)
-	turnID := attachments.TurnID(ctx)
-	var out artifactschema.Artifact
-	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
+	_, digest, err := filestore.Parse(ref)
+	if err != nil {
+		return stagedFile{}, err
+	}
+	creator, _ := ctx.Value(creatorKey{}).(string)
+	return stagedFile{artifactschema.Artifact{CreatorChatID: creator, SessionID: sessionID, TurnID: attachments.TurnID(ctx), Name: name, Kind: kind, SizeBytes: int(size), MimeType: media, SHA256: digest, Content: ref, PathRef: ref, PrivateFile: true}}, nil
+}
+
+// Read the raw reference, including for text and images. Scanning a payload
+// serializer here would load the entire previous version during replacement.
+func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB) error {
+	var row struct {
+		artifactschema.Artifact
+		Stored string `gorm:"column:content"`
+	}
+	err := tx.Table("artifacts").Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ? AND name = ?", file.SessionID, file.Name).Order("artifacts.id").Take(&row).Error
+	now := time.Now()
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		file.ID, file.Revision, file.CreatedAt = "art-"+uuid.NewString(), 1, now
+	case err != nil:
+		return err
+	default:
+		existing := row.Artifact
+		existing.PathRef = row.Stored
+		digest := artifactDigest(existing)
+		file.ID, file.CreatedAt, file.Revision = existing.ID, existing.CreatedAt, existing.Revision
+		if digest == file.SHA256 && existing.Kind == file.Kind && existing.TurnID == file.TurnID && existing.CreatorChatID == file.CreatorChatID {
+			file.UpdatedAt = existing.UpdatedAt
+			return tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true}).Error
+		}
+		version := artifactschema.ArtifactVersion{ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: row.Stored, MimeType: existing.MimeType, SHA256: digest, CreatorChatID: existing.CreatorChatID, TurnID: existing.TurnID, CreatedAt: existing.UpdatedAt}
+		if err := tx.WithContext(filestore.WithReferences(ctx)).Create(&version).Error; err != nil {
 			return err
 		}
-		var existing artifactschema.Artifact
-		findErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
-		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
-			return findErr
+		file.Revision++
+	}
+	file.UpdatedAt = now
+	return tx.WithContext(filestore.WithReferences(ctx)).Save(&file.Artifact).Error
+}
+
+func (s *ArtifactDeliveryService) MaxFileBytes() int64 { return s.Arts.maxFileBytes }
+
+// Register checks the live Chat before consuming bytes, then checks its
+// original grant again under the namespace lock. Never hold SQL locks during
+// the incoming transfer.
+func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string, in attachments.Registration) (attachments.ArtifactAttachment, error) {
+	turn, err := s.current(ctx, sessionID)
+	if err != nil {
+		return attachments.ArtifactAttachment{}, err
+	}
+	return s.register(ctx, turn, in)
+}
+
+func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments.Turn, in attachments.Registration) (attachments.ArtifactAttachment, error) {
+	var empty attachments.ArtifactAttachment
+	if in.Body == nil || in.Size < 0 || in.Size > s.MaxFileBytes() || len(in.SHA256) != 64 || !validOperation(in.OperationID) {
+		return empty, errors.New("invalid artifact manifest")
+	}
+	sessionID := turn.SessionID
+	id := operationKey(turn, in.OperationID)
+	receipt := artifactschema.ArtifactRegistration{ID: id, SessionID: sessionID, TurnID: turn.TurnID, SHA256: in.SHA256}
+	// A Runner waiting for 100 Continue need not transfer a committed file.
+	// Recheck under the session lock in case another writer wins the race.
+	if found, err := lookupRegistration(s.db.For(ctx).WithContext(ctx), in, &receipt); found || err != nil {
+		return receipt.ArtifactAttachment, err
+	}
+	ctx = fileTurn(ctx, turn)
+	file, err := s.Arts.prepare(ctx, sessionID, in.Name, in.Body)
+	if err != nil {
+		return empty, err
+	}
+	if int64(file.SizeBytes) != in.Size || file.SHA256 != in.SHA256 {
+		return empty, errors.New("artifact size or digest mismatch")
+	}
+	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.Arts.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
+			return err
 		}
-		now := time.Now()
-		if findErr == nil {
-			previousDigest := artifactDigest(existing)
-			if previousDigest == digest && existing.Kind == kind && existing.TurnID == turnID {
-				if err := tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true}).Error; err != nil {
-					return err
-				}
-				out = existing
-				return nil
-			}
-			version := artifactschema.ArtifactVersion{ArtifactID: existing.ID, SessionID: sessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: existing.Content, MimeType: existing.MimeType, SHA256: previousDigest, CreatedAt: existing.UpdatedAt}
-			version.TurnID = existing.TurnID
-			if existing.PathRef != "" {
-				version.Content = existing.PathRef
-			}
-			if err := tx.WithContext(filestore.WithReferences(ctx)).Create(&version).Error; err != nil {
-				return err
-			}
-			existing.Revision++
-			out = existing
-		} else {
-			out = artifactschema.Artifact{ID: "art-" + uuid.NewString(), SessionID: sessionID, Name: name, Revision: 1, CreatedAt: now}
+		current, err := s.current(database.WithTx(ctx, tx), sessionID)
+		if err != nil || current != turn {
+			return errors.New("originating turn changed")
 		}
-		out.Kind, out.Content, out.PathRef = kind, ref, ref
-		out.TurnID = turnID
-		out.MimeType, out.SHA256, out.SizeBytes, out.UpdatedAt, out.SessionID = media, digest, int(size), now, sessionID
-		out.PrivateFile = true
-		return tx.WithContext(filestore.WithReferences(ctx)).Save(&out).Error
+		if found, err := lookupRegistration(tx.Clauses(clause.Locking{Strength: "UPDATE"}), in, &receipt); found || err != nil {
+			return err
+		}
+		if err := file.publish(ctx, tx); err != nil {
+			return err
+		}
+		receipt.ArtifactAttachment = attachmentOf(file.Artifact)
+		return tx.Create(&receipt).Error
 	})
-	out.Content = ""
-	return out, err
+	if err != nil {
+		return empty, err
+	}
+	return receipt.ArtifactAttachment, nil
+}
+
+func lookupRegistration(db *gorm.DB, in attachments.Registration, receipt *artifactschema.ArtifactRegistration) (bool, error) {
+	var saved artifactschema.ArtifactRegistration
+	err := db.Session(&gorm.Session{}).Where("id = ?", receipt.ID).Take(&saved).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// An ID-only send has no registration. Its operation must not
+		// publish a new version when retried with a workspace path.
+		var sent artifactschema.ArtifactDelivery
+		err = db.Select("id").Where("id = ?", receipt.ID).Take(&sent).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		if err == nil {
+			err = errors.New("operation already delivered a stored revision")
+		}
+		return false, err
+	}
+	if err != nil {
+		return false, err
+	}
+	if saved.SessionID != receipt.SessionID || saved.TurnID != receipt.TurnID || saved.Name != in.Name || saved.SHA256 != in.SHA256 || int64(saved.SizeBytes) != in.Size {
+		return false, errors.New("operation already registered different content")
+	}
+	*receipt = saved
+	return true, nil
 }
 
 func artifactDigest(existing artifactschema.Artifact) string {
@@ -161,16 +258,18 @@ type ArtifactFile struct {
 	SHA256   string
 }
 
-// OpenFile reads the storage key without invoking the payload serializer, so a
-// large media file is never materialized as a string or base64 in memory.
-func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
+type storedRevision struct {
+	artifactschema.Artifact
+	Stored string `gorm:"column:content"`
+}
+
+// Select the raw storage reference without invoking the payload serializer.
+// An older version has its own storage key, size and digest.
+func (s *ArtifactService) revision(ctx context.Context, id string, revision int) (storedRevision, error) {
 	db := s.db.For(ctx)
-	var row struct {
-		artifactschema.Artifact
-		Stored string `gorm:"column:content"`
-	}
+	var row storedRevision
 	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
-		return ArtifactFile{}, err
+		return storedRevision{}, err
 	}
 	if revision > 0 && revision != row.Revision {
 		var version struct {
@@ -178,12 +277,58 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 			Stored string `gorm:"column:content"`
 		}
 		if err := db.WithContext(ctx).Table("artifact_versions").Where("artifact_id = ? AND revision = ?", id, revision).Take(&version).Error; err != nil {
-			return ArtifactFile{}, err
+			return storedRevision{}, err
 		}
 		row.Stored = version.Stored
 		row.Revision, row.Kind, row.MimeType, row.SHA256, row.SizeBytes = revision, version.Kind, version.MimeType, version.SHA256, version.SizeBytes
 		row.UpdatedAt = version.CreatedAt
 	}
+	return row, nil
+}
+
+// DescribeFile returns the exact transfer metadata without opening an object.
+func (s serviceAdapter) DescribeFile(ctx context.Context, ref attachments.FileRef) (attachments.Artifact, error) {
+	if ref.ID == "" || ref.Revision < 1 {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	row, err := s.store.revision(ctx, ref.ID, ref.Revision)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	if err != nil {
+		return attachments.Artifact{}, err
+	}
+	if _, digest, err := filestore.Parse(row.Stored); err == nil {
+		if row.SHA256 != "" && row.SHA256 != digest {
+			return attachments.Artifact{}, errors.New("inconsistent artifact digest")
+		}
+		row.SHA256 = digest
+	} else {
+		raw, err := row.inlineBytes()
+		if err != nil {
+			return attachments.Artifact{}, err
+		}
+		row.SizeBytes = len(raw)
+		row.SHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
+	return ToArtifact(row.Artifact), nil
+}
+
+func (row storedRevision) inlineBytes() ([]byte, error) {
+	if row.Kind == attachments.ArtifactKindImage {
+		return base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
+	}
+	return []byte(row.Stored), nil
+}
+
+// OpenFile reads the storage key without invoking the payload serializer, so a
+// large media file is never materialized as a string or base64 in memory.
+func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
+	row, err := s.revision(ctx, id, revision)
+	if err != nil {
+		return ArtifactFile{}, err
+	}
+	db := s.db.For(ctx)
 	var reader io.ReadSeekCloser
 	digest := row.SHA256
 	if filestore.IsRef(row.Stored) {
@@ -198,13 +343,9 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 		reader = file
 		_, digest, _ = filestore.Parse(row.Stored)
 	} else {
-		raw := []byte(row.Stored)
-		if row.Kind == attachments.ArtifactKindImage {
-			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
-			if err != nil {
-				return ArtifactFile{}, err
-			}
-			raw = decoded
+		raw, err := row.inlineBytes()
+		if err != nil {
+			return ArtifactFile{}, err
 		}
 		reader = memoryFile{bytes.NewReader(raw)}
 	}

@@ -40,10 +40,14 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 		return MCPAuditSummary{Text: strings.TrimSpace(label + " " + detail), Action: key, Detail: clipAuditRunes(detail, auditSummaryMaxRunes)}
 	}
 	switch tool {
-	case string(toolNameReadArtifact):
-		return action(tool, "read artifact", whitelistArg(args, "name"))
-	case string(toolNameWriteArtifact):
-		return action(tool, "write artifact", whitelistArg(args, "name"))
+	case string(toolNameGetArtifact):
+		detail := whitelistArg(args, "artifact_id")
+		if detail == "" {
+			detail = whitelistArg(args, "ref")
+		}
+		return action(tool, "get artifact", detail)
+	case string(toolNameRegisterArtifact):
+		return action(tool, "register artifact", whitelistArg(args, "name"))
 	case string(toolNameListArtifacts):
 		return action(tool, "list artifacts", "")
 	case grantsapi.ToolAskQuestion:
@@ -62,7 +66,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case string(grantsapi.WorkspaceToolCreate), string(grantsapi.WorkspaceToolHandoff):
+	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolCreate), string(grantsapi.WorkspaceToolHandoff):
 		return action(tool, tool, "")
 	}
 	return action("call", "call", tool)
@@ -71,7 +75,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 // whitelistArg reads a single scalar from the allow-listed keys only.
 func whitelistArg(args map[string]any, key string) string {
 	switch key {
-	case string(auditScalarArgName), string(auditScalarArgStatus), string(auditScalarArgError), string(auditScalarArgMessage), string(auditScalarArgPort), string(auditScalarArgLabel), string(auditScalarArgRef):
+	case string(auditScalarArgID), string(auditScalarArgName), string(auditScalarArgStatus), string(auditScalarArgError), string(auditScalarArgMessage), string(auditScalarArgPort), string(auditScalarArgLabel), string(auditScalarArgRef):
 	default:
 		return ""
 	}

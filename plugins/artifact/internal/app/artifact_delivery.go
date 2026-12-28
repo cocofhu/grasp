@@ -3,11 +3,8 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,12 +15,10 @@ import (
 )
 
 type ArtifactDeliveryService struct {
-	db         database.Handle
-	commit     commitDelivery
-	replies    attachments.DeliveryReplies
-	Arts       *ArtifactService
-	OpenSource func(context.Context, string, string) (io.ReadCloser, string, error)
-
+	db            database.Handle
+	commit        commitDelivery
+	replies       attachments.DeliveryReplies
+	Arts          *ArtifactService
 	CurrentTurn   func(context.Context, string) (attachments.Turn, error)
 	NotifySession func(string)
 }
@@ -32,7 +27,7 @@ type commitDelivery func(context.Context, database.Handle, attachments.DeliveryR
 
 // NewDelivery uses the catalog's database handle and file size limit.
 func (s *ArtifactService) NewDelivery(options attachments.DeliveryOptions, commit commitDelivery) *ArtifactDeliveryService {
-	return &ArtifactDeliveryService{db: s.db, commit: commit, replies: options.Replies, Arts: s, OpenSource: options.Open,
+	return &ArtifactDeliveryService{db: s.db, commit: commit, replies: options.Replies, Arts: s,
 		CurrentTurn: options.CurrentTurn, NotifySession: options.NotifySession}
 }
 
@@ -41,30 +36,10 @@ func attachmentOf(a artifactschema.Artifact) attachments.ArtifactAttachment {
 	return attachments.ArtifactAttachment{ArtifactID: a.ID, Revision: rev, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes}
 }
 
-func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, name string) (attachments.ArtifactAttachment, error) {
-	if strings.TrimSpace(path) == "" {
-		return attachments.ArtifactAttachment{}, errors.New("path is required")
-	}
-	if name == "" {
-		name = filepath.Base(path)
-	}
-	if attachments.TurnID(ctx) == "" && s.CurrentTurn != nil {
-		turn, err := s.current(ctx, sessionID)
-		if err != nil {
-			return attachments.ArtifactAttachment{}, err
-		}
-		ctx = attachments.WithTurn(ctx, turn.TurnID)
-	}
-	r, session, err := s.OpenSource(ctx, sessionID, path)
-	if err != nil {
-		return attachments.ArtifactAttachment{}, err
-	}
-	defer func() { _ = r.Close() }()
-	if session != sessionID || session == "" {
-		return attachments.ArtifactAttachment{}, errors.New("source does not belong to this session")
-	}
-	a, err := s.Arts.SaveFile(ctx, sessionID, name, r)
-	return attachmentOf(a), err
+type creatorKey struct{}
+
+func fileTurn(ctx context.Context, turn attachments.Turn) context.Context {
+	return context.WithValue(attachments.WithTurn(ctx, turn.TurnID), creatorKey{}, turn.ChatID)
 }
 
 func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string) (attachments.Turn, error) {
@@ -81,7 +56,17 @@ func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string)
 	return turn, nil
 }
 
-func (s *ArtifactDeliveryService) SendFile(ctx context.Context, sessionID, path, name, caption string) (attachments.ArtifactAttachment, error) {
+func operationKey(turn attachments.Turn, operation string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(turn.SessionID+"\x00"+turn.TurnID+"\x00"+operation)))
+}
+
+func validOperation(operation string) bool {
+	return strings.TrimSpace(operation) != "" && !strings.ContainsRune(operation, 0)
+}
+
+// SendUpload keeps the original turn across both commits. A failed publication
+// can resume from the immutable registration, even after another file update.
+func (s *ArtifactDeliveryService) SendUpload(ctx context.Context, sessionID string, in attachments.Registration, caption string) (attachments.ArtifactAttachment, error) {
 	if len([]rune(strings.TrimSpace(caption))) > 1000 {
 		return attachments.ArtifactAttachment{}, errors.New("caption exceeds 1000 characters")
 	}
@@ -89,19 +74,22 @@ func (s *ArtifactDeliveryService) SendFile(ctx context.Context, sessionID, path,
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
-	a, err := s.Import(attachments.WithTurn(ctx, turn.TurnID), sessionID, path, name)
+	a, err := s.register(ctx, turn, in)
 	if err != nil {
-		return a, err
+		return attachments.ArtifactAttachment{}, err
 	}
-	return s.deliver(ctx, sessionID, turn, a, caption)
+	return s.deliver(ctx, turn, in.OperationID, a, caption)
 }
 
-func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (attachments.ArtifactAttachment, error) {
+func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID string, ref attachments.FileRef, operation, caption string) (attachments.ArtifactAttachment, error) {
+	if strings.TrimSpace(ref.ID) == "" || ref.Revision <= 0 || !validOperation(operation) {
+		return attachments.ArtifactAttachment{}, errors.New("file delivery requires an operation ID and a specific revision")
+	}
 	turn, err := s.current(ctx, sessionID)
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
-	file, err := s.Arts.OpenFile(ctx, id, revision)
+	file, err := s.Arts.OpenFile(ctx, ref.ID, ref.Revision)
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
@@ -111,11 +99,11 @@ func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID, i
 	}
 	a := attachmentOf(file.Artifact)
 	a.MimeType = file.MimeType
-	return s.deliver(ctx, sessionID, turn, a, caption)
+	return s.deliver(ctx, turn, operation, a, caption)
 }
 
-func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string, turn attachments.Turn, a attachments.ArtifactAttachment, caption string) (attachments.ArtifactAttachment, error) {
-	current, err := s.current(ctx, sessionID)
+func (s *ArtifactDeliveryService) deliver(ctx context.Context, turn attachments.Turn, operation string, a attachments.ArtifactAttachment, caption string) (attachments.ArtifactAttachment, error) {
+	current, err := s.current(ctx, turn.SessionID)
 	if err != nil || current != turn {
 		return a, errors.New("the originating turn ended; file was saved but was not sent to another turn")
 	}
@@ -124,12 +112,12 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 		return a, errors.New("caption exceeds 1000 characters")
 	}
 	a.Caption = caption
-	key := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%d", sessionID, turn.TurnID, a.ArtifactID, a.Revision)))
-	row := artifactschema.ArtifactDelivery{ID: "delivery-" + hex.EncodeToString(key[:]), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
+	row := artifactschema.ArtifactDelivery{ID: operationKey(turn, operation), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
 	receipt := store.NewDeliveryReceipt(s.db, &row)
 	target := attachments.DeliveryTarget{Claim: turn.Claim, SandboxID: turn.SandboxID, SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}
-	inserted, err := s.commit(ctx, s.db, s.replies, target, ToAttachment(a), receipt)
+	file := deliveredFile(row)
+	inserted, err := s.commit(ctx, s.db, s.replies, target, file, receipt)
 	if err != nil {
 		return a, err
 	}
@@ -137,9 +125,12 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 		if err := receipt.Reload(ctx); err != nil {
 			return a, err
 		}
-		a = row.ArtifactAttachment
+		if row.ArtifactID != a.ArtifactID || row.Revision != a.Revision {
+			return attachments.ArtifactAttachment{}, errors.New("operation already delivered a different revision")
+		}
+		file = deliveredFile(row)
 	} else if s.NotifySession != nil {
 		s.NotifySession(turn.SessionID)
 	}
-	return a, nil
+	return file.Model(), nil
 }

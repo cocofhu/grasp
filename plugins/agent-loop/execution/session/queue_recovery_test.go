@@ -27,7 +27,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	a := New(s.db, gate, s.agents, s.repositories)
 	a.SetProjects(s.projects, s.env)
 	a.SetChatterForTest(newRestoreChat(false))
-	id := runWorkspaceTool(t, a, src, "agent_handoff", map[string]any{"agentName": src.AgentName, "prompt": "do not run after cancelling"}).TargetSessionID
+	id := runWorkspaceTool(t, a.AgentHandoff, src, map[string]any{"agentName": src.AgentName, "prompt": "do not run after cancelling"}).TargetSessionID
 	waitFor(t, "preparing", gate.entered.Load)
 	defer func() {
 		close(gate.release)
@@ -57,7 +57,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("read not reached")
 	}
-	if err := s.Cancel(id, src.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, id, src.UserID, fixtureTurnID(t, s, id)); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := a.Messages(id, src.UserID)
@@ -95,7 +95,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := map[string]any{"requestId": "reply", "agentName": src.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s, src, "agent_handoff", args).TargetSessionID
+	id := runWorkspaceTool(t, s.AgentHandoff, src, args).TargetSessionID
 	defer func() {
 		if c := s.env.SessionClient(id); c != nil {
 			c.Close()
@@ -105,7 +105,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 	b := New(s.db, s.sbx, s.agents, s.repositories)
 	b.SetProjects(s.projects, s.env)
 	b.RestoreQueuedTurns()
-	retry := runWorkspaceTool(t, b, src, "agent_handoff", args)
+	retry := runWorkspaceTool(t, b.AgentHandoff, src, args)
 	if retry.TargetSessionID != id {
 		t.Fatal("wrong session")
 	}
@@ -135,7 +135,7 @@ func TestStaleClosePreservesRestartedQueue(t *testing.T) {
 	unblock := sync.OnceFunc(func() { close(agent.release) })
 	defer unblock()
 	pending := *src
-	pending.Status, pending.ToolToken = sessionstate.Closing, ""
+	pending.Status = sessionstate.Closing
 	if err := a.changeChat(ctx, src, &pending); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestCannotRemoveDispatchedTurnDuringRecovery(t *testing.T) {
 		}
 	}()
 	waitFor(t, "recovery pending activation", failed.Load)
-	if err := s.Cancel(row.ID, row.UserID); err == nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID)); err == nil {
 		t.Fatal("cancelled a dispatched turn before reconnect")
 	}
 	n, active := pendingTurnCount(t, s, row.ID)

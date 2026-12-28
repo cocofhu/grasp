@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -29,10 +30,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -42,8 +40,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 // SendWithReferences queues a user turn with explicit @ picks and returns the
@@ -112,7 +113,11 @@ func newConversationFixtureWithHost(t *testing.T, acpPort, maxConversation int) 
 
 func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
-	db := newTestDB(t)
+	return openConversationFixture(t, newTestDB(t), acpPort, maxConversation, makeManager)
+}
+
+func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
 	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +125,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://mcp.local" }})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
 		}
 	}
 	mgr := makeManager(fg)
@@ -133,7 +138,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcptest.NewHost(nil)
+	host := mcp.NewTransport()
 	fixture := &conversationFixtureResident{commands: &fg.Commands, resolve: sandboxTestModelResolver}
 	resolveGit := func(id string) (envauth.GitCredentialValue, bool) {
 		if id == "cred-proj" {
@@ -156,10 +161,23 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	projectSvc := projects.New(db, repositories, sbx.AcquireProject, resolveGit)
 	sbx.SetProjectValidator(projectSvc.Validate)
 	conversation.SetProjects(projectSvc, sbx)
-	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
+	bindings := BindingLookup{
+		ChatBinding: conversation.ChatBinding, Residents: conversation.residentRecords,
+		Agents: skills, CheckMembership: conversation.authorize,
+	}
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return fixtureBearer(chat.ChatID), live, err == nil
+	})
+	tools := host.ToolInputs()
+	tools.Projects.WorkspaceCreate = workspaceCreate(conversation)
+	tools.AgentLoop.AgentHandoff = conversation.AgentHandoff
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	plugins := plugintest.UseReferences(t, db, conversation.References)
 	if caps := plugins.Artifacts; caps != nil {
-		host.BindArtifactStore(caps.Service)
 		conversation.SetDeliveries(caps.Reads)
 	}
 	return conversation, sbx, fg, db, host
@@ -328,7 +346,7 @@ func testProject(t *testing.T, s *Service, repos []reporef.RepoChoice) string {
 	// receive one checkout confirmation per selection before opening a chat.
 	confirmed := 0
 	if len(repos) != 0 {
-		defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+		defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, _ io.Reader) ([]byte, error) {
 			if !strings.Contains(cmd, "python3") {
 				return nil, errors.New("unexpected checkout command")
 			}

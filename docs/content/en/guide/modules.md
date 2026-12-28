@@ -45,9 +45,9 @@ The main application in `web/` uses Vue 3, Vue Router, Pinia, vue-i18n and EChar
 
 ## Server {#server}
 
-The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 17 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
+The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 19 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
 
-`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, `preview-expose` publishes `preview-expose.selector` so HTTP and MCP use the same preview domain policy. Each plugin constructs its own internal services.
+`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, Preview handles app registrations from MCP, browser addresses and feedback. The HTTP proxy reads the same registrations. Each plugin constructs its own internal services.
 
 ### Entry and access {#server-entry}
 
@@ -57,10 +57,9 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | --- | --- |
 | `http/router`, `http/handlers` | Register API, WebSocket, sandbox proxy and preview routes, validate preview requests and rewrite responses |
 | `web` | Mount the Web application and static files and configure allowed frame ancestors |
-| `preview-expose` | Select subdomain or disabled exposure for each Runner and match incoming preview hosts |
 | `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
-| `sandbox/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
-| `agent-loop/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
+| `ssh-gateway/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
+| `desktop-browser/browser` | Open Browser (CDP) and Desktop (picture and sound) streams through the same pool Gateway for one desktop launch. Reconnect to an existing ordinary page |
 
 ### Orchestration and sessions {#server-orchestration}
 
@@ -75,19 +74,20 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `sandbox/manager`, `sandbox/runtime` | Allocate and reclaim sandboxes, manage recovery points and prepare launch configuration, prompts and credentials |
 | `mcp/host` | Issue a tool endpoint and token for each session, verify grants and invoke tools from selected plugins |
 | `reference` | Resolve and pin @ references from the selected conversation, GitHub and artifact sources within the caller's scope |
-| `conversation/reporting`, `agent/onboarding` | Produce usage reports and set up the initial installation and default assistant |
+| `conversation/platformstatus`, `agent/onboarding` | Query platform status and set up the initial installation and default assistant |
 
 ### Domain modules {#server-domain}
 
 | Directory | Responsibility |
 | --- | --- |
-| `identity` | Own accounts, authentication, installation settings, audit, embedded preview tickets and the token ledger. Usage types live in `identity/usage/api/tokens` |
+| `identity` | Own accounts, authentication, installation settings, audit and embedded preview tickets |
+| `usage` | Own the token ledger, S3 reports, startup replay, usage analytics, event pages and model pricing. Usage types live in `usage/api/tokens` |
 | `agent` | Manage the agent catalog, model routing, credentials and tool grants. `agent/api/tool` defines tool declarations and invocation types |
 | `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, merge, removal and snapshot operations |
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |
 | `sandbox/records` | Store sandbox state, capacity, bindings and logs |
 | `workspace-changes` | Save Git baselines and snapshots and compare files across sessions in one workspace |
-| `artifact`, `agent-loop/preview` | Manage artifact versions and delivery, and register application previews and issue reports |
+| `artifact`, `preview` | Manage artifact versions and delivery, and handle app registrations, preview addresses and issue reports |
 
 ### Platform services {#server-foundation}
 
@@ -103,13 +103,14 @@ The root `kernel/` supplies registration, lifecycle, scope, configuration helper
 
 ### Sandbox and workspace {#server-sandbox}
 
-Paths in this table are relative to the Runner client in `plugins/sandbox/gateway`. The ACP frame processor lives in `plugins/agent-loop/internal/acpchunk`.
+Paths in this table are relative to the Gateway client in `plugins/sandbox/gateway`. The ACP frame processor lives in `plugins/agent-loop/internal/acpchunk`.
 
 | File | Role |
 | --- | --- |
-| `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Runner and prepare bootstrap bundles and repository settings |
-| `gateway.go`, `gateway_connections.go`, `runner_inventory.go` | Resolve Runner pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
-| `gateway_bridge.go` | Adapts local clients to Runtime streams |
+| `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Gateway and prepare bootstrap bundles and repository settings |
+| `gateway.go`, `gateway_connections.go`, `inventory.go` | Resolve Gateway pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
+| `gateway_bridge.go` | Keep a loopback listener only for Session. Retire connections when their launch ends |
+| `desktop.go` | Open fixed services for the authorized pool, instance and launch. Discovery and WebSocket upgrade each use a Browser stream. Discovery supplies only the browser path |
 | `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_bundle.go` | Open SSH sessions and load bundles for newly created or cold-recreated sandboxes |
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |
@@ -141,8 +142,8 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add an @ reference source | Add the source under `plugins/reference/parts/` and `plugins/reference/web/parts/` and enable the part in the plugin and product manifests. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
-| Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
-| Add a preview exposure strategy | Register the provider in `plugins/preview-expose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| Add a sandbox provider | Implement `driver.Driver` in the Gateway module. Keep the Server and Runtime protocols shared across drivers. |
+| Add a preview exposure strategy | Register the provider in `plugins/preview/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview/internal/address/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | Add a chat command | Use `plugins/agent-loop/chatcmd`. |
 | Add an API error | Declare the code and kind in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both translations in the plugin’s `locales/{en,zh-CN}.json`. |
@@ -156,17 +157,17 @@ The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built 
 
 | Package | Responsibility |
 | --- | --- |
-| `api` | Serve sandbox lifecycle requests over the authenticated Runner control connection |
+| `api` | Authenticate HTTP lifecycle requests from Server with the pool key |
 | `service` | Reconcile sandboxes at startup and use the selected driver to create, stop, resume, reinstall or delete them |
 | `driver` | The `Driver` interface (create, start, stop, destroy, reinstall, get and more) with `docker`, `kubernetes` and `e2b` implementations, plus `fake` for tests |
 | `store`, `database`, `models` | Sandbox records and creation specs. PostgreSQL by default, with MySQL also supported |
 | `config` | Configuration file, environment variables, resource defaults and validation |
 
-See [Runner options](/en/help/gateway-reference/) and the [Runner control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
+See [Gateway options](/en/help/gateway-reference/) and the [Gateway control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
 
 ## In-sandbox backend and runtime {#sandbox}
 
-`sandbox-gateway/sandbox/cmd/backend` starts project services and opens the Runtime connection to Server.
+`sandbox-gateway/sandbox/cmd/backend` starts project services and connects the Runner to the pool Gateway.
 
 The `backend` call chain, top to bottom:
 

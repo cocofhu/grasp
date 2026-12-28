@@ -20,13 +20,13 @@ import (
 const artifactDirectoryFallbackFolder = "folder"
 
 // PackSessionArtifacts spools only products from this authorized conversation.
-func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
+func (h Config) PackSessionArtifacts(c *gin.Context) {
 	sessionID := c.Param("id")
-	title, created, ok := h.Session(c, sessionID)
+	session, ok := h.Session(c, sessionID)
 	if !ok {
 		return
 	}
-	dirLabel := strings.TrimSpace(title)
+	dirLabel := strings.TrimSpace(session.Title)
 	if dirLabel == "" {
 		dirLabel = sessionID
 	}
@@ -44,7 +44,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts, err := h.Artifacts().BySession(c.Request.Context(), sessionID)
+	arts, err := h.Artifacts.BySession(c.Request.Context(), sessionID)
 	if err == nil {
 		err = h.writeArtifactsZIP(c, archive, dirName, arts)
 	}
@@ -55,16 +55,16 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 	}
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", h.Attachment(downloadName))
+	c.Header("Content-Disposition", download.ContentDispositionAttachment(downloadName))
 	if _, err = archive.Seek(0, io.SeekStart); err != nil {
 		_ = c.Error(err)
 		c.Status(http.StatusInternalServerError)
 		return
 	}
-	http.ServeContent(c.Writer, c.Request, downloadName, created, archive)
+	http.ServeContent(c.Writer, c.Request, downloadName, session.CreatedAt, archive)
 }
 
-func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []attachments.Artifact) error {
+func (h Config) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []attachments.Artifact) error {
 	zw := zip.NewWriter(dest)
 	used := make(zipEntries, len(arts))
 	for _, a := range arts {
@@ -72,7 +72,7 @@ func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir s
 			_ = zw.Close()
 			return err
 		}
-		file, err := h.Artifacts().OpenFile(c.Request.Context(), attachments.FileRef{ID: a.ID, Revision: a.Revision})
+		file, err := h.Artifacts.OpenFile(c.Request.Context(), attachments.FileRef{ID: a.ID, Revision: a.Revision})
 		if err != nil {
 			_ = zw.Close()
 			return err

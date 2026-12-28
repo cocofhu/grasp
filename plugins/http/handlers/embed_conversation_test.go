@@ -19,9 +19,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -33,8 +33,6 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 
 	preview := hn.agentPreview()
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	if err := hn.agents.Save(agentapi.Agent{Name: "conversation-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
 		Tools: []string{grants.ToolSetPreview},
 	}}); err != nil {
@@ -63,13 +61,19 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: sessionID, Port: 8899, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Healthy: true,
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
+		SessionID: sessionID, Port: 8899, ProxyURL: "/preview/" + sessionID + "/8899/", ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Healthy: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	token := issueOwnedEmbedToken(t, hn, &row)
 	path := "/embed-api/conversations/" + sessionID
+	if !embedSelected() {
+		origin := "/embed-api/origin/" + sessionID
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, origin, nil, nil), origin)
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, path, nil, nil), path)
+		return
+	}
+	token := issueOwnedEmbedToken(t, hn, &row)
 	resources := []string{"/messages"}
 	if plugintest.Selected("artifact") {
 		requireConversationEmbedArtifacts(t, hn, path, sessionID, token)
@@ -144,18 +148,23 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
-	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
+	path := "/embed-api/conversations/" + session.ID + "/chat"
+	if !embedSelected() {
+		assertEmbedSocketAbsent(t, server, path)
+		return
+	}
+	ticket, _, err := hn.drawer.IssueTicket(context.Background(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(context.Background(), ticket)
+	_, token, _, err := hn.drawer.ExchangeTicket(context.Background(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dialer := websocket.Dialer{Subprotocols: []string{"grasp-conversation-embed", token}}
-	socket, _, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/embed-api/conversations/"+session.ID+"/chat", http.Header{"Origin": {server.URL}})
+	socket, _, err := dialer.Dial(wsURL(server.URL, path), http.Header{"Origin": {server.URL}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,12 +298,12 @@ func issueOwnedEmbedToken(t *testing.T, hn *harness, row *conversationschema.Con
 		}
 	}
 	origin := hn.doEmbed(http.MethodGet, originPath+"?ticket="+ticket, nil, nil)
-	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(shareapi.EmbedConversation) {
+	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(embedapi.EmbedConversation) {
 		t.Fatalf("injector origin: %d %s", origin.Code, origin.Body)
 	}
 	claims := redeem(t, hn, ticket)
 	token, _ := claims["token"].(string)
-	if claims["kind"] != string(shareapi.EmbedConversation) || claims["sessionId"] != sessionID || token == "" {
+	if claims["kind"] != string(embedapi.EmbedConversation) || claims["sessionId"] != sessionID || token == "" {
 		t.Fatalf("wrong claims: kind=%v session=%v", claims["kind"], claims["sessionId"])
 	}
 	return token

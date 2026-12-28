@@ -75,7 +75,7 @@ func (previewCatalogSession) SessionRecord(string, string) (conversationapi.Sess
 }
 
 type unavailableProfiles struct {
-	agentapi.Profiles
+	AgentCatalog
 	cause error
 }
 

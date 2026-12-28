@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/driver"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // Driver is a thread-safe in-memory Driver. Create/Reinstall record Specs so
-// tests can assert env (e.g. SANDBOX_INJECT) and Config.
+// tests can assert the environment and Config.
 type Driver struct {
 	mu sync.Mutex
 
@@ -100,6 +102,11 @@ func (d *Driver) Destroy(_ context.Context, id string) error {
 	return nil
 }
 
+func (d *Driver) ReinstallID(_ context.Context, id string) (string, error) {
+	spec, _ := d.SpecOf(id)
+	return spec.ReinstallID, nil
+}
+
 func (d *Driver) Reinstall(_ context.Context, spec driver.Spec, preserveData bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -142,6 +149,14 @@ func (d *Driver) SeedOrphan(id string, createdAt time.Time) {
 		status:    driver.StatusRunning,
 		createdAt: createdAt,
 	}
+}
+
+func (d *Driver) VerifyRunner(_ context.Context, spec driver.Spec) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	e := d.sandboxes[spec.ID]
+	return e != nil && e.status == driver.StatusRunning && e.spec.WorkspaceDir == spec.WorkspaceDir &&
+		e.spec.Env[link.RunnerKeyEnv] == spec.Env[link.RunnerKeyEnv]
 }
 
 func (d *Driver) Status(_ context.Context, id string) (driver.Status, error) {

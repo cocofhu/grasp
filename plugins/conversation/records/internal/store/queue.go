@@ -18,6 +18,11 @@ import (
 // a session ended. The caller holds the FIFO lock in this transaction.
 func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error {
 	db := s.db.For(ctx).WithContext(ctx)
+	// A withdrawn draft has no independent transcript entry. Keep its
+	// receipt so a delayed retry cannot enqueue it again.
+	if err := s.DeleteQueuedUsers(ctx, sessionID, ids); err != nil {
+		return err
+	}
 	if err := releaseDiscarded(db, sessionID, ids); err != nil {
 		return err
 	}
@@ -73,7 +78,7 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
@@ -103,23 +108,30 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		reason := i18n.Text(i18n.EN, conversationmsg.StatusTurnFailed, nil)
 		if err := advanceHistory(tx, sessionID); err != nil {
 			return err
 		}
-		var count int64
-		if err := tx.Model(&conversationschema.ConversationMessage{}).Where("id = ? AND session_id = ?", turnID, sessionID).Count(&count).Error; err != nil {
-			return err
-		}
-		if count == 0 {
+		var input conversationschema.ConversationMessage
+		err := tx.Select("id", "status").Where("id = ? AND session_id = ?", turnID, sessionID).Take(&input).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// Even a rejected user payload needs a visible outcome for its receipt.
 			return tx.Create(&conversationschema.ConversationMessage{
 				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: messageapi.ConversationMessageRoleSystem,
 				Content: reason, Status: messageapi.ConversationMessageStatusFailed, Error: reason,
 			}).Error
+		}
+		if err != nil {
+			return err
+		}
+		if input.Status == messageapi.ConversationMessageStatusQueued {
+			return publishQueuedUser(tx, &conversationschema.ConversationMessage{
+				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: messageapi.ConversationMessageRoleUser,
+				Status: messageapi.ConversationMessageStatusFailed, Error: reason,
+			})
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
 		if err != nil || started.IsZero() {
@@ -142,6 +154,10 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		}
 		return false, err
 	}
+	if user.Status == messageapi.ConversationMessageStatusQueued {
+		// An uncommitted context command can still apply under the next claim.
+		return false, nil
+	}
 	if user.Role == messageapi.ConversationMessageRoleSystem || user.Status != messageapi.ConversationMessageStatusUnset {
 		return true, nil
 	}
@@ -150,7 +166,7 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		return stopInterruptedTurn(tx, user, reason)

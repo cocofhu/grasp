@@ -11,7 +11,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
@@ -48,7 +50,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	release := sync.OnceFunc(func() { close(proceed) })
 	defer release()
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" || opID.Load() == nil {
+		if r.URL.Path != link.TurnObservePath || opID.Load() == nil {
 			if r.URL.Path == "/ws" {
 				chatID.Store(r.URL.Query().Get("chat"))
 			}
@@ -74,9 +76,10 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 			conversationChunk(id, "agent_message_chunk", "ished"),
 			map[string]any{"op": "event", "opId": id, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
-		if err := conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "native", "chatId": chatID.Load(), "resumed": true, "eventLog": events}); err != nil {
+		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...))); err != nil {
 			t.Error(err)
 		}
+		sandboxtest.ReleaseTurn(t, conn, r)
 		if _, raw, err := conn.ReadMessage(); err == nil {
 			t.Errorf("observer wrote to agent: %s", raw)
 		}
@@ -84,7 +87,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	t.Cleanup(bridge.Close)
 	s, source := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
 	setGrants(t, s, "agent_handoff")
-	target := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	target := runWorkspaceTool(t, s.AgentHandoff, source, map[string]any{"agentName": source.AgentName, "prompt": "review"})
 	id := target.TargetSessionID
 	defer func() {
 		if c := s.env.SessionClient(id); c != nil {
@@ -98,7 +101,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	release()
 	waitFor(t, "recovered reply", s.findQueue(id).Idle)
 	rows, err := s.Messages(id, source.UserID)
-	if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[1].Content != "finished" || rows[1].TurnID != rows[0].ID || opID.Load() != "g-"+rows[0].ID {
+	if err != nil || len(rows) != 2 || rows[1].Status != messageapi.ConversationMessageStatusOK || rows[1].Content != "finished" || rows[1].TurnID != rows[0].ID || opID.Load() != gateway.TurnOperation(rows[0].ID) {
 		t.Fatalf("recovered transcript: %+v, %v", rows, err)
 	}
 	if sends.Load() != 1 || observers.Load() != 1 {

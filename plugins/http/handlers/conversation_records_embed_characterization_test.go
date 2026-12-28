@@ -14,12 +14,12 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func TestM4ConversationRecordEmbedReads(t *testing.T) {
@@ -68,8 +68,17 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 			ConfigurationID: "saved-configuration", StartedAt: now,
 		},
 	})
-	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
+	path := "/embed-api/conversations/" + sessionID
+	const msgPath = "/messages/saved-reply/blobs/"
+	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")
+	if !embedSelected() {
+		for _, route := range []string{path, path + "/messages", blobPath} {
+			assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, route, nil, nil), route)
+		}
+		return
+	}
+	ticket, _, err := hn.drawer.IssueTicket(context.Background(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +87,6 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	if !ok || token == "" {
 		t.Fatal("missing embed token")
 	}
-	path := "/embed-api/conversations/" + sessionID
 	embed := newM4HTTPContract(t, hn)
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)
@@ -92,8 +100,6 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 		normalizeConversationEmbedAttachment(t, fields["messages"], ref.String())
 	}
 	embed.record("messages_invalid_limit", hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, headers), http.StatusBadRequest)
-	const msgPath = "/messages/saved-reply/blobs/"
-	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")
 	embed.record("blob_unknown", hn.doEmbed(http.MethodGet, path+msgPath+"unknown", nil, headers), http.StatusNotFound)
 	embed.record("blob_unauthorized", hn.doEmbed(http.MethodGet, blobPath, nil, nil), http.StatusUnauthorized)
 

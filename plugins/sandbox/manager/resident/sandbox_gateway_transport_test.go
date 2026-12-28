@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	"github.com/cocofhu/grasp/plugins/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -22,7 +21,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "127.0.0.1:8765", "ide": "127.0.0.1:8744"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "retained", "status": "running", "runnerOnline": true, "runtimeBinding": "launch-retained", "workspaceDir": "/root/workspace", "endpoints": map[string]string{"session": "127.0.0.1:8765", "ide": "127.0.0.1:8744"}})
 	}))
 	t.Cleanup(server.Close)
 	g := sandboxtest.Client(server.URL, "synthetic-key")
@@ -38,9 +37,13 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	if err != nil || host != "127.0.0.1" || port == 0 || token != row.Token {
 		t.Fatalf("stale ACP connection retained: %s:%d token-match=%t err=%v", host, port, token == row.Token, err)
 	}
-	ide, err := s.IDEUpstream(context.Background(), row.ID)
-	if err != nil || !strings.HasPrefix(ide, "127.0.0.1:") {
-		t.Fatalf("stale IDE retained: %s %v", ide, err)
+	ide, password, err := s.IDEUpstream(t.Context(), row.ID, row.ProjectOwner)
+	if err != nil || ide == nil || password != row.Token {
+		t.Fatal("missing IDE stream", err)
+	}
+	if c, err := ide(t.Context()); err == nil {
+		_ = c.Close()
+		t.Fatal("used advertised IDE address")
 	}
 	view, err := s.GetView(context.Background(), row.ID)
 	if err != nil || view == nil || !view.HasACP || !view.HasCodeServer {
@@ -54,8 +57,8 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	}))
 	t.Cleanup(stalePreview.Close)
 	preview := preview.New(nil, s.mgr, preview.Options{})
-	if base, healthy := preview.ProbeRegisteredPort(context.Background(), mcp.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
-		t.Fatalf("preview probed a stale local endpoint: base=%s healthy=%t probes=%d", base, healthy, staleProbes.Load())
+	if base, healthy := preview.ProbeRegisteredPort(context.Background(), previewtypes.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != nil || staleProbes.Load() != 0 {
+		t.Fatalf("preview probed a stale local endpoint: base=%v healthy=%t probes=%d", base, healthy, staleProbes.Load())
 	}
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("ACP fell back to a retired adapter")
@@ -63,7 +66,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("ACP proxy fell back to a retired adapter")
 	}
-	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
+	if _, _, err := s.IDEUpstream(t.Context(), row.ID, row.ProjectOwner); err == nil {
 		t.Fatal("IDE fell back to a retired adapter")
 	}
 	row.Name = "gw_removed_cmV0YWluZWQ"
@@ -73,7 +76,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("removed gateway binding fell back to a retired adapter")
 	}
-	if _, err := s.IDEUpstream(context.Background(), row.ID); err == nil {
+	if _, _, err := s.IDEUpstream(t.Context(), row.ID, row.ProjectOwner); err == nil {
 		t.Fatal("removed gateway binding fell back to a retired IDE adapter")
 	}
 }

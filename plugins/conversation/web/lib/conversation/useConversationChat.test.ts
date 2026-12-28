@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     listConversationMessagePage: vi.fn(),
     sendConversationTurn: vi.fn(),
     cancelConversationTurn: vi.fn(),
+    decideConversationReview: vi.fn(),
     closeConversation: vi.fn(),
     updateConversation: vi.fn(),
     wakeSandbox: vi.fn(),
@@ -124,6 +125,37 @@ describe('useConversationChat', () => {
     mocks.listConversationMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listConversationMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('waits for the authoritative queue after deciding once, even when another tab won', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      await flushPromises()
+      const actionReview = { turnId: 'a', waiting: 1, actions: [{ callId: 'fixture-1', kind: 'send' }] }
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, actionReview, items: [{ id: 'b', text: 'B' }] })
+      expect(chat.actionReview.value).toEqual(actionReview)
+      expect(chat.canSend.value).toBe(false)
+      expect(await chat.send('new work')).toBe(false)
+      expect(chat.queued.value.map(q => q.id)).toEqual(['b'])
+      let acknowledge!: () => void
+      mocks.decideConversationReview.mockReturnValue(new Promise<void>(resolve => { acknowledge = resolve }))
+      const pending = chat.decideReview('cancel')
+      await chat.decideReview('continue')
+      expect(mocks.decideConversationReview).toHaveBeenCalledExactlyOnceWith('s1', { turnId: 'a', choice: 'cancel' })
+      expect(chat.actionReview.value).toEqual(actionReview)
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      acknowledge()
+      await pending
+      expect(chat.actionReview.value).toBeUndefined()
+      expect(chat.canSend.value).toBe(true)
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+      expect(mocks.cancelConversationTurn).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+    }
+  })
 
   it('loads retained messages without a live subscription or write access', async () => {
     mocks.getConversation.mockResolvedValue(session({ status: 'closed', workspaceDeleted: true }))
@@ -288,6 +320,36 @@ describe('useConversationChat', () => {
       app.unmount()
       vi.useRealTimers()
     }
+  })
+
+  it.each(['gamma', 'beta'])('keeps separate deliveries of one revision with second caption %s across replay and reload', async caption => {
+    const { chat, app, ws } = await openChat()
+    const first = { deliveryId: 'first', artifactId: 'report', revision: 1, name: 'report.md', kind: 'markdown', sizeBytes: 5, caption: 'beta' }
+    const second = { ...first, deliveryId: 'second', caption }
+    const item = { id: 'report-turn', text: 'deliver', images: [] }
+    const deliver = (file: typeof first) => ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file })
+    ws.emit({ type: 'session', event: 'turn_begin', item })
+    deliver(first)
+    deliver(second)
+    deliver(first)
+    deliver(second)
+    expect(chat.turns.value[1]!.files).toEqual([first, second])
+    const history = [
+      { id: item.id, role: 'user', content: item.text },
+      { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: '', files: [first, second] },
+    ]
+    mocks.listConversationMessages.mockResolvedValue(history)
+    await chat.retryHistory()
+    deliver(second)
+    expect(chat.turns.value[1]!.files).toEqual([first, second])
+    app.unmount()
+
+    const reopened = mountChat()
+    await flushPromises()
+    FakeSocket.all.at(-1)!.open()
+    await flushPromises()
+    expect(reopened.chat.turns.value[1]!.files).toEqual([first, second])
+    reopened.app.unmount()
   })
 
   it('deduplicates file delivery, rejects another turn and retains files after reload', async () => {
@@ -901,6 +963,230 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
+  describe('numbered worker output', () => {
+    const item = { id: 'request', text: 'continue', images: [] }
+    const begin = { type: 'session', event: 'turn_begin', item, executionEpoch: 1 }
+    const snapshot = { type: 'session', event: 'queue_state', busy: true, activeItem: item, items: [] }
+    const delta = (turnSeq: number, text: string, seq = turnSeq, userMsgId = item.id) =>
+      ({ ...acp(text), userMsgId, turnSeq, seq })
+
+    it.each(['live', 'reconnect', 'same owner'])('continues a prefix across %s without resending or duplicating a replay', async path => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ ...snapshot, seq: -1, revision: 1 })
+        ws.emit({ ...begin, seq: 0, revision: 2 })
+        ws.emit(delta(1, 'Hello'))
+        ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file: { artifactId: 'report', revision: 1 }, seq: 2 })
+        let current = ws
+        const waiters = [{ ...item, id: 'second' }, { ...item, id: 'third' }]
+        if (path === 'live') {
+          ws.emit({ ...begin, executionEpoch: 2, seq: 3, revision: 3 })
+        } else {
+          ws.onclose?.()
+          await vi.advanceTimersByTimeAsync(1500)
+          expect(mocks.conversationChatWsUrl).toHaveBeenLastCalledWith('s1', 2, 'stream')
+          current = FakeSocket.all.at(-1)!
+          current.open()
+          current.emit({ ...snapshot, executionEpoch: path === 'same owner' ? 1 : 2, revision: 5, seq: 4, turnSeq: 2, items: waiters })
+          current.emit({ ...begin, revision: 3, seq: 3 })
+        }
+        current.emit(delta(2, ', world', 4))
+        await flushPromises()
+        expect(chat.turns.value.at(-1)?.text).toBe('Hello, world')
+        current.emit(delta(1, 'Hello', 5))
+        current.emit(delta(2, ', world', 6))
+        current.emit(delta(3, ', world', 7))
+        expect(chat.turns.value.map(row => row.id)).toEqual(['u:request', 'live:request'])
+        expect(chat.turns.value.at(-1)).toMatchObject({ text: 'Hello, world, world', executionEpoch: path === 'same owner' ? 1 : 2 })
+        expect(chat.turns.value.at(-1)?.files).toHaveLength(1)
+        expect(chat.queued.value.map(row => row.id)).toEqual(path === 'live' ? [] : ['second', 'third'])
+        expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('never acknowledges a hole hidden by a subscription high-water mark', async () => {
+      vi.useFakeTimers()
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ ...snapshot, seq: 4, turnSeq: 3 })
+        ws.emit(delta(1, 'a', 1))
+        ws.emit(delta(3, 'c', 4))
+        await vi.advanceTimersByTimeAsync(1500)
+        expect(chat.turns.value.at(-1)?.text).toBe('a')
+        expect(mocks.conversationChatWsUrl).toHaveBeenLastCalledWith('s1', 1, 'stream')
+        const next = FakeSocket.all.at(-1)!
+        next.open()
+        next.emit({ ...snapshot, seq: 4, turnSeq: 3 })
+        next.emit(delta(2, 'b', 3))
+        next.emit(delta(3, 'c', 4))
+        expect(chat.turns.value.at(-1)?.text).toBe('abc')
+      } finally {
+        app.unmount()
+        vi.useRealTimers()
+      }
+    })
+
+    it('isolates consecutive turns, late cancellation receipts and another session with reused positions', async () => {
+      const { chat, app, id, ws } = await openChat()
+      try {
+        ws.emit({ ...begin, seq: 0 })
+        ws.emit(delta(1, 'first'))
+        await chat.cancel()
+        const stop = JSON.parse(ws.sent[0]!)
+        ws.emit({ type: 'session', event: 'turn_done', seq: 2, userMsgId: item.id, interrupted: true })
+        ws.emit({ ...begin, seq: 3, item: { ...item, id: 'new' } })
+        ws.emit(delta(2, 'old turn', 4))
+        ws.emit(delta(1, 'new turn', 5, 'new'))
+        ws.emit({ ...stop, type: 'cancel_ack', ok: true, state: 'active' })
+        expect(chat.confirmedActiveId.value).toBe('new')
+        expect(chat.turns.value.at(-1)).toMatchObject({ text: 'new turn', streaming: true })
+        expect(chat.busy.value).toBe(true)
+        expect(chat.actionError.value).toBe('')
+        ws.onclose?.({ code: 1013, reason: 'cancel failed' })
+        expect(chat.actionError.value).toBe('')
+        expect(chat.turns.value.at(-1)?.text).toBe('new turn')
+        id.value = 's2'
+        mocks.getConversation.mockResolvedValue(session({ id: 's2' }))
+        await flushPromises()
+        const other = FakeSocket.all.at(-1)!
+        other.open()
+        await flushPromises()
+        other.emit({ ...begin, seq: 0 })
+        other.emit(delta(1, 'this chat'))
+        ws.emit(delta(2, 'previous session', 6, 'new'))
+        expect(chat.turns.value.map(row => row.text)).toEqual([item.text, 'this chat'])
+      } finally { app.unmount() }
+    })
+
+    it.each(['before replay', 'during replay', 'after terminal'])('keeps the committed reply by turn ID when history arrives %s', async order => {
+      const { chat, app, ws } = await openChat()
+      try {
+        const user = { id: item.id, role: 'user', content: item.text }
+        const final = { id: 'answer', turnId: item.id, role: 'assistant', status: 'ok', content: 'authoritative answer' }
+        const history = async () => {
+          mocks.listConversationMessages.mockResolvedValue([user, final])
+          await chat.retryHistory()
+        }
+        if (order === 'before replay') await history()
+        ws.emit({ ...snapshot, seq: 1, turnSeq: 1 })
+        ws.emit({ ...begin, seq: 0 })
+        ws.emit(delta(1, 'temporary text'))
+        if (order === 'during replay') await history()
+        ws.emit({ ...begin, seq: 2, executionEpoch: 2 })
+        ws.emit(delta(2, 'suffix', 3))
+        if (order !== 'after terminal') {
+          expect(chat.turns.value.at(-1)).toMatchObject({ id: 'a:answer', text: final.content, streaming: false })
+        }
+        if (order === 'after terminal') mocks.listConversationMessages.mockResolvedValue([user, final])
+        ws.emit({ type: 'session', event: 'turn_done', userMsgId: item.id, seq: 4 })
+        await flushPromises()
+        mocks.listConversationMessages.mockResolvedValue([user, { ...final, status: '', content: '' }])
+        await chat.retryHistory()
+        expect(chat.turns.value.map(row => row.text)).toEqual([item.text, final.content])
+        expect(chat.busy.value).toBe(false)
+      } finally { app.unmount() }
+    })
+
+    it('rejects a late HTTP cancellation failure and terminal frame for the previous turn', async () => {
+      const { chat, app, ws } = await openChat()
+      try {
+        ws.emit({ ...begin, seq: 0 })
+        ws.close()
+        let reject!: (error: unknown) => void
+        mocks.cancelConversationTurn.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+        const stopping = chat.cancel()
+        ws.emit({ ...begin, item: { ...item, id: 'second' }, seq: 1 })
+        ws.emit(delta(1, 'second answer', 2, 'second'))
+        ws.emit({ type: 'session', event: 'turn_done', seq: 3, userMsgId: item.id, interrupted: true })
+        reject({ status: 409 })
+        await stopping
+        expect(chat.turns.value.at(-1)).toMatchObject({ text: 'second answer', streaming: true })
+        expect(chat.confirmedActiveId.value).toBe('second')
+        expect(chat.actionError.value).toBe('')
+      } finally { app.unmount() }
+    })
+
+    it('folds a 12,026-frame replay including tools, thoughts, a steer and completion', async () => {
+      const { chat, app, ws } = await openChat()
+      try {
+        // Matches longConversationTurn: one queue head and 12,025 worker events.
+        ws.emit({ ...snapshot, seq: 12025, turnSeq: 12025 })
+        let seq = 0
+        function emit(data: object) {
+          ws.emit({ type: 'acp', userMsgId: item.id, turnSeq: ++seq, seq, data: { op: 'event', data } })
+        }
+        function update(sessionUpdate: string, fields: object) {
+          emit({ type: 'session_update', update: { sessionUpdate, ...fields } })
+        }
+        emit({ type: 'prompt_begin' })
+        const thoughts = Array.from({ length: 4000 }, (_, i) => `t${i} `)
+        for (let round = 0; round < 3; round++) {
+          for (const content of thoughts) update('agent_thought_chunk', { content })
+          for (const content of ['Step ', '<', String(round), '> & ', 'done.']) update('agent_message_chunk', { content })
+          const toolCallId = 'c' + round
+          update('tool_call', { toolCallId, title: 'Shell', status: 'in_progress' })
+          update('tool_call_update', { toolCallId, status: 'completed', rawOutput: 'ok' })
+          if (round === 1) emit({ type: 'user_steer', text: 'also check the docs' })
+        }
+        update('agent_message_chunk', { content: 'Final answer.' })
+        emit({ type: 'prompt_done', stopReason: 'end_turn' })
+        expect(seq).toBe(12025)
+        const reply = chat.turns.value.at(-1)!
+        expect(reply.turnSeq).toBe(seq)
+        expect(reply.replayBatches).toBe(1)
+        expect(reply.thought).toBe(thoughts.join('').repeat(3))
+        expect(reply.text).toBe('Step <0> & done.\n\nStep <1> & done.\n\nStep <2> & done.\n\nFinal answer.')
+        expect(reply.tools.map(t => [t.id, t.output])).toEqual([['c0', 'ok'], ['c1', 'ok'], ['c2', 'ok']])
+        expect(reply.steps.filter(step => step.kind === 'steer')).toEqual([{ kind: 'steer', text: 'also check the docs' }])
+        expect(mocks.listConversationMessagePage).toHaveBeenCalledOnce()
+      } finally { app.unmount() }
+    })
+  })
+
+  it('checks details instead of redownloading unchanged history on every failed handshake and stops at close', async () => {
+    vi.useFakeTimers()
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const history = [{ id: 'long', role: 'user', content: 'history'.repeat(10000) }]
+      mocks.listConversationMessages.mockResolvedValue(history)
+      await chat.retryHistory()
+      const reads = mocks.listConversationMessagePage
+      reads.mockClear()
+      for (const delay of [1500, 2300, 4000, 8000]) {
+        FakeSocket.all.at(-1)!.onclose?.()
+        await vi.advanceTimersByTimeAsync(delay)
+      }
+      expect(reads).toHaveBeenCalledOnce()
+      expect(mocks.getConversation.mock.calls.length).toBeGreaterThan(1)
+      expect(chat.link.value).toBe('reconnecting')
+      mocks.getConversation.mockResolvedValue(session({ status: 'closed' }))
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(chat.closed.value).toBe(true)
+      expect(chat.link.value).toBe('idle')
+      expect(reads).toHaveBeenCalledTimes(2)
+      // The sidebar can still report running after details confirm close.
+      mocks.listConversations.mockResolvedValueOnce({ sessions: [session({ status: 'running' })] })
+      await useConversations().refresh()
+      await flushPromises()
+      expect(chat.closed.value).toBe(true)
+      expect(reads).toHaveBeenCalledTimes(2)
+      const sockets = FakeSocket.all.length
+      const checks = mocks.getConversation.mock.calls.length
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(FakeSocket.all).toHaveLength(sockets)
+      expect(mocks.getConversation).toHaveBeenCalledTimes(checks)
+      expect(reads).toHaveBeenCalledTimes(2)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('rebuilds temporary output only when another execution takes over the same turn', async () => {
     const { chat, app } = mountChat()
     await flushPromises()
@@ -1263,7 +1549,7 @@ describe('useConversationChat', () => {
       await chat.cancel()
       await flushPromises()
       if (transport === 'ws') {
-        expect(ws.sent).toContain(JSON.stringify({ type: 'cancel' }))
+        expect(ws.sent.map(frame => JSON.parse(frame))).toEqual([{ type: 'cancel', turnId: 'A', controlId: expect.stringMatching(/^[a-f0-9-]{36}$/) }])
         expect(chat.queued.value.map(r => r.id)).toEqual(['B'])
         ws.onclose?.({ code: 1013, reason: 'cancel failed' })
         await flushPromises()
@@ -1289,13 +1575,16 @@ describe('useConversationChat', () => {
         activeItem: { id: 'A', text: 'first' }, items: [{ id: 'B', text: 'second' }] })
       ws.close()
       let confirm!: () => void
-      mocks.cancelConversationTurn.mockReturnValueOnce(new Promise(resolve => { confirm = () => resolve({ ok: true }) }))
+      mocks.cancelConversationTurn.mockImplementationOnce((_id, body) => new Promise(resolve => { confirm = () => resolve({ ok: true, ...body, state: 'active' }) }))
       const stopping = chat.cancel()
       expect(chat.queued.value.map(row => row.id)).toEqual(['B'])
       mocks.sendConversationTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'C' })
       await chat.send('third')
       confirm()
       await stopping
+      expect(chat.queued.value.map(row => row.text)).toEqual(['second', 'third'])
+      expect(chat.session.value?.waiting).toBe(2)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: 'B', text: 'second' }, items: [{ id: 'C', text: 'third' }] })
       expect(chat.queued.value.map(row => row.text)).toEqual(['third'])
       expect(chat.session.value?.waiting).toBe(1)
     } finally {
@@ -2350,6 +2639,38 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
+  it('retries a lost stop with the original IDs after B has started and C is waiting', async () => {
+    vi.useFakeTimers()
+    const { app, chat, ws } = await openChat()
+    try {
+      const a = { id: 'A', text: 'first' }
+      const b = { id: 'B', text: 'second' }
+      const c = { id: 'C', text: 'third' }
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: a, items: [b, c] })
+      await chat.cancel()
+      const { turnId, controlId } = JSON.parse(ws.sent[0]!)
+      expect(turnId).toBe('A')
+      expect(controlId).toMatch(/^[a-f0-9-]{36}$/)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: b, items: [c] })
+      ws.emit({ type: 'cancel_ack', ok: true, turnId: 'B', controlId })
+      mocks.cancelConversationTurn.mockResolvedValueOnce({ ok: true, turnId, controlId, state: 'active' })
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(mocks.cancelConversationTurn).toHaveBeenCalledExactlyOnceWith('s1', { turnId, controlId })
+      expect(chat.confirmedActiveId.value).toBe('B')
+      expect(chat.queued.value.map(item => item.id)).toEqual(['C'])
+      await chat.cancel()
+      const next = JSON.parse(ws.sent[1]!)
+      expect(next.turnId).toBe('B')
+      expect(next.controlId).not.toBe(controlId)
+      ws.emit({ ...next, type: 'cancel_ack', ok: true, state: 'active' })
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(mocks.cancelConversationTurn).toHaveBeenCalledTimes(1)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('sends cancel over the socket', async () => {
     const { chat, app } = mountChat()
     await flushPromises()
@@ -2357,7 +2678,10 @@ describe('useConversationChat', () => {
     ws.open()
     await flushPromises()
     await chat.cancel()
-    expect(ws.sent).toEqual([JSON.stringify({ type: 'cancel' })])
+    expect(ws.sent).toEqual([])
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'original', text: 'A' } })
+    await chat.cancel()
+    expect(ws.sent.map(frame => JSON.parse(frame))).toEqual([{ type: 'cancel', turnId: 'original', controlId: expect.stringMatching(/^[a-f0-9-]{36}$/) }])
     app.unmount()
   })
 

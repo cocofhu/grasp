@@ -21,7 +21,7 @@ The record store owns session identity, membership in a project and workspace, e
 
 ## Public API
 
-[Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. `CountActiveForPlatform` counts starting sessions and running sessions whose IDs occur in the supplied subquery. Conversation flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
+[Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. `CountActiveForPlatform` counts starting sessions and running sessions whose IDs occur in the supplied subquery. Conversation flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the source Chat, version and resident under a row lock until the new conversation and its first receipt commit.
 
 Conversation owns the [history payload](api/message/history.go), [delivered file snapshot](api/attachments/snapshot.go) and [reference lookup contract](api/chatref/reference_service.go). These records and their JSON shapes remain available when the Artifact or Reference plugin is omitted.
 
@@ -32,6 +32,10 @@ Conversation owns the [history payload](api/message/history.go), [delivered file
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
+
+[FinalReply](internal/store/turns.go) reads a committed terminal assistant row by tenant, session and original turn. Its stable reply ID and archived completion identify the receipt. The transcript transaction also saves usage fields and advances the history revision. An unset tool placeholder cannot acknowledge delivery.
+
+[Chat admission](internal/store/admission.go) persists a queued user message. Only the FIFO exposes waiting inputs. Transcript pages, reference grants and context reconstruction exclude them. Under the execution claim, the worker publishes that row in execution order with the current context and pinned references. A context command becomes a system marker. Withdrawing or joining an input removes its queued row and retains the receipt. An accepted steer keeps its attachments with the active turn.
 
 Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.
 

@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -41,7 +43,8 @@ type toolStream struct {
 // sessionless POST clients remain supported; initialize assigns a session ID
 // for clients that listen for tools/list_changed notifications.
 func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID, token string) {
-	if reason := h.checkScope(sessionID, token); reason != "" {
+	permission, reason := h.access(r.Context(), sessionID, token, false)
+	if reason != "" {
 		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Str("reason", reason).Msg("mcp http unauthorized")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -73,19 +76,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 	}
 	switch r.Method {
 	case http.MethodPost:
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "read body", http.StatusBadRequest)
-			return
-		}
-		status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
-		if resp != nil {
-			w.Header().Set("Content-Type", "application/json")
-		}
-		w.WriteHeader(status)
-		if resp != nil {
-			_, _ = w.Write(resp)
-		}
+		h.servePost(w, r, sessionID, token)
 	case http.MethodGet, http.MethodDelete:
 		if sid == "" {
 			http.Error(w, "Mcp-Session-Id required", http.StatusBadRequest)
@@ -100,11 +91,89 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "Accept: text/event-stream required", http.StatusNotAcceptable)
 			return
 		}
-		h.serveToolStream(w, r, sessionID, sid)
+		h.serveToolStream(w, r, sessionID, sid, func() bool {
+			if !permission.platform {
+				return true
+			}
+			_, reason := h.access(r.Context(), sessionID, token, false)
+			return reason == ""
+		})
 	default:
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func (h *Host) servePost(w http.ResponseWriter, r *http.Request, sessionID, token string) {
+	body, err := readPost(r)
+	if err != nil {
+		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	var stream download
+	if isRunner(r.Context()) && r.Header.Get("Accept") == "application/octet-stream" {
+		stream.w = w
+		r = r.WithContext(context.WithValue(r.Context(), downloadKey{}, &stream))
+	}
+	status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
+	if stream.started {
+		return
+	}
+	if resp != nil {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.WriteHeader(status)
+	if resp != nil {
+		_, _ = w.Write(resp)
+	}
+}
+
+type downloadKey struct{}
+type download struct {
+	w       http.ResponseWriter
+	started bool
+}
+
+// A clean EOF and an exact byte count are both required. A late storage
+// error cannot turn a partial response into a completed transfer.
+func (d *download) send(r io.Reader, size int64) error {
+	d.started = true
+	d.w.Header().Set("Content-Type", "application/octet-stream")
+	d.w.Header().Set("Trailer", "X-Grasp-Complete")
+	d.w.WriteHeader(http.StatusOK)
+	n, err := io.Copy(d.w, io.LimitReader(r, size+1))
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return io.ErrUnexpectedEOF
+	}
+	d.w.Header().Set("X-Grasp-Complete", "1")
+	return nil
+}
+
+type uploadKey struct{}
+type upload struct {
+	body io.Reader
+	size int64
+}
+
+// The small JSON-RPC envelope travels separately from the raw file. Only the
+// private listener can supply a stream. JSON clients cannot synthesize it.
+func readPost(r *http.Request) ([]byte, error) {
+	if r.Header.Get("Content-Type") != "application/octet-stream" {
+		return io.ReadAll(r.Body)
+	}
+	headers := r.Header.Values("X-Grasp-Artifact")
+	if !isRunner(r.Context()) || len(headers) != 1 || len(headers[0]) > 8192 || r.ContentLength < 0 {
+		return nil, ErrUnauthorized
+	}
+	meta, err := base64.RawURLEncoding.DecodeString(headers[0])
+	if err != nil {
+		return nil, err
+	}
+	*r = *r.WithContext(context.WithValue(r.Context(), uploadKey{}, upload{r.Body, r.ContentLength}))
+	return meta, nil
 }
 
 func (h *Host) dispatchPost(header http.Header, r *http.Request, sessionID, token string, body []byte) (int, []byte) {
@@ -250,18 +319,22 @@ func (h *Host) Stop() {
 	h.closeToolScopes()
 }
 
+func (s *toolStream) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // A queued invalidation already asks the client to read the latest list.
+	}
+}
+
 func (h *Host) notifyToolSessionsLocked(sessionID string) {
 	for _, session := range h.toolSessions[sessionID] {
 		if session.stream != nil {
-			select {
-			case session.stream.wake <- struct{}{}:
-			default: // A queued invalidation already asks the client to read the latest list.
-			}
+			session.stream.notify()
 		}
 	}
 }
 
-func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID, sid string) {
+func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID, sid string, authorized func() bool) {
 	stream := &toolStream{wake: make(chan struct{}, 1), done: make(chan struct{})}
 	h.mu.Lock()
 	session := h.toolSessions[sessionID][sid]
@@ -281,10 +354,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 	h.mu.Unlock()
 	tools := h.toolGrants(sessionID)
 	if invalidate || !slices.Equal(initial, tools) {
-		select {
-		case stream.wake <- struct{}{}:
-		default:
-		}
+		stream.notify()
 	}
 	defer func() {
 		h.mu.Lock()
@@ -319,6 +389,9 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 			// authoritative session so missed peer updates converge.
 		case <-heartbeat.C:
 			heartbeatTick = true
+		}
+		if authorized != nil && !authorized() {
+			return
 		}
 		gen := h.ToolsListGeneration(sessionID)
 		current := h.toolGrants(sessionID)

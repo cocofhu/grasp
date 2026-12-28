@@ -11,6 +11,8 @@ import (
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func (b *Bridge) Broadcast(v any) {
@@ -21,18 +23,21 @@ func (b *Bridge) Broadcast(v any) {
 	}
 	payload = b.stampUsageEvent(payload)
 
-	record := isEventBroadcast(payload)
+	var header struct{ Op, OpID string }
+	record := json.Unmarshal(payload, &header) == nil && header.Op == "event"
 	deadline := time.Now().Add(10 * time.Second)
 
 	// Commit the exact envelope and choose its live recipients together.
 	// A new subscriber sees this frame in either its snapshot or its socket.
 	b.mu.Lock()
 	if record {
-		b.evLog.append(payload)
+		payload = b.evLog.append(payload, header.OpID)
 	}
 	list := make([]*wsClient, 0, len(b.clients))
 	for _, wc := range b.clients {
-		list = append(list, wc)
+		if !record || wc.turnID == "" || wc.turnID == header.OpID {
+			list = append(list, wc)
+		}
 	}
 	b.mu.Unlock()
 
@@ -110,7 +115,20 @@ func (b *Bridge) unregisterClientLocked(c *websocket.Conn) {
 // RegisterClient takes a snapshot at the boundary between replay and live
 // events. Only this socket's write lock spans serialization and network I/O.
 func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
+	return b.register(c, nil)
+}
+
+// RegisterTurn publishes the receipt and snapshot under the same write lock.
+// A fast completion appears either here or on the subsequent live stream.
+func (b *Bridge) RegisterTurn(c *websocket.Conn, receipt link.TurnReceipt) bool {
+	return b.register(c, &receipt)
+}
+
+func (b *Bridge) register(c *websocket.Conn, receipt *link.TurnReceipt) bool {
 	wc := &wsClient{conn: c}
+	if receipt != nil {
+		wc.turnID = receipt.OpID
+	}
 	wc.mu.Lock()
 	defer wc.mu.Unlock()
 
@@ -133,15 +151,40 @@ func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
 			b.mu.Unlock()
 			continue
 		}
+		if p == nil && receipt != nil {
+			b.mu.Unlock()
+			return false
+		}
 		b.clients[c] = wc
 		if p == nil {
 			b.mu.Unlock()
 			return true
 		}
-		snapshot := b.evLog.snapshot()
+		var snapshot []json.RawMessage
+		if receipt == nil {
+			snapshot = b.evLog.snapshot()
+		} else {
+			var ok bool
+			snapshot, ok = b.evLog.suffix(receipt.OpID, receipt.After)
+			if !ok {
+				delete(b.clients, c)
+				b.mu.Unlock()
+				return false
+			}
+		}
 		b.mu.Unlock()
 
-		payload := withRecentEvents(state, snapshot)
+		payload := state
+		if receipt == nil {
+			payload = withRecentEvents(state, snapshot)
+		} else {
+			payload["after"] = receipt.After
+			payload["eventLog"] = snapshot
+			payload["op"] = receipt.Op
+			payload["opId"] = receipt.OpID
+			payload["epoch"] = receipt.Epoch
+			payload["generation"] = receipt.Generation
+		}
 		if err := wc.writeJSONLocked(payload, time.Now().Add(10*time.Second)); err != nil {
 			b.UnregisterClient(c)
 			log.Printf("bridge %s: syncing connected failed: %v", b.AgentLogPrefix(), err)

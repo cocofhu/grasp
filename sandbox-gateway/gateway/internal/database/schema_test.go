@@ -2,21 +2,23 @@ package database
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+	"sandbox-gateway/internal/config"
 	"strings"
 	"sync"
 	"testing"
 
+	"gorm.io/driver/postgres"
+
 	"sandbox-gateway/internal/models"
 
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
+
 	"gorm.io/gorm"
 )
 
-func TestSQLiteRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.db")
-	db, err := OpenWithDialector(sqlite.Open(path))
+func TestPostgresRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) {
+	cfg, _ := dbtest.Postgres(t)
+	db, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +33,7 @@ func TestSQLiteRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) 
 	if err := db.Exec("ALTER TABLE sandboxes DROP COLUMN namespace").Error; err != nil {
 		t.Fatal(err)
 	}
-	if reopened, err := OpenWithDialector(sqlite.Open(path)); err == nil || reopened != nil {
+	if reopened, err := Open(cfg); err == nil || reopened != nil {
 		t.Fatal("adopted a divergent gateway database")
 	}
 	if db.Migrator().HasColumn(&models.Sandbox{}, "namespace") {
@@ -47,10 +49,11 @@ func TestSQLiteRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) 
 }
 
 func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
-	dir := t.TempDir()
-	getIdentity := func(name string) string {
+	firstDB, _ := dbtest.Postgres(t)
+	secondDB, _ := dbtest.Postgres(t)
+	getIdentity := func(cfg config.DBConfig) string {
 		t.Helper()
-		db, err := OpenWithDialector(sqlite.Open(filepath.Join(dir, name)))
+		db, err := Open(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,18 +64,18 @@ func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
 		}
 		return id
 	}
-	first := getIdentity("first.db")
-	if first != getIdentity("first.db") || first == getIdentity("second.db") {
+	first := getIdentity(firstDB)
+	if first != getIdentity(firstDB) || first == getIdentity(secondDB) {
 		t.Fatal("reopen changed the installation identity or two databases share one identity")
 	}
 }
 
-func TestSQLiteFreshSchemaSerializesStartup(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.db")
+func TestPostgresFreshSchemaSerializesStartup(t *testing.T) {
+	cfg, _ := dbtest.Postgres(t)
 	var opens sync.WaitGroup
 	for range 2 {
 		opens.Go(func() {
-			db, err := OpenWithDialector(sqlite.Open(path))
+			db, err := Open(cfg)
 			if err != nil {
 				t.Error(err)
 				return
@@ -88,8 +91,8 @@ func TestSQLiteFreshSchemaSerializesStartup(t *testing.T) {
 }
 
 func TestStartupResumesIncompleteInstallation(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.db")
-	dialector := sqlite.Open(path)
+	cfg, _ := dbtest.Postgres(t)
+	dialector := postgres.Open(cfg.DSN)
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +105,7 @@ func TestStartupResumesIncompleteInstallation(t *testing.T) {
 	}
 	closeDB(db)
 
-	reopened, err := OpenWithDialector(sqlite.Open(path))
+	reopened, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +125,8 @@ func TestStartupResumesIncompleteInstallation(t *testing.T) {
 	}
 }
 
-func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
-	dialector := sqlite.Open(filepath.Join(t.TempDir(), "gateway.db"))
+func TestPostgresRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
+	dialector := testPostgresDialect(t)
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +137,7 @@ func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
 		if err := tx.Exec("CREATE VIEW sandboxes AS SELECT 1").Error; err != nil {
 			return err
 		}
-		return initializeSchema(tx, nil)
+		return initializeSchema(tx)
 	})
 	if err == nil || !strings.Contains(err.Error(), "sandboxes") {
 		t.Fatalf("expected sandbox schema creation to fail, got %v", err)
@@ -144,78 +147,17 @@ func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
 	}
 }
 
-func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "gateway.db")
-	dialector := sqlite.Open(path)
-	db, err := gorm.Open(dialector)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeDB(db)
-	state := filepath.Join(dir, "e2b")
-	if err := os.Mkdir(state, 0700); err != nil {
-		t.Fatal(err)
-	}
-	previousState := filepath.Join(state, "existing.json")
-	if err := os.WriteFile(previousState, []byte("fixture"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := OpenWithDialector(sqlite.Open(path), state); err == nil || !strings.Contains(err.Error(), "empty E2B state directory") {
-		t.Fatalf("unexpected result for a directory with previous state: %v", err)
-	}
-	if _, err := OpenWithDialector(sqlite.Open(path), previousState); err == nil {
-		t.Fatal("bootstrap accepted a file as an E2B state directory")
-	}
-	if db.Migrator().HasTable(&bootstrap{}) {
-		t.Fatal("schema marker created before validating state")
-	}
-	if err := db.Exec("CREATE TABLE previous (id INT PRIMARY KEY)").Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := OpenWithDialector(sqlite.Open(path)); err == nil || !strings.Contains(err.Error(), "empty sandbox-gateway database") {
-		t.Fatalf("unexpected result for a previous schema: %v", err)
-	}
-	if !db.Migrator().HasTable("previous") || db.Migrator().HasTable(&bootstrap{}) {
-		t.Fatal("previous schema was changed")
-	}
-	if got, err := os.ReadFile(previousState); err != nil || string(got) != "fixture" {
-		t.Fatalf("previous E2B state was changed: %q, %v", got, err)
-	}
-}
-
-func TestSQLiteInternalTablesDoNotCountAsPreviousSchema(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.db")
-	dialector := sqlite.Open(path)
-	db, err := gorm.Open(dialector)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("CREATE TABLE discarded (id INTEGER PRIMARY KEY AUTOINCREMENT)").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("DROP TABLE discarded").Error; err != nil {
-		t.Fatal(err)
-	}
-	closeDB(db)
-	reopened, err := OpenWithDialector(sqlite.Open(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeDB(reopened)
-}
-
 func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 	for _, query := range []string{
 		"DELETE FROM gateway_bootstrap",
 		"UPDATE gateway_bootstrap SET installation_id = 'invalid'",
-		"DROP TABLE sandboxes",
+		"DROP TABLE sandboxes", "DROP TABLE gateway_state",
 		"DROP INDEX idx_sandboxes_status",
 		"CREATE TABLE unrelated (id INT)",
 	} {
 		t.Run(query, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "gateway.db")
-			db, err := OpenWithDialector(sqlite.Open(path))
+			cfg, _ := dbtest.Postgres(t)
+			db, err := Open(cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +165,7 @@ func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 			if err := db.Exec(query).Error; err != nil {
 				t.Fatal(err)
 			}
-			if reopened, err := OpenWithDialector(sqlite.Open(path)); err == nil || reopened != nil {
+			if reopened, err := Open(cfg); err == nil || reopened != nil {
 				t.Fatal("repaired an existing installation")
 			}
 		})
@@ -231,8 +173,8 @@ func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 }
 
 func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gateway.db")
-	dialect := sqlite.Open(path)
+	cfg, _ := dbtest.Postgres(t)
+	dialect := postgres.Open(cfg.DSN)
 	db, err := gorm.Open(dialect)
 	if err != nil {
 		t.Fatal(err)
@@ -248,14 +190,7 @@ func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
 	if _, err := InstallationID(db); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatal("exposed a pending identity")
 	}
-	state := t.TempDir()
-	if err := os.WriteFile(filepath.Join(state, "sandbox"), []byte("owned"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if adopted, err := OpenWithDialector(sqlite.Open(path), state); err == nil || adopted != nil {
-		t.Fatal("bootstrap adopted existing E2B state")
-	}
-	reopened, err := OpenWithDialector(sqlite.Open(path), t.TempDir())
+	reopened, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,11 +200,11 @@ func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
 	}
 }
 
-func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
+func TestPostgresBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 	for _, stage := range []string{"initial inspection", "allocate identity", "create sandbox table", "verify installation", "mark complete"} {
 		t.Run(stage, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "gateway.db")
-			dialect := sqlite.Open(path)
+			cfg, _ := dbtest.Postgres(t)
+			dialect := postgres.Open(cfg.DSN)
 			db, err := gorm.Open(dialect)
 			if err != nil {
 				t.Fatal(err)
@@ -281,7 +216,7 @@ func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 			case "initial inspection", "verify installation":
 				reads := 0
 				err = db.Callback().Row().Before("gorm:row").Register("test:catalog", func(tx *gorm.DB) {
-					if !strings.Contains(tx.Statement.SQL.String(), "sqlite_master") {
+					if !strings.Contains(tx.Statement.SQL.String(), "information_schema.tables") {
 						return
 					}
 					reads++
@@ -303,7 +238,7 @@ func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = withSchemaLock(db, func(tx *gorm.DB) error { return initializeSchema(tx, nil) })
+			err = withSchemaLock(db, func(tx *gorm.DB) error { return initializeSchema(tx) })
 			if !errors.Is(err, injected) {
 				t.Fatalf("initialization did not surface the original failure: %v", err)
 			}
@@ -317,7 +252,7 @@ func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 			if tables, err := readCatalog(observer); err != nil || len(tables) != 0 {
 				t.Fatalf("failed installation left tables %v: %v", tables, err)
 			}
-			installed, err := OpenWithDialector(sqlite.Open(path))
+			installed, err := Open(cfg)
 			if err != nil {
 				t.Fatalf("retry after rollback: %v", err)
 			}
@@ -326,5 +261,35 @@ func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 				t.Fatalf("retry left an incomplete installation: %v", err)
 			}
 		})
+	}
+}
+
+func testPostgresDialect(t *testing.T) gorm.Dialector {
+	t.Helper()
+	cfg, _ := dbtest.Postgres(t)
+	return postgres.Open(cfg.DSN)
+}
+
+func TestResumeAfterCreatingGatewayState(t *testing.T) {
+	cfg, conn := dbtest.Postgres(t)
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := InstallationID(db)
+	closeDB(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(t.Context(), "UPDATE gateway_bootstrap SET complete=false"); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB(db)
+	if got, err := InstallationID(db); err != nil || got != id {
+		t.Fatal("installation changed during resume", err)
 	}
 }

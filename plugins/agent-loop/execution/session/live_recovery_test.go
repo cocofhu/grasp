@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -26,6 +27,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
@@ -64,7 +66,7 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messag
 			t.Error(err)
 		}
 		mu.Lock()
-		ops = append(ops, strings.TrimPrefix(msg.OpID, "g-"))
+		ops = append(ops, msg.OpID)
 		mu.Unlock()
 	}, map[string]any{"type": "prompt_done", "stopReason": "end_turn"})
 	defer original.Close()
@@ -112,7 +114,7 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messag
 	mu.Lock()
 	defer mu.Unlock()
 	if err != nil || len(messages) != 4 || messages[1].Status != messageapi.ConversationMessageStatusOK ||
-		messages[3].Status != messageapi.ConversationMessageStatusOK || !slices.Equal(ops, []string{first, second}) {
+		messages[3].Status != messageapi.ConversationMessageStatusOK || !slices.Equal(ops, []string{gateway.TurnOperation(first), gateway.TurnOperation(second)}) {
 		t.Fatalf("delivered %v, want [%s %s], history length=%d err=%v", ops, first, second, len(messages), err)
 	}
 }
@@ -123,7 +125,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 	var running, cancels, observers, prompts atomic.Int32
 	var op atomic.Value
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" {
+		if r.URL.Path != "/ws" && r.URL.Path != link.TurnStartPath && r.URL.Path != link.TurnObservePath {
 			original.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -134,12 +136,12 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 			return
 		}
 		defer func() { _ = c.Close() }()
-		if id := r.URL.Query().Get("observeOp"); id != "" {
+		if id := r.URL.Query().Get("operation"); r.URL.Path == link.TurnObservePath {
 			if id != op.Load() {
 				t.Errorf("observing %q instead of %v", id, op.Load())
 			}
 			observers.Add(1)
-			_ = c.WriteJSON(map[string]any{"op": "connected", "sessionId": "native", "resumed": true, "chatId": r.URL.Query().Get("chat"), "running": map[string]any{"opId": id}})
+			_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
 		}
 		for {
 			var msg map[string]any
@@ -147,30 +149,34 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 				return
 			}
 			switch msg["op"] {
+			case link.TurnAck:
+				msg["op"] = link.TurnReleased
+				_ = c.WriteJSON(msg)
 			case "connect", "restart_agent":
 				_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": "native", "resumed": false})
-			case "chat":
+			case link.TurnStart:
+				_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
 				prompts.Add(1)
 				op.Store(msg["opId"])
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
 				running.Add(1)
 			case "cancel":
 				cancels.Add(1)
 				// Lose the first cancellation before the operation stops or acknowledges it.
-				if r.URL.Query().Get("observeOp") == "" {
+				if r.URL.Path != link.TurnObservePath {
 					return
 				}
 				running.Store(0)
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": op.Load(), "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 2, "opId": op.Load(), "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
 			}
 		}
 	}))
 	defer bridge.Close()
 	s, source := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
 	setGrants(t, s, "agent_handoff")
-	id := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "review"}).TargetSessionID
+	id := runWorkspaceTool(t, s.AgentHandoff, source, map[string]any{"agentName": source.AgentName, "prompt": "review"}).TargetSessionID
 	waitFor(t, "agent running", func() bool { return running.Load() == 1 })
-	if err := s.Cancel(id, source.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, id, source.UserID, fixtureTurnID(t, s, id)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "queue ended", s.findQueue(id).Idle)
@@ -299,7 +305,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 	}, true, map[string]any{"type": "prompt_begin"})
 	defer original.Close()
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" || opID.Load() == nil {
+		if r.URL.Path != link.TurnObservePath || opID.Load() == nil {
 			original.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -317,8 +323,8 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			conversationChunk(id, "agent_message_chunk", "choose"),
 			map[string]any{"op": "event", "opId": id, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "native", "chatId": r.URL.Query().Get("chat"), "resumed": true, "eventLog": events})
-		_, _, _ = conn.ReadMessage()
+		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...)))
+		sandboxtest.ReleaseTurn(t, conn, r)
 	}))
 	defer bridge.Close()
 	s, _, _, _, _ := newConversationFixtureWithHost(t, bridge.Listener.Addr().(*net.TCPAddr).Port, 3)

@@ -5,8 +5,7 @@
 #   docker build --build-arg AGENT_PROVIDERS=cursor -t universal-sandbox:local .
 #   docker build --build-arg AGENT_PROVIDERS=gemini -t sandbox:gemini .
 #   docker build --build-arg AGENT_INSTALL_CMD='npm i -g <pkg>' -t sandbox:custom .
-# 镜像只含运行环境；Grasp 运行时包由服务端下发，启动时必须提供 GRASP_RUNTIME_URL
-# （鉴权头走 SANDBOX_INJECT_HEADERS），见 scripts/grasp-bootstrap.sh。
+# The pool Gateway supplies the manifest URL and ticket for grasp-bootstrap.sh.
 # Runner 启动容器并注入 Runtime 连接信息。会话与 IDE 通过本地套接字提供服务。
 # 不需要内置 Docker：docker run -e SKIP_INNER_DOCKER=1 ...
 
@@ -16,6 +15,7 @@
 # 多阶段：cli-tools = 系统工具 + glab/gh（CI 可用 --target cli-tools 冒烟，避免拉全量
 # Playwright / Go / agent CLI）；最终阶段从此继续装 Node/后端/agent。
 ARG BASE_IMAGE=docker.m.daocloud.io/library/ubuntu:22.04
+ARG BOOTSTRAP_BASE=toolchains
 FROM ${BASE_IMAGE} AS cli-tools
 
 # 所有 RUN 走 bash + pipefail：`curl ... | sh`、`curl ... | gpg` 下载失败时整条命令失败，
@@ -178,7 +178,7 @@ RUN set -eu; \
     gh --version
 
 # 最终镜像：在 cli-tools 之上继续装语言运行时 / IDE / backend / agent
-FROM cli-tools
+FROM cli-tools AS toolchains
 
 # Node.js LTS（nodejs.org 官方 CDN 国内常 SSL 中断；改用 npmmirror 镜像 + 强重试）
 ENV NODE_VERSION=24.24.0
@@ -303,8 +303,17 @@ RUN mkdir /var/run/sshd && \
 # 预装以便离线用全局二进制（mcp.json 里直接 command: chrome-devtools-mcp，不走 npx 拉取）。
 RUN npm install -g chrome-devtools-mcp@1.14.0
 
+# The startup check needs the production entrypoint, SSH and Git, without
+# downloading browsers, language toolchains or model CLIs for every profile.
+FROM ${BASE_IMAGE} AS startup-check
+RUN apt-get -o Acquire::Retries=3 update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 git openssh-server ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+VOLUME ["/opt/grasp-runtime", "/root/workspace"]
+
+FROM ${BOOTSTRAP_BASE} AS bootstrap
 # Grasp 运行时（backend/ACP 桥接 与 startup.sh 等脚本）不打进镜像：
-# 由 Grasp 服务端下发运行时包（scripts/build-sandbox-runtime.sh 构建），
+# The pool Gateway delivers the bundle built by scripts/build-sandbox-runtime.sh.
 # grasp-bootstrap.sh 安装到 /opt/grasp-runtime/<version> 并切换 current。
 # 固定路径（/usr/local/bin、/usr/local/share）为指向 current 的软链。
 # IMAGE_LEVEL：镜像提供的能力级别，运行时包 MANIFEST 的 min_image 必须 ≤ 它。
@@ -317,6 +326,9 @@ RUN chmod +x /grasp-bootstrap.sh && \
     for s in vnc-preview.sh services.sh; do ln -sfn "$cur/scripts/$s" "/usr/local/bin/$s"; done && \
     for d in backend acp-bridge; do ln -sfn "$cur/share/backend" "/usr/local/share/$d"; done
 
+ENTRYPOINT ["/grasp-bootstrap.sh", "fetch"]
+
+FROM bootstrap
 # ── Agent 安装层 ──────────────────────────────────────────────────────────
 # 默认预装产品 CLI（含 Codex）；运行时 AGENT_PROVIDER 单活（未设置时回落 cursor）。
 # 本地打薄镜像：--build-arg AGENT_PROVIDERS=cursor
@@ -329,5 +341,3 @@ RUN chmod +x /usr/local/bin/install-agent.sh && \
     AGENT_INSTALL_CMD="${AGENT_INSTALL_CMD}" \
     AGENT_OPTIONAL_PROVIDERS="${AGENT_OPTIONAL_PROVIDERS}" \
     /usr/local/bin/install-agent.sh "${AGENT_PROVIDERS}"
-
-ENTRYPOINT ["/grasp-bootstrap.sh", "fetch"]

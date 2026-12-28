@@ -12,11 +12,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 type leaseObserver struct {
@@ -59,7 +61,7 @@ func TestExpiredOwnerEditReleasesLocalWorker(t *testing.T) {
 			case "append":
 				_, err = s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "next", Text: "second"})
 			case "cancel":
-				err = s.Cancel(row.ID, row.UserID)
+				err = cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID))
 			}
 			if err == nil {
 				t.Fatal("edit accepted after losing ownership")
@@ -86,13 +88,13 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 	chat, cancelSeen := make(chan frame, 2), make(chan frame, 2)
 	mux := http.NewServeMux()
 	mux.Handle("/", original.Config.Handler)
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(link.TurnStartPath, func(w http.ResponseWriter, r *http.Request) {
 		up := websocket.Upgrader{}
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		for {
 			var m frame
 			if err := c.ReadJSON(&m); err != nil {
@@ -101,11 +103,12 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 			switch m.Op {
 			case "connect", "restart_agent":
 				_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": m.ConnectID, "sessionId": "s1", "resumed": false})
-			case "chat":
+			case link.TurnStart:
+				_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
 				chat <- m
 			case "cancel":
 				cancelSeen <- m
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": m.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
 			}
 		}
 	})
@@ -132,7 +135,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 	// The successor owns the operation in the DB, and has not yet
 	// opened the resume connection to the bridge.
 	claimSuccessor(t, s, row.ID, op.Epoch)
-	if err := s.Cancel(row.ID, row.UserID); err == nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID)); err == nil {
 		t.Fatal("stale cancellation acknowledged")
 	}
 	waitFor(t, "retired owner", s.findQueue(row.ID).Idle)

@@ -2,11 +2,15 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并将沙箱管理器传给 [StartPreview](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再打开[应用预览](../preview/plugin.go)。
 
-[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，再由 `Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
+[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器。`Outputs.LookupAttached` 供[引用插件](../reference/README.md)按当前会话和引用 ID 查询用户消息中保存的来源与版本。`Open` 一次性连接工作区、沙箱和会话，并接入 MCP 按轮授权。完成后宿主才开始恢复项目。
 
-`Project.StartPreview` 启动浏览器清理任务，向 MCP 绑定预览记录、沙箱操作、产物预览和会话历史。历史查询使用当前预览服务验证会话绑定。关闭项目时，宿主调用返回的浏览器服务的 `Stop`，随后再关闭项目服务。
+[会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。[平台授权](execution/session/platform_access.go)在派发时绑定当前实例代次、Chat、Worker 和轮次，MCP 逐次取签发范围与 Agent 现有工具授权的交集。注册时，[历史工具](history/tool.go) 绑定同一套查询和原始消息读取服务。生成的装配代码把 `Outputs.GetHistory` 交给会话工具，预览启动前即可读取。读取时再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
+
+`Project.Open` 接入已交付的附件。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
+
+[会话分配查询](workspace_access.go)在 `Project.Open` 完成后可用。[Preview](../preview/README.md) 在登记端口和代理请求时用它校验当前会话与沙箱的绑定。
 
 ## 项目归属与执行
 
@@ -15,16 +19,18 @@
 ## 跟踪一条消息
 
 1. [会话服务](execution/session/service.go) 接入项目、沙箱、Agent 目录、队列和成员检查。创建会话时确认工作区与模型，发送请求时通过[提交逻辑](execution/submit.go)进入队列。
-2. [执行模块](execution/MODULE.md) 按会话处理轮次。即使两个会话共用同一工作区，取消其中一个也应只影响该会话的工作进程。
+2. [执行模块](execution/MODULE.md) 按会话处理轮次。[停止请求](execution/session/cancel.go)只作用于指定会话中选中的一轮，保留队尾顺序。HTTP 和 WebSocket 共用同一次判断，重试携带原轮次号与控制号。
 3. 断线后沿用原请求 ID 查询回执。排查重复回复时，对照[订阅](execution/subscription.go)、[恢复](execution/recovery_process.go)和队列中已有的记录。
 
 ## 插件提供的操作
 
-[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)和[浏览器](browser/MODULE.md)各自维护访问所需的会话状态。
+`list_handoff_targets` 是独立的只读授权，默认关闭。[查询](execution/handoff/targets.go)按稳定会话 ID 翻页。同一会话可在侧边栏和项目页显示，查询只读一次会话记录。[会话服务](execution/session/handoff_targets.go)复核当轮授权、工作区与目标模型配置。嵌入页提交的消息保留来源，不能沿用正在查找目标的轮次授权。
+
+[工具绑定](tools/tools.go) 通过 `Outputs.AgentHandoff` 接收 `agent_handoff`。[交接模块](execution/handoff/tools.go) 接受已有会话 ID 或助手名。[已有会话](execution/session/handoff_existing.go)由目标队列的持有者复核来源、项目和模型配置，在同一事务中提交分享、消息和回执。按助手名新建时，首条任务随会话一起入队，默认沿用源工作区。创建独立副本还需要 `workspace_create` 授权，交接时先查已有回执，再核对接收助手及其模型配置，最后申请检出。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
 
 ## 浏览器与执行接口
 
-用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求、预览注册或浏览器连接时，分别查看[会话操作](openapi/paths/conversationops.yaml)、[应用预览](openapi/paths/preview.yaml)和[浏览器通道](openapi/paths/browser.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
+用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求或预览注册时，查看[会话操作](openapi/paths/conversationops.yaml)和[应用预览](openapi/paths/preview.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
 
 [服务端消息](messages/) 供执行流程使用。[浏览器词典](locales/) 提供工具授权说明和[错误码](errors.yaml)对应的提示。更新同一项工具时，记得同步授权名称和说明。
 

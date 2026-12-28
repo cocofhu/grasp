@@ -1,9 +1,17 @@
+import type { Component } from 'vue'
 import type { ArtifactFeature } from './artifact'
 import type { ConversationWidget, ConversationWidgetPlacement } from './conversation'
 import type { ReferenceFeature, ReferenceSource } from './reference'
 import { pageKey, shellTargets, type WebWidget, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin, type WebSession } from './web'
 
+export interface DesktopFeature {
+  panel: Component
+  status(id: number): Promise<{ mode: string }>
+  vncPath(id: number): string
+}
+
 export interface FeatureRegistry {
+  registerDesktop(feature: DesktopFeature): void
   registerReference(feature: ReferenceFeature): void
   registerArtifacts(feature: ArtifactFeature): void
   registerConversationWidget(placement: ConversationWidgetPlacement, widget: ConversationWidget): void
@@ -64,6 +72,7 @@ function assemble(entries: Entry[]) {
   let session: WebSession | undefined
   let reference: ReferenceFeature | undefined
   let artifacts: ArtifactFeature | undefined
+  let desktop: DesktopFeature | undefined
   const owners = new Map<string, string>()
 
   for (const { owner, plugin } of entries) {
@@ -111,6 +120,10 @@ function assemble(entries: Entry[]) {
     return { ...menu, to: page.path }
   })
   const registry: FeatureRegistry = {
+    registerDesktop(feature) {
+      if (desktop) throw new Error('Duplicate desktop plugin')
+      desktop = feature
+    },
     registerReference(feature) {
       if (reference) throw new Error('Duplicate reference plugin')
       reference = feature
@@ -132,7 +145,7 @@ function assemble(entries: Entry[]) {
     home: [...pages.values()].find(page => page.home)?.path,
     pages: Object.freeze([...pages.values()]),
     menus: Object.freeze(navigation),
-    panels: Object.freeze(sortItems(panels)), reference, artifacts,
+    panels: Object.freeze(sortItems(panels)), reference, artifacts, desktop,
     toolbarWidgets: Object.freeze(sortItems(conversationWidgets.toolbar)),
     composerWidgets: Object.freeze(sortItems(conversationWidgets.composer)),
     plugins: Object.freeze(entries.map(({ owner, plugin }) => ({ owner, plugin }))),

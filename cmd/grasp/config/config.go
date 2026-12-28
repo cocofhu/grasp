@@ -24,7 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	source "github.com/cocofhu/grasp/kernel/config"
-	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
+	preview "github.com/cocofhu/grasp/plugins/preview/settings"
 )
 
 // Config is the resolved server configuration.
@@ -35,7 +35,6 @@ type Config struct {
 	Database DatabaseConfig       `yaml:"database"`
 	Engine   EngineConfig         `yaml:"engine"`
 	Sandbox  SandboxConfig        `yaml:"sandbox"`
-	Browser  BrowserConfig        `yaml:"browser"`
 	Auth     AuthConfig           `yaml:"auth"`
 	Security SecurityConfig       `yaml:"security"`
 	Storage  StorageConfig        `yaml:"storage"`
@@ -44,8 +43,6 @@ type Config struct {
 	CodexLogin CodexLoginConfig `yaml:"codex_login"`
 	// SandboxBackup stores workspace archives and controls restore-point retention for all sandboxes.
 	SandboxBackup SandboxBackupConfig `yaml:"sandbox_backup"`
-	// SSHGateway lets local IDEs open sandboxes over Remote-SSH.
-	SSHGateway SSHGatewayConfig `yaml:"ssh_gateway"`
 }
 
 // GitHubOAuthClientID returns the trimmed device-flow client ID ("" = off).
@@ -63,18 +60,16 @@ func (c *Config) SecretsKey() string {
 }
 
 type ServerConfig struct {
-	Cluster     bool   `yaml:"cluster"`
-	LinkTLSAddr string `yaml:"link_tls_addr"`
-	LinkTLSDir  string `yaml:"link_tls_dir"`
-	Port        int    `yaml:"port"`
+	Cluster bool `yaml:"cluster"`
+	Port    int  `yaml:"port"`
 	// TrustedProxies are the IP addresses or CIDRs allowed to set forwarded
 	// client IP headers. An explicit empty list disables header trust.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
-	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
-	// the session-scoped grasp-tool MCP. Empty defaults to
-	// http://host.docker.internal:<port>.
+	// MCPListen serves only the Runner's permitted platform requests.
+	MCPListen string `yaml:"mcp_listen"`
+	// MCPAdvertise is the origin of that listener as seen by the Runner.
 	MCPAdvertise string `yaml:"mcp_advertise"`
 	// PublicAdvertise is the browser-facing base URL for preview proxy links.
 	// Empty defaults to http://localhost:<port>.
@@ -145,6 +140,10 @@ func Reload(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Never advertise a port the running Server did not bind.
+	if old := GetConfig(); old != nil && old.Server.MCPListen != "" && old.Server.MCPListen != c.Server.MCPListen {
+		return nil, fmt.Errorf("changing server.mcp_listen requires a restart")
+	}
 	StoreConfig(c)
 	return c, nil
 }
@@ -183,6 +182,9 @@ func parse(path string) (*Config, error) {
 }
 
 func validateDeployment(c *Config) error {
+	if err := c.Server.validateMCP(); err != nil {
+		return err
+	}
 	if err := c.Engine.Validate(); err != nil {
 		return err
 	}
@@ -209,11 +211,11 @@ func validateDeployment(c *Config) error {
 			return err
 		}
 	}
-	return c.SSHGateway.Validate()
+	return nil
 }
 
-// PreviewOptions projects the server and Runner sections into policy inputs.
-// The preview-expose plugin owns validation and the runtime selector.
+// PreviewOptions projects the server and pool sections into policy inputs.
+// Preview validates the snapshot before the node starts.
 func (c *Config) PreviewOptions() preview.PolicyOptions {
 	return preview.PolicyOptions{
 		GlobalStrategy:  c.Preview.Expose.Strategy,
@@ -235,12 +237,7 @@ func applyEnvOverrides(c *Config) error {
 		}
 		c.Server.Cluster = enabled
 	}
-	if v := env("GRASP_LINK_TLS_ADDR"); v != "" {
-		c.Server.LinkTLSAddr = v
-	}
-	if v := env("GRASP_LINK_TLS_DIR"); v != "" {
-		c.Server.LinkTLSDir = v
-	}
+
 	if v := env.Int("GRASP_PORT"); v != 0 {
 		c.Server.Port = v
 	}
@@ -249,6 +246,9 @@ func applyEnvOverrides(c *Config) error {
 	}
 	if v := env("GRASP_DEPLOYMENT_MODE"); v != "" {
 		c.Server.DeploymentMode = v
+	}
+	if v := env("GRASP_MCP_LISTEN"); v != "" {
+		c.Server.MCPListen = v
 	}
 	if v := env("GRASP_MCP_ADVERTISE"); v != "" {
 		c.Server.MCPAdvertise = v
@@ -268,12 +268,11 @@ func applyEnvOverrides(c *Config) error {
 	c.SandboxBackup.ApplyEnv(env)
 	c.GitHub.ApplyEnv(env)
 	c.CodexLogin.ApplyEnv(env)
-	c.SSHGateway.ApplyEnv(env)
 	return c.Sandbox.ApplyEnv(env, decode)
 }
 
 // setDefaults fills any still-empty fields with the built-in defaults. Runs
-// after env+file so a default (MCPAdvertise) can derive from the final port.
+// after env+file so each advertised origin derives from its own listener.
 func setDefaults(c *Config) {
 	if c.Server.Port == 0 {
 		c.Server.Port = 8080
@@ -284,11 +283,13 @@ func setDefaults(c *Config) {
 	c.Database.SetDefaults(c.Server.Cluster)
 	c.Storage.SetDefaults()
 	c.SandboxBackup.SetDefaults()
-	c.SSHGateway.SetDefaults()
 	c.Sandbox.SetDefaults()
-	c.Browser.SetDefaults()
+	if c.Server.MCPListen == "" {
+		c.Server.MCPListen = ":8094"
+	}
 	if c.Server.MCPAdvertise == "" {
-		c.Server.MCPAdvertise = fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)
+		_, port, _ := net.SplitHostPort(c.Server.MCPListen)
+		c.Server.MCPAdvertise = "http://host.docker.internal:" + port
 	} else {
 		c.Server.MCPAdvertise = strings.TrimSpace(c.Server.MCPAdvertise)
 	}

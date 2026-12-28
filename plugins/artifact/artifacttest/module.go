@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
@@ -14,8 +15,9 @@ import (
 // files without seeding a parent chat, so only the write lock is a substitute.
 func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 	t.Helper()
+	sessions := records.NewRecords(db)
 	m, err := artifact.New(artifact.Inputs{
-		DB: db, MaxFileBytes: limit, ArtifactSessions: records.NewRecords(db).ArtifactSessions,
+		Project: Project{}, DB: db, MaxFileBytes: limit, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions,
 		LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {
@@ -23,3 +25,13 @@ func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 	}
 	return m
 }
+
+// Project provides a single turn without a live sandbox for catalog tests.
+type Project struct{}
+
+func (Project) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
+	return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
+}
+func (Project) NotifySession(string) {}
+
+func (Project) RequireTool(context.Context, string, string, string) error { return nil }

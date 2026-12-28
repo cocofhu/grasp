@@ -47,7 +47,7 @@ const model = await createMockAgentServer({scenarios: [{id: run, turns: labels.m
 const peer = resolve(process.argv[4])
 for (const file of ['tls.crt', 'tls.key']) copyFileSync(join(peer, file), join(scratch, file))
 const key = randomBytes(32).toString('hex')
-const host = spawn(join(peer, 'host'), [scratch, '0'], {env: {GRASP_RUNTIME_KEY: key}, stdio: 'inherit'})
+const host = spawn(join(peer, 'host'), [scratch, '0'], {env: {GRASP_RUNNER_KEY: key}, stdio: 'inherit'})
 let base
 const cases = []
 let backend
@@ -80,9 +80,9 @@ const tier = fast => fast ? 'fast' : ''
 async function start(restoredFast) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ'].includes(key)))
   Object.assign(env, {AGENT_PROVIDER: 'codex', CONFIG_ROOT: home, CODEX_HOME: home,
-    GRASP_RUNNER_ID: 'ci', GRASP_RUNTIME_INSTANCE: 'ci-guest', GRASP_RUNTIME_KEY: key,
-    GRASP_RUNTIME_SERVERS: 'https://127.0.0.1:' + readFileSync(join(scratch, 'port'), 'utf8'),
-    GRASP_RUNTIME_CA: readFileSync(join(scratch, 'tls.crt'), 'base64'),
+    GRASP_RUNNER_GENERATION: 'ci', GRASP_RUNNER_POOL: 'ci', GRASP_RUNNER_INSTANCE: 'ci-guest', GRASP_RUNNER_KEY: key,
+    GRASP_RUNNER_GATEWAY: 'wss://127.0.0.1:' + readFileSync(join(scratch, 'port'), 'utf8') + '/runner',
+    GRASP_RUNNER_CA: readFileSync(join(scratch, 'tls.crt'), 'base64'),
     GRASP_MODEL_API_KEY: 'synthetic-local-fast-key', ACP_BRIDGE_MODEL: primary, ACP_BRIDGE_REASONING_EFFORT: 'high', ACP_BRIDGE_SERVICE_TIER: restoredFast ? 'fast' : 'default',
     GRASP_CONFIGURED_MODELS: JSON.stringify([{id: primary, reasoningEfforts: ['low', 'high'], serviceTiers: ['fast']}, {id: standard, reasoningEfforts: ['low', 'high']}]),
     GRASP_MODEL_CONNECTION: JSON.stringify({

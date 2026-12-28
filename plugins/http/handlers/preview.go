@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -19,7 +18,8 @@ import (
 	"gorm.io/gorm"
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -50,15 +50,16 @@ func (h *Handlers) GetSessionPreview(c *gin.Context) {
 }
 
 // activePreview is the JSON value of a session's active preview: nil when none.
-func (h *Handlers) activePreview(sessionID string) *mcp.PreviewPort {
-	if h.MCP == nil {
+func (h *Handlers) activePreview(sessionID string) *previewtypes.PreviewPort {
+	if h.Preview == nil {
 		return nil
 	}
-	p, ok := h.MCP.ActivePreview(sessionID)
-	if !ok {
+	p, err := h.Preview.ActivePreview(sessionID)
+	if err != nil {
+		log.Warn().Err(err).Str("session_id", sessionID).Msg("load active preview failed")
 		return nil
 	}
-	return &p
+	return p
 }
 
 // Root-absolute attribute references (src/href/action/...) that must be
@@ -81,8 +82,8 @@ var (
 // This lets the sandboxed app serve at "/" with zero path/base awareness — the
 // Runtime reaches it at 127.0.0.1:<port> inside the sandbox.
 //
-// The registration selects a port and sandbox. Resolve its live endpoint for
-// each request because a saved address can be reassigned across restarts.
+// The registration selects the sandbox and port. A new request resolves the
+// current launch even if the previous connection used the same port.
 func (h *Handlers) PreviewProxy(c *gin.Context) {
 	sessionID := c.Param("sessionId")
 
@@ -96,25 +97,25 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 		return
 	}
-	if h.MCP == nil || h.Preview == nil {
+	if h.Preview == nil {
 		c.String(http.StatusServiceUnavailable, "preview unavailable")
 		return
 	}
 
 	reg := h.lookupPreviewRegistration(sessionID, port)
-	host, ok := h.livePreviewUpstream(c, reg)
+	app, ok := h.livePreviewUpstream(c, reg)
 	if !ok {
 		return
 	}
-	target, err := url.Parse(host)
-	if err != nil || target.Host == "" {
-		c.String(http.StatusBadGateway, "bad upstream host")
+	target := app.Target()
+	prefix, ok := h.Preview.StripPreviewMount(c.Request.URL, sessionID, port)
+	if !ok {
+		c.String(http.StatusBadRequest, "bad preview path")
 		return
 	}
 
-	prefix := fmt.Sprintf("/preview/%s/%d/", sessionID, port)
-
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = app
 	proxy.FlushInterval = 100 * time.Millisecond
 	rewritePreview := h.previewRewriter(prefix)
 	proxy.ModifyResponse = func(resp *http.Response) error {
@@ -139,20 +140,24 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 }
 
 // livePreviewUpstream verifies the project binding, wakes a paused sandbox,
-// records activity and resolves a fresh address for this request.
-func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (string, bool) {
+// records activity and binds the request to the current launch.
+func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewPort) (previewapi.Upstream, bool) {
 	sandboxName := reg.SandboxName
 	if sandboxName == "" {
 		c.String(http.StatusNotFound, "preview not registered")
-		return "", false
+		return nil, false
 	}
 	if !h.privatePreviewBound(reg) {
 		c.String(http.StatusGone, "preview expired")
-		return "", false
+		return nil, false
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil || h.Preview == nil {
 		c.String(http.StatusServiceUnavailable, "preview unavailable")
-		return "", false
+		return nil, false
+	}
+	if reg.Kind != previewtypes.PreviewPortKindPort || reg.URL != "" || reg.RegistrationID == 0 {
+		c.String(http.StatusNotFound, "preview not registered")
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	if h.Sbx.Manager().Status(ctx, sandboxName) != string(sandboxstate.SandboxObservationRunning) {
@@ -161,10 +166,10 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (str
 		if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrConversationSandboxGone) {
 				c.String(http.StatusGone, "sandbox recycled")
-				return "", false
+				return nil, false
 			}
 			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
-			return "", false
+			return nil, false
 		}
 		ctx, cancel = context.WithTimeout(c.Request.Context(), 5*time.Second)
 	}
@@ -174,30 +179,17 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (str
 }
 
 // The upstream belongs to this controller and is valid only for this request.
-func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg mcp.PreviewPort) (string, bool) {
-	address, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
-	if healthy != reg.Healthy && reg.RegistrationID != 0 {
-		if err := h.Preview.UpdatePreviewHealth(reg.RegistrationID, healthy); err != nil {
-			log.Warn().Err(err).Str("sessionId", reg.SessionID).Int("port", reg.Port).
-				Msg("persist preview health failed")
-		}
-	}
+func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg previewtypes.PreviewPort) (previewapi.Upstream, bool) {
+	app, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
 	if !healthy {
 		c.String(http.StatusServiceUnavailable, "preview service unavailable")
-		return "", false
+		return nil, false
 	}
-	return address, true
+	return app, true
 }
 
-// servePreviewUpstream strips the mount prefix so the app sees root paths,
-// sets the forwarding headers it needs to build public URLs, and proxies the
-// request to target.
+// servePreviewUpstream forwards the app path with its public mount headers.
 func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *url.URL, prefix string) {
-	path := c.Param("path")
-	if path == "" {
-		path = "/"
-	}
-	c.Request.URL.Path = path
 	// Ask upstream for identity encoding so ModifyResponse can rewrite HTML
 	// bodies (a gzipped body can't be sub_filtered without decoding first).
 	c.Request.Header.Set("Accept-Encoding", "identity")
@@ -230,8 +222,8 @@ func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *
 // so the sandboxed app needs no base/path awareness:
 //   - 3xx Location headers pointing at a root-absolute path get the prefix
 //     prepended (this is what kills the redirect loop when the app redirects "/").
-//   - HTML bodies get a <base href="prefix"> injected (relative URLs) and their
-//     root-absolute src/href/action attributes rewritten (default SPA builds).
+//   - HTML bodies get root-absolute src/href/action attributes rewritten.
+//     Preserve the document URL as the base for nested paths and queries.
 //
 // JS/CSS bodies are intentionally left untouched to avoid corrupting bundles;
 // once the entry HTML points at the right asset URLs, Vite/webpack chunks load
@@ -269,7 +261,7 @@ func rewritePreviewResponse(prefix, headHTML string) func(*http.Response) error 
 		html = reRootAbsSgl.ReplaceAllString(html, sglRepl)
 
 		head := headHTML
-		if !reHasBase.MatchString(html) {
+		if (resp.Request == nil || resp.Request.URL.RequestURI() == "/") && !reHasBase.MatchString(html) {
 			head = `<base href="` + prefix + `">` + head
 		}
 		if head != "" {
@@ -349,9 +341,9 @@ func isRootAbsolute(p string) bool {
 
 // Only an active registration can select a port. Never infer one from the
 // conversation's sandbox or combine fields from different registrations.
-func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) mcp.PreviewPort {
+func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) previewtypes.PreviewPort {
 	if active := h.activePreview(sessionID); active != nil && active.SessionID == sessionID && active.Port == port {
 		return *active
 	}
-	return mcp.PreviewPort{}
+	return previewtypes.PreviewPort{}
 }

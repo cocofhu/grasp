@@ -102,20 +102,29 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, idleOnly bool) error {
+	if err := s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind); err != nil {
+		return err
+	}
+	// The Runner probe can wait for several Workers. Read the shared
+	// queue and policy again after that I/O, just before authorizing Stop.
+	return s.recheckReleasePolicy(row, idleSince, idleOnly)
+}
+
+func (s *Service) recheckReleasePolicy(row *sandboxrecord.Resident, idleSince time.Time, idleOnly bool) error {
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		return err
 	}
 	if s.modelBusy(fresh) || s.modelIdleSince(fresh).After(idleSince) {
-		return errors.New("a model turn started while saving")
+		return workspaceWriteConflict()
 	}
 	if idleOnly && fresh.KeepAlive {
 		return errors.New("automatic reclaim was disabled while saving")
 	}
 	if idleOnly && s.externalInUse(fresh) {
-		return errors.New("an external connection opened while saving")
+		return workspaceWriteConflict()
 	}
-	return s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind)
+	return nil
 }
 
 // A native snapshot suspends detached services with the guest. File backups
@@ -127,18 +136,18 @@ func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.S
 	}
 	if state.Model {
 		s.MarkModelActivity(id)
-		return errors.New("sandbox still has a running model turn")
+		return workspaceWriteConflict()
 	}
-	if state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
+	if state.Interaction || state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
 		return workspaceWriteConflict()
 	}
 	return nil
 }
 
-// RetryRecoveryCleanup handles only cleanup already authorized by cancellation
-// or successful retention pruning; it never creates periodic backups.
+// RetryRecoveryCleanup retires expired inputs and retries authorized cleanup.
 func (s *Service) RetryRecoveryCleanup(ctx context.Context) {
 	s.sweepRecovery(ctx)
+	s.mgr.SweepBundles(ctx)
 }
 
 func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {

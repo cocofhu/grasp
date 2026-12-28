@@ -12,7 +12,6 @@ import (
 
 	"gorm.io/gorm"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
@@ -25,8 +24,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -264,8 +264,6 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	const visitWireAgent, visitWireGroup = "visit-planner", "visit-official"
 	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: clicatalog.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
 	hn.h.Preview = hn.agentPreview()
-	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
-	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const conversationID = "model-catalog-conversation"
 	project := "catalog-project"
 	if err := hn.agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
@@ -298,18 +296,22 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		SandboxID: sandbox.ID, Status: sessionstate.Running})
 
 	preview := hn.h.Preview.(*preview.Service)
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name,
-		Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
+		SessionID: conversationID, Port: 18080, ProxyURL: "/preview/" + conversationID + "/18080/", SandboxName: sandbox.Name,
+		Healthy: true, ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
+	}
+	conversationPath := "/embed-api/conversations/" + conversationID + "/model-catalog"
+	if !embedSelected() {
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, conversationPath, nil, nil), conversationPath)
+		return
 	}
 	issued := hn.do(http.MethodPost, "/api/conversations/"+conversationID+"/embed-ticket", nil)
 	if issued.Code != http.StatusOK {
 		t.Fatalf("issue Conversation embed token: %d %s", issued.Code, issued.Body)
 	}
 	conversationToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
-	conversationPath := "/embed-api/conversations/" + conversationID + "/model-catalog"
 	wire.record("conversation_owner", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(conversationToken)), http.StatusOK)
 	wire.record("conversation_wrong_token_kind", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 

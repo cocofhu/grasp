@@ -14,9 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
-	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -27,6 +25,7 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 // dockerState wraps a fake sandbox-gateway so the service tests can drive
@@ -61,14 +60,14 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://control.example" }})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
 	skillsRoot := t.TempDir()
 	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
 	if err := skills.Save(agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}}}); err != nil {
 		t.Fatal(err)
 	}
-	ds.host = mcptest.NewHost(artifacttest.New(t, db, 0).API())
+	ds.host = mcptest.NewHost()
 	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, ds.host, SandboxOptions{
 		MCPEndpoint:  func() string { return "http://mcp.local" },
 		IdleTTL:      time.Minute,
@@ -97,7 +96,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	skills := agentcatalogtest.New(t.TempDir())
-	host := mcptest.NewHost(artifacttest.New(t, db, 0).API())
+	host := mcptest.NewHost()
 	// Zero options -> defaults filled in.
 	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
 	if s.IdleTTL() <= 0 || s.MaxSandboxes() <= 0 {

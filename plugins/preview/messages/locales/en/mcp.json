@@ -1,0 +1,21 @@
+{
+  "command_placeholder": "<start command>",
+  "preview_attached": "The service on preview port {{.Port}} (pid {{.PID}}) still hangs on the Agent's terminal and will be shut down when this turn ends; the platform does not restart it for you. Stop it, start it again in its own session, then call set_preview: kill {{.PID}}; (cd {{.Dir}} && setsid nohup {{.Cmd}} </dev/null >/tmp/preview-{{.Port}}.log 2>&1 &)",
+  "preview_bind_degraded": "the preview subdomain could not be bound, but the path proxy is still available",
+  "preview_desktop": "; the sandbox desktop browser now shows {{.URL}} (this is the page the user sees in the Computer view; use this address for your own checks too)",
+  "preview_detach_unknown": "preview port {{.Port}} is reachable, but it cannot be confirmed that the service runs on its own, detached from the Agent's terminal: {{.Err}}; you can retry set_preview later",
+  "preview_runtime_unavailable": "preview port {{.Port}} listens on {{.Addresses}}, but the Runtime is unavailable. Wait for the sandbox to reconnect and retry set_preview.",
+  "preview_no_response": "preview port {{.Port}} listens on {{.Addresses}}, but the platform's request got no response (the service may still be starting or stuck): make sure it answers normally, then retry set_preview",
+  "preview_not_listening": "nothing listens on preview port {{.Port}}: start the service in the sandbox first and listen on 127.0.0.1:{{.Port}}, then retry set_preview",
+  "preview_note": "; note: ",
+  "preview_ok": "ok: preview registered",
+  "preview_picked": " (picking script injected)",
+  "preview_port_or_url": "set_preview failed: provide exactly one of port or url",
+  "preview_proxy_url": "; proxy URL: {{.URL}}",
+  "preview_public_url": "; reviewer entry {{.URL}}",
+  "preview_reserved_port": "port {{.Port}} is a service of the sandbox itself (SSH, remote desktop, IDE, browser debugging, the sandbox back end or the desktop's internal services 6090–6099) and cannot be registered as a preview; register the port of the front-end page you started",
+  "preview_sandbox_not_ready": "cannot probe the preview port: the sandbox is not ready",
+  "preview_unreachable": "preview port {{.Port}} is unreachable: make sure the service is started and listens on 127.0.0.1:{{.Port}}, then retry set_preview",
+  "preview_url_ok": "ok: external URL preview registered: {{.URL}}",
+  "workdir_placeholder": "<working directory>"
+}

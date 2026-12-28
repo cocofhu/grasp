@@ -1,6 +1,7 @@
 package download
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 )
@@ -23,4 +24,21 @@ func SanitizeDownloadFilename(name string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// ContentDispositionAttachment quotes filename and adds RFC 5987 filename*.
+func ContentDispositionAttachment(filename string) string {
+	escaped := strings.ReplaceAll(filename, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, `"`, `\"`)
+	var b strings.Builder
+	for i := 0; i < len(filename); i++ {
+		c := filename[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '.' || c == '-' || c == '_' {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, escaped, b.String())
 }

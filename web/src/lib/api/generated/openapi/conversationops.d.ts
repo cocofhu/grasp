@@ -15,7 +15,7 @@ export interface paths {
         };
         /**
          * Open the browser's Chat subscription
-         * @description The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+         * @description The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running. Send a cancel frame with the original turnId and controlId. Its private cancel_ack reply carries the HTTP result outside the replay sequence. A rejected control closes the socket with code 1013.
          */
         get: operations["connectConversationChat"];
         put?: never;
@@ -71,6 +71,23 @@ export interface paths {
         /** Apply the order of the waiting Conversation turns */
         put: operations["reorderConversationQueue"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/queue/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release or discard this review's saved queue without repeating any external action */
+        post: operations["decideConversationReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -179,7 +196,7 @@ export interface paths {
         put?: never;
         /**
          * Stop the active turn
-         * @description Cancel only this session and clear its waiting queue.
+         * @description Stop only the named active turn. Waiting inputs keep their order. A duplicate control returns its original decision.
          */
         post: operations["cancelConversationTurn"];
         delete?: never;
@@ -236,6 +253,23 @@ export interface paths {
         /** Apply the order of the waiting Conversation turns */
         put: operations["reorderConversationEmbedQueue"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/conversations/{sessionId}/queue/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release or discard this review's saved queue without repeating any external action */
+        post: operations["decideConversationEmbedReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -305,7 +339,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel the active Conversation turn and clear its waiting queue */
+        /** Stop the specified turn and keep all waiters */
         post: operations["cancelConversationEmbedTurn"];
         delete?: never;
         options?: never;
@@ -545,6 +579,34 @@ export interface operations {
             503: components["responses"]["ConversationQueueUnavailable"];
         };
     };
+    decideConversationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Conversation. */
+                id: components["parameters"]["ConversationQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description The original review was decided or was already retired. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationReviewResult"];
+                };
+            };
+            default: components["responses"]["ProjectFailure"];
+        };
+    };
     removeConversationQueuedTurn: {
         parameters: {
             query?: never;
@@ -747,13 +809,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The original queue's waiting count or the outcome of a steer request. */
+            /** @description The outcome of an inline steer request. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationSubmitWaiting"] | components["schemas"]["ConversationQueueSteered"];
+                    "application/json": components["schemas"]["ConversationQueueSteered"];
+                };
+            };
+            /** @description The input, queue entry and receipt committed together, or the original receipt was replayed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSubmitWaiting"];
                 };
             };
             /** @description The request body, turn content, reference or command cannot be accepted. */
@@ -798,7 +869,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationCancelInput"];
+            };
+        };
         responses: {
             /** @description The stop request was accepted. The stream reports subsequent queue state. */
             200: {
@@ -806,12 +881,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationQueueAcknowledged"];
+                    "application/json": components["schemas"]["ConversationCancelResult"];
+                };
+            };
+            /** @description Both turnId and controlId are required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The Conversation is missing or belongs to another user. */
+            /** @description The turn or owned Conversation was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -820,7 +904,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The target turn is no longer current. */
+            /** @description The turn is waiting or the control ID is bound to another turn. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1030,6 +1114,34 @@ export interface operations {
             };
         };
     };
+    decideConversationEmbedReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["ConversationQueueEmbedSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description The original review was decided or was already retired. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationReviewResult"];
+                };
+            };
+            default: components["responses"]["ProjectFailure"];
+        };
+    };
     removeConversationEmbedQueuedTurn: {
         parameters: {
             query?: never;
@@ -1160,14 +1272,24 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The original queue's waiting count or the outcome of a steer request. */
+            /** @description The outcome of an inline steer request. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationSubmitWaiting"] | components["schemas"]["ConversationQueueSteered"];
+                    "application/json": components["schemas"]["ConversationQueueSteered"];
+                };
+            };
+            /** @description The input, queue entry and receipt committed together, or the original receipt was replayed. */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSubmitWaiting"];
                 };
             };
             /** @description The request body, turn content, reference or command cannot be accepted. */
@@ -1223,21 +1345,45 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationCancelInput"];
+            };
+        };
         responses: {
-            /** @description Cancellation and pending cleanup were requested. */
+            /** @description Return the original decision for this turn and control. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationQueueAcknowledged"];
+                    "application/json": components["schemas"]["ConversationCancelResult"];
+                };
+            };
+            /** @description Both turnId and controlId are required. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ConversationQueueEmbedUnauthorized"];
-            /** @description The Conversation is missing or belongs to another user. */
+            /** @description The turn or owned Conversation was not found. */
             404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The turn is waiting or the control ID is bound to another turn. */
+            409: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;

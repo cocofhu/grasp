@@ -14,6 +14,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -46,8 +47,9 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			result.Claim = turn.Claim
 			return interrupted.SaveTurnResult(id, turn.ID, turn.ResumeStartedAt, result, s.deliveredTurnFiles)
 		},
-		ResumeStart: s.UnfinishedTurnStart,
-		CanResume:   func() bool { return s.backend != nil && s.backend.CanResume() },
+		HasFinalReply: s.hasFinalReply,
+		ResumeStart:   s.UnfinishedTurnStart,
+		CanResume:     func() bool { return s.backend != nil && s.backend.CanResume() },
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (sandboxstate.SandboxStatus, error) {
@@ -59,7 +61,7 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			return row.Status, nil
 		}
 	}
-	pending := queues.WithDiscard(s.StopDiscardedInputs)
+	pending := queues.WithDiscard(s.StopDiscardedInputs).WithJoined(s.DeleteQueuedUsers)
 	return conversationops.NewRuntime(&s.mu, pending, ports)
 }
 
@@ -115,8 +117,9 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id}
 	hooks := conversationops.QueueHooks{
-		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding) error {
-			return s.checkAdmission(ctx, id, binding)
+		CheckForwardedHandoff: func(h *conversationops.HandoffAdmission) error { return s.checkForwardedHandoff(id, h) },
+		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding, q *conversationTurn) error {
+			return s.saveAdmission(ctx, id, binding, q)
 		},
 		BeforeCancel: func(q *conversationTurn) error {
 			return s.beforeCancel(id, q)
@@ -127,26 +130,13 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.mu.Lock()
 			c.turnID = q.ID
 			c.phase = ConversationPhasePreparing
-			c.acpPosition, c.acpPublished = 0, 0
-			c.acpPending = nil
 			c.reply = gateway.Reply{}
 			c.events = acpchunk.EventLog{}
 			c.execution = nil
 			c.mu.Unlock()
 		},
-		CancelTurn: func() {
-			// The resumed ACP reader handles cancellation through its context,
-			// with the exact operation ID and the normal acknowledgement wait.
-			if active, ok := c.sess.Active(); ok && !active.ResumeStartedAt.IsZero() {
-				return
-			}
-			c.mu.Lock()
-			sid := c.sandboxID
-			c.mu.Unlock()
-			if s.backend != nil {
-				s.backend.Cancel(id, sid)
-			}
-		},
+		// The turn context is the only cancellation signal. The ACP reader
+		// sends it with its own operation ID and waits for confirmation.
 		SteerTarget: func() (uint, bool) {
 			c.mu.Lock()
 			sid, running := c.sandboxID, c.phase == ConversationPhaseRunning
@@ -191,7 +181,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, false, err
 	}
 	turn := &conversationTurn{
-		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer,
+		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer, Embedded: input.Embedded,
 		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
 	}
 	if input.ClientMessageID == "" {
@@ -210,7 +200,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, true, nil
 	}
 	defer release()
-	waiting, err := s.sendConversationTurn(row, turn, input.References)
+	waiting, err := s.sendConversationTurn(row, turn, input.References, nil)
 	if err != nil {
 		return ack, false, err
 	}
@@ -245,12 +235,32 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	return s.PinAttachments(ctx, id, b.TurnID, b.Attachments)
 }
 
-func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput) (int, error) {
+// Local and forwarded submissions run this guard in the FIFO transaction.
+// The owner resolves context and reference anchors only when the turn starts.
+func (s *Service) saveAdmission(ctx context.Context, id string, b conversationops.AdmissionBinding, q *conversationTurn) error {
+	if b.Handoff != nil {
+		if err := s.commitHandoff(ctx, id, b, q); err != nil {
+			return err
+		}
+	} else if err := s.checkAdmission(ctx, id, b); err != nil {
+		return err
+	}
+	return s.SaveQueuedUser(ctx, id, userInput(q))
+}
+
+func userInput(q *conversationTurn) conversationturn.UserTurn {
+	return conversationturn.UserTurn{
+		Admitted: q.ClientMessageID != "", ID: q.ID, Claim: q.Claim, Text: q.Text, Images: q.Images,
+		Annotations: q.Annotations, References: q.References,
+	}
+}
+
+func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput, handoff *conversationops.HandoffAdmission) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
-	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
+	b := conversationops.AdmissionBinding{Handoff: handoff, ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
 	turn.Admission = &b
-	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
+	turn.CheckAdmission = func(ctx context.Context) error { return s.saveAdmission(ctx, id, b, turn) }
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
 		PrepareReferences: func(ctx context.Context, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
@@ -294,15 +304,9 @@ func (s *Service) queueActions() conversationops.QueueActions {
 		EditWaiting: func(ctx context.Context, id string, action turnqueue.EditAction, ids []string) (bool, error) {
 			return s.runtime.EditWaiting(ctx, id, action, ids, func(tx context.Context) error { return s.checkAdmission(tx, id, binding) })
 		},
-		Lookup:      s.findQueue,
-		Pending:     s.runtime.PendingStore(),
-		CancelTurns: s.runtime.CancelTurns,
+		Lookup:  s.findQueue,
+		Pending: s.runtime.PendingStore(),
 	}
-}
-
-// Cancel stops the active turn and drops queued ones.
-func (s *Service) Cancel(id, user string) error {
-	return s.queueActions().Cancel(id, user)
 }
 
 // SteerQueued handles a pending turn now: the running turn takes it when the
@@ -373,12 +377,6 @@ func (s *Service) MessageReceipt(ctx context.Context, id, user, requestID string
 }
 
 func (s projectBackend) CanResume() bool { return s.env != nil }
-
-func (s projectBackend) Cancel(sessionID string, _ uint) {
-	if client := s.env.SessionClient(sessionID); client != nil {
-		_ = client.Cancel()
-	}
-}
 
 func (s *Service) steerable(id string) bool {
 	if s.env == nil {

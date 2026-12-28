@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -38,6 +39,22 @@ func advanceHistory(tx *gorm.DB, id string) error {
 func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) error) *Records {
 	s.turnGuard = guard
 	return s
+}
+
+// WithRetirement clears platform access in the transaction settling a turn.
+func (s *Records) WithRetirement(retire func(*gorm.DB, string, string) error) *Records {
+	s.retireTurn = retire
+	return s
+}
+
+func (s *Records) checkTerminal(tx *gorm.DB, id, turn, claim string) error {
+	if err := s.checkTurn(tx, id, turn, claim); err != nil {
+		return err
+	}
+	if s.retireTurn != nil {
+		return s.retireTurn(tx, id, turn)
+	}
+	return nil
 }
 
 func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error {
@@ -101,7 +118,7 @@ func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turn
 	return nil
 }
 
-// SaveUserMessage persists the user row, pinning its references first.
+// SaveUserMessage publishes the admitted input with its execution-time references.
 func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 	pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 ) (conversationturn.SavedUser, error) {
@@ -122,16 +139,24 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		if err := s.checkTurn(tx, sessionID, input.ID, input.Claim); err != nil {
 			return err
 		}
-		// The server may have lost the previous commit acknowledgement.
-		// Keep the exact pinned references and timestamp of that first write.
-		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}}, DoNothing: true}).Create(&userMsg)
-		if created.Error != nil {
-			return created.Error
-		}
-		if created.RowsAffected == 0 {
-			var stored conversationschema.ConversationMessage
-			if err := tx.Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, messageapi.ConversationMessageRoleUser).
-				Take(&stored).Error; err != nil {
+		var stored conversationschema.ConversationMessage
+		err := tx.Select("id", "status").Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, messageapi.ConversationMessageRoleUser).
+			Take(&stored).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound) && !input.Admitted:
+			if err := tx.Create(&userMsg).Error; err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case stored.Status == messageapi.ConversationMessageStatusQueued:
+			if err := publishQueuedUser(tx, &userMsg); err != nil {
+				return err
+			}
+		default:
+			// A lost commit acknowledgement or a takeover must preserve
+			// the original context, pinned references and transcript order.
+			if err := tx.Where("session_id = ? AND id = ?", sessionID, input.ID).Take(&stored).Error; err != nil {
 				return err
 			}
 			if stored.ContextID != row.ContextID || stored.Content != input.Text || stored.Status != messageapi.ConversationMessageStatusUnset {
@@ -192,8 +217,12 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 		}
 	}
 	if tools.ID != "" || reply.Content != "" || len(reply.Events) > 0 || failed || len(reply.Files) > 0 {
-		if err := tx.Create(&reply).Error; err != nil {
-			return false, err
+		insert := tx.Create(&reply)
+		if insert.Error != nil {
+			return false, insert.Error
+		}
+		if insert.RowsAffected != 1 {
+			return false, errors.New("assistant reply was not inserted")
 		}
 	}
 	return false, nil
@@ -220,7 +249,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, out.Claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
@@ -242,4 +271,21 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		return tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).
 			Updates(map[string]any{"last_active_at": &now, "history_revision": gorm.Expr("history_revision + 1")}).Error
 	})
+}
+
+// FinalReply reads the immutable receipt committed by SaveTurnResult. Neither
+// the user admission nor an assistant placeholder is evidence of delivery.
+// Always read outside the caller's transaction, including on a lost commit.
+func (s *Records) FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error) {
+	ctx = database.WithTx(ctx, nil)
+	var reply conversationschema.ConversationMessage
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "events").
+		Where("session_id = ? AND id = ? AND turn_id = ? AND role = ?", sessionID, "reply:"+turnID, turnID, messageapi.ConversationMessageRoleAssistant).
+		Where("status IN ?", []messageapi.ConversationMessageStatus{
+			messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
+		}).Take(&reply).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil, nil
+	}
+	return reply.ID, reply.Events, err
 }

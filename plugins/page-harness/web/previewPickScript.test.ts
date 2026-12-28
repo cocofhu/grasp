@@ -40,7 +40,8 @@ type EmbedReply = { origin: string; sessionId: string; ticket?: string; kind?: s
 function openPage(
   body: string,
   opts: {
-    stored?: string | null
+    web?: boolean
+    opaque?: boolean
     hash?: string
     embedReply?: EmbedReply
     savedEmbed?: string
@@ -52,9 +53,9 @@ function openPage(
     url: `http://10.0.0.5:5173/pricing${opts.hash || ''}`,
     settings: { navigator: { userAgent: 'test' }, disableIframePageLoading: true, disableJavaScriptFileLoading: true },
   })
+  if (opts.opaque) Object.defineProperty(win, 'origin', { value: 'null' })
   opened.push(win)
   win.document.body.innerHTML = body
-  if (opts.stored) win.sessionStorage.setItem('__grasp_preview_picks', opts.stored)
   if (opts.savedEmbed) win.localStorage.setItem('__grasp_embed', opts.savedEmbed)
   if (opts.tab) win.sessionStorage.setItem('__grasp_tab', opts.tab)
   if (opts.pending) win.sessionStorage.setItem('__grasp_embed_pending', opts.pending)
@@ -65,7 +66,7 @@ function openPage(
     return { ok: !!reply, json: async () => reply }
   }
   const script = win.document.createElement('script')
-  script.setAttribute('data-grasp-web', '')
+  if (opts.web !== false) script.setAttribute('data-grasp-web', '')
   Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
   win.eval(SCRIPT)
   const host = win.document.querySelector('grasp-preview-pick')
@@ -111,25 +112,36 @@ afterEach(async () => {
 })
 
 describe('preview-pick.js', () => {
-
-  it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('ignores saved drawers and pending tickets without Web (%s)', async hash => {
-    const win = new Window({ url: 'https://preview.example/app' + hash })
-    opened.push(win)
-    const script = win.document.createElement('script')
-    Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
-    win.localStorage.setItem('__grasp_embed', JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }))
-    if (hash) win.sessionStorage.setItem('__grasp_embed_pending', JSON.stringify({ ticket: 'stale', sessionId: 'old' }))
-    const fetched: string[] = []
-    win.fetch = async url => {
-      fetched.push(String(url))
-      return new win.Response(null, { status: 404 })
-    }
-    win.eval(SCRIPT)
+  it('picks locally in an opaque path preview even with the Web plugin installed', async () => {
+    const page = openPage('<h1 id="feature">Example</h1>', {
+      opaque: true,
+      hash: '#__grasp_embed&sessionId=old&ticket=stale',
+      savedEmbed: JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }),
+    })
     await settle()
-    expect(fetched).toEqual([])
-    expect(win.document.querySelector('grasp-preview-pick')).toBeNull()
-    expect(win.location.hash).toBe('')
-    expect(win.sessionStorage.getItem('__grasp_embed_pending')).toBeNull()
+    page.toggle()
+    page.click('#feature')
+    expect(page.shadow.querySelector('[data-role="notice"]')?.textContent).toBe('#feature')
+    expect(page.frame()).toBeNull()
+    expect(page.fetched).toEqual([])
+  })
+
+  it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('picks locally without restoring saved drawers or pending tickets when Web is absent (%s)', async hash => {
+    const page = openPage('<h1 id="feature">Example</h1>', {
+      web: false,
+      hash,
+      savedEmbed: JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }),
+      pending: hash ? JSON.stringify({ ticket: 'stale', sessionId: 'old' }) : undefined,
+    })
+    await settle()
+    page.toggle()
+    page.click('#feature')
+    expect(page.shadow.querySelector('[data-role="notice"]')?.textContent).toBe('#feature')
+    expect(page.chatButton().hidden).toBe(true)
+    expect(page.shadow.querySelector('iframe')).toBeNull()
+    expect(page.fetched).toEqual([])
+    expect(page.win.location.hash).toBe('')
+    expect(page.win.sessionStorage.getItem('__grasp_embed_pending')).toBeNull()
   })
 
   it('keeps light chat hover purple with white text above the generic light button hover', () => {
@@ -188,7 +200,7 @@ describe('preview-pick.js without a ticket', () => {
     p.toggle()
     p.click('h2')
     expect(pick.getAttribute('aria-pressed')).toBe('false')
-    expect(p.win.sessionStorage.getItem('__grasp_preview_picks')).toBeNull()
+    expect(p.win.sessionStorage.length).toBe(0)
   })
 
   it('greys out both again when the drawer reports its session gone', async () => {
@@ -362,20 +374,22 @@ describe('preview-pick.js chat drawer', () => {
   })
 
   it('holds picks until the drawer is ready, then sends them to the Grasp origin only', async () => {
-    const stored = JSON.stringify([{ selector: '#old', tagName: 'a', text: 'old', outerHTML: '<a>', url: 'http://x/' }])
-    const p = openPage(body, { hash, embedReply: reply, stored })
+    const p = openPage(body, { hash, embedReply: reply })
     await settle()
-    expect(p.win.sessionStorage.getItem('__grasp_preview_picks')).toBeNull()
+    const beforePicking = p.win.sessionStorage.length
     p.toggle()
+    p.click('h2')
     p.click('#buy')
+    expect(p.win.sessionStorage.length).toBe(beforePicking)
 
     expect(p.drawerReady('https://evil.example')).toEqual([])
     const inbox = p.drawerReady()
     expect(inbox.map((m) => [m.type, (m.payload as { selector: string } | undefined)?.selector, m.target])).toEqual([
       [EMBED_THEME_MESSAGE, undefined, GRASP],
-      [EMBED_PICK_MESSAGE, '#old', GRASP],
+      [EMBED_PICK_MESSAGE, 'body > main > h2', GRASP],
       [EMBED_PICK_MESSAGE, '#buy', GRASP],
     ])
+    expect(p.win.sessionStorage.length).toBe(0)
     p.click('h2')
     expect(inbox.at(-1)?.payload).toEqual({
       selector: 'body > main > h2',

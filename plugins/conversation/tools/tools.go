@@ -5,41 +5,46 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/api/interaction"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
 
-type Host interface {
-	ToolAskQuestion(context.Context, toolapi.Invocation, []interaction.ReactQuestion) (string, bool)
-	ToolAskForm(context.Context, toolapi.Invocation, []interaction.ReactForm) (string, bool)
-	GetConversationHistory(context.Context, toolapi.Invocation) (string, bool)
+type Inputs struct {
+	StoreInteraction func(context.Context, string, string, []interaction.ReactQuestion, []interaction.ReactForm) error `cap:"agent-loop.store-interaction"`
+	GetHistory       toolapi.Handler                                                                                   `cap:"agent-loop.get-history"`
 }
+
 type actions struct {
 	AskQuestion toolapi.Handler
 	AskForm     toolapi.Handler
 	GetHistory  toolapi.Handler
 }
 
-func Bind(host Host) []toolapi.Tool {
+func Bind(in Inputs) []toolapi.Tool {
 	return declarations(actions{
-		AskQuestion: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			return host.ToolAskQuestion(ctx, call, parseQuestions(call.Arguments["questions"]))
-		},
-		AskForm: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			return host.ToolAskForm(ctx, call, parseForms(call.Arguments))
-		},
-		GetHistory: host.GetConversationHistory,
+		AskQuestion: in.askQuestion,
+		AskForm:     in.askForm,
+		GetHistory:  in.GetHistory,
 	})
 }
 
 func declarations(actions actions) []toolapi.Tool {
+	history := toolapi.Tool{Name: "get_history", OmitBody: "conversation", Group: toolapi.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory}
+	if history.Call == nil {
+		history.Metadata = nil
+		history.Call = func(context.Context, toolapi.Invocation) (string, bool) {
+			return "get_history failed: " + i18n.Text(i18n.EN, conversationmsg.HistoryUnavailable, nil), true
+		}
+	}
 	return []toolapi.Tool{
-		{Name: "ask_question", Group: toolapi.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
-		{Name: "ask_form", Group: toolapi.Base, Call: actions.AskForm, Metadata: declareAskForm},
-		{Name: "get_history", OmitBody: "conversation", Group: toolapi.Conversation, Call: actions.GetHistory, Metadata: declareGetHistory},
+		{Name: grants.ToolAskQuestion, Group: toolapi.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
+		{Name: grants.ToolAskForm, Group: toolapi.Base, Call: actions.AskForm, Metadata: declareAskForm},
+		history,
 	}
 }
+
 func declareAskQuestion(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{

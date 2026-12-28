@@ -29,7 +29,7 @@ func TestReportingPricingHTTPContract(t *testing.T) {
 		},
 	}, http.StatusOK)
 	after := time.Now()
-	_, saved, ok := pricingconfig.Read(hn.db)
+	_, saved, ok := pricingconfig.New(hn.db).Read()
 	if !ok {
 		t.Fatal("successful pricing update did not persist a setting")
 	}

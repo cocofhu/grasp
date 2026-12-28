@@ -5,17 +5,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // Live and recorded events use the same operation envelope.
 type frame struct {
-	Op     bridgeOp        `json:"op"`
-	OpID   string          `json:"opId"`
-	Status cancelAckStatus `json:"status"`
-	Busy   *bool           `json:"busy"`
-	Data   json.RawMessage `json:"data"`
-	ev     frameEvent
+	TurnSeq int             `json:"turnSeq"`
+	Op      bridgeOp        `json:"op"`
+	OpID    string          `json:"opId"`
+	Status  cancelAckStatus `json:"status"`
+	Busy    *bool           `json:"busy"`
+	Data    json.RawMessage `json:"data"`
+	ev      frameEvent
 }
 
 // frameEvent is the payload of an event frame.

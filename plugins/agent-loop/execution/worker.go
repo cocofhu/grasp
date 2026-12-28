@@ -28,6 +28,11 @@ type Turn struct {
 	CheckAdmission func(context.Context) error `json:"-"`
 	// The inline delivery attempt ends with the activation that admitted it.
 	AdmissionClaim string `json:"-"`
+	// Preserve the caller's scope through restarts and forwarded admissions.
+	Embedded bool `json:",omitempty"`
+	// An embedded steer must wait for its own turn if the active worker
+	// was granted project discovery or handoff, even after controller takeover.
+	HandoffDiscovery bool `json:",omitempty"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
@@ -39,10 +44,15 @@ type Turn struct {
 	Preparing bool `json:",omitempty"`
 	// Check the prior worker's transcript after taking ownership.
 	RecoverInput bool `json:"-"`
+	// A successor must only deliver the already committed receipt.
+	ConfirmOnly bool `json:",omitempty"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
-	Execution       *message.ChatExecution `json:",omitempty"`
-	ResumeStartedAt time.Time              `json:",omitzero"`
+	WorkerChatID     string                 `json:",omitempty"`
+	RuntimeBinding   string                 `json:",omitempty"`
+	WorkerGeneration string                 `json:",omitempty"`
+	Execution        *message.ChatExecution `json:",omitempty"`
+	ResumeStartedAt  time.Time              `json:",omitzero"`
 	// The ACP event log can replay text, but MCP asks are submitted separately.
 	// Checkpoint a completed response if its transcript transaction fails.
 	// Recovery then needs no live guest or second prompt.
@@ -71,7 +81,7 @@ type Turn struct {
 // ResumingTurn protects an already dispatched prompt or saved result while
 // the replacement queue is starting. Other claims are still withdrawable.
 func (q *Turn) ResumingTurn() bool {
-	return !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
+	return q.ConfirmOnly || !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
 }
 
 // Dispatched returns the checkpoint to publish before a prompt may leave
@@ -117,14 +127,14 @@ func validateTurnOrder(items []*Turn) error {
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	CheckAdmission func(context.Context, AdmissionBinding) error
-	BeforeCancel   func(*Turn) error
-	Execute        func(context.Context, *Turn) (bool, error)
-	Publish        func(string, map[string]any)
-	BeforeTurn     func(*Turn, <-chan struct{})
-	CancelTurn     func()
-	SteerTarget    func() (sandboxID uint, running bool)
-	Steer          func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
+	CheckForwardedHandoff func(*HandoffAdmission) error
+	CheckAdmission        func(context.Context, AdmissionBinding, *Turn) error
+	BeforeCancel          func(*Turn) error
+	Execute               func(context.Context, *Turn) (bool, error)
+	Publish               func(string, map[string]any)
+	BeforeTurn            func(*Turn, <-chan struct{})
+	SteerTarget           func() (sandboxID uint, running bool)
+	Steer                 func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
 }
 
 func turnView(q *Turn) turnqueue.ItemView {
@@ -155,7 +165,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			// A dispatched prompt can lose its first cancellation acknowledgement.
 			// A takeover must observe and cancel that same operation.
-			if q.CancelOnResume || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
+			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
 				return q, false
 			}
 			marked := *q
@@ -190,11 +200,14 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 			}
 		},
 		BeforeTurn: hooks.BeforeTurn,
-		CancelTurn: hooks.CancelTurn,
 		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) turnqueue.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
 			if !running {
+				return turnqueue.SteerDeferred
+			}
+			// A drawer prompt cannot borrow an owner's active turn grant.
+			if q.Embedded && active.HandoffDiscovery {
 				return turnqueue.SteerDeferred
 			}
 			if hooks.Steer == nil || !q.joinsRunningTurn() {
@@ -225,6 +238,11 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 
 // AdmissionGuard runs before the FIFO and receipt are written.
 func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmission }
+
+// AdmissionFields mirrors the external fields on the queued user row.
+func (q *Turn) AdmissionFields() (string, []any) {
+	return q.Text, []any{q.Images, q.Annotations}
+}
 
 // ReceiptKey attaches the admission key only to direct user submissions.
 func (q *Turn) ReceiptKey() (string, string) {

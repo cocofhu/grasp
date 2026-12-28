@@ -6,8 +6,20 @@ import (
 	"reflect"
 	"testing"
 
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
+
+func TestListMCPPresets(t *testing.T) {
+	f := newHarness(t)
+	w := f.do(http.MethodGet, "/api/mcp-presets", nil)
+	var out struct {
+		Presets []agentapi.MCPPreset `json:"presets"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out.Presets) != 4 {
+		t.Fatalf("presets %d %s", w.Code, w.Body.String())
+	}
+}
 
 func TestListCliBackendModels(t *testing.T) {
 	hn := newHarness(t)

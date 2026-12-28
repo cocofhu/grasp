@@ -40,7 +40,6 @@ func applyEnv(c *Config) error {
 		stringsByKey["SBGW_E2B_API_KEY"] = &e.APIKey
 		stringsByKey["SBGW_E2B_API_URL"] = &e.APIURL
 		stringsByKey["SBGW_E2B_SANDBOX_URL"] = &e.SandboxURL
-		stringsByKey["SBGW_E2B_STATE_DIR"] = &e.StateDir
 		intsByKey["SBGW_E2B_BOOT_TIMEOUT_SEC"] = &e.BootTimeoutSeconds
 		intsByKey["SBGW_E2B_LEASE_SEC"] = &e.LeaseSeconds
 		intsByKey["SBGW_E2B_RENEW_INTERVAL_SEC"] = &e.RenewIntervalSeconds
@@ -52,8 +51,15 @@ func applyEnv(c *Config) error {
 			continue
 		}
 		switch key {
-		case "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
+		case "SBGW_POOL_ID", "SBGW_RUNNER_URL", "SBGW_RUNNER_ADDR", "SBGW_RUNNER_TLS_DIR", "SBGW_RUNNER_CA_FILE":
 			continue
+		case "SBGW_BOOTSTRAP_ADDR", "SBGW_BOOTSTRAP_URL", "SBGW_BOOTSTRAP_SOURCE", "SBGW_CONTROL_ADDR", "SBGW_REDIS_URL", "SBGW_STATE_KEY", "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
+			continue
+		case "SBGW_REPLICA_ID", "SBGW_REPLICA_ORIGINS":
+			// The server passes these to Routes.ConfigureReplicas at startup.
+			if c.Kubernetes != nil || c.E2B != nil {
+				continue
+			}
 		case "SBGW_API_KEYS":
 			if value != "" {
 				c.Auth.APIKeys = splitCSV(value)
@@ -97,8 +103,9 @@ func applyEnv(c *Config) error {
 }
 
 var removedEnv = map[string]string{
-	"SBGW_IMAGE":      "use SBGW_DOCKER_IMAGE or SBGW_K8S_IMAGE for the selected backend; E2B uses e2b.templates",
-	"SBGW_E2B_DOMAIN": "set SBGW_E2B_API_URL and, for a private sandbox proxy, SBGW_E2B_SANDBOX_URL",
+	"SBGW_E2B_STATE_DIR": "use SBGW_DB_DSN, SBGW_REDIS_URL and SBGW_STATE_KEY for the shared journal",
+	"SBGW_IMAGE":         "use SBGW_DOCKER_IMAGE or SBGW_K8S_IMAGE for the selected backend; E2B uses e2b.templates",
+	"SBGW_E2B_DOMAIN":    "set SBGW_E2B_API_URL and, for a private sandbox proxy, SBGW_E2B_SANDBOX_URL",
 }
 
 func splitCSV(value string) []string {

@@ -90,6 +90,18 @@ describe('ArtifactPreview image preview UI', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps image fetches and downloads on the revision selected by the stage', async () => {
+    const wrapper = mountPreview()
+    await wrapper.setProps({ artifact: { ...imageArtifact, revision: 2 }, fixedRevision: 2, hideVersionChip: true })
+    await flushPromises()
+    expect(apiMocks.artifactDownloadUrl).toHaveBeenLastCalledWith(imageArtifact.id, 2)
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    await wrapper.get('[data-testid="artifact-preview-download-raw"]').trigger('click')
+    expect(apiMocks.artifactDownloadUrl).toHaveBeenLastCalledWith(imageArtifact.id, 2)
+    expect(open).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
   it('renders image preview instead of base64 markdown text', async () => {
     const wrapper = mountPreview()
     await flushPromises()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -101,8 +102,11 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		"--add-host", "host.docker.internal:host-gateway",
 		"--shm-size=" + d.shmSize,
 	}
+	if spec.ReinstallID != "" {
+		args = append(args, "--label", "sandbox-gateway.io/reinstall="+spec.ReinstallID)
+	}
 	if id := spec.Labels["grasp.gateway.id"]; id != "" {
-		args = append(args, "--label", "grasp.runner.id="+id)
+		args = append(args, "--label", "grasp.gateway.id="+id)
 	}
 	if spec.Resources.CPUCores > 0 {
 		args = append(args, "--cpus", fmt.Sprintf("%.2f", spec.Resources.CPUCores))
@@ -116,35 +120,32 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	if d.network != "" {
 		args = append(args, "--network", d.network)
 	}
-	// Config injection: same-host bind-mount, or SANDBOX_INJECT for URL bundles.
-	if spec.Config != nil {
-		root := spec.Config.ConfigRoot
-		switch {
-		case spec.Config.HostPath != "":
-			dst := root
-			if dst == "" {
-				dst = "/root/.cursor"
-			}
-			args = append(args, "-v", spec.Config.HostPath+":"+dst+":rw")
-		case spec.Config.BundleURL != "":
-			inject := spec.Config.BundleURL
-			if root != "" {
-				inject += "|" + root
-			}
-			args = append(args, "-e", "SANDBOX_INJECT="+inject)
-			if spec.Config.Headers != "" {
-				args = append(args, "-e", "SANDBOX_INJECT_HEADERS="+spec.Config.Headers)
-			}
+	if spec.Config != nil && spec.Config.HostPath != "" {
+		dst := spec.Config.ConfigRoot
+		if dst == "" {
+			dst = "/root/.cursor"
 		}
+		args = append(args, "-v", spec.Config.HostPath+":"+dst+":rw")
 	}
 	for k, v := range spec.Env {
 		if k == "WORKSPACE_DIR" {
+			continue
+		}
+		if k == "SANDBOX_INJECT_HEADERS" {
 			continue
 		}
 		args = append(args, "-e", k+"="+v)
 	}
 	for _, mt := range spec.Mounts {
 		args = append(args, "-v", mt)
+	}
+	if ticket := spec.Env["SANDBOX_INJECT_HEADERS"]; ticket != "" {
+		name, err := bootEnvFile(ticket)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = os.Remove(name) }()
+		args = append(args, "--env-file", name)
 	}
 	args = append(args, spec.Image)
 
@@ -206,7 +207,7 @@ func isNoSuchContainer(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "no such container")
+	return strings.Contains(msg, "no such container") || strings.Contains(msg, "no such object")
 }
 
 func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
@@ -271,6 +272,14 @@ func parseDockerCreatedAt(s string) time.Time {
 	return time.Time{}
 }
 
+func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", `{{index .Config.Labels "sandbox-gateway.io/reinstall"}}`, d.containerName(id))
+	if isNoSuchContainer(err) {
+		return "", nil
+	}
+	return strings.TrimSpace(out), err
+}
+
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	return d.status(ctx, d.containerName(id))
 }
@@ -278,7 +287,7 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 func (d *Driver) status(ctx context.Context, name string) (driver.Status, error) {
 	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", "{{.State.Status}}", name)
 	if err != nil {
-		if isNoSuchContainer(err) || strings.Contains(strings.ToLower(err.Error()), "no such object") {
+		if isNoSuchContainer(err) {
 			return driver.StatusNotFound, nil
 		}
 		return "", fmt.Errorf("inspect sandbox status: %w", err)

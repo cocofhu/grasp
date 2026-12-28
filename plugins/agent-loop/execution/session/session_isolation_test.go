@@ -17,11 +17,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func sameWorkspacePair(t *testing.T, interceptor func(http.ResponseWriter, *http.Request) bool) (*Service, *conversationapi.Session, *conversationapi.Session) {
@@ -225,7 +225,7 @@ func interruptFirstSession(t *testing.T, s *Service, a *conversationapi.Session,
 	t.Helper()
 	var err error
 	if action == "cancel" {
-		err = s.Cancel(a.ID, a.UserID)
+		err = cancelFixtureTurn(t, s, a.ID, a.UserID, fixtureTurnID(t, s, a.ID))
 	} else {
 		_, err = s.Close(t.Context(), a.ID, a.UserID)
 	}
@@ -248,7 +248,7 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 			interruptFirstSession(t, s, a, action)
 			current, err := s.Load(b.ID)
 			if err != nil || current.Status != sessionstate.Running || current.ChatID != b.ChatID ||
-				current.ChatVersion != b.ChatVersion || current.ContextID != b.ContextID || current.ToolToken != b.ToolToken {
+				current.ChatVersion != b.ChatVersion || current.ContextID != b.ContextID {
 				t.Fatal("B's binding changed", err)
 			}
 			total, active := pendingTurnCount(t, s, b.ID)

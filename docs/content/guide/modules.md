@@ -62,9 +62,9 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 ## 服务端 {#server}
 
-服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 17 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
+服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 19 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
 
-`cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 `preview-expose` 提供 `preview-expose.selector`，HTTP 和 MCP 使用同一个选择器处理预览域名。插件内的服务由插件自行构造。
+`cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 Preview 负责 MCP 预览登记、页面地址和用户反馈，HTTP 代理使用同一份登记。插件内的服务由插件自行构造。
 
 ### 入口与接入层 {#server-entry}
 
@@ -74,10 +74,9 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | --- | --- |
 | `http/router`、`http/handlers` | 注册 API、WebSocket、沙箱代理和预览路由，校验预览请求并重写响应 |
 | `web` | 挂载 Web 应用和静态资源，设置允许嵌入的来源 |
-| `preview-expose` | 按 Runner 选择子域名或禁用独立域名预览，识别入站预览域名 |
 | `page-harness` | 通过 HTTP 扩展点提供页面选取、标注和聊天窗口。移除插件仍可使用基础预览 |
-| `sandbox/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
-| `agent-loop/browser` | 通过 CDP（`9222`）控制页面，经 noVNC 显示 websockify（`6080`）传回的桌面 |
+| `ssh-gateway/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
+| `desktop-browser/browser` | 用同一桌面启动绑定经本池 Gateway 打开 Browser（CDP）和 Desktop（画面、声音）流。重新连接沿用浏览器中已有的普通页面 |
 
 ### 编排与会话层 {#server-orchestration}
 
@@ -92,19 +91,20 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `sandbox/manager`、`sandbox/runtime` | 分配和回收项目沙箱，管理恢复点，生成启动配置、提示词及凭据绑定 |
 | `mcp/host` | 为会话签发工具端点和令牌，核对工具授权，调用所选插件提供的工具 |
 | `reference` | 按产品选择会话、GitHub 和产物来源，在授权范围内解析并固定 @ 引用 |
-| `conversation/reporting`、`agent/onboarding` | 生成用量统计，完成首次安装与默认助手配置 |
+| `conversation/platformstatus`、`agent/onboarding` | 查询平台状态，完成首次安装与默认助手配置 |
 
 ### 领域层 {#server-domain}
 
 | 目录 | 职责 |
 | --- | --- |
-| `identity` | 管理账户、认证、安装设置、审计、预览抽屉票据和 Token 用量账本。用量类型在 `identity/usage/api/tokens` |
+| `identity` | 管理账户、认证、安装设置、审计和预览抽屉票据 |
+| `usage` | 管理 Token 用量账本、S3 报告和启动重放，提供统计、明细和模型计价。用量类型在 `usage/api/tokens` |
 | `agent` | 管理 Agent 目录、模型路由、凭据和工具授权。`agent/api/tool` 定义工具声明与调用类型 |
 | `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、合并、移除及快照接口 |
 | `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |
 | `sandbox/records` | 管理沙箱状态、容量、绑定和日志 |
 | `workspace-changes` | 保存 Git 基线和快照，比较工作区文件改动，同一工作区的会话共享结果 |
-| `artifact`、`agent-loop/preview` | 分别管理产物版本与交付、应用预览注册与问题记录 |
+| `artifact`、`preview` | 分别管理产物版本与交付、应用预览登记、地址策略与问题记录 |
 
 ### 平台层 {#server-foundation}
 
@@ -120,13 +120,14 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 #### 沙箱客户端 {#server-sandbox}
 
-Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目录。ACP 数据帧由 `plugins/agent-loop/internal/acpchunk` 处理。
+Gateway 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目录。ACP 数据帧由 `plugins/agent-loop/internal/acpchunk` 处理。
 
 | 文件 | 作用 |
 | --- | --- |
-| `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Runner 分配项目资源，准备启动包和仓库参数 |
-| `gateway.go`、`gateway_connections.go`、`runner_inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
-| `gateway_bridge.go` | 把本地客户端连接转接到 Runtime 具名流 |
+| `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Gateway 分配项目资源，准备启动包和仓库参数 |
+| `gateway.go`、`gateway_connections.go`、`inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
+| `gateway_bridge.go` | 只为 Session 保留回环监听。启动绑定失效时关闭关联的连接 |
+| `desktop.go` | 按已授权沙箱的资源池、实例和本次启动打开固定服务。CDP 发现和 WebSocket 各用一条 Browser 流，发现结果只提供浏览器路径 |
 | `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
 | `ssh.go`、`runtime_bundle.go` | 建立 SSH 连接，为新建或冷重建的沙箱加载运行时包 |
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |
@@ -158,8 +159,8 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 加一种 @ 引用来源 | 在 `plugins/reference/parts/` 和 `plugins/reference/web/parts/` 增加实现，在插件清单和产品清单中启用该部件。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/<name>/` 添加 `README.md`、`plugin.go`、`plugin.yaml` 和 `architecture.json`，更新产品清单，运行 `go run ./cmd/gen-plugins`。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
-| 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
-| 加一种预览暴露方式 | 从 `plugins/preview-expose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| 加一种沙箱云厂商 | 在 Gateway 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
+| 加一种预览暴露方式 | 从 `plugins/preview/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview/internal/address/SEAM.md) |
 | 加一种代码托管实现 | 在 `plugins/code-hosting/hosts/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | 加一个对话命令 | `plugins/agent-loop/chatcmd`。 |
 | 加一个错误码 | 在 `plugins/<name>/errors.yaml` 声明错误码和分类，运行 `go run ./cmd/gen-errcodes`，在该插件的 `locales/{en,zh-CN}.json` 中补齐翻译。 |
@@ -182,13 +183,13 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 
 | 包 | 职责 |
 | --- | --- |
-| `api` | 通过 Runner 已认证的控制连接处理沙箱生命周期请求 |
+| `api` | 接收 Server 发起的 HTTP 控制请求，校验池密钥后处理沙箱生命周期操作 |
 | `service` | 启动时对账已有沙箱，通过所选驱动创建、停止、恢复、重装和删除沙箱 |
 | `driver` | `Driver` 接口（创建、启动、停止、销毁、重装、查询等）及 `docker`、`kubernetes`、`e2b` 三种实现，另有测试用的 `fake` |
 | `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 PostgreSQL，也支持 MySQL |
 | `config` | 配置文件、环境变量、资源默认值与校验 |
 
-配置项见[Runner 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
+配置项见[Gateway 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
 
 ## 沙箱内 backend 与运行时 {#sandbox}
 

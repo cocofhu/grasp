@@ -12,15 +12,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -36,6 +37,7 @@ const DefaultImage = "fake-gateway-default:test"
 
 // record is one sandbox the fake gateway knows about.
 type record struct {
+	released  bool
 	id        string
 	status    string // gateway vocab: "running"/"stopped"/"pending"/"error"
 	image     string
@@ -45,32 +47,35 @@ type record struct {
 	logs      string // canned PID1 stdout/stderr for GET …/logs
 	workspace string
 	ticket    string
+	ide       string
+	ssh       string
 }
 
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
-	Commands Commands
-	Busy     func() bool
-	Activity func() (gateway.GuestActivity, error)
-	Server   *httptest.Server
+	bootstrap *link.Bootstrap
+	Commands  Commands
+	Busy      func() bool
+	Activity  func() (gateway.GuestActivity, error)
+	Server    *httptest.Server
 
 	mu   sync.Mutex
 	recs map[string]*record
 	seq  int
 
 	// Tunables (set before the calls they affect).
-	ACPPort    int  // session endpoint port for created/seeded sandboxes (0 -> 34567)
-	SSHPort    int  // ssh endpoint port (0 -> 2222)
-	FailCreate bool // POST /sandboxes returns 500
-	FailList   bool // GET /sandboxes returns 500
-	FailGet    bool // GET /sandboxes/:id returns 500
-	FailLogs   bool // GET /sandboxes/:id/logs returns 500
-	FailStatus bool // GET /sandboxes/:id/status returns 503
-	FailStart  bool // POST /sandboxes/:id/start returns 500
-	FailStop   bool // Reject the initial stop request.
-	NoFileStop bool // Report no guarded file stop support.
-	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
+	RuntimeBinding string // a supplied launch identifies a connected Runner while running
+	ACPPort        int    // session endpoint port for created/seeded sandboxes (0 -> 34567)
+	FailCreate     bool   // POST /sandboxes returns 500
+	FailList       bool   // GET /sandboxes returns 500
+	FailGet        bool   // GET /sandboxes/:id returns 500
+	FailLogs       bool   // GET /sandboxes/:id/logs returns 500
+	FailStatus     bool   // GET /sandboxes/:id/status returns 503
+	FailStart      bool   // POST /sandboxes/:id/start returns 500
+	FailStop       bool   // Reject the initial stop request.
+	NoFileStop     bool   // Report no guarded file stop support.
+	FailDelete     bool   // DELETE /sandboxes/:id returns 500 without removing its status
 
 	// PausePending makes stop and start return a confirmed pending pause. Use
 	// SetPausePending once requests may be in flight.
@@ -98,49 +103,58 @@ func New(t *testing.T) *FakeGateway {
 
 // Client returns a gateway client wired to this fake (no auth).
 func (fg *FakeGateway) Client() *gateway.GatewayClient {
-	return gateway.NewRunnerClient("local", "", fixtureControl(fg.Server.URL), &fixtureServices{owner: fg})
+	return gateway.NewPoolClient("local", "", fg.Server.URL, http.DefaultTransport, &fixtureServices{owner: fg})
 }
 
 // Client attaches the test control handler to a synthetic service directory.
 func Client(url, key string) *gateway.GatewayClient {
 	f := &fixtureServices{}
-	return gateway.NewRunnerClient("local", key, fixtureControl(url), f)
+	return gateway.NewPoolClient("local", key, url, http.DefaultTransport, f)
 }
 
-type fixtureControl string
-
-func (base fixtureControl) RoundTrip(req *http.Request) (*http.Response, error) {
-	r := req.Clone(req.Context())
-	u, err := url.Parse(string(base))
-	if err != nil {
-		return nil, err
+// Keep the control response and all service streams on the same launch.
+// The default binding alone does not mean the fixture has a connected Runner.
+func (fg *FakeGateway) runtimeBinding(native string) string {
+	if fg.RuntimeBinding != "" {
+		return fg.RuntimeBinding
 	}
-	r.URL.Scheme = u.Scheme
-	r.URL.Host = u.Host
-	r.Host = u.Host
-	return http.DefaultTransport.RoundTrip(r)
+	return "launch-" + native
 }
 
 type fixtureServices struct{ owner *FakeGateway }
 
+func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string, target link.Target) (net.Conn, error) {
+	if f.owner == nil || !target.Valid() || binding != f.owner.runtimeBinding(native) {
+		return nil, link.ErrService
+	}
+	f.owner.mu.Lock()
+	rec := f.owner.recs[native]
+	var addr string
+	if rec != nil && rec.status == runningStatus {
+		switch target.Service {
+		case link.SSH, link.Terminal:
+			addr = rec.ssh
+		case link.IDE:
+			addr = rec.ide
+		case link.Application:
+			addr = rec.endpoints[strconv.Itoa(int(target.Port))]
+		}
+	}
+	f.owner.mu.Unlock()
+	if addr == "" {
+		return nil, link.ErrOffline
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+}
+
 func (f *fixtureServices) Resolve(sb *gateway.GWSandbox, _ string) (*gateway.GWSandbox, error) {
 	return sb, nil
 }
-func (f *fixtureServices) Activity(context.Context, string) (gateway.GuestActivity, error) {
+func (f *fixtureServices) Activity(context.Context, string, string) (gateway.GuestActivity, error) {
 	if f.owner != nil && f.owner.Activity != nil {
 		return f.owner.Activity()
 	}
 	return gateway.GuestActivity{Model: f.owner != nil && f.owner.Busy != nil && f.owner.Busy()}, nil
-}
-func (f *fixtureServices) Application(ctx context.Context, sb *gateway.GWSandbox, port int) (string, error) {
-	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {
-		return a, nil
-	}
-	if sb.Endpoints["restrict"] != "" {
-		return "", fmt.Errorf("unregistered application")
-	}
-	return "127.0.0.1:" + strconv.Itoa(port), nil
-
 }
 
 // LocalID is the sandbox identifier stored by Grasp for a test gateway record.
@@ -157,6 +171,13 @@ func nativeID(id string) string {
 		return string(native)
 	}
 	return id
+}
+
+// LastBatch returns the last accepted control handoff.
+func (fg *FakeGateway) LastBatch() *link.Bootstrap {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	return fg.bootstrap
 }
 
 // LastCreateEnv returns a copy of the most recently created sandbox env.
@@ -184,18 +205,9 @@ func (fg *FakeGateway) acpPort() int {
 	return 34567
 }
 
-func (fg *FakeGateway) sshPort() int {
-	if fg.SSHPort > 0 {
-		return fg.SSHPort
-	}
-	return 2222
-}
-
 func (fg *FakeGateway) endpointsFor() map[string]string {
 	eps := map[string]string{
 		"session": fmt.Sprintf("127.0.0.1:%d", fg.acpPort()),
-		"ide":     fmt.Sprintf("127.0.0.1:%d", fg.acpPort()+1),
-		"ssh":     fmt.Sprintf("127.0.0.1:%d", fg.sshPort()),
 	}
 	return eps
 }
@@ -268,9 +280,14 @@ func (fg *FakeGateway) SetLogs(id, content string) {
 	}
 }
 
-// SetEndpoints overrides the published endpoints map for a seeded sandbox.
-// Used by proxy tests to point ide/session at a non-loopback (or test upstream)
-// host:port without changing Create defaults.
+// ServeIDE attaches an editor fixture without advertising any address.
+func (fg *FakeGateway) ServeIDE(id, addr string) {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.recs[nativeID(id)].ide = addr
+}
+
+// SetEndpoints overrides the remaining adapters of a seeded sandbox.
 func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
 	id = nativeID(id)
 	fg.mu.Lock()
@@ -290,6 +307,21 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (r.URL.Path == "/healthz" || r.URL.Path == "/api/v1/capabilities") && r.Method == http.MethodGet:
 		fg.describe(w, r.URL.Path)
+	case r.URL.Path == "/api/v1/reservations/close" && r.Method == http.MethodPost:
+		var req struct{ Installation, Name string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Installation == "" || req.Name == "" {
+			http.Error(w, "invalid reservation", http.StatusBadRequest)
+			return
+		}
+		fg.mu.Lock()
+		defer fg.mu.Unlock()
+		for _, rec := range fg.recs {
+			if rec.labels[managedLabel] == req.Installation && rec.labels[gateway.CorrelationNameKey()] == req.Name {
+				writeJSON(w, map[string]bool{"closed": false})
+				return
+			}
+		}
+		writeJSON(w, map[string]bool{"closed": true})
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodPost:
 		fg.create(w, r)
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodGet:
@@ -349,6 +381,10 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 		fg.BeforeCreate()
 	}
 	fg.mu.Lock()
+	fg.bootstrap = nil
+	if data := raw["bootstrap"]; data != nil {
+		_ = json.Unmarshal(data, &fg.bootstrap)
+	}
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
 	rec := &record{
@@ -481,7 +517,7 @@ func (fg *FakeGateway) start(w http.ResponseWriter, r *http.Request, id string) 
 			}
 			maps.Copy(rec.env, opts.RestoreEnv)
 		}
-		rec.ticket, rec.status = "", runningStatus
+		rec.released, rec.ticket, rec.status = false, "", runningStatus
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -507,7 +543,7 @@ func (fg *FakeGateway) stop(w http.ResponseWriter, r *http.Request, id string, p
 		return
 	}
 	if rec != nil {
-		rec.ticket, rec.status = "", "stopped"
+		rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -524,7 +560,7 @@ func (fg *FakeGateway) confirmFileStop(w http.ResponseWriter, r *http.Request, i
 		http.Error(w, "stale file stop", http.StatusConflict)
 		return
 	}
-	rec.ticket, rec.status = "", "stopped"
+	rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -554,18 +590,25 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 	}
 	sort.Strings(keys)
 	return map[string]any{
-		"envKeys":      keys,
-		"workspaceDir": rec.workspace,
-		"id":           rec.id,
-		"name":         rec.id,
-		"status":       rec.status,
-		"image":        rec.image,
-		"endpoints":    rec.endpoints,
-		"labels":       rec.labels,
+		"workloadReleased": rec.released,
+		"envKeys":          keys,
+		"workspaceDir":     rec.workspace,
+		"runtimeBinding":   fg.runtimeBinding(rec.id),
+		"runnerOnline":     fg.RuntimeBinding != "" && rec.status == runningStatus,
+		"id":               rec.id,
+		"name":             rec.id,
+		"status":           rec.status,
+		"image":            rec.image,
+		"endpoints":        rec.endpoints,
+		"labels":           rec.labels,
 	}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (*fixtureServices) DialTurn(ctx context.Context, s *gateway.Sandbox, _ string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
 }

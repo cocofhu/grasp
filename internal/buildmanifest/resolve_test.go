@@ -70,10 +70,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 17, 15, true, true, true},
-		{"minimal", 12, 6, false, false, false},
-		{"headless", 16, 15, false, true, true},
-		{"development", 16, 15, true, false, false},
+		{"full", 20, 14, true, true, true},
+		{"minimal", 13, 7, false, false, false},
+		{"headless", 19, 14, false, true, true},
+		{"development", 19, 14, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -85,10 +85,16 @@ func TestRepositoryProfiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			tools := profileToolCount(t, plugins)
-			for _, required := range []string{"code-hosting", "preview-expose", "page-harness"} {
+			for _, required := range []string{"code-hosting", "agent-loop", "preview", "page-harness", "usage"} {
 				if !slices.Contains(profile.Plugins, required) {
 					t.Fatalf("missing default plugin %s", required)
 				}
+			}
+			if slices.Contains(profile.Plugins, "ssh-gateway") != (tc.name != "minimal") {
+				t.Fatalf("unexpected SSH gateway selection in %s", tc.name)
+			}
+			if slices.Contains(profile.Plugins, "desktop-browser") != (tc.name != "minimal") {
+				t.Fatalf("unexpected desktop selection in %s", tc.name)
 			}
 			if len(plugins) != tc.count || tools != tc.tools || slices.Contains(profile.Plugins, "web") != tc.web || slices.Contains(profile.Plugins, "redis") != tc.redis || slices.Contains(profile.Parts["reference"], "github") != tc.github {
 				t.Fatalf("invalid profile %+v, tools=%d", profile, tools)
@@ -132,7 +138,7 @@ func profileToolCount(t *testing.T, plugins []Plugin) int {
 	for _, p := range plugins {
 		total += len(p.Tools)
 		for _, tool := range p.Tools {
-			if tool.Preset && (tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
+			if tool.Preset && (tool.Name == "list_handoff_targets" || tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
 				t.Fatalf("unsafe default grant %s", tool.Name)
 			}
 		}

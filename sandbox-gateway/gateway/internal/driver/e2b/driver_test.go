@@ -2,6 +2,7 @@ package e2b
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -339,22 +339,7 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == http.MethodGet {
-			switch r.URL.Query().Get("path") {
-			case bootstrapRoot + "/capacity":
-				select {
-				case f.capacitySeen <- struct{}{}:
-				default:
-				}
-				if !f.ready {
-					w.WriteHeader(404)
-					return
-				}
-				_, _ = fmt.Fprint(w, f.capacity)
-			case bootstrapRoot + "/bootstrap.log":
-				_, _ = io.WriteString(w, f.logs)
-			default:
-				w.WriteHeader(404)
-			}
+			f.readBootstrapFile(w, r)
 			return
 		}
 		reader, err := r.MultipartReader()
@@ -408,12 +393,33 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (f *lifecycleProvider) readBootstrapFile(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Query().Get("path") {
+	case bootstrapRoot + "/capacity":
+		select {
+		case f.capacitySeen <- struct{}{}:
+		default:
+		}
+		if !f.ready {
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = fmt.Fprint(w, f.capacity)
+	case bootstrapRoot + "/bootstrap.log":
+		_, _ = io.WriteString(w, f.logs)
+	case runnerFile:
+		_, _ = w.Write(f.files[runnerFile])
+	default:
+		w.WriteHeader(404)
+	}
+}
+
 // lifecycleOptions bounds Create by a generous boot deadline: a whole Create
 // runs under it, and a loaded -race runner can spend seconds before provisioning.
 
 func lifecycleOptions(t *testing.T, f *lifecycleProvider) Options {
 	t.Helper()
-	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
+	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", Cluster: testJournal(t), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
 }
 
 func lifecycleSpec(id string) driver.Spec {
@@ -422,7 +428,27 @@ func lifecycleSpec(id string) driver.Spec {
 
 func openLifecycleDriver(t *testing.T, opts Options) *Driver {
 	t.Helper()
-	d, err := New(opts)
+	s, err := NewUnstarted(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Driver{opts: s.opts, client: s.client, entries: map[string]*entry{}, done: make(chan struct{})}
+	ids, err := s.ids(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err = d.load(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
+	if err = d.restoreAllocations(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	go d.maintain(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +465,8 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	opts := lifecycleOptions(t, f)
 	d := openLifecycleDriver(t, opts)
 	spec := lifecycleSpec("gw-one")
-	spec.Config = &driver.ConfigInject{ConfigRoot: "/root/tool-config", BundleURL: "http://bundle.invalid/config", Headers: "Authorization: synthetic-config-secret"}
+	spec.Config = &driver.ConfigInject{ConfigRoot: "/root/tool-config"}
+	spec.Env["SANDBOX_INJECT_HEADERS"] = "Authorization: synthetic-config-secret"
 	h, err := d.Create(t.Context(), spec)
 	if err != nil {
 		t.Fatal(err)
@@ -455,7 +482,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 		files[p] = b
 	}
 	f.mu.Unlock()
-	if environment["SANDBOX_INJECT"] != spec.Config.BundleURL+"|"+spec.Config.ConfigRoot || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup bash") || len(files) != 2 || strings.Contains(command, "workspace-password") {
+	if environment["SANDBOX_INJECT_HEADERS"] != "Authorization: synthetic-config-secret" || environment["GRASP_RUNTIME_URL"] != spec.Env["GRASP_RUNTIME_URL"] || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup bash") || len(files) != 2 || strings.Contains(command, "workspace-password") {
 		t.Fatal("bootstrap environment/credential separation failed")
 	}
 	var envFile, bootstrap string
@@ -536,7 +563,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	if err := d2.Destroy(t.Context(), spec.ID); err != nil {
 		t.Fatal("destroy is not idempotent")
 	}
-	if _, err := os.Stat(d2.statePath(spec.ID)); !os.IsNotExist(err) {
+	if err := d2.journalExists(t.Context(), spec.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("destroy retained private record")
 	}
 	if status, err := d2.Status(t.Context(), spec.ID); err != nil || status != driver.StatusNotFound {
@@ -633,7 +660,7 @@ func TestDriverCancelCreateAndCleanupRetry(t *testing.T) {
 	if err := d.Destroy(t.Context(), "retry"); err == nil {
 		t.Fatal("provider delete failure was hidden")
 	}
-	if _, err := os.Stat(d.statePath("retry")); err != nil {
+	if err := d.journalExists(t.Context(), "retry"); err != nil {
 		t.Fatal("failed delete lost recovery record")
 	}
 	if status, err := d.Status(t.Context(), "retry"); err != nil || status != driver.StatusRunning {
@@ -728,6 +755,14 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	if err := d.Reinstall(t.Context(), spec, true); err == nil {
 		t.Fatal("data-preserving reinstall silently discarded data")
 	}
+	missing := spec
+	missing.Env = nil
+	if err := d.Reinstall(t.Context(), missing, false); err == nil {
+		t.Fatal("reinstall accepted a missing runtime")
+	}
+	if state, err := d.Status(t.Context(), spec.ID); err != nil || state != driver.StatusRunning {
+		t.Fatal("reinstall destroyed the original guest", state, err)
+	}
 	invalid := spec
 	invalid.Resources.MemoryMB = 512
 	if err := d.Reinstall(t.Context(), invalid, false); err == nil {
@@ -780,7 +815,7 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 
 func TestDriverOptionValidationAndShellEnvironment(t *testing.T) {
 	f := newLifecycleProvider(t)
-	for _, change := range []func(*Options){func(o *Options) { o.OwnerID = "" }, func(o *Options) { o.StateDir = "" }, func(o *Options) { o.Profiles = nil }, func(o *Options) { o.Profiles[0].CPUCores = .5 }, func(o *Options) { o.Profiles[0].CPUCores = math.NaN() }, func(o *Options) { o.Profiles[0].CPUCores = math.Inf(1) }, func(o *Options) { o.Profiles[0].MemoryMB = 0 }, func(o *Options) { o.Profiles[0].DiskGi = 0 }, func(o *Options) { o.Profiles = append(o.Profiles, o.Profiles[0]) }, func(o *Options) { o.Lease = 10 * time.Second }, func(o *Options) { o.RenewInterval = o.Lease / 2 }, func(o *Options) { o.APIURL = "file:///bad" }, func(o *Options) { o.SandboxURL = "http://host/path" }} {
+	for _, change := range []func(*Options){func(o *Options) { o.OwnerID = "" }, func(o *Options) { o.Cluster = nil }, func(o *Options) { o.Profiles = nil }, func(o *Options) { o.Profiles[0].CPUCores = .5 }, func(o *Options) { o.Profiles[0].CPUCores = math.NaN() }, func(o *Options) { o.Profiles[0].CPUCores = math.Inf(1) }, func(o *Options) { o.Profiles[0].MemoryMB = 0 }, func(o *Options) { o.Profiles[0].DiskGi = 0 }, func(o *Options) { o.Profiles = append(o.Profiles, o.Profiles[0]) }, func(o *Options) { o.Lease = 10 * time.Second }, func(o *Options) { o.RenewInterval = o.Lease / 2 }, func(o *Options) { o.APIURL = "file:///bad" }, func(o *Options) { o.SandboxURL = "http://host/path" }} {
 		opts := lifecycleOptions(t, f)
 		change(&opts)
 		if d, err := New(opts); err == nil {
@@ -921,9 +956,8 @@ func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {
 	if d.opts.BootTimeout <= 0 || d.opts.Lease != time.Hour || d.opts.RenewInterval != time.Hour/3 {
 		t.Fatal("driver defaults are invalid")
 	}
-	if second, err := New(opts); err == nil {
-		_ = second.Close()
-		t.Fatal("two gateways acquired the same private state")
+	if _, err := NewUnstarted(opts); err != nil {
+		t.Fatalf("second replica rejected: %v", err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)

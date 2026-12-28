@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
+import { selectedPlugins } from '@/plugins/api/product'
 import zhCommon from '@/locales/zh-CN/common.json'
 import zhPages from '@/locales/zh-CN/pages.json'
 import zhNav from '@/locales/zh-CN/nav.json'
@@ -88,14 +89,18 @@ describe('user-facing copy remediation keys', () => {
     }
 
     expect(en.global.t('pages.board.tokenStats.chat')).toBe('pages.board.tokenStats.chat')
+  })
 
-    expect(zh.global.t('pages.appPreview.novnc.inspect')).toBe('取点标注')
-    expect(zh.global.t('pages.appPreview.novnc.cancelInspect')).toBe('取消标注')
-    expect(en.global.t('pages.appPreview.novnc.inspect')).toBe('Pick to annotate')
-    expect(en.global.t('pages.appPreview.novnc.cancelInspect')).toBe('Cancel annotation')
-    expect(zh.global.t('pages.appPreview.novnc.cancelInspect')).not.toMatch(/取消取点/)
-
-    // MCP server ids stay as protocol names
+  it('keeps annotation labels available independently of the desktop controls', () => {
+    expect(zh.global.t('common.htmlPreview.inspect')).toBe('取点标注')
+    expect(zh.global.t('common.htmlPreview.cancelInspect')).toBe('取消标注')
+    expect(en.global.t('common.htmlPreview.inspect')).toBe('Pick to annotate')
+    expect(en.global.t('common.htmlPreview.cancelInspect')).toBe('Cancel annotation')
+    expect(zh.global.t('common.htmlPreview.cancelInspect')).not.toMatch(/取消取点/)
+    if (!selectedPlugins.has('desktop-browser')) {
+      expect(zhPages).not.toHaveProperty('pages.appPreview.novnc')
+      expect(enPages).not.toHaveProperty('pages.appPreview.novnc')
+    }
   })
 
   it('zh-CN bundle avoids retired pipeline wording', () => {

@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 type executionKey struct{}
@@ -47,15 +48,15 @@ func currentExecution(ctx context.Context) execution {
 // ErrResumePending reports loss of the observer, not loss of the operation.
 var ErrResumePending = errors.New("sandbox operation is still being recovered")
 
-var ErrTurnUnavailable = errors.New("the sandbox no longer has this chat operation")
+var ErrTurnNotAdmitted = errors.New("the original worker fenced this operation before admission")
 
 type operationRef struct {
 	OpID string `json:"opId"`
 }
 
 type bridgeSnapshot struct {
-	Resumed   *bool             `json:"resumed"`
-	ChatID    string            `json:"chatId"`
+	Resumed *bool `json:"resumed"`
+	link.TurnReceipt
 	SessionID string            `json:"sessionId"`
 	Running   operationRef      `json:"running"`
 	Queue     []operationRef    `json:"queue_entries"`
@@ -74,95 +75,79 @@ func (s bridgeSnapshot) active(opID string) bool {
 	return false
 }
 
-// ResumeTurn listens to the existing conversation. In particular, it never
-// sends connect, chat or configuration messages that could launch an agent.
-// The gateway sends a snapshot to each new authenticated observer.
+// ResumeTurn adopts only the original generation. A failed open or a
+// snapshot without this turn cannot establish that execution has stopped.
 func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(json.RawMessage)) (*ChatResult, error) {
 	e := currentExecution(ctx)
-	if c.chatID == "" || turnID == "" || e.id != turnID || e.epoch <= 0 || c.IsConnected() {
-		return nil, ErrTurnUnavailable
+	if turnID == "" || e.id != turnID || e.epoch <= 0 || c.IsConnected() {
+		return nil, ErrResumePending
 	}
+	generation, _ := ctx.Value(workerKey{}).(string)
+	if generation == "" {
+		return nil, ErrResumePending
+	}
+	op := link.TurnOperation(turnID)
+	// The last contiguous frame may have committed just before takeover.
+	// Reconstruct that result even if its Worker no longer exists.
+	stream := streamFor(ctx)
+	if stream.after > 0 && FinalPosition(turnID, stream.prefix) == stream.after {
+		result := &ChatResult{OpID: op}
+		if err := (&orderedTurn{turnStream: stream}).restore(c, result); err != nil {
+			return nil, err
+		}
+		if result.doneSeen {
+			return c.finishTurn(result)
+		}
+	}
+	c.chatGeneration = generation
 	release := c.acquireReader()
 	defer release()
-	opID := "g-" + turnID
-	snapshot, err := c.observeChat(ctx, opID)
+	if err := c.openTurn(ctx, link.TurnObservePath, op); err != nil {
+		if errors.Is(err, ErrWorkerLost) {
+			return nil, err
+		}
+		return nil, errors.Join(ErrResumePending, err)
+	}
+	return c.followTurn(ctx, op, true, onEvent)
+}
+
+func (c *ACPClient) followTurn(ctx context.Context, opID string, observer bool, onEvent func(json.RawMessage)) (*ChatResult, error) {
+	e := currentExecution(ctx)
+	snapshot, err := c.receipt(ctx, opID, observer)
 	if err != nil {
 		return nil, err
 	}
 	result := &ChatResult{OpID: opID}
-	if c.replayTurn(snapshot.Events, result, onEvent) {
+	order := &orderedTurn{turnStream: streamFor(ctx)}
+	if err := order.restore(c, result); err != nil {
+		return nil, err
+	}
+	if result.doneSeen {
 		return c.finishTurn(result)
 	}
+	for _, raw := range snapshot.Events {
+		done, err := order.accept(c, result, decodeFrame(raw), raw, onEvent)
+		if err != nil {
+			return nil, err
+		}
+		if done {
+			return c.finishTurn(result)
+		}
+	}
 	if !snapshot.active(opID) {
-		return nil, ErrTurnUnavailable
+		return nil, ErrResumePending
 	}
 	// Publish the cancellation target only after the snapshot confirms it.
 	defer c.trackOperation(opID, e.epoch)()
 	if ctx.Value(cancelOnResumeKey{}) == true {
-		if !c.CancelTurnAndWait(opID, cancelAckWait) {
+		if !order.cancel(c, result, onEvent) {
 			return nil, ErrResumePending
 		}
 		return result, context.Canceled
 	}
-	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent)
-	if c.BridgeState().Desynced {
+	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, order)
+	if c.BridgeState().Desynced || errors.Is(err, ErrConnClosed) || ctx.Err() == nil && result != nil && result.Interrupted && result.StopReason == ACPStopUnset {
 		return nil, ErrResumePending
 	}
 	return result, err
-}
-
-func (c *ACPClient) observeChat(ctx context.Context, opID string) (bridgeSnapshot, error) {
-	var snapshot bridgeSnapshot
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := c.openBridge(ctx, opID); err != nil {
-		return snapshot, err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return snapshot, ctx.Err()
-		case <-c.done:
-			return snapshot, ErrConnClosed
-		case raw := <-c.eventCh:
-			op, _ := parseOpAndSession(raw)
-			if op == bridgeOpQueueState && !c.BridgeState().Busy {
-				return snapshot, ErrTurnUnavailable
-			}
-			// Older runtimes can send a live update before the snapshot.
-			// Its position relative to the snapshot is unknowable. Retry
-			// the observation before publishing any part of this operation.
-			if op == bridgeOpEvent && decodeFrame(raw).OpID == opID {
-				return snapshot, ErrResumePending
-			}
-			if op != bridgeOpConnected {
-				continue
-			}
-			if json.Unmarshal(raw, &snapshot) != nil || snapshot.SessionID == "" || snapshot.Resumed == nil {
-				return snapshot, ErrResumePending
-			}
-			if snapshot.ChatID != c.chatID {
-				return snapshot, ErrTurnUnavailable
-			}
-			c.setConnected(snapshot.SessionID)
-			return snapshot, nil
-		}
-	}
-}
-
-// Replay only frames owned by this operation, exactly as live readers receive them.
-func (c *ACPClient) replayTurn(events []json.RawMessage, result *ChatResult, onEvent func(json.RawMessage)) bool {
-	for _, raw := range events {
-		f := decodeFrame(raw)
-		if f.Op != bridgeOpEvent || f.OpID != result.OpID {
-			continue
-		}
-		if onEvent != nil {
-			onEvent(raw)
-		}
-		if c.applyFrame(f, result) {
-			return true
-		}
-	}
-	return false
 }

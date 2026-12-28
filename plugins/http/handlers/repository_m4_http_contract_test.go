@@ -26,7 +26,8 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 	hn := newHarness(t)
 	removal := projectlifecycle.NewRepositoryLifecycle(hn.db, repositories.NewRows(hn.db), projects.NewRepositoryReferences(hn.db))
 	repositories := repositories.New(hn.db, nil, removal)
-	hn.h.Repositories = repositories
+	hn.routes.Projects.Repositories = repositories
+	hn.r = hn.routes.Router(hn.h, nil)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/repositories"
 	const recent = "repository-recent"
@@ -119,7 +120,8 @@ func TestM4RepositoryHTTPContract(t *testing.T) {
 	contract.request("activity_read_error", http.MethodGet, path+"/"+other, nil, http.StatusInternalServerError)
 	hn.h.Conversation = nil
 	contract.request("activity_unavailable", http.MethodGet, path+"/"+other, nil, http.StatusServiceUnavailable)
-	hn.h.Repositories = nil
+	hn.routes.Projects.Repositories = nil
+	hn.r = hn.routes.Router(hn.h, nil)
 	contract.request("service_unavailable", http.MethodGet, path, nil, http.StatusServiceUnavailable)
 	contract.assertGolden("repository_m4_contract.json")
 }

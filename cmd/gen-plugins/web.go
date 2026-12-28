@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -18,7 +17,7 @@ func renderWeb(root string, plugins []buildmanifest.Plugin) ([]byte, error) {
 	var source, body strings.Builder
 	source.WriteString(generated)
 	source.WriteString("import { createFeatureRegistry } from './api/registry'\n")
-	if slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == webCarrier }) {
+	if hasPlugin(plugins, webCarrier) {
 		for _, p := range plugins {
 			if !p.Web || p.Name == webCarrier {
 				continue

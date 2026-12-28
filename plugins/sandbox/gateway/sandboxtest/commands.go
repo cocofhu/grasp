@@ -24,12 +24,12 @@ func (c *Commands) Set(fn gateway.CommandExecutor) func() {
 	return func() { c.Set(old) }
 }
 
-func (c *Commands) Run(ctx context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error) {
+func (c *Commands) Run(ctx context.Context, command string, stdin io.Reader) ([]byte, error) {
 	c.mu.Lock()
 	execute := c.execute
 	c.mu.Unlock()
 	if execute == nil {
 		return nil, errors.New("fake gateway has no guest")
 	}
-	return execute(ctx, host, port, command, stdin)
+	return execute(ctx, command, stdin)
 }

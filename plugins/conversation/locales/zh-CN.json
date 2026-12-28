@@ -323,20 +323,19 @@
         "lints": "检查 Lint",
         "task": "子任务",
         "grasp": {
-          "write_artifact": "写入产物",
-          "read_artifact": "读取产物",
+          "register_artifact": "登记产物",
+          "get_artifact": "获取产物",
           "list_artifacts": "列出产物",
-          "upload_image_artifact": "上传图片产物",
-          "upload_file_artifact": "上传文件",
-          "send_file": "发送文件",
           "send_artifact": "发送产物",
-          "set_artifact_preview": "钉选预览",
+          "share_artifact": "分享产物",
+          "pin_artifact": "固定产物",
           "set_preview": "登记预览",
           "ask_question": "向你提问",
           "ask_form": "请你填写表单",
           "get_history": "读取历史",
           "read_reference": "读取引用",
           "workspace_create": "创建工作区",
+          "list_handoff_targets": "查找交接会话",
           "agent_handoff": "交接任务"
         }
       },
@@ -372,6 +371,7 @@
     },
     "appPreview": {
       "loading": "加载预览…",
+      "noRegistration": "尚未登记应用预览。",
       "noPorts": "Agent 的沙箱还没启动，暂时没有可看的桌面",
       "loadFailed": "端口列表加载失败，可重试。",
       "sandboxRecycled": "沙箱已回收,预览不可用",
@@ -565,6 +565,17 @@
         "logs": "查看沙箱",
         "edit": "修改仓库配置",
         "editRepo": "修改 {name}"
+      },
+      "review": {
+        "title": "外部操作结果待核对",
+        "send": "发送",
+        "publish": "发布",
+        "handoff": "任务交接",
+        "write": "外部写入",
+        "reason": "操作已发出，未查到成功或失败回执。请先到对应服务核对结果。",
+        "effect": "已保留 {n} 条消息。继续会按原顺序执行，取消仅移除这些消息。两种选择都不会重发或撤销原操作。",
+        "continue": "继续对话",
+        "cancel": "取消保留的消息"
       },
       "chat": {
         "loadingHistory": "正在加载历史消息…",

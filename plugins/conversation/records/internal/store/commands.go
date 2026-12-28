@@ -38,9 +38,13 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 		if err := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).Updates(updates).Error; err != nil {
 			return err
 		}
-		return tx.Create(&conversationschema.ConversationMessage{
+		marker := conversationschema.ConversationMessage{
 			ID: change.TurnID, TurnID: change.TurnID, SessionID: sessionID, ContextID: row.ContextID, Role: messageapi.ConversationMessageRoleSystem,
 			Content: change.Text, Status: status,
-		}).Error
+		}
+		if change.Admitted {
+			return publishQueuedUser(tx, &marker)
+		}
+		return tx.Create(&marker).Error
 	})
 }

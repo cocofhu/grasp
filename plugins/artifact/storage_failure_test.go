@@ -13,17 +13,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
-	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -45,8 +44,8 @@ func historyRequest(t *testing.T, db *gorm.DB, id string) func(string) *httptest
 	t.Helper()
 	service := artifacttest.New(t, db, 0)
 	g := gin.New()
-	httpapi.RegisterArtifactCatalog(g.Group("/api"), transport.Config{
-		Artifacts: service.API,
+	httpapi.RegisterArtifactCatalog(g.Group("/api"), httpapi.Config{
+		Artifacts: service.API(),
 		User:      func(*gin.Context) (string, bool) { return "alice", true },
 		WriteError: func(c *gin.Context, e error) {
 			var failure *apperr.Error
@@ -145,24 +144,53 @@ func (r *archivedReply) AppendDeliveryToReply(_ context.Context, _, _, _ string,
 	return nil
 }
 
-func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
+func TestPinArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	db, id := missingLiveFile(t)
-	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, ArtifactSessions: conversation.NewRecords(db).ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
-	})
+	ctx := t.Context()
+	const token = "active-token"
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").
+		Updates(conversationschema.Conversation{Status: sessionstate.Running, ChatID: "worker"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := artifacttest.New(t, db, 0).API()
+	pinned := attachments.FileRef{ID: id, Revision: 1}
+	if err := service.PinArtifact(ctx, "chat", token, pinned); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []attachments.FileRef{{ID: id}, {ID: id, Revision: 2}, {ID: id, Revision: 3}} {
+		if err := service.PinArtifact(ctx, "chat", token, ref); err == nil {
+			t.Errorf("pinned an unavailable file: %+v", ref)
+		}
+	}
+	sessions := conversation.NewRecords(db)
+	binding, err := sessions.ChatBinding(ctx, "chat")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").Update("chat_id", "replacement-worker").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.SaveArtifactPin(ctx, binding, attachments.FileRef{ID: "other"}); err == nil {
+		t.Fatal("a stale binding changed the pin")
+	}
+	row, err := sessions.Load("chat")
+	if err != nil || row.PreviewArtifact == nil || *row.PreviewArtifact != pinned {
+		t.Fatalf("expected original pin, got %+v (%v)", row, err)
+	}
+}
+
+func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
+	db, id := missingLiveFile(t)
 	reply := &archivedReply{}
-	files := out.Provider.Delivery(attachments.DeliveryOptions{
+	module := artifacttest.New(t, db, 0)
+	files := module.Store.NewDelivery(attachments.DeliveryOptions{
 		Replies: reply,
 		CurrentTurn: func(context.Context, string) (attachments.Turn, error) {
 			return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
 		},
-	})
-	host := artifactToolHost{toolregistry.ArtifactAccess{Store: out.Service, Files: files}}
+	}, delivery.Commit)
 	var send toolapi.Handler
-	for _, item := range tools.Bind(host) {
+	for _, item := range tools.Bind(tools.Inputs{Store: module.API(), Files: files}) {
 		if item.Name == "send_artifact" {
 			send = item.Call
 		}
@@ -171,13 +199,19 @@ func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 		t.Fatal("send_artifact missing")
 	}
 	invoke := func(sessionID string, revision int) (string, bool) {
-		return send(t.Context(), toolapi.Invocation{SessionID: sessionID, Arguments: map[string]any{"artifact_id": id, "revision": revision}})
+		return send(t.Context(), toolapi.Invocation{SessionID: sessionID, Arguments: map[string]any{"artifact_id": id, "revision": revision, "operation_id": "archive"}})
 	}
 	if msg, bad := invoke("other", 1); !bad || !strings.Contains(msg, "scope") {
 		t.Errorf("wrong session: %q", msg)
 	}
-	if _, bad := invoke("chat", 2); !bad {
-		t.Error("sent the missing live file")
+	if msg, bad := invoke("chat", 2); !bad || !strings.HasPrefix(msg, "send_artifact failed: ") || len(reply.files) != 0 {
+		t.Errorf("missing live file: %q, reply %+v", msg, reply.files)
+	}
+	for revision, code := range map[int]apperr.Code{2: artifactcodes.ArtifactFileUnavailable, 3: artifactcodes.ArtifactRecordNotFound} {
+		_, err := module.API().OpenFile(t.Context(), attachments.FileRef{ID: id, Revision: revision})
+		if !apperr.IsCode(err, code) {
+			t.Errorf("open revision %d: got %v, want %s", revision, err, code)
+		}
 	}
 	if msg, bad := invoke("chat", 1); bad || len(reply.files) != 1 || reply.files[0].ArtifactID != id || reply.files[0].Revision != 1 {
 		t.Errorf("send v1: %q, reply %+v", msg, reply.files)
@@ -205,19 +239,13 @@ func TestCanceledArtifactLookup(t *testing.T) {
 	}
 }
 
-type artifactToolHost struct{ access toolregistry.ArtifactAccess }
-
-func (h artifactToolHost) ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error) {
-	return h.access, nil
-}
-
 func TestMCPListQueryError(t *testing.T) {
 	db := versionedArtifactDB(t)
 	var list, read toolapi.Handler
-	for _, item := range tools.Bind(artifactToolHost{toolregistry.ArtifactAccess{Store: artifacttest.New(t, db, 0).API()}}) {
+	for _, item := range tools.Bind(tools.Inputs{Store: artifacttest.New(t, db, 0).API()}) {
 		if item.Name == "list_artifacts" {
 			list = item.Call
-		} else if item.Name == "read_artifact" {
+		} else if item.Name == "get_artifact" {
 			read = item.Call
 		}
 	}
@@ -225,10 +253,14 @@ func TestMCPListQueryError(t *testing.T) {
 	if data, bad := call(); bad || !strings.Contains(data, "doc") {
 		t.Fatal(data, bad)
 	}
-	readDoc := func(name string) (string, bool) {
-		return read(t.Context(), toolapi.Invocation{SessionID: "chat", Arguments: map[string]any{"name": name}})
+	doc, _, err := artifacttest.New(t, db, 0).Store.GetRecord(t.Context(), "chat", "doc")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, bad := readDoc("doc"); bad || data != "v2" {
+	readDoc := func(id string) (string, bool) {
+		return read(t.Context(), toolapi.Invocation{SessionID: "chat", Arguments: map[string]any{"artifact_id": id, "revision": 2}})
+	}
+	if data, bad := readDoc(doc.ID); bad || !strings.Contains(data, "fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990") {
 		t.Fatal(data, bad)
 	}
 	if msg, bad := readDoc("absent"); !bad || !strings.Contains(msg, "not found") {
@@ -250,7 +282,7 @@ func TestMCPListQueryError(t *testing.T) {
 	if !bad || strings.Contains(a, "fixture:") {
 		t.Errorf("MCP list query failed but returned success: %s", a)
 	}
-	if msg, bad := readDoc("doc"); !bad || !strings.Contains(msg, "storage unavailable") || strings.Contains(msg, "fixture:") {
+	if msg, bad := readDoc(doc.ID); !bad || !strings.Contains(msg, "storage unavailable") || strings.Contains(msg, "fixture:") {
 		t.Fatal(msg, bad)
 	}
 }

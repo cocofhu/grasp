@@ -78,11 +78,6 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('@plugins/identity/web/contracts/client', () => ({
-  api: {
-    sshGateway: vi.fn(async () => ({ enabled: false })),
-  },
-}))
 vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
@@ -524,7 +519,7 @@ describe('ConversationPane', () => {
     const port = { sessionId: 'conversation-new', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
     box.getResources
       .mockReturnValueOnce(oldRequest)
-      .mockResolvedValueOnce({ sessionId: 'conversation-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
+      .mockResolvedValueOnce({ sessionId: 'conversation-new', artifacts: [], previewArtifact: { artifactId: 'demo', revision: 1 }, preview: port })
     sessionState.value = { ...initial, id: 's1' }
     const wrapper = mountPane(pages)
     try {
@@ -532,12 +527,12 @@ describe('ConversationPane', () => {
       await wrapper.setProps({ sessionId: 'conversation-new' })
       sessionState.value = { ...initial, id: 'conversation-new' }
       await flushPromises()
-      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: 'old.html', preview: null })
+      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: { artifactId: 'old' }, preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ConversationStage)
       expect(stage.props('sessionId')).toBe('conversation-new')
-      expect(stage.props('previewArtifact')).toBe('demo.html')
+      expect(stage.props('previewArtifact')).toEqual({ artifactId: 'demo', revision: 1 })
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {
       wrapper.unmount()
@@ -570,6 +565,30 @@ describe('ConversationPane', () => {
       expect(wrapper.find('[data-testid="conversation-agent-activity"]').exists()).toBe(false)
     } finally {
       wrapper.unmount()
+    }
+  })
+
+  it('reports connection recovery without guessing the execution phase or hiding partial output', async () => {
+    turns.value = [{ ...turn('live', 'agent', ''), steps: [], streaming: true }]
+    phaseState.value = 'preparing'
+    linkState.value = 'reconnecting'
+    const wrapper = mountPane(pages, { AgentTimeline: false })
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('连接已断开，正在重连…')
+      expect(wrapper.text()).not.toContain('等待沙箱就绪…')
+      turns.value[0]!.steps.push({ kind: 'message', text: 'Hello' })
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Hello'))
+      expect(wrapper.find('[data-testid="conversation-agent-activity"]').exists()).toBe(false)
+      linkState.value = 'open'
+      phaseState.value = 'running'
+      await flushPromises()
+      expect(wrapper.text()).toContain('Agent 正在处理')
+    } finally {
+      wrapper.unmount()
+      linkState.value = 'open'
+      phaseState.value = ''
     }
   })
 

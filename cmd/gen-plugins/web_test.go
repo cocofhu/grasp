@@ -64,10 +64,3 @@ func TestBrowserImportNamesSeparatePluginsAndParts(t *testing.T) {
 		}
 	}
 }
-
-func TestArtifactReferenceRequiresProvider(t *testing.T) {
-	err := run("../..", "cmd/gen-plugins/testdata/missing-artifact-provider.yaml", true)
-	if err == nil || !strings.Contains(err.Error(), "missing provider") || !strings.Contains(err.Error(), "ReferenceAccess") {
-		t.Fatalf("wanted a missing Artifact reference provider, got %v", err)
-	}
-}

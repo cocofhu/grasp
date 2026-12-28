@@ -84,7 +84,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolAgentHandoff}}}
 	makeChat := func(name string) conversationschema.Conversation {
 		t.Helper()
-		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: sessionstate.Running}
+		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, Status: sessionstate.Running}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 		t.Fatal("closed chat admitted")
 	}
 	var events strings.Builder
-	if _, _, err := svc.RunChat(ctx, fixtureBinding(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
+	if _, _, err := svc.RunChat(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, sibling.WorkerGeneration()), "sibling", 1), fixtureBinding(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
 		t.Fatalf("sibling failed: %v", err)
 	}
 	saved, err := svc.Get(id)
@@ -292,6 +292,7 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatal("last recovery point could be pruned")
 	}
 	saved := f.stop(t)
+	f.fg.RuntimeBinding = "restored-launch"
 	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("still starting") }
 	if err := f.sbx.Wake(ctx, saved.SandboxID); err == nil {
 		t.Fatal("reported a ready bridge after failure")
@@ -310,11 +311,11 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 	if restored := f.exec.restoredArchives(); len(restored) != 1 {
 		t.Fatal("re-extracted archive over newer changes")
 	}
-	if address, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err != nil || address == "" {
-		t.Fatal("restored guest missing IDE endpoint")
+	if dial, _, err := f.sbx.IDEUpstream(ctx, saved.SandboxID, live.ProjectOwner); err != nil || dial == nil {
+		t.Fatal("restored guest missing IDE", err)
 	}
 	f.fg.SetStatus(live.Name, "")
-	if _, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err == nil {
+	if _, _, err := f.sbx.IDEUpstream(ctx, saved.SandboxID, live.ProjectOwner); err == nil {
 		t.Fatal("offered stale IDE after guest vanished")
 	}
 }

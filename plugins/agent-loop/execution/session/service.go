@@ -3,13 +3,11 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
@@ -23,13 +21,14 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 const (
@@ -45,7 +44,6 @@ var conversationWakeRetryDelay = 3 * time.Second
 type Backend interface {
 	Bind(context.Context, *conversationapi.Session, *messageapi.ChatExecution) error
 	Run(context.Context, uint, *conversationapi.Session, string, []blob.PromptImage, *messageapi.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
-	Cancel(sessionID string, sandboxID uint)
 	Steer(context.Context, string, uint, string, []blob.PromptImage, func() bool) turnqueue.SteerResult
 	CanResume() bool
 }
@@ -60,6 +58,8 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
+	platform            *turnqueue.PlatformAccess
+	requireTool         func(context.Context, string, string, string) error
 	checkMembership     func(context.Context, string) error
 	fileDeliveryReplies conversationapi.FileDeliveryReplies
 	projects            projectapi.Service
@@ -71,6 +71,7 @@ type Service struct {
 	agents       conversationAgentCatalog
 	repositories repositoryapi.Repositories
 	backend      Backend
+	usage        usageinput.Reporter
 	runtime      *conversationops.Runtime[conversationChat]
 	releasing    sync.Map // concurrent user and recovery attempts, keyed by session ID
 
@@ -95,22 +96,27 @@ type conversationChat struct {
 	// mu guards the running turn's live state below: reset when a turn
 	// begins, filled by execute and onAcp, cleared by the turn-end publish,
 	// and read by Subscribe and the preview readers.
-	mu                        sync.Mutex
-	phase                     ConversationPhase
-	sandboxID                 uint
-	turnID                    string
-	acpPosition, acpPublished int
-	acpPending                []json.RawMessage
-	acpMu                     sync.Mutex
-	reply                     gateway.Reply
-	events                    acpchunk.EventLog
-	execution                 *messageapi.ChatExecution
+	mu        sync.Mutex
+	phase     ConversationPhase
+	sandboxID uint
+	turnID    string
+	reply     gateway.Reply
+	events    acpchunk.EventLog
+	execution *messageapi.ChatExecution
 }
 
 type conversationTurn = conversationops.Turn
 
 // Option supplies optional assembly inputs before any worker is started.
 type Option func(*Service)
+
+// WithPlatform binds dispatch and the provider's final permission check.
+func WithPlatform(access *turnqueue.PlatformAccess, require func(context.Context, string, string, string) error) Option {
+	return func(s *Service) {
+		s.platform = access
+		s.requireTool = require
+	}
+}
 
 func WithMembershipCheck(check func(context.Context, string) error) Option {
 	return func(s *Service) { s.checkMembership = check }
@@ -136,7 +142,7 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
 		sbx:              sbx, agents: agents, repositories: stores.Repositories,
 		pausedSandboxes: map[uint]bool{},
-		References:      stores.References, backend: backend,
+		References:      stores.References, backend: backend, usage: stores.Usage,
 	}
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
 	if sbx != nil {
@@ -173,7 +179,7 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 					return true
 				}
 			}
-			pending, err := s.runtime.PendingStore().HasAnyPending(ids)
+			pending, err := s.runtime.PendingStore().HasUnfinishedWork(ids)
 			return pending || err != nil
 		})
 	}
@@ -212,21 +218,9 @@ func (s *Service) ActiveRepositorySessionCount(ctx context.Context, id string) (
 
 // sessionSandboxRunning verifies the project binding before allowing live access.
 // A session keeps its stored artifacts even when its guest has been removed.
-func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, error) {
-	if row.SandboxID == 0 {
-		return false, nil
-	}
-	resident, err := s.residentRecords.Get(row.SandboxID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !resident.MatchesProject(row.ProjectID, row.UserID) {
-		return false, conversationErr(http.StatusNotFound, conversationcodes.SessionNotFound, "session resource unavailable")
-	}
-	return !resident.CleanupPending && resident.Status == sandboxstate.SandboxStatusRunning, nil
+func (s *Service) sessionSandboxRunning(ctx context.Context, row *conversationapi.Session) (bool, error) {
+	resident, err := projectResident(ctx, s.residentRecords, row.SandboxID, row.ProjectID, row.UserID)
+	return resident != nil && resident.Status == sandboxstate.SandboxStatusRunning, err
 }
 
 func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {

@@ -103,8 +103,8 @@ func TestDatabaseDriverSelection(t *testing.T) {
 	}{
 		{"default", "", "", true},
 		{"PostgreSQL keywords", "driver: postgres", "host=db dbname=gateway", true},
-		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", true},
-		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", true},
+		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", false},
+		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", false},
 		{"implicit PostgreSQL", "", "postgres://user@db/gateway", true},
 		{"reject SQLite", "driver: sqlite", "", false},
 		{"SQLite with DSN", "driver: sqlite", "user:pass@tcp(db:3306)/gateway", false},
@@ -164,7 +164,7 @@ func TestRemovedEnvironmentNamesTheirReplacement(t *testing.T) {
 func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
 	for k, v := range map[string]string{
-		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
+		"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": "postgres://user@db/name",
 		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {
@@ -183,7 +183,7 @@ kubernetes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultImage() != "custom:image" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
+	if c.DefaultImage() != "custom:image" || c.Database.Driver != "postgres" || c.Database.DSN != "postgres://user@db/name" || len(c.Auth.APIKeys) != 3 {
 		t.Fatal("environment overlay failed")
 	}
 	if c.Kubernetes.CPURequestCores != 0 || c.Kubernetes.MemoryRequestMB != 0 || c.Kubernetes.Resources.Default.DiskGi != 50 || c.Kubernetes.PVCAnnotations["example.com/owner"] != "gateway" {
@@ -196,6 +196,37 @@ kubernetes:
 		t.Fatal("conflicting driver accepted")
 	}
 }
+func TestReplicaEnvironment(t *testing.T) {
+	const origins = "a=https://gw-a.example,b=https://gw-b.example"
+	for _, backend := range []struct{ driver, yaml string }{
+		{"kubernetes", "driver: kubernetes"},
+		{"e2b", e2bYAML},
+	} {
+		t.Run(backend.driver, func(t *testing.T) {
+			t.Setenv("SBGW_DRIVER", backend.driver)
+			t.Setenv("SBGW_REPLICA_ID", "a")
+			t.Setenv("SBGW_REPLICA_ORIGINS", origins)
+			c, err := loadYAML(t, backend.yaml)
+			if err != nil || c.Driver != backend.driver {
+				t.Fatalf("load replica configuration: %v", err)
+			}
+			t.Setenv("SBGW_REPLICA_ORIGIN", origins)
+			if _, err := loadYAML(t, backend.yaml); err == nil || !strings.Contains(err.Error(), "SBGW_REPLICA_ORIGIN is not supported") {
+				t.Fatalf("expected unknown replica variable error, got %v", err)
+			}
+		})
+	}
+	for key, value := range map[string]string{"SBGW_REPLICA_ID": "a", "SBGW_REPLICA_ORIGINS": origins} {
+		t.Run("docker/"+key, func(t *testing.T) {
+			t.Setenv("SBGW_DRIVER", "docker")
+			t.Setenv(key, value)
+			if _, err := Load(""); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("Docker must reject %s, got %v", key, err)
+			}
+		})
+	}
+}
+
 func TestEnvironmentRejectsTyposInactiveBackendsAndBadValues(t *testing.T) {
 	for k, v := range map[string]string{"SBGW_IMAGE": "old", "SBGW_DOKCER_IMAGE": "typo", "SBGW_E2B_API_URL": "https://api.example", "SBGW_DB_PORT": "bad", "SBGW_ORPHAN_GC_ENABLED": "perhaps"} {
 		t.Run(k, func(t *testing.T) {
@@ -262,9 +293,9 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable" {
-			t.Fatal("Kubernetes Runner must use the dedicated PostgreSQL database")
+			t.Fatal("Kubernetes Gateway must use the dedicated PostgreSQL database")
 		}
-		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
+		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:replace-with-revision" {
 			t.Fatal("incorrect deployment configuration")
 		}
 		cpu, memory, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
@@ -304,7 +335,7 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 			}
 		}
 		if err := decoder.Decode(&manifest); err == io.EOF {
-			t.Fatal("missing sandbox Runner role")
+			t.Fatal("missing sandbox Gateway role")
 		} else if err != nil {
 			t.Fatal(err)
 		}
@@ -321,11 +352,18 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 		}
 		// Verify deletion of the named secret and clean up any orphaned pods.
 		if !allowed("secrets", "get") || !allowed("pods", "delete") {
-			t.Error("Runner cannot confirm workload cleanup")
+			t.Error("Gateway cannot confirm workload cleanup")
 		}
 		if allowed("secrets", "list") || allowed("services", "create") {
-			t.Error("Runner does not need a secret inventory or sandbox Services")
+			t.Error("Gateway does not need a secret inventory or sandbox Services")
 		}
 		return
+	}
+}
+
+func TestRemovedE2BDirectoryNamesSharedSettings(t *testing.T) {
+	t.Setenv("SBGW_E2B_STATE_DIR", "/unused")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SBGW_STATE_KEY") {
+		t.Fatal(err)
 	}
 }

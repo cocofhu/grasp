@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,7 +17,7 @@ import (
 // This server uses real SSH channels, including the separate stderr stream and
 // stdin EOF. Returning a successful exit status must not erase stdout when the
 // stderr stream closes without producing any bytes.
-func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) uint32, onConnect ...func()) sshCreds {
+func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) uint32, onConnect ...func()) *Sandbox {
 	t.Helper()
 	signer, _ := mustSigner(t)
 	cfg := &ssh.ServerConfig{NoClientAuth: true}
@@ -64,9 +63,18 @@ func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) 
 		<-acceptDone
 		workers.Wait()
 	})
-	host, portText, _ := net.SplitHostPort(listener.Addr().String())
-	port, _ := strconv.Atoi(portText)
-	return sshCreds{host: host, port: port, hostKeys: newHostKeyCache()}
+	return sshTestSandbox(t, listener.Addr().String())
+}
+
+func sshTestSandbox(t *testing.T, addr string) *Sandbox {
+	t.Helper()
+	g, _, _ := transportFixture(t, "e2b", map[int]string{22: addr})
+	m := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	sb, err := m.Attach(t.Context(), localID("sb-one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sb
 }
 
 func serveOutputChannel(channel ssh.Channel, reqs <-chan *ssh.Request, serve func(ssh.Channel, string, []byte) uint32) {
@@ -92,7 +100,7 @@ func serveOutputChannel(channel ssh.Channel, reqs <-chan *ssh.Request, serve fun
 func TestSSHOutputPreservesStdoutWhenStderrIsEmpty(t *testing.T) {
 	const marker = "result=ok preview_port=18080 upstream=5174\n"
 	const script = "printf '%s\\n' 'result=ok preview_port=18080 upstream=5174'\n"
-	creds := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
+	sb := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
 		if strings.Contains(command, "bash") && string(input) != script {
 			return 90
 		}
@@ -112,10 +120,10 @@ func TestSSHOutputPreservesStdoutWhenStderrIsEmpty(t *testing.T) {
 				var err error
 				if withInput {
 					command, _ := newSafeCmd("bash", "-s")
-					output, err = creds.runInput(context.Background(), 3*time.Second, command, strings.NewReader(script))
+					output, err = sb.creds().runInput(context.Background(), 3*time.Second, command, strings.NewReader(script))
 				} else {
 					command, _ := newSafeCmd("true")
-					output, err = creds.run(context.Background(), 3*time.Second, command)
+					output, err = sb.creds().run(context.Background(), 3*time.Second, command)
 				}
 				if err != nil || string(output) != marker {
 					t.Fatalf("execution %d: output=%q err=%v", i, output, err)
@@ -128,7 +136,7 @@ func TestSSHOutputPreservesStdoutWhenStderrIsEmpty(t *testing.T) {
 func TestSSHOutputCombinesConcurrentBinaryStreamsAndRetainsExitStatus(t *testing.T) {
 	stdout := bytes.Repeat([]byte{0, 1, 2, 3, 255}, 1024)
 	stderr := bytes.Repeat([]byte("stderr-marker\n"), 1024)
-	creds := startSSHOutputServer(t, func(channel ssh.Channel, _ string, _ []byte) uint32 {
+	sb := startSSHOutputServer(t, func(channel ssh.Channel, _ string, _ []byte) uint32 {
 		var writes sync.WaitGroup
 		writes.Add(2)
 		go func() { defer writes.Done(); _, _ = channel.Write(stdout) }()
@@ -137,7 +145,7 @@ func TestSSHOutputCombinesConcurrentBinaryStreamsAndRetainsExitStatus(t *testing
 		return 7
 	})
 	command, _ := newSafeCmd("true")
-	output, err := creds.run(context.Background(), 3*time.Second, command)
+	output, err := sb.creds().run(context.Background(), 3*time.Second, command)
 	var exit *ssh.ExitError
 	if !errors.As(err, &exit) || exit.ExitStatus() != 7 {
 		t.Fatalf("exit status = %v", err)

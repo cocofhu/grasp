@@ -7,6 +7,7 @@ import (
 	routes_agent "github.com/cocofhu/grasp/plugins/agent/routes"
 	routes_artifact "github.com/cocofhu/grasp/plugins/artifact/routes"
 	routes_conversation "github.com/cocofhu/grasp/plugins/conversation/routes"
+	routes_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser/routes"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	routes_identity "github.com/cocofhu/grasp/plugins/identity/routes"
@@ -14,25 +15,43 @@ import (
 	routes_projects "github.com/cocofhu/grasp/plugins/projects/routes"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
 	routes_sandbox "github.com/cocofhu/grasp/plugins/sandbox/routes"
+	routes_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway/routes"
+	routes_usage "github.com/cocofhu/grasp/plugins/usage/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
+	"github.com/gin-gonic/gin"
 )
 
+const embedEnabled = true
+
 type RouteInputs struct {
-	Agent    routes_agent.Inputs
-	Projects routes_projects.Inputs
+	Usage            routes_usage.Inputs
+	Agent            routes_agent.Inputs
+	Projects         routes_projects.Inputs
+	Conversation     routes_conversation.Inputs
+	Artifact         routes_artifact.Inputs
+	Reference        routes_reference.Inputs
+	WorkspaceChanges routes_workspace_changes.Inputs
+	SshGateway       routes_ssh_gateway.Inputs
+	DesktopBrowser   routes_desktop_browser.Inputs
 }
 
 func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
+	routes_usage.Mount(groups("usage"), h, inputs.Usage)
 	routes_identity.Mount(groups("identity"), h)
 	routes_agent.Mount(groups("agent"), h, inputs.Agent)
 	routes_projects.Mount(groups("projects"), h, inputs.Projects)
-	routes_conversation.Mount(groups("conversation"), h)
+	routes_conversation.Mount(groups("conversation"), h, inputs.Conversation)
 	routes_sandbox.Mount(groups("sandbox"), h)
 	routes_agent_loop.Mount(groups("agent-loop"), h)
-	routes_artifact.Mount(groups("artifact"), h)
-	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h)
-	routes_workspace_changes.Mount(groups("workspace-changes"), h)
-	routes_page_harness.Mount(groups("page-harness"), h)
+	routes_artifact.Mount(groups("artifact"), h, inputs.Artifact)
+	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h, inputs.Reference)
+	routes_workspace_changes.Mount(groups("workspace-changes"), h, inputs.WorkspaceChanges)
+	routes_ssh_gateway.Mount(groups("ssh-gateway"), h, inputs.SshGateway)
+	routes_desktop_browser.Mount(groups("desktop-browser"), h, inputs.DesktopBrowser)
+	routes_page_harness.Mount(groups("page-harness").WithParts("embed"), h)
 	routes_web.Mount(groups("web"), h)
+}
+func (inputs RouteInputs) runnerReference(h *handlers.Handlers) gin.HandlerFunc {
+	return routes_reference.Download(h, inputs.Reference)
 }

@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
@@ -19,7 +19,6 @@ import (
 	"sandbox-gateway/internal/store"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -32,7 +31,8 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 
 func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService, *store.Store) {
 	t.Helper()
-	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "api.db")))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
@@ -43,7 +43,7 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	st := store.New(db)
 	drv := fake.New()
-	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
+	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("a", 40)},
 		Image:           "test-image:local",
 		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 5 * time.Second,
@@ -52,8 +52,7 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 			MaxCPUCores: 8, MaxMemoryMB: 16384, MaxDiskGi: 500,
 		}},
 	})
-	// Create/Reinstall return before the driver finishes. A still-running
-	// provision writes sqlite (WAL) into TempDir while RemoveAll runs.
+	// Allow asynchronous writes to finish before closing the test database.
 	t.Cleanup(func() { waitSettled(t, svc) })
 	h := NewHandler(svc)
 	cfg := config.Default()
@@ -94,7 +93,14 @@ func TestAPIKeyAuthRequired(t *testing.T) {
 
 func TestCreateAndRejectHostLookup(t *testing.T) {
 	r, _, svc := testRouter(t, nil)
-	body := `{"config":{"bundleUrl":"http://x/b.tgz","configRoot":"/root/.cursor"},"labels":{"t":"api"}}`
+	for _, invalid := range []string{`{"config":{"bundleUrl":"http://x/b.tgz"}}`, `{"env":{"GRASP_RUNTIME_URL":"http://server.invalid"}}`} {
+		denied := httptest.NewRecorder()
+		r.ServeHTTP(denied, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", bytes.NewBufferString(invalid)))
+		if denied.Code != http.StatusBadRequest {
+			t.Fatal("accepted direct bootstrap")
+		}
+	}
+	body := `{"env":{"MODE":"api"},"labels":{"t":"api"}}`
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", bytes.NewBufferString(body)))
 	if w.Code != http.StatusAccepted {
@@ -113,7 +119,7 @@ func TestCreateAndRejectHostLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env, err := sb.Env(); err != nil || env["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
+	if env, err := sb.Env(); err != nil || env["MODE"] != "api" || env["SANDBOX_INJECT"] != "" {
 		t.Fatalf("inject not persisted: %v, %v", env, err)
 	}
 
@@ -534,4 +540,91 @@ func TestControlRejectsDataPlane(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestInvalidLabelDoesNotPoisonReservations(t *testing.T) {
+	// Invalid input must be rejected before pool assignment or database access.
+	drv := fake.New()
+	h := NewHandler(service.New(drv, store.New(nil), service.Config{}))
+	for _, tc := range []struct {
+		name   string
+		handle gin.HandlerFunc
+		body   string
+	}{
+		{"label key", h.Create, `{"labels":{"a\u0000b":"value"}}`},
+		{"label value", h.Create, `{"labels":{"grasp.managed":"server","grasp.name":"job","extra":"a\u0000b"}}`},
+		{"gateway label before pool assignment", h.Create, `{"labels":{"grasp.gateway.id":"local\u0000"}}`},
+		{"owner before driver override", h.Create, `{"labels":{"grasp.gateway.owner":"owner\u0000"}}`},
+		{"create installation", h.Create, `{"labels":{"grasp.managed":"srv\u0000","grasp.name":"job"}}`},
+		{"create name", h.Create, `{"labels":{"grasp.managed":"server","grasp.name":"\u0000job"}}`},
+		{"close installation", h.CloseReservation, `{"installation":"srv\u0000","name":"job"}`},
+		{"close name", h.CloseReservation, `{"installation":"server","name":"\u0000job"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			tc.handle(c)
+			var result map[string]string
+			if w.Code != http.StatusBadRequest || json.Unmarshal(w.Body.Bytes(), &result) != nil ||
+				result["error"] != store.ErrInvalidLabel.Error() {
+				t.Fatalf("got %d %s, want 400 for invalid label", w.Code, w.Body)
+			}
+		})
+	}
+	if drv.LastCreate() != nil {
+		t.Fatal("invalid labels reached the driver")
+	}
+
+	t.Run("literal escape", func(t *testing.T) {
+		var body createSandboxBody
+		if err := json.Unmarshal([]byte(`{"labels":{"a\\u0000b":"x\\u0000y"}}`), &body); err != nil {
+			t.Fatal(err)
+		}
+		labels := body.serviceRequest().Labels
+		if err := store.ValidateLabels(labels); err != nil || labels[`a\u0000b`] != `x\u0000y` {
+			t.Fatalf("literal escape changed or rejected: %q, %v", labels, err)
+		}
+	})
+}
+
+func TestCloseReservationSerializesWithAdmission(t *testing.T) {
+	r, _, svc := testRouter(t, nil)
+	post := func(path, body string, want int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/"+path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s: got %d, want %d: %s", path, w.Code, want, w.Body)
+		}
+		return w.Body.String()
+	}
+	const closePath = "reservations/close"
+	const reservation = `{"installation":"server","name":"r1"}`
+	const create = `{"labels":{"grasp.managed":"server","grasp.name":"r1"}}`
+	post(closePath, "{}", http.StatusBadRequest)
+	for range 2 {
+		if body := post(closePath, reservation, http.StatusOK); !strings.Contains(body, `"closed":true`) {
+			t.Fatal(body)
+		}
+	}
+	post("sandboxes", create, http.StatusConflict)
+	attempt := strings.Replace(create, "server", "peer", 1)
+	post("sandboxes", attempt, http.StatusAccepted)
+	post("sandboxes", attempt, http.StatusConflict)
+	if body := post(closePath, strings.Replace(reservation, "server", "peer", 1), http.StatusOK); !strings.Contains(body, `"closed":false`) {
+		t.Fatal(body)
+	}
+	rows, err := svc.List(service.ListFilter{})
+	if err != nil || len(rows) != 1 {
+		t.Fatal(len(rows), err)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/v1/sandboxes/"+rows[0].ID, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete=%d body=%s", w.Code, w.Body)
+	}
+	post("sandboxes", attempt, http.StatusConflict)
+	post("sandboxes", strings.Replace(attempt, "r1", "r2", 1), http.StatusAccepted)
+	post("sandboxes", attempt, http.StatusConflict)
 }

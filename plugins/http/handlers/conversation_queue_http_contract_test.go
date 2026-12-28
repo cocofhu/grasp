@@ -15,19 +15,19 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
 func (c *m4HTTPContract) recordQueuedTurn(name string, w *httptest.ResponseRecorder) string {
 	c.t.Helper()
-	body := c.record(name, w, http.StatusOK).(map[string]any)
+	body := c.record(name, w, http.StatusAccepted).(map[string]any)
 	id, _ := body["userMsgId"].(string)
 	if uuid.Validate(id) != nil {
 		c.t.Fatalf("%s: missing or invalid userMsgId in %v", name, body)
@@ -55,35 +55,22 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		ID: "m4-conversation-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running,
 	}
 	seedM4HTTPRows(t, hn, &session)
-	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
+	t.Cleanup(func() { _, _ = hn.h.Conversation.Close(context.Background(), session.ID, session.UserID) })
 
 	const cancel = "/turns/cancel"
+	cold := map[string]string{"controlId": uuid.NewString(), "turnId": uuid.NewString()}
 	const queue = "/queue"
 	const missing = "/queue/missing"
 	contract := newM4HTTPContract(t, hn)
 	browser := "/api/conversations/" + session.ID
-	contract.request("browser_cold_cancel", http.MethodPost, browser+cancel, nil, 200)
+	contract.request("browser_cold_cancel", http.MethodPost, browser+cancel, cold, 404)
 	contract.request("browser_cold_reorder", http.MethodPut, browser+queue, map[string]any{}, 200)
 	contract.request("browser_cold_remove", http.MethodDelete, browser+missing, nil, 404)
 	contract.request("browser_cold_steer", http.MethodPost, browser+missing+"/steer", nil, 404)
-	contract.request("browser_missing_owner", http.MethodPost, "/api/conversations/missing"+cancel, nil, 404)
+	contract.request("browser_missing_owner", http.MethodPost, "/api/conversations/missing"+cancel, cold, 404)
 	contract.request("browser_malformed_reorder", http.MethodPut, browser+queue, "bad body", 400)
 
-	embed := "/embed-api/conversations/" + session.ID
-	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
-	wrongSession := m4ConversationQueueBearer(t, hn, "a-different-session", session.UserID)
-	wrongOwner := m4ConversationQueueBearer(t, hn, session.ID, "a-different-owner")
-	embedRequest := func(method, suffix string, body any) *httptest.ResponseRecorder {
-		return hn.doEmbed(method, embed+suffix, body, valid)
-	}
-	contract.record("embed_wrong_session", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongSession), 401)
-	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
-	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
-	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, nil), 200)
-	contract.record("embed_cold_reorder_null", embedRequest(http.MethodPut, queue, nil), 200)
-	contract.record("embed_cold_remove", embedRequest(http.MethodDelete, missing, nil), 404)
-	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
-	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
+	embedRequest := checkM4EmbedQueue(t, contract, session)
 
 	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser active"}))
 	select {
@@ -91,7 +78,15 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the original worker did not start the turn")
 	}
-	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "embed waiting"}))
+	waiting := map[string]any{"clientMessageId": uuid.NewString(), "text": "embed waiting"}
+	var first string
+	if embedRequest != nil {
+		first = contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", waiting))
+	} else {
+		// Keep both waiters in the FIFO when the browser is the only client.
+		body := shareContractJSON(t, hn.do(http.MethodPost, browser+"/turns", waiting), http.StatusAccepted)
+		first, _ = body["userMsgId"].(string)
+	}
 	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser waiting"}))
 	events, unsubscribe, err := hn.h.Conversation.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
@@ -103,18 +98,30 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		t.Fatal("HTTP message IDs do not match the session queue")
 	}
 	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
-	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
+	stop := map[string]string{"turnId": activeID, "controlId": uuid.NewString()}
+	if embedRequest != nil {
+		contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
+	}
 	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
-	contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
-	contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
-	contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
-	contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
-	assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
-	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+	if embedRequest != nil {
+		contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
+		contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
+		contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
+		contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
+		assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
+		contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+		shareContractJSON(t, embedRequest(http.MethodDelete, queue+"/"+secondID, nil), http.StatusOK)
+	} else {
+		for _, turn := range []string{firstID, secondID} {
+			shareContractJSON(t, hn.do(http.MethodDelete, browser+queue+"/"+turn, nil), http.StatusOK)
+		}
+		// The browser cannot cancel after draining starts.
+		shareContractJSON(t, hn.do(http.MethodPost, browser+cancel, stop), http.StatusOK)
+	}
 
 	hn.h.Shutdown = lifecycle.NewCoordinator(time.Minute)
 	hn.shutdownCoordinator().BeginDraining()
-	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
+	response := contract.request("browser_drain", http.MethodPost, browser+cancel, stop, 503)
 	drain := response.(map[string]any)
 	grace, ok := drain["grace_remaining_seconds"].(json.Number)
 	seconds, err := grace.Int64()
@@ -122,9 +129,50 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		t.Fatalf("invalid grace remaining on drain: %#v", drain)
 	}
 	drain["grace_remaining_seconds"] = "<time remaining>"
-	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
+	if embedRequest != nil {
+		body := contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, stop), 200).(map[string]any)
+		if body["turnId"] != activeID || body["controlId"] != stop["controlId"] {
+			t.Fatalf("wrong control result: %v", body)
+		}
+		body["turnId"], body["controlId"] = "<server-assigned UUID>", "<control UUID>"
+	}
 	expectM4ConversationQueueInterrupted(t, events)
-	contract.assertGolden("conversation_m4_queue_contract.json")
+	contract.assertConversationGolden("conversation_m4_queue_contract.json")
+}
+
+func checkM4EmbedQueue(t *testing.T, contract *m4HTTPContract, session conversationschema.Conversation) func(string, string, any) *httptest.ResponseRecorder {
+	t.Helper()
+	hn := contract.harness
+	const cancel = "/turns/cancel"
+	cold := map[string]string{"controlId": uuid.NewString(), "turnId": uuid.NewString()}
+	const queue = "/queue"
+	const missing = "/queue/missing"
+	embed := "/embed-api/conversations/" + session.ID
+	if !embedSelected() {
+		for _, route := range []struct{ method, suffix string }{
+			{http.MethodPost, "/turns"}, {http.MethodPost, cancel}, {http.MethodPut, queue},
+			{http.MethodDelete, missing}, {http.MethodPost, missing + "/steer"},
+		} {
+			path := embed + route.suffix
+			assertEmbedRouteAbsent(t, hn.doEmbed(route.method, path, nil, nil), path)
+		}
+		return nil
+	}
+	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
+	wrongSession := m4ConversationQueueBearer(t, hn, "a-different-session", session.UserID)
+	wrongOwner := m4ConversationQueueBearer(t, hn, session.ID, "a-different-owner")
+	embedRequest := func(method, suffix string, body any) *httptest.ResponseRecorder {
+		return hn.doEmbed(method, embed+suffix, body, valid)
+	}
+	contract.record("embed_wrong_session", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongSession), 401)
+	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
+	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
+	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, cold), 404)
+	contract.record("embed_cold_reorder_null", embedRequest(http.MethodPut, queue, nil), 200)
+	contract.record("embed_cold_remove", embedRequest(http.MethodDelete, missing, nil), 404)
+	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
+	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
+	return embedRequest
 }
 
 func expectM4ConversationQueueIDs(t *testing.T, events <-chan turnqueue.Event) (string, string, string) {
@@ -174,14 +222,14 @@ func expectM4ConversationQueueInterrupted(t *testing.T, events <-chan turnqueue.
 
 func m4ConversationQueueBearer(t *testing.T, hn *harness, sessionID, user string) map[string]string {
 	t.Helper()
-	ticket, _, err := hn.h.Embed.IssueTicket(t.Context(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: sessionID,
+	ticket, _, err := hn.drawer.IssueTicket(t.Context(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: sessionID,
 		Username: user, GraspOrigin: "https://grasp.example",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(t.Context(), ticket)
+	_, token, _, err := hn.drawer.ExchangeTicket(t.Context(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}

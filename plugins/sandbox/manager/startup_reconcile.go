@@ -156,7 +156,7 @@ func (s StartupReconciler) DiscardRejected(ctx context.Context, id uint, name st
 func (s StartupReconciler) observe(ctx context.Context, mgr *gateway.Manager, row *sandboxrecord.Resident, guest *gateway.GWSandbox) bool {
 	checking := row.StartState == sandboxstate.SandboxStartChecking
 	if guest == nil {
-		if !checking {
+		if !checking || !mgr.CloseReservation(ctx, row.Name) {
 			return false
 		}
 		reason := row.Error

@@ -17,13 +17,15 @@ func TestUnselectedModuleKeepsPlainConversationAvailable(t *testing.T) {
 	scope := ReferenceScope{SessionID: "chat"}
 	saved := Reference{ID: "pin", Kind: ReferenceKindArtifact, Target: "report", Anchor: "3"}
 	_, prepareErr := module.Prepare(t.Context(), scope, []ReferenceInput{{Kind: string(ReferenceKindConversation), Target: "sample"}})
-	_, searchErr := module.Search(t.Context(), scope, ReferenceSearchQuery{Query: "report"})
-	_, readErr := module.Read(t.Context(), ReferenceReadRequest{SessionID: scope.SessionID, Reference: saved})
-	for op, err := range map[string]error{"prepare": prepareErr, "search": searchErr, "read": readErr} {
-		var coded *apperr.Error
-		if !errors.As(err, &coded) || coded.Code != conversationcodes.ReferenceScopeUnavailable || coded.Status != http.StatusBadRequest {
-			t.Errorf("%s returned %v", op, err)
-		}
+	var coded *apperr.Error
+	if !errors.As(prepareErr, &coded) || coded.Code != conversationcodes.ReferenceScopeUnavailable || coded.Status != http.StatusBadRequest {
+		t.Errorf("prepare returned %v", prepareErr)
+	}
+	if _, ok := module.(ReferenceSearcher); ok {
+		t.Fatal("unselected plugin exposed search")
+	}
+	if _, ok := module.(AttachedReader); ok {
+		t.Fatal("unselected plugin exposed reads")
 	}
 	if got := module.Pin(t.Context(), scope, []Reference{saved}); len(got) != 1 || got[0] != saved {
 		t.Fatalf("existing pin changed: %+v", got)

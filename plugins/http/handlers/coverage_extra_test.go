@@ -12,17 +12,15 @@ import (
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 func TestGetSessionPreview(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
-	hn.host.SetPreviewStore(preview)
 	hn.h.Preview = preview
 
-	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "chat1", Port: 3000, Label: "app",
 		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})
@@ -32,7 +30,7 @@ func TestGetSessionPreview(t *testing.T) {
 		t.Fatalf("foreign preview: %d", res.Code)
 	}
 	var body struct {
-		Preview *mcp.PreviewPort `json:"preview"`
+		Preview *previewtypes.PreviewPort `json:"preview"`
 	}
 	w := hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK ||
@@ -45,10 +43,10 @@ func TestGetSessionPreview(t *testing.T) {
 		t.Fatalf("missing preview: %d %s", w.Code, w.Body.String())
 	}
 
-	hn.h.MCP = nil
+	hn.h.Preview = nil
 	w = hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"preview":null}` {
-		t.Fatalf("nil mcp: %d %s", w.Code, w.Body.String())
+		t.Fatalf("nil preview: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -65,7 +63,6 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/preview/r/bad/", nil)
@@ -76,26 +73,26 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 	}
 }
 
-func TestSandboxInject(t *testing.T) {
+func TestBootstrapIsAbsentFromBusinessRouter(t *testing.T) {
 	hn := newHarness(t)
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/sandbox-inject/abc", nil)
-	hn.r.ServeHTTP(w, req)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("nil store: %d", w.Code)
+	id, token, reader := publishHTTPBundle(t, hn, []byte("tarball"))
+	for _, route := range []string{"/sandbox-inject/" + id + ".tgz", "/internal/bootstrap/" + id} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(method, route, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			hn.r.ServeHTTP(w, req)
+			if w.Code == http.StatusOK && (w.Header().Get("Content-Type") == "application/gzip" || w.Body.String() == "tarball") {
+				t.Fatal("business router served bootstrap")
+			}
+		}
 	}
-
-	store := gateway.NewBundleStore()
-	id, token := store.Put([]byte("tarball"), time.Minute)
-
-	hn.h.InjectBundles = store
-
-	w = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/sandbox-inject/"+id, nil)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/internal/bootstrap/"+id, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	hn.r.ServeHTTP(w, req)
+	reader.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || w.Body.String() != "tarball" {
-		t.Fatalf("inject get: %d %s", w.Code, w.Body.String())
+		t.Fatalf("internal get: %d %s", w.Code, w.Body.String())
 	}
 }
 

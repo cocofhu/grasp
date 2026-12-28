@@ -11,7 +11,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func TestInstallationSeededOnEmptyDB(t *testing.T) {

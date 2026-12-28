@@ -62,7 +62,7 @@ var registry = map[Name]provider.Provider{
 	// run => bypass permissions; the interactive question tool is disabled.
 	// --strict-mcp-config + streamjson auto --mcp-config: headless -p does not
 	// load ConfigRoot/mcp.json by default (verified claude 2.1.241); without this
-	// pair grasp-tool from SANDBOX_INJECT never reaches the tool list.
+	// pair grasp-tool from the bootstrap config never reaches the tool list.
 	provider.ClaudeCode: streamjson.New(streamjson.Config{
 		AgentName:  provider.ClaudeCode,
 		Bin:        provider.ClaudeCodeBinary,

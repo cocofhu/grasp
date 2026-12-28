@@ -13,10 +13,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -43,19 +46,21 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 	for _, route := range []string{"/sandbox-vnc/531/ws", "/sandbox-audio/531/ws"} {
 		w := httptest.NewRecorder()
 		hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route, nil))
+		if route == "/sandbox-audio/531/ws" || !plugintest.Selected("desktop-browser") {
+			assertDesktopRouteAbsent(t, w, route)
+			continue
+		}
 		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"code":"authentication_required"`) {
 			t.Fatalf("anonymous %s: status=%d body=%q", route, w.Code, w.Body.String())
 		}
 	}
-	store := gateway.NewBundleStore()
 	payload := []byte("m4-config-home-fixture\n")
-	id, token := store.Put(payload, time.Minute)
-	hn.h.InjectBundles = store
+	id, token, reader := publishHTTPBundle(t, hn, payload)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		req := httptest.NewRequest(method, "/sandbox-inject/"+id+".tgz", nil)
+		req := httptest.NewRequest(method, "/internal/bootstrap/"+id, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		hn.r.ServeHTTP(w, req)
+		reader.ServeHTTP(w, req)
 		want := string(payload)
 		if method == http.MethodHead {
 			want = ""
@@ -66,7 +71,7 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sandbox-inject/"+id, nil))
+	reader.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/internal/bootstrap/"+id, nil))
 	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != "unauthorized\n" {
 		t.Fatalf("anonymous config bundle: status=%d headers=%v body=%q", w.Code, w.Header(), w.Body.String())
 	}
@@ -84,8 +89,10 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	address := upstream.Listener.Addr().String()
 	const name = "m4-transport-proxy"
+	hn.fg.RuntimeBinding = "launch-" + name
 	hn.fg.Seed(name)
-	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
+	hn.fg.SetEndpoints(name, map[string]string{"session": address})
+	hn.fg.ServeIDE(name, address)
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: 532, ProjectID: "project-532", ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
 		Status: sandboxstate.SandboxStatusRunning, SupportsIDE: true, SupportsACP: true,
@@ -152,4 +159,16 @@ func assertSandboxProxyMethods(t *testing.T, ctx context.Context, client *http.C
 			t.Fatalf("%s %s: status=%d headers=%v body=%q err=%v", method, prefix, response.StatusCode, response.Header, body, err)
 		}
 	}
+}
+
+func publishHTTPBundle(t *testing.T, hn *harness, payload []byte) (string, string, http.Handler) {
+	t.Helper()
+	const name = "bundle-fixture"
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "admin"})
+	store := sandboxrecords.NewBundles(hn.db, databasetest.S3Bucket(t))
+	set, err := store.Publish(t.Context(), name, time.Minute, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set.Refs[0], set.Token, gateway.BundleHandler{Store: store}
 }

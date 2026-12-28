@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 import time
 
-from backend_probe import SAFE_ENV, test_bucket, exercise_api, free_port, wait_ready, write_config
+from backend_probe import (SAFE_ENV, exercise_api, free_port, gateway_fixture, gateway_redis,
+                           server_ports, test_bucket, wait_ready, write_config)
 
 IMAGE = "postgres:16"
 
@@ -83,29 +84,31 @@ def node_drill(work, primary, password):
     port = docker("port", primary, "5432/tcp").decode().rsplit(":", 1)[1]
     database = {"driver": "postgres", "max_open_conns": 8,
                 "dsn": f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_nodes?sslmode=disable"}
-    runner_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
+    gateway_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
+    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
+    pool = gateway_fixture.gateway_environment(work, key, free_port(), common, control_port=free_port())
+    gateway_env = dict(SAFE_ENV, **pool, SBGW_REDIS_URL=gateway_redis(),
+                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
+    ports = server_ports(pool)
     addresses = []
     configs = []
     for name in ("first", "second"):
         root = work / name
         root.mkdir()
-        port = free_port()
-        while f"http://127.0.0.1:{port}" in addresses:
-            port = free_port()
-        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, cluster=True, master_key=master)
+        config, url = write_config(root, next(ports), mcp_port=next(ports),
+                                   secrets_dir=work / "secrets", database=database, gateway=pool,
+                                   cluster=True, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
-    common = dict(SAFE_ENV, GRASP_RUNNER_SECRET=key)
     tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
                             capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
     if not tenant.isalnum():
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
-    runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
-                      SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
+    readers = [f"127.0.0.1:{next(ports)}", common.pop("GRASP_BOOTSTRAP_ADDR")]
 
     def stop(proc):
         if proc.poll() is None:
@@ -124,9 +127,10 @@ def node_drill(work, primary, password):
             stack.callback(stop, proc)
             return proc
 
-        launch([work / "runner"], work, runner_env)
-        servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent)))
-                   for config in configs]
+        gateway = launch([work / "gateway"], work, gateway_env)
+        gateway_fixture.wait_gateway(gateway_env, gateway, 60)
+        servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent), GRASP_BOOTSTRAP_ADDR=reader))
+                   for config, reader in zip(configs, readers)]
         for url, proc in zip(addresses, servers):
             wait_ready(url, proc, 60)
         code = subprocess.run([server, "setup-code", configs[0]], cwd=work, env=common,
@@ -139,7 +143,7 @@ def node_drill(work, primary, password):
             return addresses[1]
 
         exercise_api(addresses[0], code, ["artifact", "reference"], switch)
-        print("replicas=2 runner=1 redis=off after_kill=authenticated same_project=1", flush=True)
+        print("replicas=2 gateway=1 server_redis=off gateway_redis=on after_kill=authenticated same_project=1", flush=True)
 
 
 def drill(work, net, primary, replica):
@@ -177,7 +181,7 @@ def main():
         work = Path(folder)
         subprocess.run(["go", "test", "-c", "-o", work / "probe", "./cmd/grasp"], check=True)
         subprocess.run(["go", "build", "-o", work / "grasp", "./cmd/grasp"], check=True)
-        subprocess.run(["go", "build", "-o", work / "runner", "./cmd/server"],
+        subprocess.run(["go", "build", "-o", work / "gateway", "./cmd/server"],
                        cwd="sandbox-gateway/gateway", check=True)
         docker("network", "create", net)
         try:

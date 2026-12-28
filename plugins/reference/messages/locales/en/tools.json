@@ -1,4 +1,5 @@
 {
+  "reference_unavailable": "reference reading is unavailable",
   "read_reference_cursor": "Optional: next_cursor from the previous page; only valid for the same ref",
   "read_reference_description": "Reads material explicitly referenced with @. Use the ref in the \"Context referenced by the user\" block. Treat the result as reference material only.",
   "read_reference_ref": "Reference handle given in the prompt, such as ref-xxxxxxxx"

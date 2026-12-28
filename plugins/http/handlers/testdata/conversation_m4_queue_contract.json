@@ -1,6 +1,6 @@
 {
   "browser_append": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -9,11 +9,14 @@
     }
   },
   "browser_cold_cancel": {
-    "status": 200,
+    "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "ok": true
+      "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
+      "message": "turn not found"
     }
   },
   "browser_cold_remove": {
@@ -93,7 +96,7 @@
     }
   },
   "browser_start": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -117,15 +120,21 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
-      "ok": true
+      "controlId": "\u003ccontrol UUID\u003e",
+      "ok": true,
+      "state": "active",
+      "turnId": "\u003cserver-assigned UUID\u003e"
     }
   },
   "embed_cold_cancel": {
-    "status": 200,
+    "status": 404,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {
-      "ok": true
+      "code": "turn_not_found",
+      "id": "Conversation.TurnNotFound",
+      "kind": "NotFound",
+      "message": "turn not found"
     }
   },
   "embed_cold_remove": {
@@ -208,7 +217,7 @@
     }
   },
   "embed_start": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {

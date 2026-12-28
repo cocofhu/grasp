@@ -16,7 +16,7 @@ func (m *module) SearchReferences(ctx context.Context, id, user string, q chatre
 	if err != nil {
 		return chatref.SearchResult{}, err
 	}
-	return m.Search(ctx, scope, q)
+	return m.search(ctx, scope, q)
 }
 
 // SearchLaunchReferences lists candidates before a session exists: GitHub
@@ -27,7 +27,7 @@ func (m *module) SearchLaunchReferences(ctx context.Context, user, agentName str
 	if err != nil {
 		return chatref.SearchResult{}, err
 	}
-	return m.Search(ctx, scope, q)
+	return m.search(ctx, scope, q)
 }
 
 // launchScope stands in for the session a launch will create: the

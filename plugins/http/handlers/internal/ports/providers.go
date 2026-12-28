@@ -5,32 +5,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
-// Browser connects HTTP preview requests to a sandbox browser.
-type Browser interface {
-	AudioWebSocketURL(ctx context.Context, sandboxName string, sandboxIP string) (string, error)
-	OpenInSandbox(ctx context.Context, sandboxName string, sandboxIP string, targetURL string) (*browser.Session, error)
-}
-
-// RuntimeBundles serves gateway-requested runtime bundles.
-type RuntimeBundles interface {
-	ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string)
-}
-
-// MCP authorizes scoped tool calls and resolves preview resources.
+// MCP authorizes and serves scoped tool calls.
 type MCP interface {
-	ActivePreview(sessionID string) (mcp.PreviewPort, bool)
-	InstallToolScope(string, mcp.ToolScope, []string) mcp.ToolScope
 	AuthorizeSession(sessionID string, token string) bool
-	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
-	ReleaseSession(sessionID string, reason string)
-	LookupAttached(ctx context.Context, sessionID string, token string, refID string) (chatref.Attached, error)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 

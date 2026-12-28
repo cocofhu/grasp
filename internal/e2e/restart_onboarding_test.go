@@ -20,6 +20,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
+	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
@@ -65,8 +66,6 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		return err
 	})
 	h := &handlers.Handlers{
-		Agents:              agents,
-		AgentWorkspace:      agents,
 		Credentials:         credentials,
 		ModelConnections:    connections,
 		ModelConfigurations: configurations,
@@ -77,7 +76,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	router.POST("/api/installation/credentials", h.CreateCredential)
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
 	router.POST("/api/installation/bootstrap-onboarding", h.BootstrapOnboarding)
-	agentRoutes := h.CatalogRoutes()
+	agentRoutes := cataloghttp.Handlers{Catalog: agents, Transport: h.CatalogTransport()}
 	router.GET("/api/agents/:name", agentRoutes.GetAgent)
 	router.PUT("/api/agents/:name", agentRoutes.SaveAgent)
 

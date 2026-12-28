@@ -1,11 +1,12 @@
 package e2b
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
+
 	"reflect"
 	"strings"
 	"testing"
@@ -358,7 +359,7 @@ func TestSnapshotDeletionRetriesAfterComputeReleaseAndGatewayRestart(t *testing.
 	if err := d.Destroy(t.Context(), h.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(d.statePath(h.ID)); !os.IsNotExist(err) {
+	if err := d.journalExists(t.Context(), h.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("finished cleanup retained tombstone: %v", err)
 	}
 	f.mu.Lock()
@@ -450,7 +451,7 @@ func TestSnapshotCleanupDistinguishesUndispatchedAndUnknownCaptures(t *testing.T
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := os.Stat(d.statePath(h.ID)); !os.IsNotExist(err) {
+				if err := d.journalExists(t.Context(), h.ID); !errors.Is(err, sql.ErrNoRows) {
 					t.Fatal("never dispatched capture prevented cleanup")
 				}
 				return

@@ -91,7 +91,7 @@ beforeEach(async () => {
   })
   vi.spyOn(agentApi, 'listAgents').mockResolvedValue([
     { name: 'Owner' },
-    { name: 'Tester', capabilities: { tools: ['read_artifact'] } },
+    { name: 'Tester', capabilities: { tools: ['get_artifact'] } },
   ] as never)
   vi.spyOn(projectsApi, 'listRepositories').mockResolvedValue(repositories)
   vi.spyOn(agentApi, 'listModelConfigurations').mockResolvedValue({ items: [] })

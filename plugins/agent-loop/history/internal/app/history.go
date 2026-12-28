@@ -13,13 +13,12 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -27,12 +26,11 @@ import (
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
 // Production uses the same resolver as persisted grasp-tool authorization.
-type ConversationScopeSource func(sessionID string) (sandboxapi.PreviewBinding, bool)
+type ConversationScopeSource func(ctx context.Context, sessionID string) (sandboxapi.SessionBinding, bool)
 
 type ConversationHistoryService struct {
-	reader           transcript.Reader
-	binding          ConversationScopeSource
-	referenceSources chatref.ReferenceService
+	reader  transcript.Reader
+	binding ConversationScopeSource
 }
 
 func New(reader transcript.Reader, binding ConversationScopeSource) *ConversationHistoryService {
@@ -84,27 +82,29 @@ func encodeConversationCursor(cursor conversationCursor) string {
 
 func (s *ConversationHistoryService) boundSession(ctx context.Context, sessionID string) (*transcript.Session, error) {
 	if s.reader == nil || s.binding == nil {
-		return nil, i18n.NewError(mcpmsg.HistoryUnavailable, nil)
+		return nil, i18n.NewError(conversationmsg.HistoryUnavailable, nil)
 	}
-	sb, ok := s.binding(sessionID)
-	if !ok || sb.SessionID != sessionID || sessionID == "" {
+	binding, ok := s.binding(ctx, sessionID)
+	if !ok || binding.SessionID != sessionID || sessionID == "" {
 		return nil, recordsapi.ErrReferenceTargetNotFound
 	}
-	return s.reader.BoundHistorySession(ctx, sb.SessionID, sb.ID, sb.Profile)
-}
-
-// CanReadConversationHistory checks the same live binding used by the read.
-func (s *ConversationHistoryService) CanReadConversationHistory(sessionID string) bool {
-	_, err := s.boundSession(context.Background(), sessionID)
-	return err == nil
+	row, err := s.reader.BoundHistorySession(ctx, sessionID, binding.SandboxID, binding.AgentName)
+	if err != nil {
+		return nil, err
+	}
+	if row.UserID != binding.UserID || row.ProjectID != binding.ProjectID ||
+		row.ChatID != binding.ChatID || row.ChatVersion != binding.ChatVersion {
+		return nil, recordsapi.ErrReferenceTargetNotFound
+	}
+	return row, nil
 }
 
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
-func (s *ConversationHistoryService) ReadConversationHistory(ctx context.Context, sessionID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+func (s *ConversationHistoryService) ReadConversationHistory(ctx context.Context, sessionID string, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
 	session, err := s.boundSession(ctx, sessionID)
 	if err != nil {
-		return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}, errors.New(i18n.Text(req.Language, mcpmsg.HistoryUnavailable, nil))
+		return messageapi.ConversationHistoryPage{Messages: []messageapi.ConversationHistoryMessage{}}, errors.New(i18n.Text(req.Language, conversationmsg.HistoryUnavailable, nil))
 	}
 	title := session.Title
 	if session.ContextID != "" {
@@ -115,19 +115,10 @@ func (s *ConversationHistoryService) ReadConversationHistory(ctx context.Context
 
 // readSession pages one conversation inside scope. It does not check the
 // session status: callers authorize the scope before reading.
-func (s *ConversationHistoryService) readSession(ctx context.Context, scope historyScope, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	page := mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}, ConversationID: scope.SessionID, Ref: scope.RefID}
-	if req.View == messageapi.ConversationHistoryViewUnset {
-		req.View = messageapi.ConversationHistoryViewSummary
-	}
-	if req.View != messageapi.ConversationHistoryViewSummary && req.View != messageapi.ConversationHistoryViewMessages {
-		return page, errors.New("view must be summary or messages")
-	}
-	if req.Limit == 0 {
-		req.Limit = 20
-	}
-	if req.Limit < 1 || req.Limit > 50 {
-		return page, errors.New("limit must be between 1 and 50")
+func (s *ConversationHistoryService) readSession(ctx context.Context, scope historyScope, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
+	page := messageapi.ConversationHistoryPage{Messages: []messageapi.ConversationHistoryMessage{}, ConversationID: scope.SessionID, Ref: scope.RefID}
+	if err := req.Normalize(); err != nil {
+		return page, err
 	}
 	version := scope.cursorVersion()
 	cursor := conversationCursor{Version: version, SessionID: scope.SessionID, RefID: scope.RefID}
@@ -174,7 +165,7 @@ func (s *ConversationHistoryService) readSession(ctx context.Context, scope hist
 		rows = rows[:req.Limit]
 	}
 	// Newest first until the page is full; the oldest one kept is the cursor.
-	newest := make([]mcp.ConversationHistoryMessage, 0, len(rows))
+	newest := make([]messageapi.ConversationHistoryMessage, 0, len(rows))
 	size := len(page.Summary)
 	for i, row := range rows {
 		message := conversationMessage(req.Language, row)
@@ -210,23 +201,12 @@ const historyToolTextRunes = 200
 // room for messages within historyPageBytes (CJK takes 3 bytes a rune).
 const historySummaryRunes = 2000
 
-// LookupAttached preserves the session and context check for every consumer.
-func (s *ConversationHistoryService) LookupAttached(ctx context.Context, l i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
-	ref, err := s.attachedReference(ctx, l, sessionID, refID)
-	if err != nil {
-		return chatref.Attached{}, err
-	}
-	return chatref.Attached{Reference: *ref, Read: func(ctx context.Context, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-		return s.references().Read(ctx, chatref.ReferenceReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
-	}}, nil
+func emptyReferencePage() messageapi.ConversationHistoryPage {
+	return messageapi.ConversationHistoryPage{Messages: []messageapi.ConversationHistoryMessage{}}
 }
 
-func emptyReferencePage() mcp.ConversationHistoryPage {
-	return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}
-}
-
-func (s *ConversationHistoryService) readAttachedConversation(ctx context.Context, input chatref.ReferenceReadRequest) (mcp.ConversationHistoryPage, error) {
-	ref, req := input.Reference, input.Page
+// ReadConversationReference pages the authorized target up to the stored anchor.
+func (s *ConversationHistoryService) ReadConversationReference(ctx context.Context, sessionID string, ref chatref.Reference, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
 	unavailable := errors.New(i18n.Text(req.Language, agentloopmsg.HistoryReferenceSessionUnavailable, nil))
 	if ref.UserID == "" || s.reader == nil {
 		return emptyReferencePage(), unavailable
@@ -235,25 +215,27 @@ func (s *ConversationHistoryService) readAttachedConversation(ctx context.Contex
 	if err != nil {
 		return emptyReferencePage(), unavailable
 	}
-	log.Debug().Str("session_id", input.SessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	log.Debug().Str("session_id", sessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
 	return s.readSession(ctx, historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 
-func (s *ConversationHistoryService) attachedReference(ctx context.Context, l i18n.Tag, sessionID, refID string) (*chatref.Reference, error) {
+// LookupAttached reads the saved handle from the currently bound context.
+// The destination, never the supplied handle, determines the owner.
+func (s *ConversationHistoryService) LookupAttached(ctx context.Context, l i18n.Tag, sessionID, refID string) (chatref.Reference, error) {
 	session, err := s.boundSession(ctx, sessionID)
 	if err != nil {
-		return nil, referenceLookupError(l, err)
+		return chatref.Reference{}, referenceLookupError(l, err)
 	}
 	refID = strings.TrimSpace(refID)
 	if refID == "" {
-		return nil, recordsapi.ErrReferenceTargetNotFound
+		return chatref.Reference{}, recordsapi.ErrReferenceTargetNotFound
 	}
 	ref, err := s.reader.AttachedReference(ctx, session.ID, session.ContextID, refID)
 	if err != nil {
-		return nil, referenceLookupError(l, err)
+		return chatref.Reference{}, referenceLookupError(l, err)
 	}
 	ref.UserID = session.UserID
-	return ref, nil
+	return *ref, nil
 }
 
 // Lookup failures reach both read_reference and the download route. Only
@@ -262,16 +244,16 @@ func referenceLookupError(l i18n.Tag, err error) error {
 	if errors.Is(err, recordsapi.ErrReferenceTargetNotFound) {
 		return recordsapi.ErrReferenceTargetNotFound
 	}
-	return errors.New(i18n.Text(l, mcpmsg.HistoryUnavailable, nil))
+	return errors.New(i18n.Text(l, conversationmsg.HistoryUnavailable, nil))
 }
 
-func conversationMessage(l i18n.Tag, row transcript.Message) mcp.ConversationHistoryMessage {
+func conversationMessage(l i18n.Tag, row transcript.Message) messageapi.ConversationHistoryMessage {
 	images := append([]blob.PromptImage(nil), row.Images...)
 	for i := range images {
 		images[i].Data = ""
 	}
 	reply := replyOf(row.Events)
-	return mcp.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: conversationHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
+	return messageapi.ConversationHistoryMessage{ID: row.ID, Role: string(row.Role), Content: conversationHistoryContent(l, row), Status: string(row.Status), Files: row.Files,
 		Error: row.Error, Images: images, CreatedAt: row.CreatedAt, ToolResults: conversationTools(reply), Steers: reply.Steers(), SteerItems: reply.SteerItems()}
 }
 
@@ -298,13 +280,13 @@ func historyContent(l i18n.Tag, text string, annotations []messageapi.ReactAnnot
 
 // conversationTools reads a reply's tool calls as the transcript showed them,
 // with an excerpt of the output of failed ones (never inline image bytes).
-func conversationTools(reply *gateway.Reply) []mcp.ConversationHistoryToolResult {
-	var tools []mcp.ConversationHistoryToolResult
+func conversationTools(reply *gateway.Reply) []messageapi.ConversationHistoryToolResult {
+	var tools []messageapi.ConversationHistoryToolResult
 	for _, tc := range reply.Tools() {
 		if tc.ID == "" || isHistoryRead(tc) {
 			continue
 		}
-		tool := mcp.ConversationHistoryToolResult{ID: tc.ID, Title: tc.Title, Status: string(tc.Status)}
+		tool := messageapi.ConversationHistoryToolResult{ID: tc.ID, Title: tc.Title, Status: string(tc.Status)}
 		if tc.Status == messageapi.ToolCallStatusFailed {
 			tool.Text = tc.Output
 			if runes := []rune(tool.Text); len(runes) > historyToolTextRunes {

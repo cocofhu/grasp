@@ -12,31 +12,20 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
-// SandboxInject serves a short-lived ConfigHome .tgz for gateway
-// config.bundleUrl / SANDBOX_INJECT. Auth is the one-shot Bearer from Create
-// (not session cookie). Must stay outside /api auth middleware.
-func (h *Handlers) SandboxInject(c *gin.Context) {
-	if h.InjectBundles == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "inject store unavailable", nil))
-		return
-	}
-	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
-}
-
-// MCPRPC is the session-scoped grasp-tool MCP endpoint. The in-container
-// Cursor agent connects here (URL + Bearer token injected at ACP
-// session/new) and calls write_artifact / read_artifact / list_artifacts.
-// Streamable-HTTP: POST carries JSON-RPC, GET streams server notifications,
-// and DELETE terminates only the identified MCP session.
+// MCPRPC delegates session authorization to the MCP host. Only the public
+// transport mounts notification streams and MCP session termination.
 func (h *Handlers) MCPRPC(c *gin.Context) {
 	sessionID := c.Param("sessionId")
-	token := bearer(c.GetHeader("Authorization"))
+	token := h.BearerToken(c)
 	if h.MCP == nil {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	h.MCP.ServeSessionHTTP(c.Writer, c.Request, sessionID, token)
 }
+
+// BearerToken extracts the session credential for scoped routes.
+func (*Handlers) BearerToken(c *gin.Context) string { return bearer(c.GetHeader("Authorization")) }
 
 func bearer(h string) string {
 	if strings.HasPrefix(strings.ToLower(h), "bearer ") {
@@ -80,7 +69,7 @@ func (h *Handlers) Health(c *gin.Context) {
 		}
 	}
 	ready = true
-	vncPreview := h.Browser != nil
+	vncPreview := h.VNCPreview != nil && h.VNCPreview()
 	response.Status = ServerProbeStatusReady
 	response.VNCPreview = &vncPreview
 	response.Commit = version.Normalize(h.BuildRevision)

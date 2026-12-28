@@ -4,17 +4,22 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -194,5 +199,169 @@ func assertArtifactReadMode(t *testing.T, hn *harness, base, mode, payload, dige
 				}
 			}
 		})
+	}
+}
+
+// Run through net/http so the length of an error response includes only the
+// error body, even where ServeContent leaves Content-Length to the server.
+func TestArtifactRevisionHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	hn := newHarness(t)
+	seedArtifactOwner(t, hn.db, "versions")
+	const previous, current = "old bytes", "new bytes and more"
+	var id string
+	for i, body := range []string{previous, current} {
+		file, err := hn.artifacts.SaveFile(t.Context(), "versions", "report v1.txt", strings.NewReader(body))
+		if err != nil || file.Revision != i+1 || i > 0 && file.ID != id {
+			t.Fatalf("save revision %d: %+v, %v", i+1, file, err)
+		}
+		id = file.ID
+	}
+	server := httptest.NewServer(hn.r)
+	defer server.Close()
+	const unauthorized = `{"id":"Kernel.Unauthorized","kind":"Unauthorized","code":"authentication_required","message":"unauthorized"}`
+	for _, rev := range []struct{ query, body string }{
+		{"", current}, {"?revision=1", previous}, {"?revision=2", current},
+	} {
+		size := strconv.Itoa(len(rev.body))
+		for _, mode := range []string{"raw", "download"} {
+			disposition := "inline"
+			if mode == "download" {
+				disposition = "attachment"
+			}
+			path := "/api/artifacts/" + id + "/" + mode + rev.query
+			filename := disposition + `; filename="report v1.txt"`
+			for _, tc := range []revisionResponse{
+				{"full", "", http.StatusOK, rev.body, "", filename},
+				{"partial", "bytes=0-2", http.StatusPartialContent, rev.body[:3], "bytes 0-2/" + size, filename},
+				{"past-end", "bytes=" + size + "-", http.StatusRequestedRangeNotSatisfiable, "invalid range: failed to overlap\n", "bytes */" + size, filename},
+				{"anonymous", "bytes=0-2", http.StatusUnauthorized, unauthorized, "", ""},
+			} {
+				t.Run(mode+rev.query+"/"+tc.name, func(t *testing.T) {
+					tc.check(t, hn, server, server.URL+path)
+				})
+			}
+		}
+	}
+}
+
+type revisionResponse struct {
+	name, byteRange                 string
+	status                          int
+	body, contentRange, disposition string
+}
+
+func (tc revisionResponse) check(t *testing.T, hn *harness, server *httptest.Server, url string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.status != http.StatusUnauthorized {
+		req.Header = hn.wsHeader()
+	}
+	if tc.byteRange != "" {
+		req.Header.Set("Range", tc.byteRange)
+	}
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != tc.status || string(body) != tc.body || res.ContentLength != int64(len(tc.body)) ||
+		res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("Content-Disposition") != tc.disposition {
+		t.Fatalf("status=%d length=%d headers=%v body=%q err=%v", res.StatusCode, res.ContentLength, res.Header, body, err)
+	}
+}
+
+func TestPinnedArtifactDownload(t *testing.T) {
+	plugintest.Requires(t, "reference/artifact")
+	f := newConversationResourcesFixture(t)
+	hn := f.harness
+	seedArtifactOwner(t, hn.db, "source")
+	caps := &grants.AgentCapabilities{Tools: []string{"read_reference"}}
+	hn.host.SetActiveSession(f.session.ID, caps)
+	file, err := hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader("pinned"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := chatref.ReferenceScope{SessionID: f.session.ID, UserID: f.session.UserID}
+	service := hn.features.References
+	refs, err := service.Prepare(t.Context(), scope, []chatref.ReferenceInput{{Kind: string(chatref.ReferenceKindArtifact), Target: file.ID}})
+	if err != nil || len(refs) != 1 || refs[0].Anchor != "1" {
+		t.Fatalf("prepare: %+v %v", refs, err)
+	}
+	refs = service.Pin(t.Context(), scope, refs)
+	seedArtifactContractRows(t, hn, &conversationschema.ConversationMessage{
+		ID: "prompt", SessionID: scope.SessionID, Role: message.ConversationMessageRoleUser, References: refs,
+	})
+	latest, err := hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader("latest version"))
+	if err != nil || latest.ID != file.ID || latest.Revision != 2 {
+		t.Fatalf("updated file: %+v %v", latest, err)
+	}
+
+	ref := refs[0].ID
+	assertArtifactReferenceRead(t, f, ref, false)
+	path := "/mcp/sessions/" + scope.SessionID + "/references/" + ref + "?revision=2"
+	headers := map[string]string{"Authorization": "Bearer fixture-" + f.session.ChatID, "Range": "bytes=0-2"}
+	w := requestArtifactContract(hn, http.MethodGet, path, headers)
+	if w.Code != http.StatusPartialContent || w.Body.String() != "pin" || w.Header().Get("Content-Range") != "bytes 0-2/6" ||
+		w.Header().Get("Content-Length") != "3" || w.Header().Get("Content-Disposition") != "attachment; filename=note.txt" {
+		t.Fatalf("pinned download: %d %v %q", w.Code, w.Header(), w.Body)
+	}
+	assertDenied := func(status int) {
+		t.Helper()
+		w := requestArtifactContract(hn, http.MethodGet, path, headers)
+		if w.Code != status || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Range") != "" {
+			t.Fatalf("denied download: %d %v %q", w.Code, w.Header(), w.Body)
+		}
+	}
+	headers["Authorization"] = "Bearer wrong"
+	assertDenied(http.StatusUnauthorized)
+	headers["Authorization"] = "Bearer fixture-" + f.session.ChatID
+	hn.host.SetActiveSession(scope.SessionID, nil)
+	assertArtifactReferenceRead(t, f, ref, true)
+	assertDenied(http.StatusUnauthorized)
+	hn.host.SetActiveSession(scope.SessionID, caps)
+
+	const search = "/api/conversations/current/references/search?lane=artifact&q=note"
+	if w := hn.do(http.MethodGet, search, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), file.ID) {
+		t.Fatalf("missing candidate: %d %s", w.Code, w.Body)
+	}
+	if err := hn.db.Model(&conversationschema.Conversation{}).Where("id = ?", "source").Update("user_id", "other").Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := hn.do(http.MethodGet, search, nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), file.ID) {
+		t.Fatalf("hidden candidate: %d %s", w.Code, w.Body)
+	}
+	assertArtifactReferenceRead(t, f, ref, true)
+	assertDenied(http.StatusNotFound)
+}
+
+func assertArtifactReferenceRead(t *testing.T, f *conversationResourcesFixture, ref string, wantError bool) {
+	t.Helper()
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_reference","arguments":{"ref":%q}}}`, ref)
+	status, raw := f.host.ServeRPC(f.session.ID, "fixture-"+f.session.ChatID, []byte(body))
+	var response struct {
+		Result struct {
+			IsError bool
+			Content []struct{ Text string }
+		}
+	}
+	if status != http.StatusOK || json.Unmarshal(raw, &response) != nil || len(response.Result.Content) != 1 || response.Result.IsError != wantError {
+		t.Fatalf("read_reference: %d %s", status, raw)
+	}
+	text := response.Result.Content[0].Text
+	if wantError {
+		if strings.Contains(text, "pinned") || strings.Contains(text, "latest version") {
+			t.Fatalf("denied read leaked content: %s", text)
+		}
+		return
+	}
+	var page message.ConversationHistoryPage
+	if json.Unmarshal([]byte(text), &page) != nil || page.Ref != ref || page.HistoryVersion != "1" || page.Artifact == nil ||
+		page.Artifact.Revision != 1 || page.Artifact.Content != "pinned" {
+		t.Fatalf("read lost the original revision: %s", text)
 	}
 }

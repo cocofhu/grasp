@@ -5,18 +5,18 @@ import (
 	"errors"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
 // New builds the service.
-func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
+func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, usage usageinput.Reporter) *Service {
 	db := stores.DB
-	s := newSandboxState(db, mgr, skills, opts, ledger)
+	s := newSandboxState(db, mgr, skills, opts, usage)
 	s.SetCodexLogins(nil)
 	s.sessions, s.policy = stores.Sessions, stores.Capacity
 	s.admission = sandboxops.NewAdmission(db, s.policy, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
@@ -45,7 +45,6 @@ func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	s.resumeGuest = (sandboxops.Resumer{Gateway: s.Manager}).EnsureRunningLocked
 	if host != nil {
-		host.AddScopeSource(sandboxops.SessionScopeSource(stores, skills))
 		s.tools = host
 	}
 	return s

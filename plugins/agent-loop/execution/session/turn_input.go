@@ -102,7 +102,7 @@ func (c *conversationChat) executeContextCommand(ctx context.Context, turn *conv
 		return err
 	}
 	return c.svc.WriteContextChange(ctx, c.id, conversationapi.ContextChange{
-		TurnID: turn.ID, Claim: turn.Claim, Text: turn.Text,
+		Admitted: turn.ClientMessageID != "", TurnID: turn.ID, Claim: turn.Claim, Text: turn.Text,
 		Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,
 	}, started)
 }

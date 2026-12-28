@@ -15,9 +15,9 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // steerChat is a gateChat whose running turn answers steers with status. A
@@ -51,6 +51,11 @@ func startSteerConversation(t *testing.T, chat conversationChatter) (*Service, s
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	conversation, _, _, _ := newConversationFixture(t, port, 3)
+	return startSteerOn(t, conversation, chat)
+}
+
+func startSteerOn(t *testing.T, conversation *Service, chat conversationChatter) (*Service, string) {
+	t.Helper()
 	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +215,7 @@ func TestConversationStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-chat.started
-	if err := conversation.Cancel(id, "alice"); err != nil {
+	if err := cancelFixtureTurn(t, conversation, id, "alice", fixtureTurnID(t, conversation, id)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "session idle", func() bool { return conversation.lookup(id).sess.Ready() })

@@ -21,7 +21,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 
 - `api` provides credential inputs and redacted views, projections for model resolution, and Codex renewal records. The runtime resolution port decrypts the selected value internally.
 - `api/device` provides service interfaces, results, session states, and errors for both device authorization flows.
-- Application orchestration schedules Codex login renewal. Credential provides reads and compare-and-swap writes. Successful renewal triggers sandbox refresh and notification.
+- [Codex login renewal](../codexlogin/MODULE.md) runs in Agent. Credential provides reads and compare-and-swap writes. Successful renewal notifies running instances.
 
 ## Allowed dependencies
 

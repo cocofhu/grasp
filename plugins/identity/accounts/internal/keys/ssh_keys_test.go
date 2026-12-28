@@ -18,7 +18,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
-	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -52,9 +51,9 @@ func rsaLine(t *testing.T, bits int) string {
 	return string(ssh.MarshalAuthorizedKey(key))
 }
 
-func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *config.Config) {
+func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *api.SSHPolicy) {
 	t.Helper()
-	cfg := &config.Config{}
+	cfg := &api.SSHPolicy{}
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
@@ -64,12 +63,12 @@ func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *config.Config) {
 	})
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "root-admin", "fixture-password", true)
-	return NewSSHKeyService(db, func() *config.Config { return cfg }), cfg
+	return NewSSHKeyService(db), cfg
 }
 
 func TestSSHKeyAddListDelete(t *testing.T) {
 	ctx := context.Background()
-	s, _ := newSSHKeyFixture(t)
+	s, cfg := newSSHKeyFixture(t)
 	key, line := ed25519Line(t, "alice@laptop")
 	row, err := s.Add(ctx, "alice", "", "  "+line+"\n")
 	if err != nil {
@@ -112,7 +111,7 @@ func TestSSHKeyAddListDelete(t *testing.T) {
 	if len(revoked) != 1 || revoked[0] != row.Fingerprint {
 		t.Fatalf("revoke hook = %v", revoked)
 	}
-	if _, err := authorizeTestKey(ctx, s, key); err == nil {
+	if _, err := authorizeTestKey(ctx, s, cfg, key); err == nil {
 		t.Fatal("deleted key still authorized")
 	}
 }
@@ -142,8 +141,8 @@ func TestSSHKeyValidation(t *testing.T) {
 	}
 }
 
-func authorizeTestKey(ctx context.Context, s *SSHKeyService, key ssh.PublicKey) (api.SSHIdentity, error) {
-	return s.AuthorizeSSHKey(ctx, ssh.FingerprintSHA256(key), sshkey.Canonical(key))
+func authorizeTestKey(ctx context.Context, s *SSHKeyService, cfg *api.SSHPolicy, key ssh.PublicKey) (api.SSHIdentity, error) {
+	return s.AuthorizeSSHKey(ctx, ssh.FingerprintSHA256(key), sshkey.Canonical(key), cfg)
 }
 
 func newCertSigner(t *testing.T) ssh.PublicKey {
@@ -188,7 +187,7 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	if _, err := s.Add(ctx, "alice", "laptop", line); err != nil {
 		t.Fatal(err)
 	}
-	who, err := authorizeTestKey(ctx, s, key)
+	who, err := authorizeTestKey(ctx, s, cfg, key)
 	if err != nil || who.Username != "alice" || who.Fingerprint != ssh.FingerprintSHA256(key) {
 		t.Fatalf("authorize = %+v %v", who, err)
 	}
@@ -203,30 +202,30 @@ func TestSSHKeyAuthorize(t *testing.T) {
 		t.Fatal("last used time wrong")
 	}
 	now = now.Add(10 * time.Second)
-	_, _ = authorizeTestKey(ctx, s, key)
+	_, _ = authorizeTestKey(ctx, s, cfg, key)
 	if !lastUsed().Equal(now.Add(-10 * time.Second)) {
 		t.Fatal("last used rewritten within the throttle window")
 	}
 	now = now.Add(time.Minute)
-	_, _ = authorizeTestKey(ctx, s, key)
+	_, _ = authorizeTestKey(ctx, s, cfg, key)
 	if !lastUsed().Equal(now) {
 		t.Fatal("last used not refreshed after the window")
 	}
 
 	other, _ := ed25519Line(t, "")
-	if _, err := authorizeTestKey(ctx, s, other); err == nil {
+	if _, err := authorizeTestKey(ctx, s, cfg, other); err == nil {
 		t.Fatal("unregistered key authorized")
 	}
 
 	cfg.AdminsOnly = true
-	if _, err := authorizeTestKey(ctx, s, key); err == nil {
+	if _, err := authorizeTestKey(ctx, s, cfg, key); err == nil {
 		t.Fatal("admins_only let a regular user in")
 	}
 	adminKey, adminLine := ed25519Line(t, "")
 	if _, err := s.Add(ctx, "root-admin", "", adminLine); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authorizeTestKey(ctx, s, adminKey); err != nil {
+	if _, err := authorizeTestKey(ctx, s, cfg, adminKey); err != nil {
 		t.Fatalf("admin rejected: %v", err)
 	}
 	cfg.AdminsOnly = false
@@ -234,11 +233,10 @@ func TestSSHKeyAuthorize(t *testing.T) {
 	if err := s.db.For(context.Background()).Model(&store.Account{}).Where("username = ?", "alice").Update("disabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authorizeTestKey(ctx, s, key); err == nil {
+	if _, err := authorizeTestKey(ctx, s, cfg, key); err == nil {
 		t.Fatal("key of a removed account authorized")
 	}
-	nilCfg := NewSSHKeyService(s.db.For(context.Background()), nil)
-	if _, err := authorizeTestKey(ctx, nilCfg, adminKey); err == nil {
+	if _, err := authorizeTestKey(ctx, s, nil, adminKey); err == nil {
 		t.Fatal("no config must authorize nobody")
 	}
 }

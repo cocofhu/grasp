@@ -2,12 +2,12 @@
 
 [MCP](plugin.yaml) 为所有构建配置提供工具发现、会话授权和调用入口。业务插件提供工具描述与实现，MCP 负责将调用交给当前会话有权使用的工具。
 
-[Register](plugin.go) 在节点装配时创建 MCP 宿主。项目扩展注册后，`Connect` 直接绑定 Agent Loop 的 `SessionSource`。会话授权在工具调用时重新读取，缺少来源或重复绑定均使启动失败。`Inputs.Audit` 通过 `identity.audit` 接收审计记录接口，`Inputs.PreviewExpose` 通过 `preview-expose.selector` 接收预览策略。`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
+[Register](plugin.go) 在节点装配时创建 MCP 宿主。项目扩展注册后，`Connect` 直接绑定 Agent Loop 的 `SessionSource`。会话授权在工具调用时重新读取，缺少来源或重复绑定均使启动失败。`Inputs.Audit` 通过 `identity.audit` 接收审计记录接口。`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
 
 ## 一个工具如何进入列表
 
 1. 提供方在自己的 `plugin.yaml` 中声明工具名、分组与预设，在 `tools.Bind` 返回对应实现。可参考[会话工具](../conversation/tools/tools.go)。
-2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象，项目插件注册后再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。[Artifact 工具](../artifact/tools/tools.go)通过宿主按会话取得已绑定的存储、交付和预览能力。
+2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象。项目插件注册后，[生成的装配代码](../../cmd/grasp/plugins_gen.go) 通过 `Host.ToolInputs()` 取得当前产品的输入结构，填入各提供方的依赖，再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。[Preview 工具](../preview/tools/tools.go) 通过 `preview.set-preview` 接收应用登记操作。[Artifact 工具](../artifact/tools/tools.go) 直接接收插件提供的存储和交付服务。
 3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由插件在节点启动和关闭时管理。
 
 工具处理函数接收请求的 `context.Context` 和 `tool.Invocation`。取消请求会中止提交前的工作。交接一旦写入持久队列，就由任务生命周期接管。调用方丢失响应时，应使用原来的 `requestId` 和参数重试。
@@ -19,6 +19,8 @@
 ## 传输契约和提示
 
 [OpenAPI](openapi/paths/mcp.yaml) 描述会话级 MCP 入口，相关请求与响应结构在 [components](openapi/components/)。工具名、参数和授权由工具注册流程决定。新增工具时先检查所属插件的清单及实现，只有传输协议发生变化时才需要调整 MCP 的 HTTP 契约。
+
+[Runner 入口](../http/router/runner.go)只接受按轮授权的工具列表、调用和已授权的引用下载。Chat 配置只保存本地 stdio 命令。Server 从与摘要匹配的轮次授权取得会话，校验 URL、Chat 和 Worker 代次后，取当前授权与入口允许工具的交集。这里开放本会话历史、产物、引用和单独授权的只读交接目标查找。后者仅限普通会话轮次。交互、控制和 Chat 流量仍走本池 Gateway，诊断授权不能用于此入口。
 
 MCP 没有独立页面。面向调用方的服务端提示在 [messages](messages/)，浏览器授权界面显示的工具名称和说明由各工具提供者在自己的 `locales/` 中维护。
 

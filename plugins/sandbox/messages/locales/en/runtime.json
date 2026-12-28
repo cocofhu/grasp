@@ -4,7 +4,6 @@
   "auth_missing_kimi": "A Kimi Code subscription API key is required: set {{.Key}} in the installation credentials",
   "auth_missing_opencode": "Authentication is not configured. Set {{.Key}} in the installation credentials. You can also add opencode.json or settings.json to the installation's shared Agent directory or this Agent's working directory.",
   "codex_login_missing": "Codex is not signed in. Sign in to ChatGPT with a device code in the installation credentials, or paste the login file (~/.codex/auth.json on your machine).",
-  "codex_login_rejected_detail": "{{.Login}}: {{.Detail}}",
   "kimi_region_unknown": "Unknown Kimi Code service site",
   "repo_credential_unusable": "The credential of repository \"{{.Repo}}\" cannot be used: {{.Detail}}"
 }

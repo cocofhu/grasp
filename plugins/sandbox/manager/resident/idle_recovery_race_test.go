@@ -201,7 +201,7 @@ func TestLateIDECleanupUsesTheSameDeadlineOnBothControllers(t *testing.T) {
 	expireModelIdle(t, local, id)
 	// Use a long renewal period so the test can advance the stored deadline
 	// without racing a heartbeat. The cleanup still uses the real lease owner.
-	release, err := local.holdExternalSession(t.Context(), id, nil, time.Hour)
+	release, err := local.holdExternalSession(t.Context(), id, sandboxrecords.NewRecords(f.db), nil, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

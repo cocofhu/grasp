@@ -9,6 +9,7 @@ import type { Artifact } from '@/plugins/api/shared/types'
 
 vi.mock('../api/api', () => ({
   api: {
+    sessionArtifactUrl: (session: string, id: string, revision: number) => `/conversations/${session}/artifacts/${id}/versions/${revision}/download`,
     artifactDownloadUrl: (id: string) => `http://test/api/artifacts/${id}/download`,
   },
 }))
@@ -91,6 +92,45 @@ describe('useTestScreenshotLoad', () => {
     await flush()
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith('http://test/api/artifacts/new/download', { credentials: 'include' })
+  })
+
+  it('drops revoked or ambiguous session images and ignores late blobs even while running', async () => {
+    const shots = ref([{ artifact: 'shot.png' }])
+    const image = { ...artifact('shot.png', 'a'), revision: 1, shared: true }
+    const images = ref<Artifact[]>([image])
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const { states } = useTestScreenshotLoad(shots, images, ref('running'), ref('B'))
+    await flush()
+    expect(fetch).toHaveBeenCalledWith('/conversations/B/artifacts/a/versions/1/download', { credentials: 'include' })
+    const first = states.value[0]
+    if (first?.status !== 'success') throw new Error('Missing screenshot')
+    images.value = [{ ...image, shared: false, referenced: true, ref: 'ref-1' }]
+    await flush()
+    expect(states.value[0]).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    images.value = [image, { ...image, id: 'b' }]
+    await flush()
+    expect(revoke).toHaveBeenCalledWith(first.blobUrl)
+    expect(states.value[0]?.status).toBe('loading')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    let finish!: (response: Response) => void
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    images.value = [image]
+    await flush()
+    images.value = []
+    await flush()
+    finish(new Response('old'))
+    await flush()
+    expect(states.value[0]?.status).toBe('loading')
+    images.value = [image]
+    await flush()
+    expect(states.value[0]?.status).toBe('success')
+    images.value = [{ ...image, revision: 2 }]
+    await flush()
+    expect(fetch).toHaveBeenLastCalledWith('/conversations/B/artifacts/a/versions/2/download', { credentials: 'include' })
+    images.value = []
+    await flush()
+    expect(states.value[0]?.status).toBe('loading')
   })
 
   it('keeps loading (not error) when artifact is missing in non-terminal run', async () => {

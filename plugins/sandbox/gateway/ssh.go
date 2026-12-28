@@ -15,108 +15,70 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// SSH uses a local adapter to the current Runtime SSH stream. The manager
-// injects one shared public key through the
-// SSH_KEY env at create time and authenticates with the matching private key.
-// When that key is refused, the dial retries with that sandbox's own token.
-
-// pinnedHostKey is the host key last accepted for one SSH address, plus the
-// sandbox that presented it. A later sandbox published on the same address
-// replaces the pin; the same sandbox must keep presenting this key.
-type pinnedHostKey struct {
-	sandboxID string
-	key       ssh.PublicKey
+// A pool-qualified sandbox ID and launch binding survive Gateway handoff.
+// A recreated guest can have a new host key, even with the same native ID.
+type sshHost struct {
+	id, binding string
 }
 
-// hostKeyCache stores TOFU host keys keyed by "host:port" for ephemeral sandboxes.
 type hostKeyCache struct {
 	mu   sync.Mutex
-	keys map[string]pinnedHostKey
+	keys map[sshHost]ssh.PublicKey
 }
 
 func newHostKeyCache() *hostKeyCache {
-	return &hostKeyCache{keys: make(map[string]pinnedHostKey)}
+	return &hostKeyCache{keys: make(map[sshHost]ssh.PublicKey)}
 }
 
-// accept trusts key for addr. The first key is pinned to sandboxID. A different
-// sandbox publishing the same address replaces the pin. The same sandbox (or a
-// dial with no sandbox id) must present the pinned key.
-func (c *hostKeyCache) accept(addr, sandboxID string, key ssh.PublicKey) error {
+func (c *hostKeyCache) accept(host sshHost, key ssh.PublicKey) error {
 	if key == nil {
-		return fmt.Errorf("ssh: empty host key from %s", addr)
-	}
-	if c == nil {
-		return fmt.Errorf("ssh: host key cache not configured")
+		return fmt.Errorf("ssh: empty host key from %s", host.id)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.keys == nil {
-		c.keys = make(map[string]pinnedHostKey)
+	if prev := c.keys[host]; prev != nil {
+		return ssh.FixedHostKey(prev)("", nil, key)
 	}
-	prev, ok := c.keys[addr]
-	if !ok || (sandboxID != "" && prev.sandboxID != "" && prev.sandboxID != sandboxID) {
-		c.keys[addr] = pinnedHostKey{sandboxID: sandboxID, key: key}
-		return nil
-	}
-	if !bytes.Equal(prev.key.Marshal(), key.Marshal()) {
-		return ssh.FixedHostKey(prev.key)("", nil, key)
-	}
-	if prev.sandboxID == "" && sandboxID != "" {
-		prev.sandboxID = sandboxID
-		c.keys[addr] = prev
-	}
+	c.keys[host] = key
 	return nil
 }
 
-// forget drops every pin recorded for sandboxID. The next sandbox published on
-// that address can trust its own host key.
 func (c *hostKeyCache) forget(sandboxID string) {
 	if c == nil || sandboxID == "" {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for addr, pinned := range c.keys {
-		if pinned.sandboxID == sandboxID {
-			delete(c.keys, addr)
+	for host := range c.keys {
+		if host.id == sandboxID {
+			delete(c.keys, host)
 		}
 	}
 }
 
-// sshCreds is the SSH connection material for one sandbox: its reachable
-// host:port, the shared signer, and that sandbox's token as a password.
+// Each authentication attempt needs a fresh stream to the same guest.
 type sshCreds struct {
-	executor  CommandExecutor
-	host      string
-	port      int
-	signer    ssh.Signer
-	authKey   string // authorized_keys line for the current signer
-	password  string // this sandbox's token; empty skips password auth
-	user      string
-	sandboxID string // gateway sandbox id; empty keeps the pin strict
-	hostKeys  *hostKeyCache
-	forward   *SSHForward
+	executor CommandExecutor
+	open     func(context.Context) (net.Conn, error)
+	host     sshHost
+	signer   ssh.Signer
+	authKey  string // authorized_keys line for the current signer
+	password string // this sandbox's token; empty skips password auth
+	user     string
+	hostKeys *hostKeyCache
+	forward  *SSHForward
 }
 
-// CommandExecutor runs a rendered guest command at the given endpoint.
+// CommandExecutor runs a rendered guest command for an injected executor.
 // Nil uses the manager's SSH transport. Credentials remain private to SSH.
-type CommandExecutor func(ctx context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error)
+type CommandExecutor func(ctx context.Context, command string, stdin io.Reader) ([]byte, error)
 
-func (c sshCreds) addrKey() string {
-	return fmt.Sprintf("%s:%d", c.host, c.port)
-}
-
-// hostKeyCallback implements TOFU: the first handshake records the key. A
-// different sandbox on the same address replaces it. The same sandbox is held
-// to the recorded key.
 func (c sshCreds) hostKeyCallback() ssh.HostKeyCallback {
-	if c.hostKeys == nil {
-		return nil
-	}
-	addr := c.addrKey()
-	sandboxID := c.sandboxID
 	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		return c.hostKeys.accept(addr, sandboxID, key)
+		if c.hostKeys == nil {
+			return fmt.Errorf("ssh: host key cache not configured")
+		}
+		return c.hostKeys.accept(c.host, key)
 	}
 }
 
@@ -132,18 +94,10 @@ func (c sshCreds) clientConfig() *ssh.ClientConfig {
 	if c.password != "" {
 		auths = append(auths, ssh.Password(c.password))
 	}
-	cb := c.hostKeyCallback()
-	if cb == nil {
-		// No shared cache (should not happen in production): refuse rather than
-		// fall back to InsecureIgnoreHostKey.
-		cb = func(_ string, _ net.Addr, _ ssh.PublicKey) error {
-			return fmt.Errorf("ssh: host key cache not configured")
-		}
-	}
 	return &ssh.ClientConfig{
 		User:            user,
 		Auth:            auths,
-		HostKeyCallback: cb,
+		HostKeyCallback: c.hostKeyCallback(),
 		Timeout:         15 * time.Second,
 	}
 }
@@ -201,9 +155,6 @@ func sshAuthFailed(err error) bool {
 // password and the current public key is appended to authorized_keys.
 // Callers must Close the client. A failed append does not close it.
 func (c sshCreds) dial(ctx context.Context) (*ssh.Client, error) {
-	if c.host == "" || c.port == 0 {
-		return nil, fmt.Errorf("ssh: sandbox has no reachable ssh endpoint")
-	}
 	if c.signer != nil {
 		keyOnly := c
 		keyOnly.password = ""
@@ -230,7 +181,7 @@ func (c sshCreds) dial(ctx context.Context) (*ssh.Client, error) {
 	}
 	if strings.TrimSpace(c.authKey) != "" {
 		if herr := c.authorizeCurrentKey(ctx, cli); herr != nil {
-			log.Warn().Str("addr", c.addrKey()).Msg("ssh authorized_keys update failed; session kept")
+			log.Warn().Str("id", c.host.id).Msg("ssh authorized_keys update failed; session kept")
 		}
 	}
 	return cli, nil
@@ -239,9 +190,13 @@ func (c sshCreds) dial(ctx context.Context) (*ssh.Client, error) {
 // dialOnce opens one SSH connection with whatever auth methods clientConfig
 // currently includes. Callers must Close the client.
 func (c sshCreds) dialOnce(ctx context.Context) (*ssh.Client, error) {
-	addr := fmt.Sprintf("%s:%d", c.host, c.port)
-	d := net.Dialer{Timeout: 15 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	if c.open == nil {
+		return nil, fmt.Errorf("ssh: sandbox has no service stream")
+	}
+	addr := c.host.id
+	dial, cancel := context.WithTimeout(ctx, 15*time.Second)
+	conn, err := c.open(dial)
+	cancel()
 	if err != nil {
 		return nil, fmt.Errorf("ssh dial %s: %w", addr, err)
 	}
@@ -371,7 +326,7 @@ func (c sshCreds) run(ctx context.Context, timeout time.Duration, cmd safeCmd) (
 		return nil, err
 	}
 	if c.executor != nil {
-		return c.executor(ctx, c.host, c.port, command, nil)
+		return c.executor(ctx, command, nil)
 	}
 	cli, err := c.dial(ctx)
 	if err != nil {
@@ -424,7 +379,7 @@ func (c sshCreds) runInputOnClient(ctx context.Context, timeout time.Duration, c
 		return nil, err
 	}
 	if c.executor != nil {
-		return c.executor(ctx, c.host, c.port, command, r)
+		return c.executor(ctx, command, r)
 	}
 	if cli == nil {
 		cli, err = c.dial(ctx)
@@ -520,12 +475,15 @@ func (s *Sandbox) DialSSH(ctx context.Context) (*SSHForward, error) {
 }
 
 // openTerminal starts an interactive login shell with a PTY over SSH.
-// Non-empty argv is validated via newSafeCmd before Session.Start.
-func (c sshCreds) openTerminal(ctx context.Context, argv []string) (*SSHTerminal, error) {
+func (c sshCreds) openTerminal(ctx context.Context) (*SSHTerminal, error) {
 	cli, err := c.dial(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// The SSH handshake is complete, but PTY or shell negotiation can
+	// still block until the browser cancels or the launch retires.
+	stop := context.AfterFunc(ctx, func() { _ = cli.Close() })
+	defer stop()
 	sess, err := cli.NewSession()
 	if err != nil {
 		_ = cli.Close()
@@ -551,26 +509,13 @@ func (c sshCreds) openTerminal(ctx context.Context, argv []string) (*SSHTerminal
 	}
 	sess.Stderr = nil // merged into the PTY stdout
 	t := &SSHTerminal{client: cli, sess: sess, stdin: stdin, stdout: stdout}
-	if len(argv) > 0 {
-		cmd, err := newSafeCmd(argv...)
-		if err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-		command, err := cmd.render()
-		if err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-		if err := sess.Start(command); err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-	} else {
-		if err := sess.Shell(); err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
+	if err := sess.Shell(); err != nil {
+		_ = t.Close()
+		return nil, fmt.Errorf("start shell: %w", err)
+	}
+	if !stop() {
+		_ = t.Close()
+		return nil, ctx.Err()
 	}
 	return t, nil
 }

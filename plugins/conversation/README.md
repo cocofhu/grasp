@@ -2,7 +2,7 @@
 
 [Conversation](plugin.yaml) 保存会话记录、消息、轮次请求和回执。所有构建配置都包含它。用户在发送后断线时，服务可以按原请求 ID 查询接收结果，执行节点也可据持久化状态恢复待处理任务。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、报表和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 
@@ -12,15 +12,23 @@
 2. [队列](queue/MODULE.md) 维护请求回执、执行租约与事件游标。[Agent Loop](../agent-loop/README.md) 取得执行权后才向运行中的 Agent 派发任务。
 3. [记录模块](records/MODULE.md) 负责消息和历史数据。[通知模块](notification/MODULE.md) 负责用户通知，和节点之间的队列唤醒分开处理。
 
+普通聊天提交在用户消息、队列条目和回执同事务提交后返回 HTTP 202。同一业务域和会话内，使用原客户端消息号和相同内容重发会返回原消息 ID。等待期间只有队列展示输入，消息历史、引用和 Agent 上下文要到轮次开始才可见。撤销后保留回执，重发不会恢复已撤销的轮次。
+
+普通页和嵌入页共用[聊天订阅](web/lib/conversation/useConversationChat.ts)和[消息合并规则](web/lib/conversation/conversationMessageSync.ts)。发送时用 `clientMessageId` 关联回执，再用 `userMsgId` 对齐队列和历史。重新订阅当前会话时，`streamId` 和 `after` 指向已处理的会话事件。快照中的 `turnSeq` 是服务端进度，页面只在合入当前消息的连续增量后推进自己的轮次位置。Server 换代时保留这个位置和前文，遇到缺口就从已处理的位置重新订阅。刷新后的新页面从头接收活动轮次。带轮次 ID 的成功终态可替换临时回复，中途交付的附件无法单独证明回复已经完成。
+
+实时连接断开后，页面核对当前会话详情，在进度变化、回执待确认或重新连接时补读历史。已受理的请求不会因重连自动重发。离开会话会取消该页的订阅和定时检查。
+
 ## 可选依赖与工具
 
-队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
+队列通过 [Wakeups](queue/wake.go) 接收通知，通过 [DeltaStore](queue/deltas.go) 的 `queue.deltas` 能力按会话、轮次和原序号读取或暂存增量。SQL 事件日志仅记录这些增量的引用。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
 
-[tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享提问与表单的数据类型，工具只负责解析和校验输入，记录模块负责存储。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
+[tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。[提问与表单](tools/interaction.go) 校验字段、分配缺失的 ID，再通过 `Inputs.StoreInteraction` 将整批内容交给 [Agent Loop](../agent-loop/execution/session/turn_events.go)。写入前复核平台凭据、当前轮次和执行权。同一轮的问题与表单保存在同一条助手回复中。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享数据类型。
+
+`Inputs.GetHistory` 接收 [Agent Loop 的历史处理函数](../agent-loop/history/tool.go)。`get_history` 和 `read_reference` 共用[工具参数解析](api/historyargs/parse.go)和[分页默认值](records/api/message/history_request.go)，会话范围由调用凭据和已保存的引用决定。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
 
 ## 从页面追到请求
 
-[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知、用量和聊天、图片、演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知、用量的接口定义在 [OpenAPI](openapi/paths/)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
+[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知和用量页。选中 [Page Harness](../page-harness/README.md) 时还会登记聊天、图片和演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知和平台状态的接口定义在 [OpenAPI](openapi/paths/)，用量统计与定价见 [Usage](../usage/README.md)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
 
 [web/contracts](web/contracts/) 提供会话状态、引用输入和预览通信接口。插件通过 `conversation.panel` 提供会话侧栏插槽。[面板注册表](web/lib/chat/conversationPanelRegistry.ts) 按产品选择解析面板，[工具栏注册表](web/contracts/conversationToolbarRegistry.ts) 接收扩展按钮。新增面板或工具栏按钮时，在提供方的 `web/plugin.ts` 登记，避免会话直接导入可选插件的组件。
 

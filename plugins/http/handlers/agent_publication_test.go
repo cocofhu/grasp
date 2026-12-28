@@ -28,7 +28,10 @@ func TestFailedUpdatePreservesAgent(t *testing.T) {
 func TestCreateAgentOnce(t *testing.T) {
 	a, b := newHarness(t), newHarness(t)
 	root := t.TempDir()
-	a.h.Agents, b.h.Agents = agentcatalogtest.New(root), agentcatalogtest.New(root)
+	for _, hn := range []*harness{a, b} {
+		hn.routes.Agent.Catalog = agentcatalogtest.New(root)
+		hn.r = hn.routes.Router(hn.h, nil)
+	}
 	start := make(chan struct{})
 	type result struct {
 		status int

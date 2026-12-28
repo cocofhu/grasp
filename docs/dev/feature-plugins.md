@@ -50,17 +50,20 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | --- | --- |
 | [storage](../../plugins/storage/README.md) | 数据库连接池、初始化、消息负载、附件和恢复点 |
 | [code-hosting](../../plugins/code-hosting/README.md) | GitHub 和 GitLab 仓库地址、凭据范围及 GitHub API 地址 |
-| [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计、用量和分享 |
+| [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计和分享 |
+| [usage](../../plugins/usage/README.md) | Token 用量账本、报告恢复、统计、明细和计价 |
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
+| [ssh-gateway](../../plugins/ssh-gateway/README.md) | SSH 监听、接入验证、状态接口和本地 IDE 入口 |
 | [conversation](../../plugins/conversation/README.md) | 会话、消息、队列、租约、回执和事件 |
 | [redis](../../plugins/redis/README.md) | 可选的跨节点通知与轮询 |
-| [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接、预览与浏览器 |
+| [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接与会话分配查询 |
+| [preview](../../plugins/preview/README.md) | 应用预览登记、地址策略和问题反馈 |
+| [desktop-browser](../../plugins/desktop-browser/README.md) | 沙箱桌面、音频、控制和剪贴板 |
 | [artifact](../../plugins/artifact/README.md) | 产物版本、文件交付和读写接口 |
 | [reference](../../plugins/reference/README.md) | 引用搜索、来源注册和前端组件 |
 | [workspace-changes](../../plugins/workspace-changes/README.md) | 改动捕获、快照查询和归档回收 |
-| [preview-expose](../../plugins/preview-expose/README.md) | Runner 预览域名策略及 HTTP 和 MCP 共用的地址选择器 |
 | [page-harness](../../plugins/page-harness/README.md) | HTML 预览中的元素选取、聊天抽屉和同源脚本 |
 | [http](../../plugins/http/README.md) | HTTP 路由、中间件与 WebSocket |
 | [mcp](../../plugins/mcp/README.md) | 会话授权、工具发现与调用 |
@@ -72,16 +75,25 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 17 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 16 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 16 | 15 | 有 | 会话、产物 | 有 | 无 |
-| minimal | 12 | 6 | 无 | 无 | 无 | 无 |
+| full | 20 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 19 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 19 | 15 | 有 | 会话、产物 | 有 | 无 |
+| minimal | 13 | 6 | 无 | 无 | 无 | 无 |
 
-四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
+`full`、`development` 和 `headless` 选择 Desktop Browser 和 SSH Gateway。`minimal` 和[仅移除 SSH 网关的测试清单](../../cmd/gen-plugins/testdata/without-ssh-gateway.yaml)保留账户公钥管理、内置终端和浏览器 IDE，移除 SSH 监听器、配置、状态路由、OpenAPI 操作及配套页面组件。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
+
+四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../internal/buildmanifest/manifest.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才装配 Page Harness 的 `embed` 部分，挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。新库随该部分创建 `embed_tickets` 和 `embed_sessions` 两张表。单独选中 Page Harness 时，取点只在预览页显示元素路径。
+
+| 构建清单 | Web | Page Harness | 嵌入操作数 | 应用代理 | `GET /preview-pick.js` |
+| --- | --- | --- | ---: | --- | --- |
+| `full` | 有 | 有 | 21 | 有 | 200 |
+| `without-page-harness` | 有 | 无 | 0 | 有 | 404 |
+| `headless`、`minimal` | 无 | 有 | 0 | 有 | 200 |
+| `core-only` | 无 | 无 | 0 | 有 | 404 |
 
 [诊断命令](../../cmd/doctor/main.go) 和服务端使用同一份构建选择。`doctor --run-demo` 始终验证沙箱创建和清理。构建未选择 Artifact 时会打印跳过隔离检查的原因，选中后诊断端点返回 404 会导致检查失败。
 
-[产品契约](../../cmd/gen-plugins/product.go) 在检查全部挂载后，按产品能力生成路由清单和 OpenAPI。禁用 Web 时省略嵌入页面、票据及嵌入接口。禁用 Web 的产品仍主动拒绝旧嵌入请求。引用下载仅在选中产物来源后挂载，未选择 GitHub 来源时搜索契约省略对应筛选参数。
+[生成器](../../cmd/gen-plugins/product.go) 先核对各插件的路由声明，再用同一条件裁剪产品路由清单和 OpenAPI。完整的[嵌入操作清单](../../cmd/gen-plugins/product_test.go) 包含两个产物操作和一个引用搜索操作，分别要求选中 Artifact 和 Reference。引用下载仅在选中产物来源后挂载，未选择 GitHub 来源时搜索契约省略对应筛选参数。
 
 四个产品都使用 Code Hosting 的仓库凭据规则。只有 `full` 和 `headless` 选择了 `parts.reference` 中的 `github`，可以在会话里引用 GitHub 条目。
 
@@ -102,12 +114,16 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
 
-要验证只含 Core 的服务端，在独立的 Git 副本中复制 `profiles/minimal.yaml` 为 `profiles/core-check.yaml`，只从新文件的 `plugins` 列表中去掉 `page-harness`。按 [CI 配置](../../.github/workflows/ci.yml)准备带 `moto[server]` 的 Python 环境，用本地模拟的 S3 服务完成启动检查。在该副本的根目录运行以下命令，临时清单无需提交。
+[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 12 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
 ```bash
-git add -- profiles/core-check.yaml
-python3 scripts/build-profile.py core-check --output "$(mktemp -d)/product" --verify --smoke
+work="$(mktemp -d)"
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install 'moto[server]==5.2.7'
+PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output "$work/product" --verify --smoke
 ```
+
+构建会在私有副本中删除 `artifact`、`reference`、`workspace-changes`、`redis`、`web` 和 `page-harness` 目录，检查剩余目录和 `go list -deps ./cmd/grasp`。可在 `$work/product/profile.json` 和 `$work/product/packages.txt` 核对结果。冒烟测试从空库安装，用新会话登录，重复提交同一创建请求，确认两次返回同一 ID 且项目列表只有这一项，并检查 `/preview-pick.js` 返回 404。
 
 ## 依赖怎样进入二进制
 
@@ -119,7 +135,7 @@ python3 scripts/build-profile.py core-check --output "$(mktemp -d)/product" --ve
 
 [构建脚本](../../scripts/build-profile.py) 和镜像构建使用 `gen-plugins -schema-dir` 在私有目录暂存 SQLite、MySQL、PostgreSQL 的表定义。选择范围来自插件清单的 `tables` 和安装表 `grasp_bootstrap`。每张表按审核过的快照整块复制，缺少定义或重复声明会阻止构建。仓库保留三份完整快照。直接运行 `go build` 时仍使用仓库快照，启动时按注册的模型筛选并校验。
 
-路由顺序规范化后，生成器为 `f9aa97292` 的四份标准产品保留原安装标识。只有完整契约一致才会命中这些标识。此前的自定义构建只持久化了摘要，无法从中还原路由集合。重新构建前应比对新旧 `profile.json` 的 `ProductID`，不同标识仍会拒绝共用数据库。
+四种标准产品都包含必需的 Usage 插件，各自的 `ProductID` 已随插件清单更新。使用所选产品初始化空库。节点会拒绝共用其他产品标识的数据库，即使两者的表结构相同。
 
 | 清单项 | 用法 |
 | --- | --- |
@@ -151,7 +167,7 @@ python3 scripts/build-profile.py core-check --output "$(mktemp -d)/product" --ve
 
 在 `plugin.yaml` 启用 `server: true`。插件根目录的 `plugin.go` 必须同时声明 `Inputs`、`Outputs` 和顶层函数 `func Register(env registry.Env, in Inputs) (Outputs, error)`。两个结构体都由插件自己定义，没有相应字段时使用空结构体。插件内部对象由普通 Go 代码创建。
 
-[工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和一项输出。
+[工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和两项输出。
 
 ```go
 type Inputs struct {
@@ -163,6 +179,7 @@ type Inputs struct {
 
 type Outputs struct {
     Observers *capture.Hooks
+    Reader    changesapi.Reader
 }
 ```
 
@@ -186,15 +203,15 @@ type Outputs struct {
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。
 
-插件之间用 `Inputs` 和 `Outputs` 传参。项目启动时，[生成代码](../../cmd/grasp/plugins_gen.go) 把 Workspace Changes 的 `Observers` 直接交给 Agent Loop 与 HTTP。未选中时两个插件都得到 `nil`。业务调用方无需查询全局注册表。
+插件之间用 `Inputs` 和 `Outputs` 传参。项目启动时，[生成代码](../../cmd/grasp/plugins_gen.go) 把 Workspace Changes 的 `Observers` 交给 Agent Loop，把 `Reader` 和 `agent-loop.project` 交给[差异路由](../../plugins/workspace-changes/routes/routes.go)。未选中插件时，Agent Loop 收到的观察器为 `nil`，路由输入和挂载调用都不生成。
 
 ### 同一个入口在什么时候执行
 
 | 阶段 | 选择条件与完整产品的注册顺序 | 何时执行 |
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
-| 节点 | `server: true` 且未标记 `service` 或 `extension`。Preview Expose、MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。例如 Preview Expose 向 MCP 和 HTTP 提供同一地址选择器。 |
-| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
+| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、Preview、HTTP、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。MCP 和 HTTP 共同使用 Preview 提供的服务。 |
+| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes、Page Harness | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 
@@ -229,7 +246,7 @@ func Mount(g mount.Groups, in Inputs) {
 
 需要在全部构造完成后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。完整服务器会执行所有连接，独立项目装配也会执行已选项目扩展的连接并传递错误。独立装配使用节点替身，不启动节点服务。`grasp init` 只打开基础服务。`Connect` 必须用 `Outputs` 值接收器，指针接收器可替换已校验的字段，生成时会被拒绝。连接阶段只能把依赖交给已创建的服务，不应发布新的输出或发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
 
-[生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务和 SSH 状态确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
+[生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 
 [Agent Loop](../../plugins/agent-loop/project.go) 在 `Connect` 校验引用、交付与工作区观察器，再由 `Project.Open` 连接工作区、沙箱与会话。宿主依次恢复沙箱和会话索引，然后打开预览，最后对外提供服务。连接失败会中止启动，避免以部分装配的状态处理请求。
 
@@ -237,7 +254,7 @@ func Mount(g mount.Groups, in Inputs) {
 
 ### 配置从哪里来
 
-- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Preview Expose](../../plugins/preview-expose/plugin.go) 用启动快照生成策略，修改后重启生效。
+- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Preview](../../plugins/preview/plugin.go) 用启动快照生成预览地址策略，修改后重启生效。
 - 可裁剪插件可以在 `Register` 中设置默认值，再用 [`env.DecodeConfig`](../../kernel/registry/feature.go) 严格读取 `plugins.<插件名>`，最后检查业务约束。插件未入选时无需加载该段。示例见[工作区改动的清理间隔](../../plugins/workspace-changes/README.md)。
 - [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `cmd/grasp/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md`。
 
@@ -378,7 +395,7 @@ python3 scripts/build-profile.py web-without-artifact-with-reference --output /t
 
 ## 验证插件的加入与移除
 
-[产品构建工作流](../../.github/workflows/ci.yml)在已有四种产品之外，构建[保留 Web、去除 Page Harness 的测试组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。它还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
+[产品构建工作流](../../.github/workflows/ci.yml)在四种标准产品之外，独立构建并启动两种去掉 Page Harness 的测试组合。[只含 Core 的组合](../../cmd/gen-plugins/testdata/core-only.yaml)同时移除 Web，[保留 Web 的组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
 
 涉及插件、装配、协议或 Web 注册的变更还会在完整产品任务中运行[增删验证](../../cmd/gen-plugins/testdata/knowledge-example/verify.sh)。脚本从 Git 跟踪的文件复制一份独立工作区，安装 Knowledge，确认 HTTP 和 MCP 复用同一个数据库服务，构建页面，然后物理删除源码并核对产品清单、OpenAPI、SQLite 快照和 Web 产物。新增的文件需先纳入 Git 跟踪。
 

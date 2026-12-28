@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -14,9 +14,8 @@ type Sandbox interface {
 	SandboxCatalog
 	SandboxCommands
 	SandboxConnections
-	SandboxDesktop
+	mount.SandboxDesktop
 	SandboxLogs
-	SandboxWorkspace
 	SandboxActivity
 }
 
@@ -30,6 +29,8 @@ type SandboxCatalog interface {
 
 // SandboxCommands controls the lifetime and availability of sandbox guests.
 type SandboxCommands interface {
+	CreateDoctorSandbox(ctx context.Context) (string, error)
+	DestroyDoctorSandbox(ctx context.Context, name string) error
 	SetKeepAlive(ctx context.Context, id uint, on bool) error
 	Wake(ctx context.Context, id uint) error
 	CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error)
@@ -40,28 +41,14 @@ type SandboxCommands interface {
 
 // SandboxConnections opens and resolves sandbox data-plane connections.
 type SandboxConnections interface {
-	IDEUpstream(ctx context.Context, id uint) (string, error)
+	IDEUpstream(ctx context.Context, id uint, owner string) (gateway.IDEDialer, string, error)
 	Manager() *gateway.Manager
-	OpenTerminal(ctx context.Context, id uint) (*gateway.SSHTerminal, error)
-}
-
-// SandboxDesktop reads and updates a sandbox desktop.
-type SandboxDesktop interface {
-	CanWriteClipboard(ctx context.Context, row *sandboxapi.ConnectionRecord, owner string) bool
-	DesktopClipboardState(ctx context.Context, id uint, session *gateway.BridgeSession, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error)
-	DesktopStatus(ctx context.Context, id uint) (gateway.DesktopStatus, error)
-	SetDesktopClipboard(ctx context.Context, id uint, session *gateway.BridgeSession, text string) (gateway.DesktopClipboardState, error)
-	SetDesktopControl(ctx context.Context, id uint, holder string, client string) (gateway.DesktopStatus, error)
+	OpenTerminal(ctx context.Context, id uint, owner string) (*gateway.SSHTerminal, error)
 }
 
 // SandboxLogs reads live and archived sandbox logs.
 type SandboxLogs interface {
 	SandboxLogByID(ctx context.Context, id uint) (content string, live bool, err error)
-}
-
-// SandboxWorkspace identifies an authorized checkout without waking a sandbox.
-type SandboxWorkspace interface {
-	WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (changesapi.OpenCheckout, error)
 }
 
 // SandboxActivity records activity on a sandbox guest.

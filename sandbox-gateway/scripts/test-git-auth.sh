@@ -350,7 +350,7 @@ echo "OK: Agent catalog replaces explicit repository grants and GIT_REPOS stays 
 # Any failed clone (HTTPS included) must stop startup: a sandbox that reports
 # ready with a missing repository is worse than a failed node.
 CLONE_START=$(grep -n '^repo_name_from_url()' "$STARTUP" | head -1 | cut -d: -f1)
-CLONE_HELPERS_END=$(grep -n '^# --- 契约注入' "$STARTUP" | head -1 | cut -d: -f1)
+CLONE_HELPERS_END=$(grep -n '^# Run hooks only' "$STARTUP" | head -1 | cut -d: -f1)
 LOOP_START=$(grep -n '^# --- 克隆代码仓库' "$STARTUP" | head -1 | cut -d: -f1)
 LOOP_END=$(awk -v s="$LOOP_START" 'NR>s && /^fi$/ {print NR; exit}' "$STARTUP")
 {

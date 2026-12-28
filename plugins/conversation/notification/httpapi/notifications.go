@@ -26,18 +26,12 @@ const (
 
 var errUnavailable = apperr.New(http.StatusServiceUnavailable, conversationcodes.NotificationsUnavailable, "notifications unavailable", nil)
 
-// Config carries what the HTTP layer shares with the notification routes.
+// Config binds the selected notification service to the authenticated API.
 type Config struct {
-	// Service returns the notification service, or nil when it is unavailable.
-	Service func() notificationapi.Service
-	// Username returns the signed-in account; ok is false without a session.
-	Username func(*gin.Context) (string, bool)
-	// WriteError and WriteErrorStatus write errors in the API error format.
-	WriteError       func(*gin.Context, error)
-	WriteErrorStatus func(*gin.Context, int, error)
-	// AuthenticationRequired and InvalidBody are the shared API errors.
-	AuthenticationRequired error
-	InvalidBody            error
+	Service notificationapi.Service
+	// Username writes the authentication error when there is no signed-in account.
+	Username   func(*gin.Context) (string, bool)
+	WriteError func(*gin.Context, error)
 }
 
 // Register adds GET /notifications, POST /notifications/read and
@@ -59,25 +53,18 @@ type statusResponse struct {
 	Status string `json:"status"`
 }
 
-// start returns the service and the account, or writes the error.
-func (h handlers) start(c *gin.Context) (notificationapi.Service, string, bool) {
-	svc := h.Service()
-	if svc == nil {
+// start checks availability before asking for the signed-in account.
+func (h handlers) start(c *gin.Context) (string, bool) {
+	if h.Service == nil {
 		h.WriteError(c, errUnavailable)
-		return nil, "", false
+		return "", false
 	}
-	username, ok := h.Username(c)
-	username = strings.TrimSpace(username)
-	if !ok || username == "" {
-		h.WriteError(c, h.AuthenticationRequired)
-		return nil, "", false
-	}
-	return svc, username, true
+	return h.Username(c)
 }
 
 // list returns a paginated slice of chat inbox rows plus true totals.
 func (h handlers) list(c *gin.Context) {
-	svc, username, ok := h.start(c)
+	username, ok := h.start(c)
 	if !ok {
 		return
 	}
@@ -97,7 +84,7 @@ func (h handlers) list(c *gin.Context) {
 			pageSize = n
 		}
 	}
-	result, err := svc.ListPage(username, filter, page, pageSize)
+	result, err := h.Service.ListPage(username, filter, page, pageSize)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -124,18 +111,18 @@ func (h handlers) list(c *gin.Context) {
 
 // markRead inserts a read row for one sessionId.
 func (h handlers) markRead(c *gin.Context) {
-	svc, username, ok := h.start(c)
+	username, ok := h.start(c)
 	if !ok {
 		return
 	}
 	var body markReadBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		h.WriteError(c, h.InvalidBody)
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil))
 		return
 	}
-	if err := svc.MarkRead(username, body.SessionID); err != nil {
+	if err := h.Service.MarkRead(username, body.SessionID); err != nil {
 		if errors.Is(err, notificationapi.ErrSessionIDRequired) {
-			h.WriteErrorStatus(c, http.StatusBadRequest, err)
+			h.WriteError(c, apperr.Wrap(err, http.StatusBadRequest, conversationcodes.NotificationSessionRequired, notificationapi.ErrSessionIDRequired.Error(), nil))
 			return
 		}
 		h.fail(c, err)
@@ -147,11 +134,11 @@ func (h handlers) markRead(c *gin.Context) {
 // markAllRead marks every unread terminal run as read for the user. The
 // client sends no id list; the server scans the inbox itself.
 func (h handlers) markAllRead(c *gin.Context) {
-	svc, username, ok := h.start(c)
+	username, ok := h.start(c)
 	if !ok {
 		return
 	}
-	if err := svc.MarkAllRead(username); err != nil {
+	if err := h.Service.MarkAllRead(username); err != nil {
 		h.fail(c, err)
 		return
 	}
@@ -160,7 +147,7 @@ func (h handlers) markAllRead(c *gin.Context) {
 
 func (h handlers) fail(c *gin.Context, err error) {
 	if errors.Is(err, notificationapi.ErrUsernameRequired) {
-		h.WriteError(c, h.AuthenticationRequired)
+		h.WriteError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	h.WriteError(c, err)

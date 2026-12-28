@@ -56,18 +56,18 @@
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
-./start.sh dev -d
+./start.sh -d
 ```
 
-开发模式从当前源码构建。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Runner 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
+首次启动会从当前代码一起构建 Grasp、Gateway 和沙箱镜像。需要热更新时可用 `./start.sh dev -d`。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
 
 | | |
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API 健康检查 | <http://localhost:8080/api/health> |
-| Runner | `docker compose -f compose.release.yaml exec runner /usr/local/bin/sandbox-gateway -healthcheck` |
+| Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
-沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
+可运行 `./start.sh build` 预先构建镜像。使用已构建的发行版时，在 `.env` 中一起指定配套的 `GRASP_IMAGE`、`SANDBOX_GATEWAY_IMAGE` 和 `SANDBOX_IMAGE`，可用 `./start.sh pull` 提前拉取沙箱镜像。重启时保留 `.env` 和 `.localdata/`。
 
 > [!IMPORTANT]
 > 全新安装请使用空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
@@ -80,7 +80,7 @@ cd grasp
 
 ## 任务交接
 
-手动新建的会话从空白开始。MCP 提供两项独立授权。`workspace_create` 只准备工作区。`agent_handoff` 将明确写出的简短任务说明交给目标助手，目标会话自动执行。交接时同时新建工作区需要两项授权。点击通知即可查看新对话或停止任务。原会话保持可用，无需等待。系统不会自动传递聊天记录、附件、终端内容或执行结果。
+手动新建的会话从空白开始。单独授权 `list_handoff_targets` 后，助手能按标题和会话 ID 查找本人在项目中的其他可交接会话。授权 `agent_handoff` 后，助手可向其中一个会话投递明确的任务，也可按助手名新建会话。新建工作区另需 `workspace_create`，附带本会话创建的固定产物版本另需 `share_artifact`。点击通知即可查看目标对话或停止任务。原会话保持可用，无需等待。系统不会自动传递聊天记录、附件、终端内容或执行结果。
 
 ## 功能一览
 
@@ -90,7 +90,7 @@ cd grasp
 
 ## 系统架构
 
-网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Runner 负责分配与恢复环境，Runtime 回连服务端提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
+网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Gateway 负责分配与恢复环境，Runner 连接本池 Gateway提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
 
 [插件与目录结构](docs/dev/feature-plugins.md) · [单机与集群运行指南](deploy/README.md)
 
@@ -99,8 +99,8 @@ cd grasp
 | 方式 | 指南 |
 | --- | --- |
 | **Docker** | [Docker 部署指南](sandbox-gateway/deploy/docker/README.md)：生产 Compose 覆盖、鉴权、沙箱回连与备份 |
-| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Runner 和 Runtime 通过 WebSocket 回连 Grasp 入口 |
-| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Runner 状态，预览走 Grasp 路径代理，无需独立泛域名 |
+| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Server 调用内部 Gateway 服务，Runner 通过 WSS 连接本池 Gateway |
+| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Gateway 状态，预览走 Grasp 路径代理，无需独立泛域名 |
 
 <details>
 <summary><b>生产环境检查清单</b></summary>

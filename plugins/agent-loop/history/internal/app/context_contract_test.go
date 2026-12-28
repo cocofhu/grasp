@@ -9,7 +9,6 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
@@ -30,7 +29,7 @@ func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 		}
 	}
 
-	request := mcp.ConversationHistoryRequest{Language: i18n.EN, View: messageapi.ConversationHistoryViewSummary, Limit: 1}
+	request := messageapi.ConversationHistoryRequest{Language: i18n.EN, View: messageapi.ConversationHistoryViewSummary, Limit: 1}
 	first, err := history.ReadConversationHistory(t.Context(), scope.SessionID, request)
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "visible-2" || !first.HasMore || first.NextCursor == "" {
 		t.Fatalf("first current-context page: %+v, %v", first, err)

@@ -9,6 +9,16 @@
     "doctor_session_not_found": "找不到该诊断会话。"
   },
   "pages": {
+    "artifactShare": {
+      "share": "分享",
+      "title": "分享指定版本",
+      "revoke": "撤回分享",
+      "shared": "已分享",
+      "hint": "仅允许所选会话读取这一版。不会发消息或启动任务，撤回不影响已有引用。",
+      "empty": "此项目没有其他可接收的会话。",
+      "loading": "正在获取分享状态…",
+      "retry": "重新加载"
+    },
     "artifactFiles": {
       "loading": "正在读取文件…",
       "unavailable": "文件暂时无法预览，可能已删除或当前格式不受支持。",
@@ -269,6 +279,15 @@
     },
     "reactArtifactStage": {
       "closeTab": "关闭",
+      "local": "本会话",
+      "shared": "分享",
+      "referenced": "引用",
+      "search": "搜索文件名或 ID",
+      "allSources": "全部来源",
+      "loadMore": "加载更多",
+      "noResults": "没有匹配的产物",
+      "pinned": "固定",
+      "retry": "加载失败，请重试",
       "newTab": "新页签",
       "novncCardMeta": "沙箱浏览器 · 可取点标注",
       "fixedIdeMeta": "沙箱 IDE",
@@ -307,37 +326,29 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_artifact_preview": {
-        "label": "产物预览",
-        "desc": "在对话旁展示产物或页面草稿。"
+      "share_artifact": {
+        "label": "分享产物",
+        "desc": "只读分享本聊天创建的指定版本，或撤回分享。"
       },
-      "read_artifact": {
-        "label": "读取产物",
-        "desc": "打开会话中的产物。"
+      "pin_artifact": {
+        "label": "固定产物",
+        "desc": "按 ID 固定本会话中的产物，可指定展示版本。"
       },
-      "write_artifact": {
-        "label": "写入产物",
-        "desc": "在会话中创建或更新产物。"
+      "get_artifact": {
+        "label": "获取产物",
+        "desc": "获取指定版本的产物，返回校验过的本地副本。"
+      },
+      "register_artifact": {
+        "label": "登记产物",
+        "desc": "登记当前聊天工作区内的文件，不发送消息。"
       },
       "list_artifacts": {
         "label": "列出产物",
         "desc": "查看本会话的产物列表。"
       },
-      "upload_image_artifact": {
-        "label": "上传图片",
-        "desc": "将图片保存为会话产物。"
-      },
-      "send_file": {
-        "label": "发送文件",
-        "desc": "将文件发送到本会话。"
-      },
-      "upload_file_artifact": {
-        "label": "上传文件",
-        "desc": "将文件保存为会话产物。"
-      },
       "send_artifact": {
         "label": "发送产物",
-        "desc": "将已有产物发送到本会话。"
+        "desc": "将工作区文件或产物的指定版本发送到当前会话。"
       }
     }
   },
@@ -352,7 +363,6 @@
       "implementationResult": "实现结果",
       "mergeRequest": "合并请求",
       "preflight": "环境确认",
-      "pagePreview": "网页预览",
       "artifact": "产物"
     }
   }

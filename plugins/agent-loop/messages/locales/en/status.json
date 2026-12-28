@@ -1,4 +1,5 @@
 {
   "sandbox_gone": "The sandbox was destroyed; you can restart the session.",
+  "worker_lost": "The original worker is no longer available. This reply was interrupted.",
   "turn_stopped": "Stopped"
 }

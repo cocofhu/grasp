@@ -26,3 +26,15 @@ func (c *Config) DecodePlugin(name string, target any) error {
 	}
 	return nil
 }
+
+func (c *Config) current() *Config {
+	if live := GetConfig(); live != nil {
+		return live
+	}
+	return c
+}
+
+// DecodeCurrentPlugin lets a feature recheck its own policy after a reload.
+func (c *Config) DecodeCurrentPlugin(name string, target any) error {
+	return c.current().DecodePlugin(name, target)
+}

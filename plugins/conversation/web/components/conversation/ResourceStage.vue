@@ -5,7 +5,6 @@ import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
 import { registerStageLinks } from '../../lib/conversation/stageLinks'
 import AppPreviewPanel from './AppPreviewPanel.vue'
-import NovncPreviewPanel from '@plugins/sandbox/web/contracts/NovncPreviewPanel.vue'
 import SandboxStageSurface from '@plugins/sandbox/web/contracts/SandboxStageSurface.vue'
 import SandboxPausedPlaceholder from '@plugins/sandbox/web/contracts/SandboxPausedPlaceholder.vue'
 import ResourceCardIllustration from './ResourceCardIllustration.vue'
@@ -23,7 +22,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ resume: [] }>()
 const { t } = useI18n()
-const { desktopImage } = useDesktopImage(() => props.sandbox?.id)
+const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => props.sandbox?.id)
 const browser = computed(() => desktopImage.value ? 'computer' : 'browser')
 const labels = {
   ide: 'pages.sandboxStage.fixedIdeTitle',
@@ -35,7 +34,8 @@ const labels = {
 } as const
 type Resource = keyof typeof labels
 const resources = computed<Resource[]>(() => {
-  const cards: Resource[] = ['ide', 'terminal', browser.value]
+  const cards: Resource[] = ['ide', 'terminal']
+  if (NovncPreviewPanel) cards.push(browser.value)
   if (props.registeredPreview) cards.push('app')
   cards.push('log')
   return cards
@@ -68,10 +68,13 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
   onCleanup(registerStageLinks(sessionId, {
     hasArtifact: () => false,
     openArtifact: () => {},
-    canOpenPreview: () => !!props.registeredPreview || !!props.sandbox?.id || !!props.sandboxLoading,
-    openPreview: () => open(props.registeredPreview ? 'app' : browser.value),
+    canOpenPreview: () => !!props.registeredPreview || (!!NovncPreviewPanel && (!!props.sandbox?.id || !!props.sandboxLoading)),
+    openPreview() {
+      if (props.registeredPreview) open('app')
+      else if (NovncPreviewPanel) open(browser.value)
+    },
     openUrl(url) {
-      if (!props.sandbox?.id && !props.sandboxLoading) return false
+      if (!NovncPreviewPanel || (!props.sandbox?.id && !props.sandboxLoading)) return false
       open(browser.value)
       request.value = { url, seq: ++sequence }
       return true

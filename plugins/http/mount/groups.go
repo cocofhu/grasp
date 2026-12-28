@@ -8,10 +8,12 @@ import (
 )
 
 // Groups is created once for a server. Conversation uses the authenticated
-// API group. Embed is scoped to the conversation bound to the embed ticket.
+// API group. Embed is nil unless both Web and Page Harness are selected.
+// When present it is scoped to the conversation bound to the embed ticket.
 type Groups struct {
 	parts                    []string
 	Public                   *gin.Engine
+	Drawer                   Drawer
 	API, Conversation, Embed *gin.RouterGroup
 }
 

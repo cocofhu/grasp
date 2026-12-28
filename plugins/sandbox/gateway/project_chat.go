@@ -28,6 +28,7 @@ func (spec Spec) ForProject() Spec {
 		}
 	}
 	spec.Env, spec.ConfigHome, spec.ConfigRoot = env, "", ""
+	spec.PlatformTools = nil
 	return spec
 }
 
@@ -57,7 +58,8 @@ type chatFile struct {
 
 type chatConfig struct {
 	// A CLI may cache tools at startup. A grant change must therefore
-	// replace its worker, even when the MCP endpoint and token are stable.
+	// replace its Worker even when the stdio command stays the same.
+	PlatformTools   []map[string]any  `json:"platformTools,omitempty"`
 	ToolFingerprint string            `json:"toolFingerprint"`
 	CWD             string            `json:"cwd"`
 	Env             map[string]string `json:"env"`
@@ -82,7 +84,7 @@ func makeChatConfig(spec Spec, cwd string, mcp json.RawMessage, grants []string)
 		return nil, err
 	}
 	digest := sha256.Sum256(manifest)
-	config := chatConfig{CWD: cwd, Env: env, ToolFingerprint: hex.EncodeToString(digest[:])}
+	config := chatConfig{CWD: cwd, Env: env, PlatformTools: spec.PlatformTools, ToolFingerprint: hex.EncodeToString(digest[:])}
 	if spec.ConfigHome != "" {
 		err := filepath.WalkDir(spec.ConfigHome, func(filename string, entry fs.DirEntry, err error) error {
 			if err != nil {

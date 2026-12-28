@@ -3,6 +3,7 @@ import { defineComponent, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import enCommon from '@/locales/en/common.json'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import {
@@ -32,7 +33,7 @@ function mountPreview(props: Record<string, unknown> = {}, slots: Record<string,
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...common, ...pages } },
+    messages: { 'zh-CN': { ...common, ...pages }, en: enCommon },
   })
   return mount(HtmlPreview, {
     props: {
@@ -409,6 +410,13 @@ describe('HtmlPreview inspect toggle', () => {
     expect(btn.attributes('aria-pressed')).toBe('false')
     expect(btn.text()).toContain('取点标注')
     expect(wrapper.text()).not.toContain('取消标注')
+
+    wrapper.vm.$i18n.locale = 'en'
+    await nextTick()
+    expect(btn.text()).toContain('Pick to annotate')
+    await btn.trigger('click')
+    expect(btn.text()).toContain('Cancel annotation')
+    expect(btn.attributes('title')).toBe('Cancel annotation')
     wrapper.unmount()
   })
 

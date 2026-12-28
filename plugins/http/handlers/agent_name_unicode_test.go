@@ -28,7 +28,7 @@ func TestCreateAndRenameAgent_unicodeNameAndInvalid400(t *testing.T) {
 	if created["name"] != "Approve需求澄清视觉研发" {
 		t.Fatalf("created name = %v", created["name"])
 	}
-	if !h.h.Agents.Exists("Approve需求澄清视觉研发") {
+	if !h.agents.Exists("Approve需求澄清视觉研发") {
 		t.Fatal("created agent missing on disk")
 	}
 
@@ -54,7 +54,7 @@ func TestCreateAndRenameAgent_unicodeNameAndInvalid400(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("rename to chinese: %d %s", w.Code, w.Body.String())
 	}
-	if !h.h.Agents.Exists("视觉研发助手") {
+	if !h.agents.Exists("视觉研发助手") {
 		t.Fatal("renamed chinese agent missing")
 	}
 

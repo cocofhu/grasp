@@ -6,6 +6,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/codexlogin"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
@@ -23,6 +24,7 @@ type Inputs struct {
 type Outputs struct {
 	GitHubDevice        deviceapi.GitHubDeviceFlow
 	CodexDevice         deviceapi.CodexDeviceFlow
+	Logins              *codexlogin.Module `cap:"agent.codex-logins"`
 	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
@@ -38,13 +40,29 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	env.OnStop(s.Catalog.Close)
+	cfg := in.Config.CodexLogin
+	logins := codexlogin.New(s.Credentials, cfg)
+	env.OnStop(func(ctx context.Context) error {
+		logins.Stop()
+		return s.Catalog.Close(ctx)
+	})
 	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID)
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{
 		Service: s, Credentials: s.Credentials, Catalog: s.Catalog, Shared: s.Shared,
-		GitHubDevice: github, CodexDevice: credential.NewCodexDeviceFlow(s.Credentials, in.Config.CodexAuthBaseURL),
+		GitHubDevice: github, CodexDevice: credential.NewCodexDeviceFlow(s.Credentials, cfg.CodexAuthBaseURL()),
+		Logins:           logins,
 		ModelConnections: s.Models.Connections, ModelConfigurations: s.Models.Configurations,
 		Onboarding: s.Onboarding, OpenCode: s.OpenCode,
 	}, nil
+}
+
+type Bindings struct {
+	Notifier codexlogin.LoginNotifier `cap:"sandbox.codex-notifier"`
+}
+
+// Connect installs login hooks for the server. Polling starts only after the
+// project has reconciled its running instances.
+func (o Outputs) Connect(in Bindings) error {
+	return o.Logins.Connect(in.Notifier)
 }

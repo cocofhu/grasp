@@ -15,18 +15,19 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestRetryFirstUserInsertWithSameReceipt(t *testing.T) {
@@ -74,7 +75,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	}
 	sb.SetBackupStore(store)
 	var archives, restores atomic.Int32
-	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "'--stamp'") {
 			return []byte(strings.Repeat("a", 64)), nil
 		}
@@ -214,7 +215,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 		waitFor(t, "release worker", q.Idle)
 	}()
 	waitFor(t, "first reply write", func() bool { return attempts.Load() > 0 || q.Idle() })
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, receipt.UserMsgID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {
@@ -235,7 +236,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 }
 
 func TestRetryLostGuestSettlement(t *testing.T) {
-	s, row, g := savedGuestOperation(t, gateway.ErrTurnUnavailable, "")
+	s, row, g := savedGuestOperation(t, gateway.ErrTurnNotAdmitted, "")
 	var hits atomic.Int32
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:one_settle_error", func(tx *gorm.DB) {
 		if _, ok := tx.Statement.Model.(*conversationschema.ConversationMessage); ok && hits.Add(1) == 1 {
@@ -266,7 +267,7 @@ func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.SetBackupStore(store)
-	t.Cleanup(owner.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(owner.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "node_modules") {
 			return []byte("test-archive"), nil
 		}
@@ -363,6 +364,11 @@ func TestTakeoverRetriesOnlyCompletedReply(t *testing.T) {
 	rows, err := next.Messages(row.ID, row.UserID)
 	if err != nil || len(rows) != 2 || rows[1].TurnID != receipt.UserMsgID || rows[1].Content != "reply to save this reply" || len(rows[1].Events) == 0 || sent.Load() != 1 {
 		t.Fatalf("reply not preserved: messages=%v calls=%v err=%v", rows, sent.Load(), err)
+	}
+	want := link.TurnDelivery{Op: link.TurnAck, OpID: link.TurnOperation(receipt.UserMsgID), Epoch: 2,
+		ChatID: row.ChatID, Generation: "fixture-" + row.ChatID, Position: 3, ReplyID: "reply:" + receipt.UserMsgID}
+	if acks := sandboxtest.ObservedTurnACKs(agent); len(acks) != 1 || acks[0] != want {
+		t.Fatalf("takeover ACKs = %+v, want only %+v", acks, want)
 	}
 }
 

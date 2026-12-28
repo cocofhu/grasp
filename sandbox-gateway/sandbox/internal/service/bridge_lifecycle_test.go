@@ -15,6 +15,8 @@ import (
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // lifeAgent is a provider whose sessions resume by id, like a CLI that keeps
@@ -217,6 +219,39 @@ func awaitOpens(t *testing.T, agent *lifeAgent, n int) ([]provider.OpenOptions, 
 			t.Fatalf("opened %d sessions, want %d", len(opens), n)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestQueuedPlatformPromptResumesOnFreshTransport(t *testing.T) {
+	agent := &lifeAgent{transport: provider.LongLived}
+	b, first := lifeBridge(t, agent)
+	bindings := make(chan string, 4)
+	b.BeginPlatformTurn = func(_ context.Context, op string) func() {
+		bindings <- op
+		return func() { bindings <- "end " + op }
+	}
+	for i, text := range []string{"first", "next"} {
+		op := Operation{OpID: link.TurnOperation(text), Epoch: int64(i + 1)}
+		if err := b.ChatWithLimits(text, op, "chat", nil, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && awaitPrompt(t, first) != text {
+			t.Fatal("first prompt missing")
+		}
+	}
+	if opens, _ := agent.opened(); len(opens) != 1 {
+		t.Fatal("queued prompt replaced a running agent")
+	}
+	close(first.release)
+	opens, sessions := awaitOpens(t, agent, 2)
+	second := sessions[1]
+	defer close(second.release)
+	if len(opens) != 2 || opens[1].ResumeSessionID != first.id || awaitPrompt(t, second) != "next" {
+		t.Fatal("queued prompt lost the native conversation")
+	}
+	one := link.TurnOperation("first")
+	if len(bindings) != 3 || <-bindings != one || <-bindings != "end "+one || <-bindings != link.TurnOperation("next") {
+		t.Fatal("platform bindings were not handed over in order")
 	}
 }
 
@@ -708,13 +743,13 @@ func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
 	dialBridge(t, b)
 	send := func() {
-		if err := b.ChatWithLimits("review", Operation{OpID: "g-turn", Epoch: 1}, "chat", nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits("review", Operation{OpID: link.TurnOperation("turn"), Epoch: 1}, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
 	send()
 	awaitPrompt(t, first)
-	if err := b.ObservePrompt(Operation{OpID: "g-turn", Epoch: 1}); err != nil {
+	if _, err := b.ObservePrompt(Operation{OpID: link.TurnOperation("turn"), Epoch: 1}); err != nil {
 		t.Fatal(err)
 	}
 	send()
@@ -731,16 +766,16 @@ func TestObservedMissingOperationRejectsLatePrompt(t *testing.T) {
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
 	dialBridge(t, b)
 	defer close(first.release)
-	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+	if _, err := b.ObservePrompt(Operation{OpID: link.TurnOperation("late"), Epoch: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+	if _, err := b.ObservePrompt(Operation{OpID: link.TurnOperation("late"), Epoch: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ChatWithLimits("late", Operation{OpID: "g-late", Epoch: 1}, "chat", nil, 0, 0); err == nil {
+	if err := b.ChatWithLimits("late", Operation{OpID: link.TurnOperation("late"), Epoch: 1}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("accepted a prompt after its absence was reported")
 	}
-	if err := b.ChatWithLimits("new", Operation{OpID: "g-next", Epoch: 2}, "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("new", Operation{OpID: link.TurnOperation("next"), Epoch: 2}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
@@ -750,13 +785,13 @@ func TestHigherEpochFencesBothPromptAndControl(t *testing.T) {
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
 	dialBridge(t, b)
 	defer close(first.release)
-	original := Operation{OpID: "g-active", Epoch: 4}
+	original := Operation{OpID: link.TurnOperation("active"), Epoch: 4}
 	if err := b.ChatWithLimits("review", original, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
 	successor := Operation{OpID: original.OpID, Epoch: 5}
-	if err := b.ObservePrompt(successor); err != nil {
+	if _, err := b.ObservePrompt(successor); err != nil {
 		t.Fatal(err)
 	}
 	if b.controls(original) || !b.controls(successor) || b.controls(Operation{}) {
@@ -768,10 +803,10 @@ func TestHigherEpochFencesBothPromptAndControl(t *testing.T) {
 	if b.SteerTurn(original, "stale", "stop", nil) != SteerNoTurn {
 		t.Fatal("old owner delivered steer")
 	}
-	if err := b.ObservePrompt(original); err != ErrStaleExecution {
+	if _, err := b.ObservePrompt(original); err != ErrStaleExecution {
 		t.Fatal("old observation: ", err)
 	}
-	for _, op := range []Operation{original, {OpID: "g-other", Epoch: 5}, {OpID: "g-absent"}, {OpID: "direct"}, {OpID: "local", Epoch: 9}} {
+	for _, op := range []Operation{original, {OpID: link.TurnOperation("other"), Epoch: 5}, {OpID: link.TurnOperation("absent")}, {OpID: "direct"}, {OpID: "local", Epoch: 9}} {
 		if err := b.ChatWithLimits("stale", op, "chat", nil, 0, 0); err != ErrStaleExecution {
 			t.Fatalf("accepted stale prompt %+v: %v", op, err)
 		}

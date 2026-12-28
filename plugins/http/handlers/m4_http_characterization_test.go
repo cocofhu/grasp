@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,15 +61,49 @@ func (c *m4HTTPContract) record(name string, w *httptest.ResponseRecorder, statu
 
 func (c *m4HTTPContract) assertGolden(name string) {
 	c.t.Helper()
+	c.compareGolden(name, c.readGolden(name))
+}
+
+// The lifecycle and queue fixtures contain both regular and embedded requests.
+// Select expected entries from the fixture independently of the requests made.
+func (c *m4HTTPContract) assertConversationGolden(name string) {
+	c.t.Helper()
+	if embedSelected() {
+		c.assertGolden(name)
+		return
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(c.readGolden(name), &entries); err != nil {
+		c.t.Fatal(err)
+	}
+	for key := range entries {
+		if strings.HasPrefix(key, "embed_") {
+			delete(entries, key)
+		}
+	}
+	want, err := json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.compareGolden(name, append(want, '\n'))
+}
+
+func (c *m4HTTPContract) readGolden(name string) []byte {
+	c.t.Helper()
+	want, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		c.t.Fatalf("read fixture %s: %v", name, err)
+	}
+	return want
+}
+
+func (c *m4HTTPContract) compareGolden(name string, want []byte) {
+	c.t.Helper()
 	got, err := json.MarshalIndent(c.responses, "", "  ")
 	if err != nil {
 		c.t.Fatal(err)
 	}
 	got = append(got, '\n')
-	want, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		c.t.Fatalf("read fixture %s: %v\nactual fixture:\n%s", name, err, got)
-	}
 	if !bytes.Equal(got, want) {
 		c.t.Fatalf("HTTP contract differs from %s\nactual fixture:\n%s", name, got)
 	}

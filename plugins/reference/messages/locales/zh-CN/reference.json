@@ -1,4 +1,5 @@
 {
+  "artifact_invalid": "引用的产物不可用",
   "artifact_deleted": "- {{.ID}}  产物「{{.Title}}」⚠ 已被删除，无法读取\n",
   "artifact_entry": "- {{.ID}}  产物「{{.Title}}」(v{{.Revision}})：{{.Tool}}\n",
   "artifact_missing": "引用的产物或版本已删除或暂时不可用",

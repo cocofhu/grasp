@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
@@ -24,11 +25,12 @@ func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
 		validated = true
 		return modelrouting.ValidateConfigurationReference(binding)
 	})
-	h := &handlers.Handlers{Agents: agents, AgentWorkspace: agents}
+	h := &handlers.Handlers{}
+	catalog := cataloghttp.Handlers{Catalog: agents, Transport: h.CatalogTransport()}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.GET("/agents/:name", h.CatalogRoutes().GetAgent)
-	router.PUT("/agents/:name", h.CatalogRoutes().SaveAgent)
+	router.GET("/agents/:name", catalog.GetAgent)
+	router.PUT("/agents/:name", catalog.SaveAgent)
 	call := func(method string, body []byte) *httptest.ResponseRecorder {
 		response := httptest.NewRecorder()
 		req := httptest.NewRequest(method, "/agents/draft", bytes.NewReader(body))

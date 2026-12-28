@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -9,7 +10,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
@@ -18,13 +18,12 @@ import (
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {
+func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.SessionBinding) {
 	t.Helper()
 	db := newTestDB(t)
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
@@ -35,11 +34,10 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: session.AgentName}
-	svc := history.New(conversationrecords.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	binding := sandboxapi.SessionBinding{SandboxID: sb.ID, SessionID: session.ID, UserID: session.UserID, AgentName: session.AgentName}
+	svc := history.New(conversationrecords.NewRecords(db), func(_ context.Context, sessionID string) (sandboxapi.SessionBinding, bool) {
 		return binding, sessionID == session.ID
 	})
-	plugintest.UseReferences(t, db, svc)
 	return svc, db, binding
 }
 
@@ -126,7 +124,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{Language: i18n.ZH, View: "messages", Limit: 2})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{Language: i18n.ZH, View: "messages", Limit: 2})
 	if err != nil || len(page.Messages) != 2 || page.Messages[1].ID != rows[1].ID {
 		t.Fatalf("expected the persisted reply in history: %+v, %v", page, err)
 	}
@@ -156,7 +154,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 2})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "summary", Limit: 2})
 	if err != nil || !strings.Contains(page.Summary, "改用 React，取消支付功能") {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}
@@ -187,18 +185,18 @@ func TestRestoredContextIsScopedAndHonorsExplicitResets(t *testing.T) {
 		}
 	}
 	for _, reset := range []string{messageapi.ContextCommandNew, messageapi.ContextCommandCompact} {
-		row := conversationschema.Conversation{ID: reset, SandboxID: sb.ID, Status: sessionstate.Running, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
+		row := conversationschema.Conversation{ID: reset, SandboxID: sb.SandboxID, Status: sessionstate.Running, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID+1); err != nil {
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.SandboxID+1); err != nil {
 		t.Fatal(err)
 	}
 	if row, err := svc.Load(sb.SessionID); err != nil || row.ContextResetPending != "" {
 		t.Fatal("changed an unrelated sandbox", err)
 	}
-	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID); err != nil {
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.SandboxID); err != nil {
 		t.Fatal(err)
 	}
 	row, err := svc.Load(sb.SessionID)

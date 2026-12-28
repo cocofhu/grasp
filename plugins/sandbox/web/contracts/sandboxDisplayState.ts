@@ -1,5 +1,7 @@
 import type { Conversation, ConversationStatus } from '@/plugins/api/transport/apiTypes'
 
+export const SANDBOX_WORKSPACE = '/root/workspace'
+
 /** One user-facing sandbox state, merged from the session, sandbox and wake flags. */
 export type SandboxDisplayKind =
   | 'preparing'

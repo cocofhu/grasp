@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -23,10 +24,21 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	return RouteInputs{}.platform(h, trustedProxies)
+}
+
+func installPicker(t *testing.T, h *handlers.Handlers, db *gorm.DB) {
+	t.Helper()
+	if picker := plugintest.Assemble(t, db).PageHarness; picker != nil {
+		if err := h.InstallPageHarness(*picker); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestRoutesContract(t *testing.T) {
@@ -35,7 +47,25 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkPublicRoutes(t, db)
+}
+
+func TestPublicRoutesPostgres(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := settings.DatabaseConfig{Driver: settings.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
+	db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	checkPublicRoutes(t, db)
+}
+
+func checkPublicRoutes(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
+	installPicker(t, h, db)
 	routes := newPlatform(h, nil).Routes()
 
 	prefixes := routeContractPrefixes(t)
@@ -83,6 +113,9 @@ func checkOptionalOperations(t *testing.T, routes gin.RoutesInfo, owners []build
 	for _, owner := range owners {
 		for _, route := range owner.Routes {
 			active := plugintest.Selected(owner.Name)
+			if strings.Contains(route, "/embed") {
+				active = active && plugintest.Selected("web") && plugintest.Selected("page-harness")
+			}
 			if route == "GET /mcp/sessions/:sessionId/references/:refId" {
 				active = plugintest.Selected("reference/artifact")
 			}
@@ -131,11 +164,12 @@ func checkRouteOwners(t *testing.T, owners []buildmanifest.Plugin, h *handlers.H
 		r := gin.New()
 		engines[name] = r
 		api := r.Group("/api")
-		return mount.Groups{
-			Public: r, API: api,
-			Conversation: api.Group("/conversations/:id"),
-			Embed:        r.Group("/embed-api/conversations/:sessionId"),
+		g := mount.Groups{Public: r, API: api, Conversation: api.Group("/conversations/:id")}
+		if embedEnabled {
+			g.Drawer = h.Embed
+			g.Embed = r.Group("/embed-api/conversations/:sessionId")
 		}
+		return g
 	}, h, RouteInputs{})
 	for _, owner := range owners {
 		if !owner.Mount || !plugintest.Selected(owner.Name) {

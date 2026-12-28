@@ -2,25 +2,37 @@
 
 [Sandbox](plugin.yaml) 为项目分配和恢复共享运行环境。所有构建配置都包含它。同一项目下的工作区可以共享沙箱，聊天进程、凭据和工具权限仍按会话隔离。关闭一个聊天时，其他聊天可以继续使用该环境。
 
-[Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。注册时通过 `LoadDataPlaneKey` 读取 `sandbox.ssh_key_path` 指定的密钥，读取失败则终止注册。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置工作目录。
+[Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。登录中心从 [Agent 的登录源](../agent/codexlogin/MODULE.md)获取不含刷新令牌的副本，并按凭据接收更新与撤销通知。注册时通过 `LoadDataPlaneKey` 读取 `sandbox.ssh_key_path` 指定的密钥，读取失败则终止注册。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置工作目录。
 
-启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。请将 `server.mcp_advertise` 设为沙箱可直接访问的 API 基址。
+启动时会检查并修复沙箱内的配置目录。启用 [Artifact](../artifact/README.md) 后，Runner 可在当前轮授权内从绑定的工作区登记文件。`server.mcp_advertise` 指向 Runner 可达的独立工具入口，默认监听端口为 8094。新一轮的地址和授权经本池 Gateway 私有流交给 Runner。
 
 [路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
 
 [项目绑定](records/api/record/resident.go)同时核对项目 ID 和项目所有者。创建和恢复会话时由 Projects 提供可信的归属，不能用客户端传入的所有者覆盖。会话、预览和工作区操作共用这项核对，各入口还须验证自身的会话状态、工作区范围或运行租约。
 
+## 启动包
+
+创建和恢复沙箱时，服务端将 Git 凭据目录、可选的配置目录和运行包写入安装专属的 S3 `bootstrap/` 目录。已有相同摘要的对象也要校验长度和 SHA-256。所有对象准备好后，服务端在沙箱记录中一次提交本次启动的下载授权。只有授权更新恰好写入一行且事务提交成功，服务端才会返回引用。授权有效期为 30 分钟。原副本退出后，本池 Gateway 可以经内部只读入口 `/internal/bootstrap/<ref>` 向其他副本读取同一份内容。每次读取都核对业务归属、有效期、撤权和摘要。
+
+沙箱从本池 `/bootstrap/` 入口读取清单和指定文件。Gateway 以池、实例、分配身份和本次授权封装批次，其他池内副本可用共享记录验证。首次创建和冷恢复按 Git、可选配置、Runtime 的顺序校验，最后才切换运行版本。普通启动仅补充 Runtime，快照恢复直接继续运行。
+
+恢复请求发出前失去写入权时，服务端撤销本次授权。创建或恢复请求发出后若响应丢失，服务端保留原授权至到期，以便已受理请求的沙箱异步下载原包。服务端不会因响应丢失自动重发启动请求。
+
+[下载授权](records/internal/store/bundles.go)绑定项目、所有者和本次分配的凭据。下载时还要核对令牌和指定的摘要。对象缺失或损坏会导致下载失败。每次启动的授权独立撤销。相同内容可在同一个半小时清理窗口内共用对象，窗口结束后由定期巡检回收，包括未完成发布留下的对象。
+
 ## 从分配到恢复
 
-1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。
+1. [宿主](../../cmd/grasp/services.go) 将 Gateway 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。业务层可调用 `ProjectSandboxInPool` 指定已授权的池。`ProjectSandbox` 使用默认池。每池的控制地址、凭据、可选 CA 和全局工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。
 2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
 3. 宿主绑定工作区变更、会话和安装设置后，`Reconcile` 接入备份存储与保留策略，再通过[启动对账](manager/startup_reconcile.go)核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
+
+可选的 [SSH 接入插件](../ssh-gateway/README.md) 在项目恢复后通过 [SSHSessions](api/sshaccess/lease.go) 取得访问检查、租约和活动记录能力。
 
 [SSH 转发连接](gateway/ssh_forward.go) 使用[共享工作区租约](manager/resident/sandbox_external_sessions.go)。续租失败会关闭连接。网关在底层连接设置早于租约到期的读写截止时间，进程恢复运行时也会先检查写入期限。
 
 ## 按问题找代码
 
-- Runner 连接与运行包分发见[网关](gateway/MODULE.md)。沙箱内的程序和镜像在[独立目录](../../sandbox-gateway/sandbox/README.md)维护。
+- Gateway 连接与运行包分发见[网关](gateway/MODULE.md)。沙箱内的程序和镜像在[独立目录](../../sandbox-gateway/sandbox/README.md)维护。
 - 分配状态见[持久化记录](records/MODULE.md)。恢复点的验证与清理见[归档恢复](manager/recovery_archive.go)，存储后端由 Storage 提供。
 - 沙箱内 Agent 启动参数、文件交付与会话释放见[管理模块](manager/MODULE.md)。
 
@@ -28,7 +40,7 @@
 
 [浏览器入口](web/plugin.ts) 登记 `/sandboxes` 和 `/sandboxes/:id/console`。列表进入设置菜单，控制台按需加载。[请求客户端](web/api/sandboxesClient.ts) 负责沙箱操作。[公开组件和状态](web/contracts/)供会话与产物预览复用，包括终端、日志、桌面和暂停占位。跨插件获取桌面图像时使用 [useDesktopImage](web/contracts/useDesktopImage.ts)。
 
-[OpenAPI](openapi/paths/) 定义沙箱及 SSH 网关信息接口。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
+[OpenAPI](openapi/paths/) 定义沙箱和内置终端接口。沙箱信息面板保留浏览器 IDE 入口，由 [SSH 接入插件](../ssh-gateway/web/plugin.ts) 注册本地 IDE 入口和连接数。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
 
 ## 边界与评审
 

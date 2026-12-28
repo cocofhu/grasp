@@ -25,7 +25,7 @@ import secrets
 import socket
 import subprocess
 
-from runner_fixture import provision_postgres, provision_storage, remove_test_guests, runner_environment
+from gateway_fixture import provision_postgres, provision_storage, remove_test_guests, gateway_environment, server_pool, wait_gateway
 import tempfile
 import time
 import urllib.error
@@ -116,17 +116,21 @@ class Run:
         handle = (self.out/f'{name}.log').open('w')
         p = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
         self.procs.append(p)
+        return p
 
     def start_platform(self):
         env = {k: v for k, v in os.environ.items() if k in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
         key = secrets.token_hex(32)
         postgres = provision_postgres()
-        runner = runner_environment(self.data, key, free_port(), env)
-        self.pool = runner['GRASP_RUNNER_ID']
-        self.launch([str(Path(self.args.gateway).resolve())], {**env, **runner, **postgres.runner, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
+        pool_config = gateway_environment(self.data, key, free_port(), env, control_port=free_port())
+        self.pool = pool_config['SBGW_POOL_ID']
+        gateway_env = {**env, **pool_config, **postgres.gateway, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
+        gateway = self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
+        wait_gateway(gateway_env, gateway, 60)
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
-                  'sandbox': {'runners': [{'id': self.pool, 'api_key': key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
+        mcp_port = free_port()
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_listen': f':{mcp_port}', 'mcp_advertise': f'http://host.docker.internal:{mcp_port}', 'public_advertise': self.base},
+                  'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
                   }
         provision_storage(config, self.data, postgres)
         cfg = self.data/'config.json'

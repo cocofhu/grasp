@@ -41,7 +41,7 @@ func (g *GatewayClient) LastExit(ctx context.Context, id string) (*ExitInfo, err
 	var out struct {
 		Exit *ExitInfo `json:"exit"`
 	}
-	if err := g.do(ctx, http.MethodGet, "/api/v1/sandboxes/"+id+"/exit", nil, &out); err != nil {
+	if err := g.sandboxControl(ctx, http.MethodGet, id, "/exit", nil, &out); err != nil {
 		return nil, err
 	}
 	return out.Exit, nil

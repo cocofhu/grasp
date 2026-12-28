@@ -10,8 +10,19 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
+
+// WorkloadReleased distinguishes a current release from an old archive
+// retained after the workload was successfully restored.
+func (m *Manager) WorkloadReleased(ctx context.Context, id string) (bool, error) {
+	sb, err := m.gw.Inspect(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return sb.WorkloadReleased, nil
+}
 
 // ResumePrepared rebuilds only application inputs for a released workload.
 // The gateway keeps its original workspace, mounts, image and resource limits;
@@ -51,12 +62,10 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 			return nil, err
 		}
 	}
-	plan, err := m.inputs.publish(spec.ConfigHome, spec.ConfigRoot, spec.GitCredentials, data)
+	plan, err := m.inputs.publish(ctx, id, spec.ConfigHome, spec.ConfigRoot, spec.GitCredentials, data)
 	if err != nil {
 		return nil, err
 	}
-	// These URLs are live only for this start. Never persist them as the source
-	// of the next restore: each restore rebuilds the selected credentials.
 	env := maps.Clone(spec.Env)
 	if env == nil {
 		env = make(map[string]string)
@@ -66,9 +75,6 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 	if _, set := env["SKIP_INNER_DOCKER"]; !set {
 		env["SKIP_INNER_DOCKER"] = "1"
 	}
-	env["SANDBOX_INJECT"] = strings.Join(plan.parts, ",")
-	env["SANDBOX_INJECT_HEADERS"] = plan.headers
-	env["GRASP_RUNTIME_URL"] = plan.runtimeURL
 	keys := make([]string, 0, len(current.EnvKeys))
 	for _, key := range current.EnvKeys {
 		if key != "SSH_KEY" && key != "WORKSPACE_DIR" {
@@ -76,17 +82,18 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 		}
 	}
 	if err := check(ctx); err != nil {
-		m.inputs.revoke(plan.ids)
+		m.inputs.revoke(ctx, plan.Grant)
 		return nil, err
 	}
 	if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
-		BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
-		RestoreEnv: env, ReplaceEnvKeys: keys,
+		BootstrapScript: bootstrap, Bootstrap: plan,
+		RuntimeBinding: current.RuntimeBinding, RestoreEnv: env, ReplaceEnvKeys: keys,
 	}); err != nil {
-		m.inputs.revoke(plan.ids)
+		// The gateway may already be recreating the guest. Its original
+		// inputs must remain downloadable even if the reply was lost.
 		return nil, fmt.Errorf("prepare cold sandbox resume: %w", err)
 	}
-	sb, err := m.WaitForRunning(ctx, id)
+	sb, err := m.waitResume(ctx, id, check)
 	if err != nil {
 		return nil, err
 	}
@@ -115,18 +122,18 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 		if err != nil {
 			return nil, err
 		}
-		plan, err := m.inputs.publish("", "", nil, data)
+		plan, err := m.inputs.commit(ctx, id, []link.BootFile{{Role: link.BootRuntime}}, data)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox resume inputs: %w", err)
 		}
 		if err := check(ctx); err != nil {
-			m.inputs.revoke(plan.ids)
+			m.inputs.revoke(ctx, plan.Grant)
 			return nil, err
 		}
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
-			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
+			BootstrapScript: bootstrap, Bootstrap: plan,
 		}); err != nil {
-			m.inputs.revoke(plan.ids)
+			// As with create, an unacknowledged start may need the grant until expiry.
 			return nil, fmt.Errorf("prepare sandbox resume: %w", err)
 		}
 	} else if err := check(ctx); err != nil {
@@ -134,7 +141,7 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 	} else if err := m.gw.Start(ctx, id); err != nil {
 		return nil, err
 	}
-	return m.WaitForRunning(ctx, id)
+	return m.waitResume(ctx, id, check)
 }
 
 // WaitForRunning attaches a pending sandbox without starting it a second time.

@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
-	"strings"
 
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // runTool enforces session grants before dispatching the built-in tool.
@@ -16,82 +16,32 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !ok {
 		return "unknown tool: " + name, true
 	}
-	if !h.authorize(sessionID, token) || !h.sessionToolAllowed(sessionID, name) {
-		return h.toolDeniedMsg(sessionID, name), true
+	p, reason := h.access(ctx, sessionID, token, true)
+	if reason != "" || !p.caps.HasTool(name) {
+		return i18n.Text(i18n.EN, mcpmsg.McpToolDenied, i18n.Args{"Tool": name}), true
+	}
+	file, binary := ctx.Value(uploadKey{}).(upload)
+	if name != string(toolNameSendArtifact) && binary != (name == string(toolNameRegisterArtifact)) {
+		return "artifact registration requires a Runner file stream", true
 	}
 	if err := ctx.Err(); err != nil {
 		return err.Error(), true
 	}
-	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: args})
-}
-
-// sessionToolAllowed gates a tool by the active Agent's capabilities.
-func (h *Host) sessionToolAllowed(sessionID, tool string) bool {
-	return toolAllowed(h.ActiveCaps(sessionID), tool)
-}
-
-// UseNumber has already checked JSON syntax. Shift the decimal point only
-// when the result is an exact integer. Never round through float64 or
-// allocate a buffer proportional to an untrusted exponent.
-func exactJSONInt(n json.Number) (int, error) {
-	raw := n.String()
-	if !strings.ContainsAny(raw, ".eE") {
-		return strconv.Atoi(raw)
+	// Local namespaces resolve grants separately. The platform source
+	// already rechecks the operation after resolving live grants.
+	if !p.platform && h.resolveScope(sessionID).check(token) != "" {
+		return ErrUnauthorized.Error(), true
 	}
-
-	mantissa, exponent := raw, "0"
-	if i := strings.IndexAny(raw, "eE"); i >= 0 {
-		mantissa, exponent = raw[:i], raw[i+1:]
-	}
-	unsigned, negative := strings.CutPrefix(mantissa, "-")
-	whole, fraction, _ := strings.Cut(unsigned, ".")
-	digits := strings.TrimLeft(whole+fraction, "0")
-	if digits == "" {
-		return 0, nil
-	}
-
-	// At the minimum exponent the last nonzero digit is in the units
-	// position. Bound further shifts by the width of a signed integer.
-	significant := strings.TrimRight(digits, "0")
-	minExponent := len(fraction) - (len(digits) - len(significant))
-	const maxDigits = len("9223372036854775807")
-	exp, err := strconv.Atoi(exponent)
-	if err != nil || exp < minExponent || exp > minExponent+maxDigits-len(significant) {
-		return 0, strconv.ErrRange
-	}
-	digits = significant + strings.Repeat("0", exp-minExponent)
-	if negative {
-		digits = "-" + digits
-	}
-	return strconv.Atoi(digits)
-}
-
-// Only an omitted argument selects the default. The wire decoder uses
-// json.Number so a fractional value cannot be rounded into a valid limit.
-func historyLimit(args map[string]any) (int, bool) {
-	value, present := args[string(historyArgLimit)]
-	if !present {
-		return 20, true
-	}
-	var limit int
-	switch n := value.(type) {
-	case json.Number:
-		i, err := exactJSONInt(n)
-		if err != nil {
-			return 0, false
+	call := toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, HasTool: p.caps.HasTool, Arguments: args, Body: file.body, Size: file.size}
+	if name == string(toolNameGetArtifact) {
+		if _, ref := args["ref"]; ref && !call.HasTool(string(toolNameReadReference)) {
+			return ErrUnauthorized.Error(), true
 		}
-		limit = i
-	case float64:
-		if n < 1 || n > 50 || float64(int(n)) != n {
-			return 0, false
+		if stream, ok := ctx.Value(downloadKey{}).(*download); ok {
+			call.Download = stream.send
 		}
-		limit = int(n)
-	case int:
-		limit = n
-	default:
-		return 0, false
 	}
-	return limit, limit >= 1 && limit <= 50
+	return tool.Call(p.ctx, call)
 }
 
 func asString(v any) string {

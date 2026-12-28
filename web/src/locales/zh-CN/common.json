@@ -122,6 +122,8 @@
     },
     "htmlPreview": {
       "title": "网页预览",
+      "inspect": "取点标注",
+      "cancelInspect": "取消标注",
       "desktop": "桌面",
       "mobile": "移动端",
       "mobileWidth": "移动端 · 宽 390",

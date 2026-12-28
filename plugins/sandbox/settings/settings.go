@@ -16,10 +16,10 @@ import (
 type SandboxConfig struct {
 	// SSHKeyPath is the read-only deployment key for sandbox data-plane access.
 	SSHKeyPath string `yaml:"ssh_key_path"`
-	// Runners are stable, named connections. DefaultRunner affects creates
+	// Pools are stable, named connections. DefaultPool affects creates
 	// only; existing opaque sandbox IDs retain their original connection.
-	Runners       []RunnerConfig `yaml:"runners"`
-	DefaultRunner string         `yaml:"default_runner"`
+	Pools       []PoolConfig `yaml:"pools"`
+	DefaultPool string       `yaml:"default_pool"`
 	// OpenCodeCatalogURL overrides where the OpenCode model catalog is read from
 	// (models.dev by default). Point it at a mirror when egress is restricted.
 	OpenCodeCatalogURL string `yaml:"opencode_catalog_url"`
@@ -58,7 +58,7 @@ type SandboxConfig struct {
 	// so a value too low gets the whole sandbox OOM-killed. 0 = follow the selected gateway/template.
 	MemoryMB int `yaml:"sandbox_memory_mb"`
 	// WorkDir is the host base directory under which per-sandbox ConfigHome
-	// trees (rules/skills/mcp.json) are staged before gateway bundleUrl / SSH
+	// trees (rules/skills/mcp.json) are staged before pool delivery / SSH
 	// inject into the sandbox. Empty = OS temp dir.
 	WorkDir string `yaml:"work_dir"`
 	// RuntimeBundle is the sandbox runtime bundle (.tgz from
@@ -97,9 +97,9 @@ func (c SandboxConfig) SandboxCreateTimeout() time.Duration {
 }
 
 func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error) error {
-	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
+	for _, key := range []string{"GRASP_GATEWAY_ADDR", "GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
 		if env(key) != "" {
-			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
+			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_POOLS", key)
 		}
 	}
 	if value := env("GRASP_SANDBOX_MEMORY_MB"); value != "" {
@@ -110,15 +110,15 @@ func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error)
 		c.MemoryMB = n
 	}
 
-	if value := env("GRASP_SANDBOX_RUNNERS"); value != "" {
-		var runners []RunnerConfig
-		if err := decode([]byte(value), &runners); err != nil || len(runners) == 0 {
-			return fmt.Errorf("GRASP_SANDBOX_RUNNERS requires a nonempty list of runner pools")
+	if value := env("GRASP_SANDBOX_POOLS"); value != "" {
+		var pools []PoolConfig
+		if err := decode([]byte(value), &pools); err != nil || len(pools) == 0 {
+			return fmt.Errorf("GRASP_SANDBOX_POOLS requires a nonempty list of gateway pools")
 		}
-		c.Runners = runners
+		c.Pools = pools
 	}
-	if v := env("GRASP_SANDBOX_DEFAULT_RUNNER"); v != "" {
-		c.DefaultRunner = v
+	if v := env("GRASP_SANDBOX_DEFAULT_POOL"); v != "" {
+		c.DefaultPool = v
 	}
 	if v := env("GRASP_OPENCODE_CATALOG_URL"); v != "" {
 		c.OpenCodeCatalogURL = v
@@ -154,11 +154,8 @@ func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error)
 }
 
 func (c *SandboxConfig) SetDefaults() {
-	if c.Runners == nil {
-		c.Runners = []RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}
-	}
-	if len(c.Runners) == 1 && c.DefaultRunner == "" {
-		c.DefaultRunner = c.Runners[0].ID
+	if len(c.Pools) == 1 && c.DefaultPool == "" {
+		c.DefaultPool = c.Pools[0].ID
 	}
 	c.mergeAcpEnv()
 	if c.ChatIdleTimeoutSeconds == 0 {
@@ -184,7 +181,7 @@ func (c *SandboxConfig) SetDefaults() {
 	}
 }
 
-// Validate checks runner pools and prevents sandbox-wide credentials.
+// Validate checks gateway pools and prevents sandbox-wide credentials.
 func (c SandboxConfig) Validate() error {
 	if err := c.validateDurations(); err != nil {
 		return err
@@ -192,8 +189,12 @@ func (c SandboxConfig) Validate() error {
 	if c.MemoryMB < 0 || (c.MemoryMB > 0 && c.MemoryMB < 1024) {
 		return fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
 	}
-	if err := c.ValidateRunners(); err != nil {
-		return err
+	// Offline commands may omit sandbox configuration. Starting the Server
+	// always requires a nonempty list in NewConfiguredGatewayClient.
+	if c.Pools != nil || c.DefaultPool != "" {
+		if err := c.ValidatePools(); err != nil {
+			return err
+		}
 	}
 	for field, env := range map[string]map[string]string{"sandbox.env": c.Env, "sandbox.acp_env": c.AcpEnv} {
 		for k := range env {

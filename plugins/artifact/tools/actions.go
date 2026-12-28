@@ -2,177 +2,132 @@ package tools
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-type artifactActions struct {
-	Host
-}
+const (
+	searchProperty = "q"
+	sourceProperty = "source"
+	cursorProperty = "cursor"
+	limitProperty  = "limit"
+)
 
-// Omitted optional strings keep their default. JSON null is not a string.
-func optionalText(args map[string]any, key string) (string, bool) {
-	raw, exists := args[key]
-	value, ok := raw.(string)
-	return value, !exists || ok
-}
-
-func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name, _ := c.Arguments["name"].(string)
-	content, _ := c.Arguments["content"].(string)
-	content = strings.TrimSpace(content)
-	id, err := a.save(ctx, c, name, content, "image", true)
-	if err != nil {
-		return "upload_image_artifact failed: " + i18n.Message(i18n.EN, err), true
+func listQuery(c toolapi.Invocation) (toolregistry.ArtifactQuery, bool) {
+	q := toolregistry.ArtifactQuery{
+		Restricted:        c.Restricted,
+		IncludeReferences: !c.Restricted && c.HasTool != nil && c.HasTool("read_reference"),
 	}
-	return fmt.Sprintf("ok: uploaded image artifact %q (id=%s)", name, id), false
-}
-
-func (a artifactActions) writeArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "error: 'name' is required", true
-	}
-	content, ok := c.Arguments["content"].(string)
-	if !ok {
-		return "write_artifact failed: content must be a string", true
-	}
-	kind, ok := optionalText(c.Arguments, "kind")
-	if !ok {
-		return "write_artifact failed: kind must be a string", true
-	}
-	id, err := a.save(ctx, c, name, content, kind, false)
-	if err != nil {
-		return "write_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return fmt.Sprintf("ok: wrote artifact %q (id=%s)", name, id), false
-}
-
-func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, content, kind string, image bool) (string, error) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return "", err
-	}
-	if access.Store == nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	if image {
-		if err := validateImage(name, content); err != nil {
-			return "", err
+	for key, raw := range c.Arguments {
+		value, ok := raw.(string)
+		switch key {
+		case cursorProperty:
+			q.Cursor = value
+		case searchProperty:
+			q.Q = value
+		case sourceProperty:
+			q.Source = toolregistry.ArtifactSourceFilter(value)
+		case limitProperty:
+			switch n := raw.(type) {
+			case int:
+				q.Limit = n
+			case json.Number:
+				limit, err := strconv.Atoi(n.String())
+				if err != nil {
+					return q, false
+				}
+				q.Limit = limit
+			}
+			ok = q.Limit > 0
+		default:
+			return q, false
 		}
-	} else if kind, err = resolveWriteArtifactKind(name, kind); err != nil {
-		return "", err
-	}
-	// Once accepted, a version write finishes atomically even on disconnect.
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return access.Save(ctx, c.SessionID, name, kind, content)
-}
-
-func validateImage(name, content string) error {
-	if strings.TrimSpace(name) == "" {
-		return i18n.NewError(artifactmsg.McpArtifactNameEmpty, nil)
-	}
-	if content == "" {
-		return i18n.NewError(artifactmsg.McpImageUploadEmpty, nil)
-	}
-	raw, err := base64.StdEncoding.DecodeString(content)
-	if err != nil {
-		return i18n.NewError(artifactmsg.McpImageUploadNotBase64, nil)
-	}
-	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return i18n.NewError(artifactmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
-	}
-	return nil
-}
-
-func (a artifactActions) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	content, err := a.read(ctx, c)
-	if err != nil {
-		return "read_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return content, false
-}
-
-func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string, error) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return "", err
-	}
-	if access.Store == nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "", errors.New("artifact name is required")
-	}
-	item, found, err := access.Store.GetRecord(ctx, c.SessionID, name)
-	if err != nil {
-		return "", errors.New("artifact storage unavailable")
-	}
-	if !found {
-		return "", errors.New("mcp: artifact not found")
-	}
-	if file, binary := toolregistry.BinaryAttachment(item); binary {
-		encoded, err := json.Marshal(file)
-		return string(encoded), err
-	}
-	return item.Content, nil
-}
-
-func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err == nil && access.Store == nil {
-		err = toolregistry.ErrArtifactNotFound
-	}
-	var data []byte
-	if err == nil {
-		items, listErr := access.Store.List(ctx, c.SessionID)
-		if listErr != nil {
-			return "list_artifacts failed: artifact storage unavailable", true
+		if !ok {
+			return q, false
 		}
-		data, err = json.Marshal(items)
 	}
+	return q, true
+}
+
+func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	const invalid = "list_artifacts requires optional q, source, cursor and a limit from 1 to 100"
+	if a.Store == nil || c.SessionID == "" {
+		return "list_artifacts failed: " + toolregistry.ErrArtifactNotFound.Error(), true
+	}
+	query, ok := listQuery(c)
+	if !ok {
+		return invalid, true
+	}
+	rows, next, err := a.Store.ReadablePage(ctx, c.SessionID, query)
+	if errors.Is(err, toolregistry.ErrInvalidArtifactQuery) {
+		return invalid, true
+	}
+	if err != nil {
+		return "list_artifacts failed: artifact storage unavailable", true
+	}
+	items := make([]toolregistry.ArtifactInfo, len(rows))
+	for i, row := range rows {
+		items[i] = row.Info()
+	}
+	data, err := json.Marshal(struct {
+		Items []toolregistry.ArtifactInfo `json:"items"`
+		Next  string                      `json:"nextCursor,omitempty"`
+	}{items, next})
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
 	}
 	return string(data), false
 }
 
-func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
-	}
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "set_artifact_preview failed: 'name' is required", true
-	}
-	if access.Store == nil {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
-	}
-	_, ok, err := access.Store.GetRecord(ctx, c.SessionID, name)
-	if err != nil {
-		return "set_artifact_preview failed: artifact storage unavailable", true
-	}
+func (a Inputs) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	in, ok := decodeArtifact(c.Arguments, false)
 	if !ok {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
+		return "pin_artifact requires an artifact_id string and optional positive integer revision", true
 	}
-	if access.Pin == nil {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
+	if a.Store == nil {
+		return "pin_artifact failed: artifact storage unavailable", true
 	}
-	if err := access.Pin(ctx, c.SessionID, name); err != nil {
-		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
+	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
+	if err := a.Store.PinArtifact(ctx, c.SessionID, c.Token, ref); err != nil {
+		return "pin_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
-	return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false
+	body, err := json.Marshal(ref)
+	if err != nil {
+		return err.Error(), true
+	}
+	return string(body), false
+}
+
+const (
+	targetProperty = "target_session_id"
+	revokeProperty = "revoke"
+)
+
+func (a Inputs) shareArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	if c.Restricted || a.Store == nil {
+		return "share_artifact is unavailable", true
+	}
+	args := c.Arguments
+	target, ok := args[targetProperty].(string)
+	revoke, hasRevoke := args[revokeProperty].(bool)
+	in, valid := decodeArtifact(map[string]any{artifactIDProperty: args[artifactIDProperty], revisionProperty: args[revisionProperty]}, false)
+	if !ok || strings.TrimSpace(target) == "" || !valid || in.rev == 0 || !(len(args) == 3 || len(args) == 4 && hasRevoke) {
+		return "share_artifact requires artifact_id, positive integer revision, target_session_id and optional boolean revoke", true
+	}
+	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
+	if err := a.Store.ShareArtifact(ctx, c.SessionID, c.Token, target, ref, revoke); err != nil {
+		return "share_artifact failed: check the creating Chat, version and target conversation", true
+	}
+	body, err := json.Marshal(struct {
+		toolregistry.ArtifactRef
+		Target string `json:"targetSessionId"`
+		Shared bool   `json:"shared"`
+	}{ref, target, !revoke})
+	return string(body), err != nil
 }

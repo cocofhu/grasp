@@ -1,0 +1,8 @@
+// @vitest-environment happy-dom
+import { expect, it } from 'vitest'
+import { api } from './client'
+
+it('uses one authenticated sandbox socket for video and audio', () => {
+  expect(api.sandboxVncWsUrl(3)).toMatch(/\/sandbox-vnc\/3\/ws$/)
+  expect(api).not.toHaveProperty('sandboxAudioWsUrl')
+})

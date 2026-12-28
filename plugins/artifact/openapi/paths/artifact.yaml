@@ -247,17 +247,31 @@
   get:
     operationId: listSessionArtifacts
     tags: [artifact]
-    summary: List metadata for artifacts in a session
+    summary: List exact versions readable by this conversation
+    parameters:
+      - { name: q, in: query, description: Case-insensitive name or ID substring, schema: { type: string } }
+      - { name: source, in: query, schema: { type: string, enum: [local, shared, referenced] } }
+      - { name: cursor, in: query, schema: { type: string } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 24 } }
     security:
       - InstallationSession: []
     responses:
       '200':
-        description: Metadata in creation order. A session with no matching artifacts returns an empty collection.
+        description: Readable metadata ordered by ID and revision. Use the returned cursor with the same filters for the next page.
+        headers:
+          X-Next-Cursor:
+            description: Omitted on the last page
+            schema: { type: string }
         content:
           application/json:
             schema:
               type: array
               items: { $ref: '#/components/schemas/ArtifactMetadata' }
+      '400':
+        description: Invalid cursor, source or limit
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
       '503':
@@ -367,3 +381,100 @@
         content:
           application/json:
             schema: { $ref: '#/components/schemas/Error' }
+
+/conversations/{id}/artifacts/{artifactId}/versions:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - { name: artifactId, in: path, required: true, schema: { type: string } }
+  get:
+    operationId: listLocalArtifactVersions
+    tags: [artifact]
+    summary: List archived versions of a file owned by this conversation
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200':
+        description: Archived metadata in ascending revision order
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/ArtifactVersion' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503': { description: Artifact storage unavailable }
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/download:
+  parameters: &sessionVersion
+    - $ref: '#/components/parameters/ArtifactID'
+    - { name: artifactId, in: path, required: true, schema: { type: string } }
+    - { name: rev, in: path, required: true, schema: { type: integer, minimum: 1 } }
+  get:
+    operationId: downloadSessionArtifact
+    tags: [artifact]
+    summary: Download an exact version readable by this conversation
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '503': { description: Artifact storage unavailable }
+  head:
+    operationId: headSessionArtifact
+    tags: [artifact]
+    summary: Inspect a readable revision without transferring its body
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactHead' }
+      '206': { $ref: '#/components/responses/ArtifactHeadRange' }
+      '400': { description: Invalid revision }
+      '401': { description: Missing or invalid login session }
+      '403': { description: Cross-origin request rejected }
+      '404': { description: Missing or unreadable revision }
+      '416': { description: Invalid byte range }
+      '503': { description: Artifact storage unavailable }
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares:
+  parameters: *sessionVersion
+  get:
+    operationId: artifactShareTargets
+    tags: [artifact]
+    summary: List recipients of this version's direct grants in the source conversation
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200':
+        description: Target conversation IDs
+        content:
+          application/json:
+            schema: { type: array, items: { type: string } }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503': { description: Artifact storage unavailable }
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares/{target}:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - { name: artifactId, in: path, required: true, schema: { type: string } }
+    - { name: rev, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    - { name: target, in: path, required: true, schema: { type: string } }
+  put:
+    operationId: shareArtifactVersion
+    tags: [artifact]
+    summary: Grant one other conversation read access to this exact version
+    security: [{ InstallationSession: [] }]
+    responses: &shareResult
+      '204': { description: The requested direct grant state is in effect }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503': { description: Artifact storage unavailable }
+  delete:
+    operationId: revokeArtifactVersion
+    tags: [artifact]
+    summary: Remove this direct grant and retain independent references
+    security: [{ InstallationSession: [] }]
+    responses: *shareResult

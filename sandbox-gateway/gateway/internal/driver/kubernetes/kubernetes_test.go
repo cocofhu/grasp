@@ -21,62 +21,6 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 )
 
-func TestInjectConfigEnv(t *testing.T) {
-	base := map[string]string{"FOO": "bar"}
-
-	t.Run("nil config is a no-op copy", func(t *testing.T) {
-		out := injectConfigEnv(base, nil)
-		if out["FOO"] != "bar" || len(out) != 1 {
-			t.Fatalf("unexpected env: %v", out)
-		}
-		out["FOO"] = "mutated"
-		if base["FOO"] != "bar" {
-			t.Fatalf("input env must not be mutated")
-		}
-	})
-
-	t.Run("empty bundle URL adds nothing", func(t *testing.T) {
-		out := injectConfigEnv(base, &driver.ConfigInject{ConfigRoot: "/root/.cursor"})
-		if _, ok := out["SANDBOX_INJECT"]; ok {
-			t.Fatalf("SANDBOX_INJECT must not be set without BundleURL: %v", out)
-		}
-	})
-
-	t.Run("bundle URL with root and headers", func(t *testing.T) {
-		out := injectConfigEnv(base, &driver.ConfigInject{
-			BundleURL:  "https://example.com/b.tgz",
-			ConfigRoot: "/root/.cursor",
-			Headers:    "Authorization: Bearer x",
-		})
-		if got, want := out["SANDBOX_INJECT"], "https://example.com/b.tgz|/root/.cursor"; got != want {
-			t.Fatalf("SANDBOX_INJECT=%q want %q", got, want)
-		}
-		if out["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer x" {
-			t.Fatalf("headers not propagated: %v", out)
-		}
-		if out["FOO"] != "bar" {
-			t.Fatalf("base env lost: %v", out)
-		}
-	})
-
-	t.Run("bundle URL without root omits pipe", func(t *testing.T) {
-		out := injectConfigEnv(nil, &driver.ConfigInject{BundleURL: "https://example.com/b.tgz"})
-		if out["SANDBOX_INJECT"] != "https://example.com/b.tgz" {
-			t.Fatalf("unexpected SANDBOX_INJECT: %q", out["SANDBOX_INJECT"])
-		}
-	})
-}
-
-func testDriver(t *testing.T) *Driver {
-	t.Helper()
-	cs := fake.NewSimpleClientset()
-	return NewFromClient(cs, Options{
-		Namespace:    "sandboxes",
-		NamePrefix:   "sbx-",
-		StorageClass: "ugreen-iscsi",
-	})
-}
-
 func TestNameAndHelpers(t *testing.T) {
 	d := testDriver(t)
 	if d.Name() != "kubernetes" {
@@ -282,14 +226,9 @@ func TestCreateResources(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
-		ID:    "c1",
-		Image: "img:v1",
-		Env:   map[string]string{"FOO": "bar"},
-		Config: &driver.ConfigInject{
-			BundleURL:  "https://ex/b.tgz",
-			ConfigRoot: "/root/.cursor",
-			Headers:    "Authorization: Bearer t",
-		},
+		ID:        "c1",
+		Image:     "img:v1",
+		Env:       map[string]string{"FOO": "bar", "GRASP_RUNTIME_URL": "https://ex/b.tgz", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer t"},
 		Resources: driver.Resources{}, // zeros → defaults via resolveResources
 	}
 	h, err := d.Create(ctx, spec)
@@ -328,7 +267,7 @@ func TestCreateResources(t *testing.T) {
 	// fake clientset may only store Data after create from StringData on real apiserver;
 	// StringData is still visible on the object we created in-memory.
 	if len(sec.StringData) > 0 {
-		if sec.StringData["SANDBOX_INJECT"] != "https://ex/b.tgz|/root/.cursor" {
+		if sec.StringData["GRASP_RUNTIME_URL"] != "https://ex/b.tgz" || sec.StringData["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer t" {
 			t.Fatalf("secret stringData: %v", sec.StringData)
 		}
 	}
@@ -581,13 +520,9 @@ func TestReinstallPreserveAndWipe(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
-		ID:    "ri1",
-		Image: "img:v2",
-		Env:   map[string]string{"A": "1"},
-		Config: &driver.ConfigInject{
-			BundleURL:  "https://ex/r.tgz",
-			ConfigRoot: "/root/.cursor",
-		},
+		ID:        "ri1",
+		Image:     "img:v2",
+		Env:       map[string]string{"A": "1", "GRASP_RUNTIME_URL": "https://ex/r.tgz", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer t"},
 		Resources: driver.Resources{CPUCores: 1, MemoryMB: 1024, DiskGi: 10},
 	}
 	if _, err := d.Create(ctx, spec); err != nil {
@@ -621,7 +556,7 @@ func TestCreateIdempotentAlreadyExists(t *testing.T) {
 	if _, err := d.Create(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
-	// Second create should update secret/deployment (AlreadyExists paths).
+	// Second create should update the existing Secret and Deployment.
 	spec.Env["X"] = "2"
 	if _, err := d.Create(ctx, spec); err != nil {
 		t.Fatalf("second create: %v", err)
@@ -726,6 +661,10 @@ func TestCreateImagePullSecretAndWorkspaceDir(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("WORKSPACE_DIR missing: %+v", dep.Spec.Template.Spec.Containers[0].Env)
+	}
+	mount := dep.Spec.Template.Spec.Containers[0].VolumeMounts[0]
+	if mount.MountPath != "/custom/ws" || mount.SubPath != "workspace" {
+		t.Fatalf("workspace PVC mounted at %+v", mount)
 	}
 }
 
@@ -895,10 +834,10 @@ func TestReinstallWipesPVC(t *testing.T) {
 func TestEnsurePVCAlreadyExists(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10, nil); err != nil {
 		t.Fatalf("second ensurePVC: %v", err)
 	}
 }
@@ -915,7 +854,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	pvc, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
@@ -934,7 +873,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 	if _, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Update(ctx, pvc, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10, nil); err != nil {
 		t.Fatal(err)
 	}
 	pvc2, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
@@ -1004,4 +943,35 @@ func TestRuntimeProvisioningCreatesNoService(t *testing.T) {
 	if err != nil || len(pod.Spec.Template.Spec.Containers[0].Ports) != 0 {
 		t.Fatal("published container ports", err)
 	}
+}
+
+func TestReinstallGenerationOnPodTemplate(t *testing.T) {
+	d := testDriver(t)
+	spec := driver.Spec{ID: "guest", Image: "sandbox", ReinstallID: "replacement"}
+	ctx := t.Context()
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+	if err := d.ensureDeployment(ctx, spec, d.resolveResources(spec.Resources)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != spec.ReinstallID {
+		t.Fatal(got, err)
+	}
+	spec.ReinstallID = "other"
+	if err := d.ensureDeployment(ctx, spec, d.resolveResources(spec.Resources)); err == nil {
+		t.Fatal("relabelled existing workload")
+	}
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != "replacement" {
+		t.Fatal(got, err)
+	}
+}
+func testDriver(t *testing.T) *Driver {
+	t.Helper()
+	cs := fake.NewSimpleClientset()
+	return NewFromClient(cs, Options{
+		Namespace:    "sandboxes",
+		NamePrefix:   "sbx-",
+		StorageClass: "ugreen-iscsi",
+	})
 }

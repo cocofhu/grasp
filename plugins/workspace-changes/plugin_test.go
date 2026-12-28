@@ -38,7 +38,7 @@ func TestPluginEnablesWorkspaceChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	hooks := out.Observers
-	if hooks == nil || hooks.Bind == nil || hooks.Archive == nil || hooks.Retire == nil || hooks.Reader == nil {
+	if hooks == nil || hooks.Bind == nil || hooks.Archive == nil || hooks.Retire == nil || out.Reader == nil {
 		t.Fatal("missing workspace hooks")
 	}
 	if err := host.Start(t.Context()); err != nil {

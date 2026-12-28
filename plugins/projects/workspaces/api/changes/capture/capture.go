@@ -57,6 +57,5 @@ type Resident struct {
 
 type Hooks struct {
 	Resident
-	Reader changesapi.Reader
 	Retire func(*gorm.DB, []string) error
 }

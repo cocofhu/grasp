@@ -41,24 +41,32 @@ async function expectMessageRailGap(rail: Locator, content: Locator) {
   expect(contentBox!.x - (railBox!.x + railBox!.width)).toBeGreaterThanOrEqual(14)
 }
 
-test('Conversation opens a registered app and the pinned HTML from its thumbnail', async ({ page }) => {
+test('Conversation opens a registered app and a pinned revision beside a same-name artifact', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'preview-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
   const sessionId = session.id
-  const content = '<!doctype html><html><body><h1>Conversation preview smoke</h1></body></html>'
-  const artifact = { id: 'art-demo', sessionId, name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 1, createdAt: '2026-11-03T00:00:00Z' }
+  const content = '<!doctype html><html><body><h1>方案 A · 固定版本 v1</h1></body></html>'
+  const other = '<!doctype html><html><body><h1>方案 B · 同名文件</h1></body></html>'
+  const artifact = { id: 'art-demo', sessionId, name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 2, createdAt: '2026-11-03T00:00:00Z' }
+  const twin = { ...artifact, id: 'art-twin', revision: 1, sizeBytes: other.length }
+  const pinned = { artifactId: artifact.id, revision: 1 }
   const registered = { sessionId, kind: 'port', port: 8899, label: 'Demo app', proxyUrl: '/preview/preview-check/8899/', healthy: true }
   await routeApi(page, '**/api/conversations**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/resources')) return route.fulfill({
-      json: { sessionId, previewArtifact: artifact.name, artifacts: [artifact], preview: registered },
+      json: { sessionId, previewArtifact: pinned, artifacts: [twin, artifact], preview: registered },
     })
     await route.fulfill({ json: session })
   })
-  await routeApi(page, '**/api/artifacts/art-demo/content', (route) => route.fulfill({ json: { ...artifact, content } }))
-  await routeApi(page, '**/api/artifacts/art-demo/versions', (route) => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/artifacts/art-demo/content', route => route.fulfill({ json: { ...artifact, content: '<h1>方案 A · 最新版</h1>' } }))
+  await routeApi(page, '**/api/artifacts/art-demo/versions', route => route.fulfill({
+    json: Array.from({ length: artifact.revision - 1 }, (_, i) => ({ ...artifact, artifactId: artifact.id, revision: i + 1 })),
+  }))
+  await routeApi(page, '**/api/artifacts/art-demo/versions/1/content', route => route.fulfill({ json: { ...artifact, ...pinned, content } }))
+  await routeApi(page, '**/api/artifacts/art-twin/content', route => route.fulfill({ json: { ...twin, content: other } }))
+  await routeApi(page, '**/api/artifacts/art-twin/versions', route => route.fulfill({ json: [] }))
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: 'http://127.0.0.1:8899/' })))
 
@@ -69,11 +77,27 @@ test('Conversation opens a registered app and the pinned HTML from its thumbnail
   await expect(page.getByTestId('app-preview')).toBeVisible()
 
   await page.getByTestId('conversation-panel-toggle').click()
-  const card = page.getByTestId('react-artifact-card-demo.html')
-  await expect(card.locator('iframe')).toBeVisible()
-  await card.locator('.artifact-card-cover').click()
-  await expect(page.getByTestId('react-artifact-tab-demo.html')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('react-artifact-preview-demo.html').frameLocator('iframe:visible').getByText('Conversation preview smoke')).toBeVisible()
+  const cards = page.getByTestId('react-artifact-card-demo.html')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveAttribute('data-artifact-id', artifact.id)
+  await expect(cards.first().frameLocator('iframe').getByText('方案 A · 固定版本 v1')).toBeVisible()
+  await cards.first().locator('.artifact-card-cover').click()
+  const tabs = page.getByTestId('react-artifact-tab-demo.html')
+  const current = page.locator('[data-testid="react-artifact-preview-demo.html"]:visible').frameLocator('iframe:visible')
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+  await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
+
+  await page.getByTestId('react-artifact-tab-new').click()
+  await cards.last().locator('.artifact-card-cover').click()
+  await expect(tabs).toHaveCount(2)
+  await expect(current.getByText('方案 B · 同名文件')).toBeVisible()
+
+  artifact.revision = 3
+  await page.waitForResponse(response => response.url().endsWith('/resources') && response.ok())
+  await tabs.first().click()
+  await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
+  await page.getByTestId('conversation-resource-toggle').click()
+  await expect(page.getByTestId('app-preview')).toBeVisible()
 })
 
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
@@ -145,6 +169,44 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
   await expect.poll(() => media.has('/api/artifacts/photo/raw')).toBe(true)
   await expect.poll(() => media.has('/api/artifacts/film/raw')).toBe(true)
   await expect(transcript.getByText('Older message')).toBeInViewport()
+})
+
+test('390px Conversation stacks independent deliveries of the same revision and ignores replay', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'delivery', title: 'Reports', agentName: 'Demo', status: 'running' }
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    await route.fulfill({ json: session })
+  })
+  const item = { id: 'send', text: 'Send the report twice', images: [] }
+  let chat: WebSocketRoute
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    chat = ws
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: true, activeItem: item, items: [] }))
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const history = page.waitForResponse(response => new URL(response.url()).pathname === `/api/conversations/${session.id}/messages` && response.ok())
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await history
+  const transcript = page.getByTestId('conversation-transcript')
+  await expect(transcript.getByText(item.text, { exact: true })).toBeVisible()
+  const file = { artifactId: 'report', revision: 1, name: 'report.md', kind: 'markdown', sizeBytes: 16, caption: 'beta' }
+  for (const [seq, deliveryId] of ['one', 'two', 'one', 'two'].entries()) {
+    chat!.send(JSON.stringify({ type: 'session', event: 'artifact', userMsgId: item.id, seq, file: { ...file, deliveryId } }))
+  }
+  chat!.send(JSON.stringify({ type: 'session', event: 'phase', phase: 'running', seq: 4 }))
+  await expect(transcript.getByTestId('conversation-agent-activity')).toContainText('Agent 正在处理')
+  const chips = transcript.getByTestId('artifact-file-chip')
+  await expect(chips).toHaveCount(2)
+  for (const chip of await chips.all()) {
+    await expect(chip).toHaveAttribute('title', 'report.md\nbeta')
+    await expect(chip.getByRole('link')).toHaveAttribute('href', /\/report\/download\?revision=1$/)
+  }
+  const [first, second] = await Promise.all([chips.first().boundingBox(), chips.last().boundingBox()])
+  expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
+  expect(await transcript.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test('390px Conversation keeps composer actions on one row and moves navigation into the header', async ({ page }) => {
@@ -358,3 +420,47 @@ test(directPreviewCase, async ({ page, context, baseURL }) => {
   await expect(activity).toHaveCount(0)
   await expect(transcript.getByTestId('conversation-agent-message')).toHaveText(reply)
 })
+
+for (const choice of ['continue', 'cancel']) {
+  test(`External action review survives reload and submits only ${choice}`, async ({ page }) => {
+    await mockInstallationApi(page)
+    const session = { id: 'review', title: 'Conversation', agentName: 'Demo', status: 'running' }
+    const turnId = 'ea3e5a67-5c01-4b2f-9b65-755978221699'
+    const decisions: unknown[] = []
+    await routeApi(page, '**/api/conversations**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path.endsWith('/queue/review')) {
+        expect(route.request().method()).toBe('POST')
+        decisions.push(route.request().postDataJSON())
+        return route.fulfill({ json: { applied: true } })
+      }
+      if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+      if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+      return route.fulfill({ json: session })
+    })
+    await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+      const held = decisions.length === 0
+      ws.send(JSON.stringify({
+        type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: held ? 1 : 2, busy: false,
+        items: held ? [{ id: 'b', text: 'Follow up B' }, { id: 'c', text: 'Follow up C' }] : [],
+        actionReview: held ? { turnId, waiting: 2, actions: [{ callId: 'fixture-1', kind: 'send' }] } : undefined,
+      }))
+    })
+    // The chat buffers the initial queue snapshot until history is ready.
+    const history = () => page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/conversations/review/messages' && response.ok(),
+    )
+    await Promise.all([history(), page.goto('/installation-config.html?view=/conversations/review')])
+    const panel = page.getByTestId('action-review')
+    await expect(panel).toContainText('fixture-1')
+    await Promise.all([history(), page.reload()])
+    await expect(panel).toContainText('fixture-1')
+    await expect(panel).toContainText('未查到成功或失败回执')
+    await expect(panel).toContainText('保留 2 条消息')
+    await expect(page.getByTestId('conversation-queue-panel')).toContainText('Follow up B')
+    await panel.getByRole('button', { name: choice === 'continue' ? '继续对话' : '取消保留的消息' }).click()
+    await expect(panel).toBeHidden()
+    expect(decisions).toEqual([{ turnId, choice }])
+  })
+}

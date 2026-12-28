@@ -1,3 +1,3 @@
 {
-  "read_help": "An artifact returns its pinned revision, a text excerpt and a download command."
+  "read_help": "An artifact returns its pinned revision, a text excerpt and a get_artifact call for that revision."
 }

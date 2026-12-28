@@ -97,6 +97,11 @@ func TestInvalidSpecLeavesExistingWorkloadUntouched(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bad := *original
+			current, err := st.Get(t.Context(), bad.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bad.UpdatedAt = current.UpdatedAt
 			bad.SpecJSON = tc.saved
 			switch tc.name {
 			case "malformed env":

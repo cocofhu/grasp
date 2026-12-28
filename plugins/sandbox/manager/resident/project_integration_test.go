@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
@@ -31,6 +32,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -62,13 +64,13 @@ func (p integrationRepos) Snapshot(choices []reporef.RepoChoice) ([]reporef.Sess
 // ProjectIntegration starts two real CLI providers through a dedicated Docker
 // gateway. Git and model responses are hosted locally and carry no user data.
 func TestProjectIntegration(t *testing.T) {
-	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_RUNNER") == "" {
-		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_RUNNER, GRASP_RUNNER_SECRET, GRASP_LINK_TLS_ADDR, GRASP_LINK_TLS_DIR and GRASP_RUNTIME_BUNDLE")
+	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_GATEWAY") == "" {
+		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_GATEWAY, GRASP_GATEWAY_SECRET, and GRASP_RUNTIME_BUNDLE")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	db := newTestDB(t)
-	manager, repos := projectGateway(t)
+	manager, repos := projectGateway(t, db)
 	modelURL := projectModel(t)
 	agents := agentcatalogtest.New(t.TempDir())
 	opts := Options{Env: map[string]string{"SKIP_INNER_DOCKER": "1", "OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true"}, ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
@@ -101,7 +103,7 @@ func TestProjectIntegration(t *testing.T) {
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -112,11 +114,12 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	a, b := chat("writer", clicatalog.BackendCodex), chat("reviewer", clicatalog.BackendOpenCode)
 	verifySharedCheckout(t, ctx, svc, a, b)
+	generation := svc.SessionClient(b.ID).WorkerGeneration()
 	svc.disconnectSessions(id)
 	svc, _ = open()
 	var replay strings.Builder
 	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, _, err = svc.ResumeTurn(gateway.WithExecution(ctx, "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	_, err = svc.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, generation), "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
 	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
 	}
@@ -169,7 +172,7 @@ func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b 
 	t.Helper()
 	turn := func(c conversationschema.Conversation, step string) error {
 		var events strings.Builder
-		_, _, err := svc.RunChat(gateway.WithExecution(ctx, step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := svc.RunChat(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, svc.SessionClient(c.ID).WorkerGeneration()), step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
 			return err
 		}
@@ -242,7 +245,7 @@ func assertConcurrentProjectStart(t *testing.T, svc *Service, projectID string, 
 	return ids[0]
 }
 
-func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
+func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRepos) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -272,31 +275,30 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 		git(filepath.Join(base, name+".git"), "update-server-info")
 		repos[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, DefaultBranch: "main", RepoURL: advertise + "/" + name + ".git"}
 	}
-	inject := gateway.NewBundleStore()
+	inject := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(base)))
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		inject.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
+	reader, err := net.Listen("tcp", os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := &http.Server{Handler: gateway.BundleHandler{Store: inject}, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = backend.Serve(reader) }()
+	t.Cleanup(func() { _ = backend.Close() })
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_GATEWAY"), APIKeyEnv: "GRASP_GATEWAY_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gw.Close() })
-	parent := &http.Server{}
-	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
-	if err := gw.ServeMachineTLS(parent, os.Getenv("GRASP_LINK_TLS_ADDR"), os.Getenv("GRASP_LINK_TLS_DIR")); err != nil {
-		t.Fatal(err)
-	}
 	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancelReady()
 	if err := gw.WaitTransportReady(ctxReady); err != nil {
 		t.Fatal(err)
 	}
-	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: func() string { return advertise }, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }
 
