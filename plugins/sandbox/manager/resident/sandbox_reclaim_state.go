@@ -131,6 +131,9 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 				row.RecoveryPoints[0].Deleting = false
 			}
 			err := records.MarkReleasing(row, owner, idleOnly)
+			if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+				return workspaceWriteConflict()
+			}
 			if err == nil {
 				row.RecoveryPhase = sandboxstate.SandboxRecoveryPhaseReleasing
 			}
@@ -242,8 +245,14 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 // that is still running. A paused guest has no reachable Runner.
 func (s *Service) recheckSnapshotRetry(ctx context.Context, row *sandboxrecord.Resident) error {
 	status, err := s.mgr.ProbeStatus(ctx, row.Name)
-	if err != nil || status != string(sandboxstate.SandboxObservationRunning) {
+	if err != nil {
 		return err
+	}
+	if workloadReleasedStatus(status) || status == string(sandboxstate.SandboxObservationPending) {
+		return nil
+	}
+	if status != string(sandboxstate.SandboxObservationRunning) {
+		return errors.New("cannot confirm snapshot status before release")
 	}
 	sb, err := s.conversationHandle(ctx, row.ID)
 	if err != nil {

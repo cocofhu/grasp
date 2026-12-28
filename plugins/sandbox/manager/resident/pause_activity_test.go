@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -95,6 +97,12 @@ func TestSnapshotRetryRechecksLiveGuest(t *testing.T) {
 	f.fg.FailStop = false
 	var stops atomic.Int32
 	f.fg.OnStop = func() { stops.Add(1) }
+	f.fg.SetStatus(f.recovery(t).Name, "unknown")
+	f.sbx.RetryRecoveryCleanup(t.Context())
+	if stops.Load() != 0 || f.recovery(t).RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing {
+		t.Fatal("retry stopped an unobserved guest")
+	}
+	f.fg.SetStatus(f.recovery(t).Name, "running")
 	f.exec.setGuestBusy(true)
 	f.sbx.RetryRecoveryCleanup(t.Context())
 	if stops.Load() != 0 || f.recovery(t).RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing {
@@ -105,6 +113,31 @@ func TestSnapshotRetryRechecksLiveGuest(t *testing.T) {
 	if stops.Load() != 1 || f.recovery(t).Status != sandboxstate.SandboxStatusStopped {
 		t.Fatal("retry did not release the idle guest")
 	}
+}
+
+func TestPauseRejectsPeerActivityAfterLastProbe(t *testing.T) {
+	f := newStopFixture(t)
+	f.fg.Driver = gateway.DriverE2B
+	id := f.recovery(t).ID
+	expireModelIdle(t, f.sbx, id)
+	peer := newSandboxService(t, f.db, &dockerState{})
+	reclaim := f.sbx.reclaimWithGuest
+	f.sbx.reclaimWithGuest = func(ctx context.Context, target sandboxops.ReclaimTarget, automatic bool) error {
+		mark := target.MarkReleasing
+		target.MarkReleasing = func() error {
+			peer.MarkModelActivity(id)
+			return mark()
+		}
+		return reclaim(ctx, target, automatic)
+	}
+	var stops atomic.Int32
+	f.fg.OnStop = func() { stops.Add(1) }
+	assertPauseConflict(t, f.sbx.Stop(t.Context(), id))
+	if row := f.recovery(t); stops.Load() != 0 || row.Status != sandboxstate.SandboxStatusRunning || row.RecoveryPhase != "" {
+		t.Fatal("peer activity lost at release boundary")
+	}
+	f.sbx.reclaimWithGuest = reclaim
+	f.stop(t)
 }
 
 func TestPauseWhilePeerHasUncommittedWorkspaceWrite(t *testing.T) {
