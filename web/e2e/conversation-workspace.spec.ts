@@ -101,6 +101,10 @@ test('Conversation opens a registered app and a pinned revision beside a same-na
   await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
   await page.getByTestId('react-artifact-tab-novnc').click()
   await expect(page.getByTestId('app-preview')).toBeVisible()
+  pinned.artifactId = twin.id
+  await expect(tabs.last()).toHaveAccessibleName(/新$/, { timeout: 10000 })
+  await tabs.last().click()
+  await expect(tabs.last()).not.toHaveAccessibleName(/新$/)
 })
 
 test('Closing a pinned file survives reload and reopening the drawer keeps its width', async ({ page }) => {
@@ -139,8 +143,11 @@ test('Closing a pinned file survives reload and reopening the drawer keeps its w
   await expect(tab).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('react-artifact-tab-close-grasp-project.html').click()
   await expect(card).toBeVisible()
+  await page.getByTestId('sidebar-view-cards').click()
   await page.reload()
   await expect(card).toBeVisible()
+  await expect(page.getByTestId('sidebar-view-cards')).toHaveAttribute('aria-pressed', 'true')
+  await expect(card.locator('.artifact-card-cover')).toBeVisible()
   await expect(tab).toHaveCount(0)
   await expect(sash).toHaveAttribute('aria-valuenow', '464')
   await card.click()

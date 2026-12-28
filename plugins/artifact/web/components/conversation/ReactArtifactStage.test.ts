@@ -593,6 +593,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('false')
     expect(wrapper.get('[data-testid="react-artifact-tab-unread-page.html"]').attributes('data-unread')).toBe('new')
+    expect(wrapper.get('[data-testid="react-artifact-tab-unread-page.html"]').text()).toBe('新')
     wrapper.unmount()
   })
 
@@ -1478,6 +1479,25 @@ describe('ReactArtifactStage split drawer', () => {
   afterEach(() => {
     resetConversationDrawers()
     resetStageOpenStateForTests(':run-')
+  })
+
+  it('restores both artifact views after remounting the drawer', async () => {
+    const file = '[data-testid="react-artifact-card-notes.md"]'
+    const first = mountSplit('artifacts')
+    expect(first.get(file).classes()).toContain('file-row')
+    await first.get('[data-testid="sidebar-view-cards"]').trigger('click')
+    first.unmount()
+    const cards = mountSplit('artifacts')
+    await flushPromises()
+    expect(cards.get('[data-testid="sidebar-view-cards"]').attributes('aria-pressed')).toBe('true')
+    expect(cards.get(file).classes()).toContain('artifact-file-card')
+    await cards.get('[data-testid="sidebar-view-list"]').trigger('click')
+    cards.unmount()
+    const list = mountSplit('artifacts')
+    await flushPromises()
+    expect(list.get('[data-testid="sidebar-view-list"]').attributes('aria-pressed')).toBe('true')
+    expect(list.get(file).classes()).toContain('file-row')
+    list.unmount()
   })
 
   it('filters tools and files, pins the list locally and keeps keyboard shortcut settings', async () => {

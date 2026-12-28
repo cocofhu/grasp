@@ -57,7 +57,7 @@ function saveMemory(memory: PanelMemory) {
   } catch { /* private storage */ }
 }
 
-function readPanel(chatKey?: string): RememberedPanel | null {
+export function readRememberedPanel(chatKey?: string): RememberedPanel | null {
   const memory = loadMemory()
   const key = keyOf(chatKey)
   return (key && memory.chats.get(key)) || memory.last
@@ -65,12 +65,7 @@ function readPanel(chatKey?: string): RememberedPanel | null {
 
 /** Read the switch for a chat, falling back to the last one used. Missing means collapsed. */
 export function readArtifactPanelOpen(chatKey?: string): boolean {
-  return readPanel(chatKey)?.open === true
-}
-
-/** Home the drawer last showed for a chat. Missing means artifacts. */
-export function readRememberedPanelMode(chatKey?: string): RememberedPanelMode {
-  return readPanel(chatKey)?.mode ?? 'artifacts'
+  return readRememberedPanel(chatKey)?.open === true
 }
 
 /** Write only when the user opens or closes the drawer. Closing keeps the last home. */

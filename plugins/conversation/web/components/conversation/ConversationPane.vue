@@ -77,7 +77,7 @@ const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const sides = useSideChats(
   computed(() => props.side || props.embedded ? null : session.value),
-  store.sessions,
+  store,
   () => props.sideId,
   id => emit('selectSide', id),
 )

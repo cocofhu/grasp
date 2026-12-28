@@ -496,8 +496,11 @@ function selectPreviewTab(id: string) {
   tabUnread.value = clearStageTabUnread(tabUnread.value, id)
 }
 
-function tabUnreadKind(id: string): StageTabUnreadKind | null {
-  return tabUnread.value[id] || null
+function unreadBadge(id: string) {
+  const kind = tabUnread.value[id]
+  if (!kind) return
+  const label = t(kind === 'new' ? 'pages.reactArtifactStage.tabBadgeNew' : 'pages.reactArtifactStage.tabBadgeUpdated')
+  return { kind, label }
 }
 
 const FIXED_PANEL_IDS = ['ide', 'terminal', 'browser', 'computer', 'log'] as const
@@ -661,7 +664,7 @@ const stageTabs = computed(() => {
     return {
       id: previewTabId(key), artifactId: a.id, revision,
       name: a.name, label: `${artifactTitle(a)} · v${revision}`, icon: kindIcon[a.kind] || 'doc',
-      selected: activePreviewId.value === key, unread: tabUnreadKind(key) ?? undefined,
+      selected: activePreviewId.value === key, unread: unreadBadge(key),
       select: () => selectPreviewTab(key), close: () => closePreview(key),
     }
   })
@@ -1007,8 +1010,8 @@ onBeforeUnmount(() => {
           <Icon :name="tab.icon" :size="15" />
           <span class="truncate">{{ tab.label }}</span>
           <span v-if="tab.unread" class="shrink-0 rounded border border-line px-1 py-px text-[10px] leading-none text-txt2"
-            :data-testid="'react-artifact-tab-unread-' + tab.name" :data-unread="tab.unread">
-            {{ t(tab.unread === 'new' ? 'pages.reactArtifactStage.tabBadgeNew' : 'pages.reactArtifactStage.tabBadgeUpdated') }}
+            :data-testid="'react-artifact-tab-unread-' + tab.name" :data-unread="tab.unread.kind">
+            {{ tab.unread.label }}
           </span>
         </button>
         <button type="button" class="react-tab-close mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"

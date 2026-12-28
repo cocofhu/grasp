@@ -76,7 +76,9 @@ watch(current, async () => {
           :data-testid="'react-artifact-tab-' + tab.name" @click="selectStage(tab.select)">
           <Icon :name="tab.icon" :size="14" class="shrink-0" />
           <span class="truncate">{{ tab.label }}</span>
-          <span v-if="tab.unread" class="size-1.5 shrink-0 rounded-full bg-accent" :aria-label="tab.unread" />
+          <span v-if="tab.unread" class="size-1.5 shrink-0 rounded-full bg-accent">
+            <span class="sr-only">{{ tab.unread.label }}</span>
+          </span>
         </button>
         <button v-if="!tab.placeholder || chatTabs.length || stageTabs.length > 1"
           type="button" class="tab-action !size-6" :aria-label="t('pages.conversation.sideChat.closeTab', { title: tab.label })"

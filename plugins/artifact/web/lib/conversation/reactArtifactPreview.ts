@@ -430,20 +430,6 @@ export function saveStageOpenState(
   }
 }
 
-/** Drop a remembered preview so the next conversation does not reopen it. */
-export function clearStageOpenState(sessionId?: string | null): void {
-  const rid = String(sessionId || '').trim()
-  if (!rid) return
-  const key = stageOpenStateStorageKey(rid)
-  stageOpenMemory.delete(key)
-  if (typeof sessionStorage === 'undefined') return
-  try {
-    sessionStorage.removeItem(key)
-  } catch {
-    // private mode
-  }
-}
-
 /** Apply persisted open state against currently available artifact IDs. */
 export function restoreStageOpenState(
   saved: StageOpenState | null | undefined,

@@ -8,7 +8,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import ReviewShell from './ReviewShell.vue'
 import { useConversationArtifacts, type ConversationArtifacts } from '../../contracts/conversationArtifacts'
 import { registerStageLinks } from '../../lib/conversation/stageLinks'
-import { PANEL_MEMORY_LIMIT, PANEL_MEMORY_STORAGE_KEY, ensureConversationDrawer, readArtifactPanelOpen, readRememberedPanelMode, resetConversationDrawers, writeArtifactPanelOpen } from '../../lib/chat/conversationDrawer'
+import { PANEL_MEMORY_LIMIT, PANEL_MEMORY_STORAGE_KEY, ensureConversationDrawer, readArtifactPanelOpen, readRememberedPanel, resetConversationDrawers, writeArtifactPanelOpen } from '../../lib/chat/conversationDrawer'
 
 enableAutoUnmount(afterEach)
 afterEach(() => { document.body.replaceChildren(); localStorage.clear(); resetConversationDrawers() })
@@ -315,7 +315,7 @@ describe('ReviewShell artifact panel session', () => {
     const first = mountShell({ ...conversationA, scopeKey: 'conversation:a:pending', sessionId: '' })
     expect(first.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
     expect(readArtifactPanelOpen('conversation:a')).toBe(true)
-    expect(readRememberedPanelMode('conversation:a')).toBe('resources')
+    expect(readRememberedPanel('conversation:a')?.mode).toBe('resources')
     await first.wrapper.setProps({ scopeKey: 'conversation:a:session-a', sessionId: 'session-a' })
     expect(first.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('artifacts')
     first.wrapper.unmount()
@@ -332,7 +332,7 @@ describe('ReviewShell artifact panel session', () => {
     expect(back.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
     await back.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
     await back.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
-    expect(readRememberedPanelMode('conversation:a')).toBe('artifacts')
+    expect(readRememberedPanel('conversation:a')?.mode).toBe('artifacts')
     back.wrapper.unmount()
 
     const closed = mountShell({ ...conversationB, scopeKey: 'conversation:b:session-b', sessionId: 'session-b' })
@@ -345,7 +345,7 @@ describe('ReviewShell artifact panel session', () => {
     localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ last: { open: 'yes' }, chats: [['conversation:x', { open: true, mode: 'bogus' }], ['conversation:y', null], [7, { open: true }], 'bad'] }))
     expect(readArtifactPanelOpen()).toBe(false)
     expect(readArtifactPanelOpen('conversation:x')).toBe(true)
-    expect(readRememberedPanelMode('conversation:x')).toBe('artifacts')
+    expect(readRememberedPanel('conversation:x')?.mode).toBe('artifacts')
     expect(readArtifactPanelOpen('conversation:y')).toBe(false)
     localStorage.setItem(PANEL_MEMORY_STORAGE_KEY, JSON.stringify({ chats: { 'conversation:x': { open: true } } }))
     expect(readArtifactPanelOpen('conversation:x')).toBe(false)
@@ -362,7 +362,7 @@ describe('ReviewShell artifact panel session', () => {
     expect(keys).not.toContain('chat-0')
     expect(keys.slice(-2)).toEqual(['42', '7'])
     expect(readArtifactPanelOpen('42')).toBe(false)
-    expect(readRememberedPanelMode('42')).toBe('resources')
+    expect(readRememberedPanel('42')?.mode).toBe('resources')
   })
 
   it('keeps chats another tab wrote', () => {

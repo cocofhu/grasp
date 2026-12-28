@@ -11,7 +11,7 @@ export interface StageTab {
   placeholder?: boolean
   artifactId?: string
   revision?: number
-  unread?: string
+  unread?: { kind: string; label: string }
 }
 
 export interface SidebarStage {
