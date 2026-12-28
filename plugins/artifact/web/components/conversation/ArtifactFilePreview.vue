@@ -106,7 +106,7 @@ onBeforeUnmount(() => { generation++; abort?.abort(); releasePdf() })
       <audio v-else-if="kind === 'audio'" :key="source" :src="source" controls preload="metadata" class="my-auto w-full" @error="state = 'error'"><a :href="download">{{ t('pages.artifactFiles.download') }}</a></audio>
       <iframe v-else-if="kind === 'pdf'" :key="pdfUrl" :src="pdfUrl" :title="file.name" class="min-h-[65vh] w-full flex-1 border-0" @error="state = 'error'" />
       <HtmlPreview v-else-if="kind === 'html'" :html="text" :host="htmlPreviewHost" />
-      <div v-else-if="kind === 'markdown'" class="md-body min-w-0 overflow-auto" v-html="renderMarkdown(text)" />
+      <div v-else-if="kind === 'markdown'" class="md min-w-0 overflow-auto" v-html="renderMarkdown(text)" />
       <pre v-else-if="textKind" class="min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words p-3 text-xs text-txt">{{ text }}</pre>
       <p v-else class="py-8 text-center text-sm text-txt3">{{ t('pages.artifactFiles.downloadOnly') }}</p>
       <p v-if="truncated" class="text-xs text-txt3">{{ t('pages.artifactFiles.truncated') }}</p>

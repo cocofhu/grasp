@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Markdown 附件预览中标题、列表和表格没有样式的问题。
+
 - 项目设置支持归档、按需恢复和输入完整名称后永久删除。操作中断后可从归档列表继续。
 
 - 项目所有者可在项目页管理前台服务、查看本次运行的日志，并在页签间保留 Shell。
