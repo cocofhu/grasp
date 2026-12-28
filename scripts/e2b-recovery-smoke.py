@@ -20,13 +20,9 @@ import requests
 import websocket
 
 from backend_probe import ROOT, SAFE_ENV, TestPostgres, free_port, wait_ready, write_config
+from e2b_drill import Changes, require, standard_profile, wake_pending, workspace_command, workspace_result
 from e2b_fixture import Handler, docker, fixture, serve
 from startup_probe import start_project
-
-
-def require(ok, message):
-    if not ok:
-        raise RuntimeError(message)
 
 
 def until(what, check, timeout=180):
@@ -46,58 +42,49 @@ def settings(stack, args):
     ip = ipaddress.IPv4Address(args.gateway_ip)
     require(ip.is_private and not ip.is_unspecified and not ip.is_loopback, "expected dedicated private gateway IP")
     report = json.loads(args.embed_template.read_text())
-    require(report["status"] == "passed" and report["probeCleanup"] == "deleted", "template probe incomplete")
-    profile = report["gatewayTemplates"]["standard"]
-    source = ROOT / "sandbox-gateway/sandbox"
-    require(report["templateID"] == profile["templateID"] and not report["desktop"]
-            and report["imageLevel"] == int((source / "IMAGE_LEVEL").read_text())
-            and report["bootstrapSHA256"] == hashlib.sha256((source / "scripts/grasp-bootstrap.sh").read_bytes()).hexdigest(),
-            "expected standard template prepared from this checkout")
-    require(report["workspaceAvailableBytes"] >= profile["diskGi"] << 30, "insufficient measured capacity")
+    profile = standard_profile(report, ROOT / "sandbox-gateway/sandbox")
     api, proxy = os.environ["E2B_API_URL"], os.environ["E2B_SANDBOX_URL"]
+    origins = set()
     for origin in (api, proxy):
         u = urlsplit(origin)
         require(u.scheme in ("http", "https") and u.hostname and not u.username and not u.password
                 and not u.query and not u.fragment and not u.path, "expected an isolated Embed origin")
-    require(api != proxy and os.environ.get("E2B_API_KEY"), "expected separate control and private proxy endpoints")
+        origins.add((u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80)))
+    require(api != proxy and len(origins) == 2 and os.environ.get("E2B_API_KEY"), "expected separate control and private proxy endpoints")
     print(f'template={profile["templateID"]} build={report["buildID"]} available_bytes={report["workspaceAvailableBytes"]}')
     return os.environ.pop("E2B_API_KEY"), str(ip), api, proxy, profile
 
 
-class Fault:
+class Fault(Changes):
     """Forward the control API once. Never log API bodies, headers or URLs."""
 
-    def __init__(self, api, key, action):
+    def __init__(self, api, key, action, template):
+        super().__init__(template)
         self.api, self.key, self.action = api, key, action
         self.target = None
         self.fired = False
-        self.posts = []
+        self.completed = False
         self.cut_at = None
-        self.owner = None
-        self.allocation = None
-        self.guest = None
 
     def relay(self, stack):
         class Relay(Handler):
             def route(handler, path, body):
                 if handler.headers.get("X-API-Key") != self.key:
                     return handler.reply(None, 403)
-                if handler.command == "POST":
-                    self.posts.append(path)
-                    if path == "/sandboxes":
-                        launch = json.loads(body)
-                        labels = launch["metadata"]
-                        require(labels["grasp.gateway.owner"] == self.owner and labels["grasp.gateway.driver"] == "e2b"
-                                and launch["secure"] and launch["network"]["allowPublicTraffic"] is False,
-                                "unexpected pool or non-private creation")
-                        require(self.allocation is None, "unexpected second creation")
-                        self.allocation = labels["grasp.gateway.id"]
+                action = None
+                if handler.command != "GET":
+                    try:
+                        action = self.authorize(handler.command, handler.path, body)
+                    except RuntimeError:
+                        return handler.reply(None, 409)
+                    if action == "create":
                         print(f"owner={self.owner} allocation={self.allocation} keep=1", flush=True)
                 res = requests.request(handler.command, self.api + handler.path, data=body, timeout=60,
                                        headers={"X-API-Key": self.key, "Content-Type": "application/json"},
                                        allow_redirects=False)
-                if (not self.fired and handler.command == "POST"
-                        and path == f"/sandboxes/{self.guest}/{self.action}"
+                if action == "create" and res.status_code == 201:
+                    self.created(res.json())
+                if (not self.fired and action == self.action
                         and res.status_code in ((204,) if self.action == "pause" else (200, 201))):
                     self.cut_at = time.monotonic()
                     self.target.kill()
@@ -111,7 +98,14 @@ class Fault:
                         handler.send_header(name, res.headers[name])
                 handler.end_headers()
                 handler.wfile.write(res.content)
+            do_PUT = do_PATCH = Handler.do_POST
         return serve(stack, Relay)
+
+    def verify(self, case):
+        if self.completed:
+            renewals = self.check(case, cleaned=True)
+            print(f"ok   one owned delete, lease renewals={renewals}", flush=True)
+        require(not self.failure, self.failure)
 
     def inventory(self, state=None):
         labels = {"grasp.gateway.owner": self.owner, "grasp.gateway.driver": "e2b"}
@@ -128,9 +122,8 @@ class Fault:
         labels["grasp.gateway.id"] = self.allocation
         require(row["state"] == state and all(row["metadata"].get(k) == v for k, v in labels.items()),
                 "provider state or ownership mismatch")
-        if not self.guest:
-            self.guest = row["sandboxID"]
-        require(row["sandboxID"] == self.guest, "native resume replaced the guest")
+        require(self.guest and row["sandboxID"] == self.guest, "native resume replaced the guest")
+        require(row["templateID"] == self.template, "provider inventory template mismatch")
         print(f"guest={self.guest} {state}=1", flush=True)
 
 
@@ -227,20 +220,21 @@ def terminal(session, url, path, marker, write=False):
     cookie = "; ".join(f"{k}={v}" for k, v in session.cookies.items())
     sock = websocket.create_connection("ws" + url[4:] + path + "/terminal", origin=url, cookie=cookie, timeout=30)
     try:
-        file = "/root/workspace/.grasp-e2b-drill"
-        cmd = f"umask 077; set -C; printf %s {marker} >{file} && " if write else ""
-        cmd += f"printf '\\n%s%s %s %s\\n' GRASP- CHECK \"$(stat -c %a:%u:%g /root/workspace)\" \"$(sha256sum {file} | cut -d' ' -f1)\""
+        phase = "initial write" if write else "restored read"
+        cmd = workspace_command(marker, write)
         sock.send(json.dumps({"type": "input", "data": cmd + "\r"}))
-        expected = "GRASP-CHECK 700:0:0 " + hashlib.sha256(marker.encode()).hexdigest()
         received = b""
         while len(received) < 65536:
-            data = sock.recv()
-            require(isinstance(data, bytes) and data, "terminal closed before workspace confirmation")
+            try:
+                data = sock.recv()
+            except websocket.WebSocketTimeoutException:
+                raise RuntimeError(f"{phase}: SSH marker response timed out") from None
+            require(isinstance(data, bytes) and data, f"{phase}: terminal closed before confirmation")
             received += data
-            if expected.encode() in received:
-                print("ok   SSH marker SHA-256 and workspace 700:0:0", flush=True)
+            if workspace_result(received, marker, phase):
+                print(f"ok   {phase}: SSH marker SHA-256 and workspace 700:0:0", flush=True)
                 return
-        raise RuntimeError("missing SSH marker or wrong workspace mode")
+        raise RuntimeError(f"{phase}: missing SSH confirmation")
     finally:
         sock.close()
 
@@ -250,7 +244,8 @@ def exercise(stack, args, work):
     # The drill never uses credentials, proxies or cloud defaults from the host.
     os.environ.clear()
     os.environ.update(SAFE_ENV, HOME=str(work))
-    fault = Fault(api, key, "connect" if args.case == "connect" else "pause")
+    fault = Fault(api, key, "connect" if args.case == "connect" else "pause", profile["templateID"])
+    stack.callback(fault.verify, args.case)
     postgres = TestPostgres()
     secret = secrets.token_hex(32)
     cfg = work / "gateway.json"
@@ -321,7 +316,8 @@ def exercise(stack, args, work):
     before = binding("b")
     require(before and before == binding("a"), "different Runner bindings across peers")
     original_name = postgres.sql("SELECT name FROM sandboxes")
-    require(original_name, "missing Server allocation")
+    native = base64.urlsafe_b64encode(fault.allocation.encode()).decode().rstrip("=")
+    require(original_name == f"gw_{common['SBGW_POOL_ID']}_{native}", "Server allocation or pool mismatch")
     print(f"server_id={rows[0]['id']} before binding={before[:12]} live Runner visible on both replicas", flush=True)
     marker = secrets.token_hex(32)
     terminal(session, url, path, marker, write=True)
@@ -352,16 +348,19 @@ def exercise(stack, args, work):
             fault.inventory("paused")
     require(procs["a"].poll() is None and procs["b"].poll() is not None, "wrong surviving peer")
     until("peer control", lambda: ready("http://" + control, procs["a"]))
-    call(path + "/wake", {})
+    if args.case == "wake":
+        require(gateway_state() == "stopping", "wake missed pending Gateway stop")
+        request = session.prepare_request(requests.Request("POST", url + path + "/wake", json={}))
+        wake_pending(postgres, rows[0]["id"], request)
+    else:
+        call(path + "/wake", {})
     require(resident() == "running|snapshot|" and binding("a") == before, "resume changed binding or state")
     require(postgres.sql("SELECT name FROM sandboxes") == original_name, "Server allocation changed")
     terminal(session, url, path, marker)
     fault.inventory("running")
-    pauses = fault.posts.count(f"/sandboxes/{fault.guest}/pause")
-    connects = fault.posts.count(f"/sandboxes/{fault.guest}/connect")
-    require(fault.posts.count("/sandboxes") == pauses == 1 and connects == (2 if args.case == "connect" else 1),
-            "unexpected provider calls")
-    print(f"ok   {args.case} binding={before[:12]} creates=1 pauses={pauses} connects={connects}", flush=True)
+    fault.check(args.case)
+    fault.completed = True
+    print(f"ok   {args.case} binding={before[:12]} creates=1 pauses=1 connects={fault.calls.count('connect')}", flush=True)
 
 
 def main():
