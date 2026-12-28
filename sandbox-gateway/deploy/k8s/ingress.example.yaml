@@ -1,4 +1,4 @@
-# Browser and pool Runner entry points. Replace the class, hostname and TLS secret.
+# Browser entry point. Runner uses the internal WSS Service. Replace the class, hostname and TLS secret.
 # Set server.trusted_proxies in stack.example.yaml to the actual proxy peers.
 # Configure WebSocket support and long-lived connection timeouts on your
 # chosen controller; those settings are controller-specific.
@@ -12,19 +12,7 @@ spec:
   tls:
     - hosts: [grasp.example.com]
       secretName: grasp-tls
-    - hosts: [pool.example.com]
-      secretName: pool-tls
   rules:
-    - host: pool.example.com
-      http:
-        paths:
-          - path: /runner
-            pathType: Exact
-            backend:
-              service:
-                name: sandbox-gateway
-                port:
-                  number: 8093
     - host: grasp.example.com
       http:
         paths:

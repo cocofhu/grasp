@@ -56,10 +56,10 @@ Requirements: a **Linux** host with Git, Docker and Docker Compose (services use
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
-./start.sh dev -d
+./start.sh -d
 ```
 
-The development command builds the checked-out source. Both start modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
+The first start builds Grasp, Gateway and the sandbox together from this checkout. Use `./start.sh dev -d` for the development server with hot reload. Both modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |
@@ -67,10 +67,7 @@ The development command builds the checked-out source. Both start modes run Post
 | API health | <http://localhost:8080/api/health> |
 | Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
-The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
-
-> [!IMPORTANT]
-> For a fresh install, start with empty Grasp and Gateway databases and data volumes. Use `./start.sh dev -d` to try this checkout before its release images are published.
+Use `./start.sh build` to build the images in advance. To run a prebuilt release, set `GRASP_IMAGE`, `SANDBOX_GATEWAY_IMAGE` and `SANDBOX_IMAGE` together in `.env` to matching image references. With these settings, `./start.sh pull` also fetches the sandbox before first use. Keep `.env` and `.localdata/` across restarts.
 
 ### Send a first message
 

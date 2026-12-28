@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -25,8 +26,28 @@ import (
 	"backend/internal/vncws"
 )
 
+// The built-in stdio servers outlive each turn. Leave the checkout before
+// serving or spawning the browser child. Custom commands retain their cwd.
+func builtinMCP(args []string, lookup func(string) (string, error)) bool {
+	if slices.Equal(args, []string{"mcp"}) {
+		return true
+	}
+	if !slices.Equal(args, []string{"browser-mcp", "--", defaultBrowserMCP, "--browser-url=http://127.0.0.1:9222"}) {
+		return false
+	}
+	path, err := lookup(defaultBrowserMCP)
+	return err == nil && path == "/usr/local/bin/chrome-devtools-mcp"
+}
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if builtinMCP(args, exec.LookPath) {
+		if err := os.Chdir("/"); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, "grasp-desktop:", err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(run(args, os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {

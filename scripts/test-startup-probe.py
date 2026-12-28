@@ -47,6 +47,7 @@ class StartupContracts(unittest.TestCase):
                 gateway = services["gateway"]
                 pool = gateway["environment"]
                 app = services[server]["environment"]
+                self.assertEqual(services[server]["depends_on"]["gateway"]["condition"], "service_healthy")
                 self.assertFalse(LEGACY.intersection(pool.keys() | app.keys()))
                 self.assertEqual(json.loads(app["GRASP_SANDBOX_POOLS"]), [{
                     "id": pool["SBGW_POOL_ID"], "control_url": "http://" + pool["SBGW_CONTROL_ADDR"],
@@ -59,6 +60,43 @@ class StartupContracts(unittest.TestCase):
                 if server == "grasp":
                     refs = [gateway["image"], pool["SBGW_DOCKER_IMAGE"], services[server]["image"]]
                     self.assertEqual(len({ref.rsplit(":", 1)[1] for ref in refs}), 1)
+
+    def test_fresh_product_images(self):
+        env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"],
+               "GRASP_GATEWAY_SECRET": secrets.token_hex(32), "GIT_COMMIT": "abcdef1"}
+        command = ["docker", "compose", "-p", "fresh", "--env-file", ".env.example",
+                   "--profile", "local-s3", "-f", "compose.release.yaml"]
+
+        def expand(*extra):
+            data = subprocess.check_output([*command, *extra, "config", "--format", "json"], cwd=ROOT, env=env)
+            return json.loads(data)["services"]
+
+        stack = expand()
+        build = expand("-f", "compose.build.yaml", "--profile", "build")
+        self.assertNotIn("sandbox", stack)
+        for name, context in [("grasp", "."), ("gateway", "sandbox-gateway"), ("sandbox", "sandbox-gateway/sandbox")]:
+            self.assertEqual(Path(build[name]["build"]["context"]), ROOT / context)
+            self.assertEqual(build[name]["image"], f"fresh-{name}:abcdef1")
+            if name != "sandbox":
+                self.assertEqual(stack[name]["image"], build[name]["image"])
+        self.assertEqual(build["grasp"]["build"]["dockerfile"], "deploy/grasp/Dockerfile")
+        self.assertEqual(build["sandbox"]["build"]["args"]["AGENT_PROVIDERS"], "all")
+        self.assertEqual(stack["gateway"]["environment"]["SBGW_DOCKER_IMAGE"], build["sandbox"]["image"])
+        for service, dependency, condition in [
+            ("gateway", "postgres", "service_healthy"), ("gateway", "gateway-redis", "service_healthy"),
+            ("grasp", "postgres", "service_healthy"), ("grasp", "create-bucket", "service_completed_successfully"),
+            ("create-bucket", "object-store", "service_healthy"),
+        ]:
+            self.assertEqual(stack[service]["depends_on"][dependency]["condition"], condition)
+        for service, target in [("postgres", "/var/lib/postgresql/data"), ("object-store", "/data"),
+                                ("grasp", "/run/grasp-keys"), ("gateway", "/runner-tls")]:
+            mount, = [v for v in stack[service]["volumes"] if v["target"] == target]
+            self.assertEqual(Path(mount["source"]).parent, ROOT / ".localdata")
+        env.update(GRASP_IMAGE="server:custom", SANDBOX_GATEWAY_IMAGE="gateway:custom", SANDBOX_IMAGE="sandbox:custom")
+        explicit = expand()
+        self.assertEqual(explicit["grasp"]["image"], "server:custom")
+        self.assertEqual(explicit["gateway"]["image"], "gateway:custom")
+        self.assertEqual(explicit["gateway"]["environment"]["SBGW_DOCKER_IMAGE"], "sandbox:custom")
 
     def test_missing_bundle(self):
         with TemporaryDirectory() as directory:

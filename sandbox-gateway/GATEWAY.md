@@ -644,6 +644,10 @@ application archive was restored.
 
 ### Test workspace recovery on a live provider
 
+For a fresh Kubernetes installation use the [disposable dual-Gateway exercise](deploy/k8s/README.md#6-一次性单机双副本验收).
+It runs only the workspace test and coordinates the replica checkpoints.
+It does not use an existing kubeconfig or E2B credentials.
+
 `TestLiveRunnerWorkspaceResume` creates and destroys a real sandbox. Use a
 dedicated test pool with its own state. The provider can charge for the
 workload. No model key is required. The test checks the reported driver before
@@ -658,6 +662,9 @@ allocating. Run only the named test, since other live tests start coding agents.
    the test provider credentials. Set `SBGW_BOOTSTRAP_SOURCE` to the private
    test reader. Keep the control listener private.
 3. Set the same pool key in `GRASP_GATEWAY_SECRET` in the test process.
+   For another pool ID set `GRASP_LIVE_POOL` to that exact name. Set
+   `TEST_POSTGRES_DSN` to a disposable Server test database for the isolated
+   schema fixture. The Gateway inventory must use its own database.
 
 ```sh
 export GRASP_LIVE_GATEWAY=http://127.0.0.1:8090

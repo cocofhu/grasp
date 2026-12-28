@@ -17,6 +17,10 @@ import (
 // ErrTooLarge rejects an archive above the configured cap.
 var ErrTooLarge = errors.New("object exceeds the configured size limit")
 
+// ErrCreateUncertain means a conditional PUT lost its transport response.
+// The caller must verify the original key before relying on its contents.
+var ErrCreateUncertain = errors.New("conditional create outcome unknown")
+
 // Object describes a stored archive.
 type Object struct {
 	Size   int64
