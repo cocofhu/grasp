@@ -1,9 +1,9 @@
 {
   "tool_spec.artifact_id": "f2e5a1d870cd4267",
-  "tool_spec.list_artifacts": "9c1c8503f024e6d8",
+  "tool_spec.list_artifacts": "25c9c8e74b979dfa",
   "tool_spec.pin_artifact": "f31d90f4e979c344",
   "tool_spec.pin_artifact_revision": "d95deea5f6ac4bb2",
-  "tool_spec.read_artifact": "a2a01d04dc306cb2",
+  "tool_spec.read_artifact": "e625cdad20f76d05",
   "tool_spec.read_artifact_name": "c55fa1742fba0691",
   "tool_spec.register_artifact": "91f474f50285faca",
   "tool_spec.register_artifact_name": "4e7c764ba2a954ea",
@@ -15,5 +15,8 @@
   "tool_spec.send_file": "c42340f2397e3be9",
   "tool_spec.send_file_caption": "df95b1b27ea42cf5",
   "tool_spec.send_file_name": "53e0e32b572edb45",
-  "tool_spec.send_file_path": "bc0609792652c992"
+  "tool_spec.send_file_path": "bc0609792652c992",
+  "tool_spec.share_artifact": "2aaf4c16a0f5d89e",
+  "tool_spec.share_revoke": "f7d6fc506d08f23d",
+  "tool_spec.share_target": "567116861d62c5b9"
 }

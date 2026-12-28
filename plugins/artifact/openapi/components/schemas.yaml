@@ -20,6 +20,8 @@ ArtifactMetadata:
     mimeType: { type: string }
     sha256: { type: string }
     sessionTitle: { type: string }
+    shared: { type: boolean, description: Direct read-only grant for this revision }
+    referenced: { type: boolean, description: Explicit user reference to this revision }
     createdAt: { type: string, format: date-time }
     updatedAt: { type: string, format: date-time }
     revision: { type: integer }

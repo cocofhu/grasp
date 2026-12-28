@@ -1,6 +1,6 @@
 {
-  "list_artifacts": "List artifacts in this conversation with their IDs, names, sizes and current revisions.",
-  "read_artifact": "Read a named artifact from this conversation.",
+  "list_artifacts": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
+  "read_artifact": "Provide name for a local artifact, or both artifact_id and revision to read an accessible version, including a shared file.",
   "read_artifact_name": "Product file name",
   "send_artifact": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
   "artifact_id": "Artifact ID from list_artifacts or a previous write",
@@ -15,5 +15,8 @@
   "register_artifact": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
   "register_artifact_path": "Path relative to this Chat workspace, or an absolute path inside it.",
   "register_artifact_name": "Optional file name. Defaults to the last path component.",
-  "register_artifact_operation": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes."
+  "register_artifact_operation": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes.",
+  "share_artifact": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
+  "share_target": "Stable ID of the receiving conversation",
+  "share_revoke": "Set true to withdraw only this version’s direct share. Explicit references remain valid."
 }

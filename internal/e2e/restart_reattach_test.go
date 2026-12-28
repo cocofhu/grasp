@@ -458,7 +458,9 @@ func (s *stack) onboard(model restartModel) {
 	}
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
-	if len(tools) != 11 || tools[0] != "ask_question" || tools[3] != "set_preview" || !slices.Contains(tools, "register_artifact") {
+	if len(tools) != 12 || tools[0] != "ask_question" || tools[3] != "set_preview" ||
+		!slices.Contains(tools, "register_artifact") || !slices.Contains(tools, "share_artifact") ||
+		slices.Contains(tools, "list_handoff_targets") {
 		s.t.Fatalf("unexpected Assistant grants: %v", tools)
 	}
 }

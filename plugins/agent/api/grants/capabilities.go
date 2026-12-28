@@ -14,6 +14,7 @@ const (
 	ToolListHandoffTargets = "list_handoff_targets"
 	ToolAskQuestion        = "ask_question"
 	ToolAskForm            = "ask_form"
+	ToolShareArtifact      = "share_artifact"
 	ToolPinArtifact        = "pin_artifact"
 	ToolSetPreview         = "set_preview"
 )

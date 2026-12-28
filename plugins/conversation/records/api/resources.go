@@ -6,8 +6,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
-// ArtifactPins fences a pin against the chat that authorized the tool call.
+// ArtifactPins provides the current chat and its explicit version pins.
 type ArtifactPins interface {
+	ArtifactParticipants(ctx context.Context, ids ...string) ([]Session, error)
+	ArtifactReferences(ctx context.Context, sessionID, contextID string) ([]attachments.FileRef, error)
 	ChatBinding(ctx context.Context, id string) (ChatBinding, error)
 	SaveArtifactPin(ctx context.Context, chat ChatBinding, ref attachments.FileRef) error
 }

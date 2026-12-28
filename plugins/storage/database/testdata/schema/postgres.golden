@@ -41,10 +41,22 @@ table "artifact_registrations"
   index "artifact_registrations_pkey" ("id") unique=true
   index "idx_artifact_registrations_session_id" ("session_id") unique=false
 
+table "artifact_shares"
+  column "artifact_id" type="character varying(191)" nullable=false default=none
+  column "revision" type="bigint" nullable=false default=none
+  column "session_id" type="character varying(191)" nullable=false default=none
+  column "target_session_id" type="character varying(191)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("tenant_id", "target_session_id", "artifact_id", "revision")
+  index "artifact_shares_pkey" ("tenant_id", "target_session_id", "artifact_id", "revision") unique=true
+  index "idx_artifact_shares_artifact_id" ("artifact_id") unique=false
+  index "idx_artifact_shares_session_id" ("session_id") unique=false
+
 table "artifact_versions"
   column "artifact_id" type="text" nullable=true default=none
   column "content" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "creator_chat_id" type="character varying(64)" nullable=true default=none
   column "id" type="bigint" nullable=false default="nextval('artifact_versions_id_seq'::regclass)"
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none
@@ -62,6 +74,7 @@ table "artifact_versions"
 table "artifacts"
   column "content" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "creator_chat_id" type="character varying(64)" nullable=true default=none
   column "id" type="text" nullable=false default=none
   column "kind" type="text" nullable=true default=none
   column "mime_type" type="text" nullable=true default=none

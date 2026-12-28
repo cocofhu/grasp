@@ -13,6 +13,9 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
+	ToolSpecShareArtifact             = catalog.Key("tool_spec.share_artifact")
+	ToolSpecShareTarget               = catalog.Key("tool_spec.share_target")
+	ToolSpecShareRevoke               = catalog.Key("tool_spec.share_revoke")
 	ToolSpecRegisterArtifactOperation = catalog.Key("tool_spec.register_artifact_operation")
 	ToolSpecRegisterArtifactName      = catalog.Key("tool_spec.register_artifact_name")
 	ToolSpecRegisterArtifactPath      = catalog.Key("tool_spec.register_artifact_path")

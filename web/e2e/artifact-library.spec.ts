@@ -84,3 +84,40 @@ for (const state of ['empty', 'fail']) test(`artifact ${state} state is distinct
     await expect(page.getByTestId('artifact-list-row')).toHaveCount(23)
   }
 })
+
+test('share and revoke the selected historical revision without following the latest', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const shares = '/api/conversations/run-1/artifacts/artifact-1/versions/2/shares'
+  const writes: string[] = []
+  let granted = false
+  await page.route('**/api/conversations/*/artifacts/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'GET' && path === shares) {
+      await route.fulfill({ json: granted ? ['run-2'] : [] })
+      return
+    }
+    writes.push(`${route.request().method()} ${path}`)
+    granted = route.request().method() === 'PUT'
+    await route.fulfill({ status: 204 })
+  })
+  await page.goto('/installation.html?view=/artifacts&artifacts=share')
+  const chip = page.getByTestId('artifact-preview-version-chip-btn')
+  await expect(chip).toContainText('v3')
+  await chip.click()
+  await page.getByTestId('artifact-preview-version-option-v2').click()
+  await expect(page.getByTestId('artifact-preview')).toContainText('历史稿 v2')
+  const launch = page.getByTestId('artifact-share')
+  await launch.click()
+  const dialog = page.getByRole('dialog', { name: '分享指定版本' })
+  await expect(dialog).toContainText('v2')
+  await expect(dialog.locator('[data-target="run-1"]')).toHaveCount(0)
+  const other = dialog.locator('[data-target="run-2"]')
+  await other.getByRole('button', { name: '分享', exact: true }).click()
+  await expect(other).toContainText('已分享')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await launch.click()
+  await other.getByRole('button', { name: '撤回分享' }).click()
+  await expect(other.getByRole('button', { name: '分享', exact: true })).toBeEnabled()
+  expect(writes).toEqual([`PUT ${shares}/run-2`, `DELETE ${shares}/run-2`])
+})

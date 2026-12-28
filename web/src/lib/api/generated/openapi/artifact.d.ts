@@ -202,6 +202,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/artifacts/{artifactId}/versions/{rev}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+            };
+            cookie?: never;
+        };
+        /** Download an exact version readable by this conversation */
+        get: operations["downloadSessionArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+            };
+            cookie?: never;
+        };
+        /** List recipients of this version's direct grants in the source conversation */
+        get: operations["artifactShareTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+                target: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Grant one other conversation read access to this exact version */
+        put: operations["shareArtifactVersion"];
+        post?: never;
+        /** Remove this direct grant and retain independent references */
+        delete: operations["revokeArtifactVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/embed-api/conversations/{sessionId}/artifacts": {
         parameters: {
             query?: never;
@@ -815,6 +880,138 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    downloadSessionArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ArtifactDownloadBytes"];
+            206: components["responses"]["ArtifactDownloadRange"];
+            400: components["responses"]["ArtifactBadFileRevision"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactFileNotFound"];
+            416: components["responses"]["ArtifactInvalidRange"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    artifactShareTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target conversation IDs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            400: components["responses"]["ArtifactBadFileRevision"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactRecordNotFound"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    shareArtifactVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested direct grant state is in effect */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ArtifactBadFileRevision"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactRecordNotFound"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeArtifactVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested direct grant state is in effect */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ArtifactBadFileRevision"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactRecordNotFound"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

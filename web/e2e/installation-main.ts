@@ -31,6 +31,7 @@ const artifactFiles: any[] = params.get('artifacts') === 'empty' ? [] : Array.fr
   sessionId: index < 12 ? 'run-1' : index < 22 ? 'run-2' : 'session-run', sessionTitle: index < 12 ? '优化团队审批交互' : index < 22 ? '修复回归测试中的不稳定用例' : '检查发布前配置',
   sizeBytes: 2340 + index * 20, createdAt: `2026-10-20T09:${String(59-index).padStart(2, '0')}:00Z`, revision: index === 2 ? 2 : 1,
 }))
+if (params.get('artifacts') === 'share') artifactFiles[0].revision = 3
 function isHiddenLedger(name: string) {
   return name === 'feedback_index.json' || name.startsWith('feedback.')
 }
@@ -63,6 +64,13 @@ window.fetch = async (input, init) => {
     const query = (url.searchParams.get('q') || '').toLocaleLowerCase()
     const items = visibleArtifactFiles().filter(file => (!url.searchParams.has('sessionId') || file.sessionId === url.searchParams.get('sessionId')) && [file.name, file.sessionTitle].some(value => value.toLocaleLowerCase().includes(query)))
     data = { items, total: url.searchParams.has("groupBy") ? new Set(items.map(file => file.sessionId)).size : items.length, page: 1, pageSize: 20 }
+  }
+  else if (params.get('artifacts') === 'share' && path.startsWith('/conversations/')) return fetchActual(input, init)
+  else if (params.get('artifacts') === 'share' && path === '/artifacts/artifact-1/versions') {
+    data = [1, 2].map(revision => ({ ...artifactFiles[0], artifactId: 'artifact-1', revision }))
+  }
+  else if (params.get('artifacts') === 'share' && path === '/artifacts/artifact-1/versions/2/content') {
+    data = { ...artifactFiles[0], artifactId: 'artifact-1', revision: 2, content: '历史稿 v2' }
   }
   else if (/^\/artifacts\/[^/]+\/versions$/.test(path)) data = []
   else if (/^\/artifacts\/[^/]+\/content$/.test(path)) { const file = artifactFiles.find(file => file.id === path.split('/')[2]); data = { ...file, content: artifactContent(file) } }

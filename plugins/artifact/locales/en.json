@@ -9,6 +9,16 @@
     "doctor_session_not_found": "The diagnostic session was not found."
   },
   "pages": {
+    "artifactShare": {
+      "share": "Share",
+      "title": "Share this version",
+      "revoke": "Revoke share",
+      "shared": "Shared",
+      "hint": "Selected chats can read only this version. Sharing sends no message and starts no task. Revoking keeps explicit references intact.",
+      "empty": "No other conversations are available in this project.",
+      "loading": "Loading shares…",
+      "retry": "Reload"
+    },
     "artifactFiles": {
       "loading": "Loading file…",
       "unavailable": "Preview unavailable. The file may have been deleted or its format is unsupported.",
@@ -307,6 +317,10 @@
   },
   "agentCapabilities": {
     "tools": {
+      "share_artifact": {
+        "label": "Share artifact",
+        "desc": "Share a version created in this Chat as read-only, or revoke access."
+      },
       "pin_artifact": {
         "label": "Pin artifact",
         "desc": "Pin a file from this chat by ID and optionally select a fixed revision."

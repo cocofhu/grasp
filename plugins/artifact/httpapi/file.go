@@ -26,6 +26,11 @@ func serveRevision(c *gin.Context, files attachments.Files, ref attachments.File
 	if err != nil {
 		return err
 	}
+	serveOpenFile(c, file, download)
+	return nil
+}
+
+func serveOpenFile(c *gin.Context, file attachments.File, download bool) {
 	defer func() { _ = file.Reader.Close() }()
 
 	disposition := "inline"
@@ -52,5 +57,4 @@ func serveRevision(c *gin.Context, files attachments.Files, ref attachments.File
 		c.Header("ETag", "\""+file.SHA256+"\"")
 	}
 	http.ServeContent(c.Writer, c.Request, name, file.Artifact.UpdatedAt, file.Reader)
-	return nil
 }

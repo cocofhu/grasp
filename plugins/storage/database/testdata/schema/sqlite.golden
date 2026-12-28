@@ -41,10 +41,22 @@ table "artifact_registrations"
   index "idx_artifact_registrations_session_id" ("session_id") unique=false
   index "sqlite_autoindex_artifact_registrations_1" ("id") unique=true
 
+table "artifact_shares"
+  column "artifact_id" type="TEXT" nullable=false default=none
+  column "revision" type="INTEGER" nullable=false default=none
+  column "session_id" type="TEXT" nullable=false default=none
+  column "target_session_id" type="TEXT" nullable=false default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  primary key ("tenant_id", "target_session_id", "artifact_id", "revision")
+  index "idx_artifact_shares_artifact_id" ("artifact_id") unique=false
+  index "idx_artifact_shares_session_id" ("session_id") unique=false
+  index "sqlite_autoindex_artifact_shares_1" ("tenant_id", "target_session_id", "artifact_id", "revision") unique=true
+
 table "artifact_versions"
   column "artifact_id" type="TEXT" nullable=true default=none
   column "content" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
+  column "creator_chat_id" type="TEXT" nullable=true default=none
   column "id" type="INTEGER" nullable=true default=none
   column "kind" type="TEXT" nullable=true default=none
   column "mime_type" type="TEXT" nullable=true default=none
@@ -61,6 +73,7 @@ table "artifact_versions"
 table "artifacts"
   column "content" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
+  column "creator_chat_id" type="TEXT" nullable=true default=none
   column "id" type="TEXT" nullable=true default=none
   column "kind" type="TEXT" nullable=true default=none
   column "mime_type" type="TEXT" nullable=true default=none

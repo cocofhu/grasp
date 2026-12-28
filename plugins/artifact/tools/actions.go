@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -22,6 +23,12 @@ func (a Inputs) readArtifact(ctx context.Context, c toolapi.Invocation) (string,
 func (a Inputs) read(ctx context.Context, c toolapi.Invocation) (string, error) {
 	if a.Store == nil {
 		return "", toolregistry.ErrArtifactNotFound
+	}
+	if _, ok := c.Arguments[artifactIDProperty]; ok {
+		return a.readVersion(ctx, c)
+	}
+	if _, specified := c.Arguments[revisionProperty]; specified {
+		return "", errors.New("provide a local name or artifact_id and revision")
 	}
 	name, _ := c.Arguments["name"].(string)
 	if strings.TrimSpace(name) == "" {
@@ -49,7 +56,16 @@ func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string
 	if err != nil {
 		return "list_artifacts failed: artifact storage unavailable", true
 	}
-	data, err := json.Marshal(items)
+	// A reference permits an exact read through the user's attachment.
+	// Only a direct share adds a foreign file to the tool's catalog.
+	visible := items[:0:0]
+	for _, item := range items {
+		local := !item.Shared && !item.Referenced
+		if local || item.Shared && !c.Restricted {
+			visible = append(visible, item)
+		}
+	}
+	data, err := json.Marshal(visible)
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
 	}
@@ -73,4 +89,53 @@ func (a Inputs) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, 
 		return err.Error(), true
 	}
 	return string(body), false
+}
+
+func (a Inputs) readVersion(ctx context.Context, c toolapi.Invocation) (string, error) {
+	in, ok := decodeArtifact(c.Arguments, false)
+	if !ok || in.rev < 1 || c.Restricted {
+		return "", toolregistry.ErrArtifactNotFound
+	}
+	file, err := a.Store.OpenSessionFile(ctx, c.SessionID, toolregistry.ArtifactRef{ID: in.id, Revision: in.rev})
+	if err != nil {
+		return "", toolregistry.ErrArtifactNotFound
+	}
+	defer func() { _ = file.Reader.Close() }()
+	if binary, ok := toolregistry.BinaryAttachment(file.Artifact); ok {
+		data, err := json.Marshal(binary)
+		return string(data), err
+	}
+	data, err := io.ReadAll(file.Reader)
+	if err != nil {
+		return "", errors.New("artifact storage unavailable")
+	}
+	return string(data), nil
+}
+
+const (
+	targetProperty = "target_session_id"
+	revokeProperty = "revoke"
+)
+
+func (a Inputs) shareArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	if c.Restricted || a.Store == nil {
+		return "share_artifact is unavailable", true
+	}
+	args := c.Arguments
+	target, ok := args[targetProperty].(string)
+	revoke, hasRevoke := args[revokeProperty].(bool)
+	in, valid := decodeArtifact(map[string]any{artifactIDProperty: args[artifactIDProperty], revisionProperty: args[revisionProperty]}, false)
+	if !ok || strings.TrimSpace(target) == "" || !valid || in.rev == 0 || !(len(args) == 3 || len(args) == 4 && hasRevoke) {
+		return "share_artifact requires artifact_id, positive integer revision, target_session_id and optional boolean revoke", true
+	}
+	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
+	if err := a.Store.ShareArtifact(ctx, c.SessionID, c.Token, target, ref, revoke); err != nil {
+		return "share_artifact failed: check the creating Chat, version and target conversation", true
+	}
+	body, err := json.Marshal(struct {
+		toolregistry.ArtifactRef
+		Target string `json:"targetSessionId"`
+		Shared bool   `json:"shared"`
+	}{ref, target, !revoke})
+	return string(body), err != nil
 }

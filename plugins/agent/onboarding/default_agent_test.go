@@ -83,7 +83,7 @@ func requireDefaultAgentRules(t *testing.T, assistant agentapi.Agent) {
 
 func requireDefaultAgentGrants(t *testing.T, assistant agentapi.Agent) {
 	t.Helper()
-	wantTools := []string{grants.ToolAskQuestion, grants.ToolAskForm, grants.ToolPinArtifact, grants.ToolSetPreview,
+	wantTools := []string{grants.ToolAskQuestion, grants.ToolAskForm, grants.ToolPinArtifact, grants.ToolShareArtifact, grants.ToolSetPreview,
 		"read_artifact", "register_artifact", "list_artifacts", "get_history", "read_reference", "send_file", "send_artifact"}
 	wantTools = slices.DeleteFunc(wantTools, func(name string) bool { return !grants.IsGrantable(name) })
 	slices.Sort(wantTools)

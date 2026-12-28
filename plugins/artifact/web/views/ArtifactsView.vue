@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import ArtifactShare from '../components/conversation/ArtifactShare.vue'
 import ArtifactList from '../components/conversation/ArtifactList.vue'
 import ArtifactPreview from '../components/conversation/ArtifactPreview.vue'
 import { RefreshStrip } from '@plugins/conversation/web/contracts/artifact-host'
@@ -436,7 +437,11 @@ onBeforeUnmount(() => {
               <div class="mb-3 h-6 w-48 animate-pulse rounded bg-elevated" />
               <div class="h-64 w-full animate-pulse rounded-md bg-elevated" />
             </div>
-            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :session-id="activeArtifact?.sessionId" @deleted="onArtifactDeleted" />
+            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :session-id="activeArtifact?.sessionId" @deleted="onArtifactDeleted">
+              <template #share="{ file, revision }">
+                <ArtifactShare v-if="file.sessionId" :key="`${file.id}:${revision}`" :file="file" :revision="revision" :sessions="tree?.sessions ?? []" />
+              </template>
+            </ArtifactPreview>
           </div>
         </div>
       </template>

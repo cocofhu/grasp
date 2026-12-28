@@ -150,6 +150,12 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 	return txt, isErr
 }
 
+func (*memStore) ShareArtifact(context.Context, string, string, string, attachments.FileRef, bool) error {
+	return attachments.ErrNotFound
+}
+func (*memStore) OpenSessionFile(context.Context, string, attachments.FileRef) (attachments.File, error) {
+	return attachments.File{}, attachments.ErrNotFound
+}
 func (*memStore) PinArtifact(context.Context, string, string, attachments.FileRef) error {
 	return attachments.ErrNotFound
 }

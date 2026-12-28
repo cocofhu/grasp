@@ -133,7 +133,7 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if _, err := store.ActiveEpoch(ctx, sessionID, active.ID, active.Claim); err != nil {
 		return attachments.Turn{}, err
 	}
-	return attachments.Turn{SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
+	return attachments.Turn{ChatID: session.ChatID, SessionID: session.ID, TurnID: active.ID, Claim: active.Claim, SandboxID: session.SandboxID, ContextID: session.ContextID}, nil
 }
 
 // StoreInteraction binds MCP calls routed to any controller to the current
