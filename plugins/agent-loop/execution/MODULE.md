@@ -16,7 +16,7 @@ The [session service](session/service.go) wires together three independent use c
 
 - [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.
 - [References](references/service.go) checks session membership, pins user selections, and renders the context for a turn.
-- [Handoff](handoff/tools.go) accepts an explicit task and either an existing session ID or a named Agent. The [session service](session/workspace_tools.go) rechecks the source token and grants for both tools. An isolated handoff looks up an existing receipt before validating the Agent and model for a new checkout. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
+- [Side chat tools](session/side_tools.go) enforce main and side roles and limit discovery to the current workspace.
 
 The [action reader](session/action_receipts.go) tracks external dispatches on the original operation. The adapter supplies an explicit action kind and call ID. Neither a tool title nor a shell command identifies a dispatch. An interrupted transport first follows the normal operation resume path. At retirement, the reader checks missing receipts in a read-only snapshot of the same Worker generation and operation, including results after the process exit event. It preserves the first matching tool result and treats a bare failure as inconclusive. A queue snapshot exposes only the unresolved IDs, action kinds, retired turn ID and count. The [owner decision](session/action_review.go) releases or discards the held queue without executing the external call.
 
@@ -24,11 +24,11 @@ One FIFO and one worker process a conversation’s turns. Ordinary Chat submissi
 
 A successful resumed turn consumes only the context reset associated with its saved user input. Closing revokes tool access immediately. A conversation remains in the closing state until the sandbox acknowledges worker release. The next recovery sweep or an explicit retry continues the same release. A stale request cannot stop a newer chat incarnation.
 
-Manual session creation opens an empty conversation. An authorized MCP `agent_handoff` call queues one task. An [existing chat](session/handoff_existing.go) retains its own workspace, configuration, credentials and FIFO order. A busy peer receives only the source operation identity and proposed input for admission. The owner checks the active grant, both chats, workspaces and target routing before committing the receipt, queued user input and optional version grants. A pending action review blocks admission.
+Manual and MCP session creation open empty conversations. A main chat can queue text for a side chat through the existing durable submission path.
 
-A named recipient starts a new chat. With `inherit` it uses the source chat’s actual workspace, including an isolated copy. With `isolated` it receives a new snapshot of that workspace under the same task. Both `workspace_create` and `agent_handoff` grants are required for a copy. Handoffs reject explicit workspace IDs. The service rechecks the source token and grants after checkout. If the workspace is unavailable, the receiving Agent cannot start.
+The recipient uses its own model, queue, credentials and grants. Parent and child can read published messages along their shared edge. Side chats cannot address siblings.
 
-The browser receives a `workspace_changed` event to refresh its own workspace and session lists. A notification opens the new conversation, where the owner can cancel the task. The caller receives the workspace and target identifiers without waiting for a reply. Users can still read conversations from deleted workspaces unless they chose to remove the history as well. Those conversations cannot start a worker.
+The browser refreshes the workspace session list. The main chat polls with a message cursor. Completion never queues a response in the parent.
 
 ## Owned tables
 

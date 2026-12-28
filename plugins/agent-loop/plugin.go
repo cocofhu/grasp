@@ -49,12 +49,14 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Project            *Project `cap:"agent-loop.project"`
-	SessionSource      mcp.SessionSource
-	LookupAttached     chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
-	ListHandoffTargets toolapi.Handler          `cap:"agent-loop.list-handoff-targets"`
-	AgentHandoff       toolapi.Handler          `cap:"agent-loop.agent-handoff"`
-	GetHistory         toolapi.Handler          `cap:"agent-loop.get-history"`
+	Project        *Project `cap:"agent-loop.project"`
+	SessionSource  mcp.SessionSource
+	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	CreateSession  toolapi.Handler          `cap:"agent-loop.create-session"`
+	ListSessions   toolapi.Handler          `cap:"agent-loop.list-sessions"`
+	SendMessage    toolapi.Handler          `cap:"agent-loop.send-message"`
+	GetMessages    toolapi.Handler          `cap:"agent-loop.get-messages"`
+	GetHistory     toolapi.Handler          `cap:"agent-loop.get-history"`
 
 	StoreInteraction func(context.Context, string, string, []message.ReactQuestion, []message.ReactForm) error `cap:"agent-loop.store-interaction"`
 }
@@ -68,19 +70,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	reader := history.New(in.ExecutionRecords.Active, access.History)
 	project := &Project{in: in, refs: refs, reader: reader, access: access}
 	return Outputs{
-		Project: project,
-		ListHandoffTargets: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			if project.sessions == nil {
-				return "workspace tool permission denied", true
-			}
-			return project.sessions.ListHandoffTargets(ctx, call)
-		},
-		AgentHandoff: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			if project.sessions == nil {
-				return "workspace tool permission denied", true
-			}
-			return project.sessions.AgentHandoff(ctx, call)
-		},
+		Project:       project,
+		CreateSession: project.sessionTool((*sessionapp.Service).CreateSessionTool),
+		ListSessions:  project.sessionTool((*sessionapp.Service).ListSessionsTool),
+		SendMessage:   project.sessionTool((*sessionapp.Service).SendMessageTool),
+		GetMessages:   project.sessionTool((*sessionapp.Service).GetMessagesTool),
 		StoreInteraction: func(ctx context.Context, id, token string, questions []message.ReactQuestion, forms []message.ReactForm) error {
 			if project.sessions == nil {
 				return errors.New("conversation unavailable")
@@ -105,3 +99,12 @@ func (p *Project) ReferenceHistory() conversationapi.ReferenceReader {
 	return p.refs.ReferenceReader(p.reader)
 }
 func (p *Project) ReferenceScopes() chatref.ReferenceScopes { return p.refs }
+
+func (p *Project) sessionTool(run func(*sessionapp.Service, context.Context, toolapi.Invocation) (string, bool)) toolapi.Handler {
+	return func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		if p.sessions == nil {
+			return "session unavailable", true
+		}
+		return run(p.sessions, ctx, call)
+	}
+}

@@ -23,7 +23,7 @@ func New(in Inputs) (*Module, error) {
 	if in.DB == nil || in.LockSession == nil || in.ArtifactSessions == nil || in.ArtifactPins == nil {
 		return nil, errors.New("artifact requires storage, a session lock, a scoped session catalog and artifact pins")
 	}
-	return &Module{project: in.Project, pins: in.ArtifactPins, Store: app.NewArtifactService(in.DB, in.MaxFileBytes, in.LockSession, in.ArtifactSessions)}, nil
+	return &Module{project: in.Project, pins: in.ArtifactPins, Store: app.NewArtifactService(in.DB, in.MaxFileBytes, in.LockSession, in.ArtifactSessions, in.ArtifactPins)}, nil
 }
 
 func (m *Module) API() attachments.Service { return m.Store.API(m.pins, m.project) }

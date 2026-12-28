@@ -66,7 +66,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 			return action("set_preview_port", "register preview · port", port)
 		}
 		return action(tool, "register preview", "")
-	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolCreate), string(grantsapi.WorkspaceToolHandoff):
+	case grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages, grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolCreate), string(grantsapi.WorkspaceToolHandoff):
 		return action(tool, tool, "")
 	}
 	return action("call", "call", tool)

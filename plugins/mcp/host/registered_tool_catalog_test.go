@@ -84,8 +84,8 @@ func TestPreviewToolOwnershipAndDiscovery(t *testing.T) {
 func TestProductionToolRegistry(t *testing.T) {
 	registry := newToolHost(nil).tools
 	providers := selectedToolProviders(t)
-	for _, id := range []string{"projects", "conversation", "agent-loop", "artifact", "reference"} {
-		if (plugintest.Selected(id) || id == "projects" || id == "conversation" || id == "agent-loop") && !slices.Contains(providers, toolapi.ProviderName(id)) {
+	for _, id := range []string{"conversation", "agent-loop", "artifact", "reference"} {
+		if (plugintest.Selected(id) || id == "conversation" || id == "agent-loop") && !slices.Contains(providers, toolapi.ProviderName(id)) {
 			t.Errorf("missing built-in provider %s", id)
 		}
 	}
@@ -132,7 +132,7 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 	token := grantScope(h, id)
 	for owner, names := range map[string][]string{
 		"reference": {"read_reference"},
-		"artifact":  {"get_artifact", "list_artifacts", "register_artifact", "pin_artifact", "share_artifact", "send_artifact"},
+		"artifact":  {"get_artifact", "list_artifacts", "register_artifact", "pin_artifact", "send_artifact"},
 	} {
 		for _, name := range names {
 			grant := &grantsapi.AgentCapabilities{Tools: []string{name}}

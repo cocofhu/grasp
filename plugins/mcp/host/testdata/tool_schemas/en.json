@@ -1,53 +1,6 @@
 {
   "artifact": [
     {
-      "description": "Prepare a workspace in the current project. Reuse requestId on retries. Omit repos to use the current workspace’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "branch": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repos": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "baseRef": {
-                  "type": "string"
-                },
-                "branch": {
-                  "type": "string"
-                },
-                "repositoryId": {
-                  "type": "string"
-                },
-                "required": {
-                  "default": true,
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "repositoryId"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "workspace_create"
-    },
-    {
       "description": "Ask one or more multiple-choice questions. Explain what the user needs to decide and wait for their answer.",
       "inputSchema": {
         "properties": {
@@ -167,93 +120,91 @@
       "name": "ask_form"
     },
     {
-      "description": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Optional artifacts require share_artifact and exact artifactId and revision pairs created by this Chat. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history.",
+      "description": "Create an empty side chat in the main chat’s checkout. Select an agent and optionally a model. Reuse requestId on retries. Send the first message separately.",
       "inputSchema": {
         "additionalProperties": false,
-        "not": {
-          "required": [
-            "targetSessionId",
-            "workspaceMode"
-          ]
-        },
-        "oneOf": [
-          {
-            "required": [
-              "agentName"
-            ]
-          },
-          {
-            "required": [
-              "targetSessionId"
-            ]
-          }
-        ],
         "properties": {
           "agentName": {
+            "maxLength": 128,
             "minLength": 1,
             "type": "string"
           },
-          "artifacts": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "artifactId": {
-                  "maxLength": 191,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "revision": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "artifactId",
-                "revision"
-              ],
-              "type": "object"
-            },
-            "maxItems": 16,
-            "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
+          "configurationId": {
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
           },
-          "prompt": {
+          "modelId": {
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requestId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentName",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "name": "create_session"
+    },
+    {
+      "description": "List this main chat and its side chats with queue status. A side chat can discover only itself and its parent.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_sessions"
+    },
+    {
+      "description": "Queue a text message in a side chat of this main chat. Reuse requestId and all arguments on retries. Poll get_messages for results.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
           },
           "requestId": {
             "maxLength": 128,
-            "type": "string"
-          },
-          "targetSessionId": {
-            "maxLength": 64,
             "minLength": 1,
             "type": "string"
           },
-          "workspaceMode": {
-            "enum": [
-              "inherit",
-              "isolated"
-            ],
+          "sessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "prompt"
+          "sessionId",
+          "message",
+          "requestId"
         ],
         "type": "object"
       },
-      "name": "agent_handoff"
+      "name": "send_message"
     },
     {
-      "description": "Find other eligible chats for the current user in this project. Returns only session IDs, titles and availability. Search by title or session ID with query. Pass nextAfter as after for the next page. Does not send a task or read messages.",
+      "description": "Read published user and assistant text in a side chat, or the parent from a side chat. Pass nextAfter as after to poll. No tool traces or attachments.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "after": {
-            "maxLength": 64,
+            "maxLength": 191,
+            "minLength": 1,
             "type": "string"
           },
           "limit": {
@@ -262,14 +213,18 @@
             "minimum": 1,
             "type": "integer"
           },
-          "query": {
-            "maxLength": 128,
+          "sessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           }
         },
+        "required": [
+          "sessionId"
+        ],
         "type": "object"
       },
-      "name": "list_handoff_targets"
+      "name": "get_messages"
     },
     {
       "description": "Register a preview for this conversation. Specify either a listening port or an accessible external URL.",
@@ -302,7 +257,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "description": "Artifact ID from list_artifacts or a previous write",
+            "description": "Use versionId from list_artifacts or a write receipt. For a bare artifactId, supply revision separately to select a version.",
             "type": "string"
           },
           "revision": {
@@ -319,7 +274,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "List readable versions in this chat. Reference sources and handles require read_reference. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
+      "description": "List artifacts in this main chat and its side chats. Search by name or ID with q. Filter by source (local heads, shared or referenced). Pass nextCursor as cursor with the same filters. Use versionId in artifact_id, or ref for references requiring read_reference.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -349,15 +304,19 @@
       "name": "list_artifacts"
     },
     {
-      "description": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
+      "description": "Get a verified local file path. Pass versionId as artifact_id, or just ref for an attached artifact.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
           {
             "maxProperties": 2,
+            "not": {
+              "required": [
+                "ref"
+              ]
+            },
             "required": [
-              "artifact_id",
-              "revision"
+              "artifact_id"
             ]
           },
           {
@@ -369,7 +328,7 @@
         ],
         "properties": {
           "artifact_id": {
-            "description": "Artifact ID from list_artifacts or a previous write",
+            "description": "Use versionId from list_artifacts or a write receipt. For a bare artifactId, supply revision separately to select a version.",
             "type": "string"
           },
           "ref": {
@@ -385,42 +344,11 @@
         "type": "object"
       },
       "name": "get_artifact"
-    },
-    {
-      "description": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "description": "Artifact ID from list_artifacts or a previous write",
-            "type": "string"
-          },
-          "revision": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "revoke": {
-            "description": "Set true to withdraw only this version’s direct share. Explicit references remain valid.",
-            "type": "boolean"
-          },
-          "target_session_id": {
-            "description": "Stable ID of the receiving conversation",
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "revision",
-          "target_session_id"
-        ],
-        "type": "object"
-      },
-      "name": "share_artifact"
     }
   ],
   "file": [
     {
-      "description": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
+      "description": "Register a workspace file in the artifact collection shared with this main chat and its side chats. Returns versionId, artifactId, revision, sizeBytes and sha256 without sending a message.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -447,7 +375,7 @@
       "x-grasp-max-bytes": 134217728
     },
     {
-      "description": "Attach a file to this conversation. Supply either a workspace path (optional name) or an existing artifact_id and revision. The message keeps that revision.",
+      "description": "Attach a workspace path (optional name) or a local versionId in artifact_id to this chat. The message keeps that revision.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -486,14 +414,13 @@
               ]
             },
             "required": [
-              "artifact_id",
-              "revision"
+              "artifact_id"
             ]
           }
         ],
         "properties": {
           "artifact_id": {
-            "description": "Artifact ID from list_artifacts or a previous write",
+            "description": "Use versionId from list_artifacts or a write receipt. For a bare artifactId, supply revision separately to select a version.",
             "type": "string"
           },
           "caption": {
@@ -513,7 +440,7 @@
             "type": "string"
           },
           "revision": {
-            "description": "Required positive revision when using artifact_id.",
+            "description": "Positive revision for a bare artifactId. Omit for versionId.",
             "minimum": 1,
             "type": "integer"
           }

@@ -24,11 +24,15 @@ func toolSchemaSnapshot(l i18n.Tag) map[string][]map[string]any {
 
 // Tool schemas differ between languages only in their descriptions.
 func TestToolSchemasMatchGolden(t *testing.T) {
-	if grantsapi.IsGrantable(grantsapi.ToolAgentHandoff) != plugintest.Selected("agent-loop") {
-		t.Fatal("handoff grant disagrees with the selected agent-loop provider")
+	for _, name := range []string{grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages} {
+		if grantsapi.IsGrantable(name) != plugintest.Selected("agent-loop") {
+			t.Fatalf("invalid session grant: %s", name)
+		}
 	}
-	if grantsapi.IsGrantable(grantsapi.ToolShareArtifact) != plugintest.Selected("artifact") {
-		t.Fatal("sharing grant disagrees with the selected artifact provider")
+	for _, name := range []string{"workspace_create", "list_handoff_targets", "agent_handoff", "share_artifact"} {
+		if grantsapi.IsGrantable(name) {
+			t.Fatalf("retired MCP tool %s is still grantable", name)
+		}
 	}
 	for _, l := range i18n.Supported {
 		got, err := json.MarshalIndent(toolSchemaSnapshot(l), "", "  ")
@@ -105,9 +109,6 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 	}
 }
 
-// Only the handoff contract changes shape when Artifact is removed. Keep
-// its task-only description and complete schema in independent fixtures.
-// Every other installed tool still has to match the full golden exactly.
 func selectedToolGoldens(t *testing.T, path string, decls []map[string]any) []map[string]any {
 	t.Helper()
 	var selected []map[string]any
@@ -115,18 +116,6 @@ func selectedToolGoldens(t *testing.T, path string, decls []map[string]any) []ma
 		name, _ := decl["name"].(string)
 		if !grantsapi.IsGrantable(name) {
 			continue
-		}
-		if name == grantsapi.ToolAgentHandoff && !plugintest.Selected("artifact") {
-			file := filepath.Join(filepath.Dir(path), "task-only-handoff", filepath.Base(path))
-			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var taskOnly map[string]any
-			if err := json.Unmarshal(data, &taskOnly); err != nil {
-				t.Fatal(err)
-			}
-			decl = taskOnly
 		}
 		selected = append(selected, decl)
 	}

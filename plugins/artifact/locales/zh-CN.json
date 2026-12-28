@@ -326,10 +326,6 @@
   },
   "agentCapabilities": {
     "tools": {
-      "share_artifact": {
-        "label": "分享产物",
-        "desc": "只读分享本聊天创建的指定版本，或撤回分享。"
-      },
       "pin_artifact": {
         "label": "固定产物",
         "desc": "按 ID 固定本会话中的产物，可指定展示版本。"
@@ -340,11 +336,11 @@
       },
       "register_artifact": {
         "label": "登记产物",
-        "desc": "登记当前聊天工作区内的文件，不发送消息。"
+        "desc": "登记当前工作区的文件。主会话和侧聊均可查看。"
       },
       "list_artifacts": {
         "label": "列出产物",
-        "desc": "查看本会话的产物列表。"
+        "desc": "查看当前主会话和侧聊共用的产物列表。"
       },
       "send_artifact": {
         "label": "发送产物",

@@ -1,10 +1,10 @@
 ---
 title: Built-in MCP tools in grasp-tool
 navTitle: Built-in MCP tools
-description: Grant workspace creation, task handoff, artifacts, questions and preview registration separately.
+description: Grant side chat tools, artifacts, questions and preview registration separately.
 section: use
 order: 36
-keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, workspace_create, agent_handoff, list_handoff_targets]
+keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, create_session, list_sessions, send_message, get_messages]
 ---
 
 Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). A `?` marks optional arguments below. Use `tools/list` in this chat to check availability and full schemas.
@@ -17,52 +17,36 @@ An agent can list tools before you send a message. Calls require an authorized t
 
 If the client fails to start during a tool connection refresh, the sandbox retries startup once with the same session before sending your message. Reconnect to the turn to see the outcome without resending. If startup fails again, the sandbox confirms the message was never sent and moves on to the next queued message. This recovery never repeats a tool call.
 
-## Prepare a workspace and hand off a task {#handoff}
+## Main and side chats {#handoff}
 
-Each tool has a separate grant, off by default. They use the calling chat’s project from any workspace.
+Grant each tool in Agent Studio. A main chat and its side chats share a working directory and an artifact collection. Each has its own model, credentials, history, grants and queue.
 
-| Tool | Effect |
+| Tool | Purpose |
 | --- | --- |
-| `workspace_create(name, branch?, repos?, requestId?)` | Prepare a new task and its default workspace in the current project. Return `taskId`, `spaceId` and `ready` without starting a chat. |
-| `list_handoff_targets(query?, after?, limit?)` | Find your other eligible chats in this project. Returns only `sessionId`, `title` and `available` without sending a task. |
-| `agent_handoff` | Supply a `prompt` of up to 2,048 characters and exactly one destination. Use `targetSessionId` for an existing chat or `agentName` for a new one. |
+| `create_session(agentName, requestId, title?, modelId?, configurationId?)` | Open an empty side chat from the main chat. Save the returned `sessionId`. Send the first message separately. |
+| `list_sessions()` | List the main chat and its side chats with status, `busy` and queue length `waiting`. A side chat sees only itself and its parent. |
+| `send_message(sessionId, message, requestId)` | Queue up to 2,048 characters of plain text from the main chat to one of its side chats. Returns a receipt with a message ID. |
+| `get_messages(sessionId, after?, limit?)` | Read a side chat from its parent or the parent from a side chat. Returns published user and assistant text in chronological order. The page size defaults to 20 and ranges from 1 to 50. |
 
-Discovery is limited to ordinary turns in the same installation. Embedded previews cannot use it. Each chat appears once in `targets`. Use `sessionId` to distinguish identical titles. The current chat, inactive chats, removed workspaces and unusable agents or model configurations are excluded. `query` matches a literal substring of the title or ID, ignoring case. Results are ordered by session ID. The default page size is 20 and `limit` accepts 1 to 50. Repeat the query with `nextAfter` as `after` until `nextAfter` is absent.
+For example, open a side chat for review, then send a request to inspect the current changes. Poll with `get_messages`. Pass the last `nextAfter` as `after` for the same chat. Continue paging while `hasMore` is true. If `busy` is true or `waiting` is positive, check again later. Completion never posts a reply to the main chat or starts a new turn there.
 
-To request a review in a chat you found, replace the example IDs with the actual chat and artifact IDs.
-
-```json
-{
-  "targetSessionId": "conversation-example",
-  "prompt": "Review revision 2 of the report.",
-  "requestId": "review-report-2",
-  "artifacts": [{ "artifactId": "report", "revision": 2 }]
-}
-```
-
-- The server rechecks ownership, project and availability at submission. An existing chat keeps its own workspace, model and credentials. Tasks run in queue order. Resolve any pending action review before submitting.
-- Optional `artifacts` require `share_artifact`. List 1 to 16 distinct versions created by the sending chat. Only the selected recipient receives those exact versions. Failed admission preserves prior shares.
-- Only new chats accept `workspaceMode`. The default `inherit` uses the initiating chat’s current directory. The `isolated` mode copies its files to a new workspace under the same task and also requires `workspace_create`.
-
-Omitting `repos` selects the current workspace’s ready repositories. Pass `[]` for an empty directory or list entries with `repositoryId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Once the tool reserves a new workspace, changing the prompt or destination requires a new request ID, even while checkout is incomplete. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
-
-The receipt includes `handoffId` and `status`. While the workspace is unavailable the status is `preparing`. After admission it is `queued`, with `taskId`, `workspaceKind`, `spaceId`, `ready: true` and `targetSessionId`. If the reply is lost, retry with the original arguments and request ID. Retries neither enqueue another task nor restore revoked shares. History and attachments stay in the source chat. Open the receiving chat to check progress. The sender continues without waiting for a reply.
+Choose a fresh `requestId` for each creation and send. Retry with identical arguments and ID. Side chats cannot create chats, send messages or read sibling conversations. Use the web interface to work in another workspace.
 
 ## Artifacts and file delivery {#artifacts}
 
 | Tool | What it does |
 | --- | --- |
-| `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `artifactId`, `revision`, `sizeBytes` and `sha256`. |
-| `get_artifact(artifact_id, revision)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
+| `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `versionId`, `artifactId`, `revision`, `sizeBytes` and `sha256`. |
+| `get_artifact(artifact_id, revision?)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
 | `list_artifacts(q?, source?, limit?, cursor?)` | Search by file name or ID. Filter by current chat heads (`local`), direct grants (`shared`) or attached references (`referenced`). |
 | `send_artifact(path, operation_id, name?, caption?)` | Registers a workspace file and attaches it to the current conversation. |
-| `send_artifact(artifact_id, revision, operation_id, caption?)` | Attaches an existing revision without uploading it again. |
+| `send_artifact(artifact_id, operation_id, revision?, caption?)` | Attaches an existing revision without uploading it again. |
 
-Choose one input form. When sending a workspace file, `report.md` and `./report.md` refer to the same file. An `artifact_id` requires a positive integer `revision` and excludes `path` and `name`. Use `list_artifacts` to look up the current revision. The attachment keeps the revision sent. Sending grants no other conversation access.
+Main and side chats share local artifacts. Use the returned `versionId` as `artifact_id` to retrieve, send or pin that exact local revision. For a bare `artifactId`, supply the positive `revision` when retrieving or sending. Choose a path or an ID per send. The attachment keeps its original revision.
 
 The grid and `list_artifacts` distinguish same-name files by ID and revision. One revision can have multiple sources. The tool lists references and their handles only with the `read_reference` grant. Without it, local and shared versions remain visible. This does not affect references in the web grid. The tool returns 24 items by default. Set `limit` to a number from 1 to 100. Read `items`, then pass `nextCursor` as `cursor` with the same filters until the response omits it.
 
-Use the ID and positive revision number for local or directly shared files. For a reference alone, pass only the original `ref` returned by the list. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
+Use the web interface to share a fixed version with another workspace. The recipient can read it by version ID. A reference alone requires its original `ref` and the `read_reference` grant.
 
 The platform checks access to that revision for the current chat before each retrieval. The Runner can reuse a verified copy within the sandbox. Revoking a grant stops future retrieval through that grant. Files already copied may remain on disk. Copy the file to your workspace before editing it.
 

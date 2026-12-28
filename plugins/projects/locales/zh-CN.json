@@ -182,9 +182,6 @@
     "prompt": "告诉助手你想做什么…",
     "draft": "草稿",
     "rename": "重命名会话",
-    "started": "「{agent}」已开始新对话",
-    "openTarget": "查看对话",
-    "handoffChat": "交接会话",
     "mergeChecking": "检查中…",
     "mergeReady": "可合并",
     "mergeSparse": "目标仓库启用了稀疏检出",
@@ -283,14 +280,6 @@
       "hint": "PNG、JPG 或 WebP，最大 5 MB。",
       "local": "本地图片",
       "apply": "应用"
-    }
-  },
-  "agentCapabilities": {
-    "tools": {
-      "workspace_create": {
-        "label": "创建工作区",
-        "desc": "准备仓库和分支，不创建会话或发送消息。"
-      }
     }
   }
 }

@@ -10,12 +10,12 @@ import (
 )
 
 func TestHandoffTargetScopeAndAudit(t *testing.T) {
-	const name = grantsapi.ToolListHandoffTargets
+	const name = grantsapi.ToolListSessions
 	const id = "source"
 	h := NewTransport()
 	inputs := h.ToolInputs()
 	calls := 0
-	inputs.AgentLoop.ListHandoffTargets = func(context.Context, toolapi.Invocation) (string, bool) {
+	inputs.AgentLoop.ListSessions = func(context.Context, toolapi.Invocation) (string, bool) {
 		calls++
 		return "private title", false
 	}
@@ -23,7 +23,7 @@ func TestHandoffTargetScopeAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := NewToken()
-	caps := &grantsapi.AgentCapabilities{Tools: []string{name, grantsapi.ToolAgentHandoff, grantsapi.ToolWorkspaceCreate}}
+	caps := &grantsapi.AgentCapabilities{Tools: []string{name, grantsapi.ToolSendMessage, grantsapi.ToolWorkspaceCreate}}
 	if err := h.BindPlatform(func(ctx context.Context, session, bearer string) (context.Context, *grantsapi.AgentCapabilities, error) {
 		if session != id || bearer != token {
 			return ctx, nil, ErrUnauthorized
@@ -40,7 +40,7 @@ func TestHandoffTargetScopeAndAudit(t *testing.T) {
 			t.Fatal("sensitive handoff audit")
 		}
 	})
-	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_handoff_targets","arguments":{"query":"private query"}}}`)
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sessions","arguments":{"query":"private query"}}}`)
 	ctx := RunnerContext(t.Context())
 	if code, reply := h.serveRPC(ctx, id, token, body); code != 200 || !strings.Contains(string(reply), "private title") {
 		t.Fatal("missing authorized result")

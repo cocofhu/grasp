@@ -55,8 +55,8 @@ func sourceDir(workspace string) string { return filepath.Join(filepath.Dir(work
 func (spec launchConfig) openDirectory(workspace string) (*os.File, error) {
 	// The project baseline occupies exactly the sibling source mount.
 	// Pin it directly without granting access to any other sibling.
-	if spec.CWD == sourceDir(workspace) {
-		dir, err := os.OpenFile(spec.CWD, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if source := sourceDir(workspace); spec.CWD == source {
+		dir, err := os.OpenFile(source, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 		if err != nil {
 			return nil, errConfig
 		}

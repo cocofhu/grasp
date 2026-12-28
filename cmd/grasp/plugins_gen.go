@@ -16,7 +16,6 @@ import (
 	feature_page_harness "github.com/cocofhu/grasp/plugins/page-harness"
 	part_page_harness_0_embed "github.com/cocofhu/grasp/plugins/page-harness/parts/embed"
 	pluginPreview "github.com/cocofhu/grasp/plugins/preview"
-	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -121,11 +120,17 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.LookupAttached == nil {
 			return fmt.Errorf("agent-loop.Outputs.LookupAttached is nil")
 		}
-		if result.AgentLoop.ListHandoffTargets == nil {
-			return fmt.Errorf("agent-loop.Outputs.ListHandoffTargets is nil")
+		if result.AgentLoop.CreateSession == nil {
+			return fmt.Errorf("agent-loop.Outputs.CreateSession is nil")
 		}
-		if result.AgentLoop.AgentHandoff == nil {
-			return fmt.Errorf("agent-loop.Outputs.AgentHandoff is nil")
+		if result.AgentLoop.ListSessions == nil {
+			return fmt.Errorf("agent-loop.Outputs.ListSessions is nil")
+		}
+		if result.AgentLoop.SendMessage == nil {
+			return fmt.Errorf("agent-loop.Outputs.SendMessage is nil")
+		}
+		if result.AgentLoop.GetMessages == nil {
+			return fmt.Errorf("agent-loop.Outputs.GetMessages is nil")
 		}
 		if result.AgentLoop.GetHistory == nil {
 			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
@@ -333,11 +338,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}); err != nil {
 			return fmt.Errorf("connect agent: %w", err)
 		}
-		if err := out.Projects.Connect(pluginProjects.Bindings{
-			Creator: result.AgentLoop.Project,
-		}); err != nil {
-			return fmt.Errorf("connect projects: %w", err)
-		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,
 		}); err != nil {
@@ -357,11 +357,12 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect http: %w", err)
 		}
 		tools := result.Mcp.Host.ToolInputs()
-		tools.Projects.WorkspaceCreate = out.Projects.WorkspaceCreate
 		tools.Conversation.StoreInteraction = result.AgentLoop.StoreInteraction
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
-		tools.AgentLoop.ListHandoffTargets = result.AgentLoop.ListHandoffTargets
-		tools.AgentLoop.AgentHandoff = result.AgentLoop.AgentHandoff
+		tools.AgentLoop.CreateSession = result.AgentLoop.CreateSession
+		tools.AgentLoop.ListSessions = result.AgentLoop.ListSessions
+		tools.AgentLoop.SendMessage = result.AgentLoop.SendMessage
+		tools.AgentLoop.GetMessages = result.AgentLoop.GetMessages
 		tools.Preview.SetPreview = result.Preview.SetPreview
 		tools.Artifact.References = feature_referenceOut.Reader
 		tools.Artifact.Store = feature_artifactOut.Service

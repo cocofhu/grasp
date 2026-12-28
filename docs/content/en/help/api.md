@@ -1,10 +1,10 @@
 ---
 title: Project, repository and chat endpoints
 navTitle: Chat API
-description: Prepare workspaces, track handoffs, verify message delivery and inspect Git changes in the Grasp client.
+description: Prepare workspaces, manage side chats, verify message delivery and inspect Git changes in the Grasp client.
 section: use
 order: 25
-keywords: [API, OpenAPI, projects, chats, message receipts, workspaces, handoff]
+keywords: [API, OpenAPI, projects, chats, message receipts, workspaces, side chats]
 ---
 
 These endpoints serve the signed-in Grasp client. Requests use the current account's login session and the `/api` prefix. Keep session cookies, sandbox tokens and credentials private. See the [server OpenAPI definitions](https://github.com/cocofhu/grasp/tree/main/plugins/http/openapi) for request and response formats.
@@ -50,7 +50,7 @@ For `deleteTask: true`, send all workspace IDs in `expectedSpaceIds`. Chats beco
 
 Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and workspaces](/en/guide/workspaces/).
 
-## Handoff and message delivery {#handoff}
+## Side chats and message delivery {#handoff}
 
 `POST /api/conversations` takes `projectId` and `agentName`. Send a task’s default `spaceId` and `workspaceMode` to share it (`inherit`) or take an independent snapshot (`isolated`). Use `taskId` to group chats, `spaceId` to identify shared files and `workspaceKind` to label isolated copies.
 

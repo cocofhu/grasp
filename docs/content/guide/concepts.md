@@ -55,4 +55,4 @@ keywords: [Agent, Conversation, Sandbox, artifact, MCP]
 
 ## 产物与内置工具 {#artifacts}
 
-产物、预览和历史按会话授权。分享一份文件时，明确选择引用或附件。交接不会自动发送这些内容。详见[内置工具](/help/grasp-tool/)。
+主会话与侧聊共用文件和产物。每个会话有自己的历史和工具权限。向其他工作区分享时可以在页面选择固定版本。

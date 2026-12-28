@@ -9,6 +9,10 @@ import (
 )
 
 const (
+	ToolCreateSession      = "create_session"
+	ToolListSessions       = "list_sessions"
+	ToolSendMessage        = "send_message"
+	ToolGetMessages        = "get_messages"
 	ToolWorkspaceCreate    = "workspace_create"
 	ToolAgentHandoff       = "agent_handoff"
 	ToolListHandoffTargets = "list_handoff_targets"
@@ -41,15 +45,27 @@ func (c *AgentCapabilities) HasTool(name string) bool {
 	return c != nil && IsGrantable(name) && slices.Contains(c.Tools, name)
 }
 
-// WithoutHandoffTargets removes project discovery from a local or embedded scope.
-// Never edit a shared Agent's grants in place.
-func (c *AgentCapabilities) WithoutHandoffTargets() *AgentCapabilities {
-	if !c.HasTool(ToolListHandoffTargets) {
-		return c
+// SessionTools limits a turn to the permitted direction of collaboration.
+// Pass both flags as false for diagnostic and embedded callers.
+func (c *AgentCapabilities) SessionTools(parent, side bool) *AgentCapabilities {
+	if c == nil {
+		return nil
 	}
 	out := c.Clone()
-	out.Tools = slices.DeleteFunc(out.Tools, func(name string) bool { return name == ToolListHandoffTargets })
+	out.Tools = slices.DeleteFunc(out.Tools, func(name string) bool {
+		switch name {
+		case ToolCreateSession, ToolSendMessage:
+			return !parent
+		case ToolListSessions, ToolGetMessages:
+			return !parent && !side
+		}
+		return false
+	})
 	return out
+}
+
+func (c *AgentCapabilities) HasSessionTools() bool {
+	return c.HasTool(ToolCreateSession) || c.HasTool(ToolListSessions) || c.HasTool(ToolSendMessage) || c.HasTool(ToolGetMessages)
 }
 
 // CanPreview reports whether the Agent may register a running app preview.

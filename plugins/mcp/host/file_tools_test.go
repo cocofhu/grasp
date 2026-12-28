@@ -44,6 +44,10 @@ type fileMetadataStore struct {
 	lookups int
 }
 
+func (s *fileMetadataStore) LocalArtifact(ctx context.Context, session, id string) (bool, error) {
+	owner, ok, err := s.ArtifactSession(ctx, id)
+	return ok && owner == session, err
+}
 func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
 	s.lookups++
 	return s.row.SessionID, id == s.row.ID, nil

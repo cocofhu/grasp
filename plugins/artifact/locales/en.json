@@ -326,10 +326,6 @@
   },
   "agentCapabilities": {
     "tools": {
-      "share_artifact": {
-        "label": "Share artifact",
-        "desc": "Share a version created in this Chat as read-only, or revoke access."
-      },
       "pin_artifact": {
         "label": "Pin artifact",
         "desc": "Pin a file from this chat by ID and optionally select a fixed revision."

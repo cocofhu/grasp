@@ -1,53 +1,6 @@
 {
   "artifact": [
     {
-      "description": "在当前项目准备新任务，重试时复用 requestId。省略 repos 沿用当前工作区就绪的仓库，传 [] 表示空目录。baseRef 接受分支或提交，默认 main 或仓库默认分支。省略 branch 时自动命名。required 默认为 true，所有仓库检出失败时暂停。不会发送对话。",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "branch": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repos": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "baseRef": {
-                  "type": "string"
-                },
-                "branch": {
-                  "type": "string"
-                },
-                "repositoryId": {
-                  "type": "string"
-                },
-                "required": {
-                  "default": true,
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "repositoryId"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "name": "workspace_create"
-    },
-    {
       "description": "向用户提出一个或多个选择题。列出选项，清楚说明需要用户决定什么。等待用户答复。",
       "inputSchema": {
         "properties": {
@@ -167,93 +120,91 @@
       "name": "ask_form"
     },
     {
-      "description": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。可选的 artifacts 需要 share_artifact 授权，只能指定本 Chat 创建的 artifactId 和固定 revision。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。",
+      "description": "在主会话的工作区创建空侧聊，可以指定助手和模型。重试复用 requestId。首条消息单独发送。",
       "inputSchema": {
         "additionalProperties": false,
-        "not": {
-          "required": [
-            "targetSessionId",
-            "workspaceMode"
-          ]
-        },
-        "oneOf": [
-          {
-            "required": [
-              "agentName"
-            ]
-          },
-          {
-            "required": [
-              "targetSessionId"
-            ]
-          }
-        ],
         "properties": {
           "agentName": {
+            "maxLength": 128,
             "minLength": 1,
             "type": "string"
           },
-          "artifacts": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "artifactId": {
-                  "maxLength": 191,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "revision": {
-                  "minimum": 1,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "artifactId",
-                "revision"
-              ],
-              "type": "object"
-            },
-            "maxItems": 16,
-            "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
+          "configurationId": {
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
           },
-          "prompt": {
+          "modelId": {
+            "maxLength": 191,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requestId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentName",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "name": "create_session"
+    },
+    {
+      "description": "列出当前主会话和侧聊及排队状态。侧聊只能发现自己和父会话。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_sessions"
+    },
+    {
+      "description": "主会话给自己的侧聊发送一条文字消息，按顺序执行。重试复用 requestId 和所有参数。用 get_messages 轮询结果。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
           },
           "requestId": {
             "maxLength": 128,
-            "type": "string"
-          },
-          "targetSessionId": {
-            "maxLength": 64,
             "minLength": 1,
             "type": "string"
           },
-          "workspaceMode": {
-            "enum": [
-              "inherit",
-              "isolated"
-            ],
+          "sessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "prompt"
+          "sessionId",
+          "message",
+          "requestId"
         ],
         "type": "object"
       },
-      "name": "agent_handoff"
+      "name": "send_message"
     },
     {
-      "description": "查找当前用户在同一项目中可接收交接的其他会话。只返回会话 ID、标题和可用状态。query 按标题或会话 ID 搜索，翻页时将 nextAfter 传给 after。此工具不会发送任务或读取消息。",
+      "description": "主会话读取侧聊、侧聊读取父会话已发布的用户和助手文字。按 nextAfter 增量轮询，不含工具明细或附件。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "after": {
-            "maxLength": 64,
+            "maxLength": 191,
+            "minLength": 1,
             "type": "string"
           },
           "limit": {
@@ -262,14 +213,18 @@
             "minimum": 1,
             "type": "integer"
           },
-          "query": {
-            "maxLength": 128,
+          "sessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           }
         },
+        "required": [
+          "sessionId"
+        ],
         "type": "object"
       },
-      "name": "list_handoff_targets"
+      "name": "get_messages"
     },
     {
       "description": "登记当前会话的预览地址。指定监听端口或可访问的外部网址，两者只能选一个。",
@@ -302,7 +257,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "description": "传入列表或写入结果中的 versionId。使用普通 artifactId 时可另传 revision 指定版本。",
             "type": "string"
           },
           "revision": {
@@ -319,7 +274,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "列出本会话的可读版本。列出引用来源和句柄需要 read_reference 授权。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
+      "description": "列出主会话和侧边会话共享的产物。q 搜索文件名或 ID，source 筛选本组最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。将 versionId 传给 artifact_id。仅有引用时使用 ref，需要 read_reference 权限。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -349,15 +304,19 @@
       "name": "list_artifacts"
     },
     {
-      "description": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
+      "description": "获取校验过的本地文件路径。把 versionId 作为 artifact_id 传入，或只传入本会话的产物引用 ref。",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
           {
             "maxProperties": 2,
+            "not": {
+              "required": [
+                "ref"
+              ]
+            },
             "required": [
-              "artifact_id",
-              "revision"
+              "artifact_id"
             ]
           },
           {
@@ -369,7 +328,7 @@
         ],
         "properties": {
           "artifact_id": {
-            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "description": "传入列表或写入结果中的 versionId。使用普通 artifactId 时可另传 revision 指定版本。",
             "type": "string"
           },
           "ref": {
@@ -385,42 +344,11 @@
         "type": "object"
       },
       "name": "get_artifact"
-    },
-    {
-      "description": "把本 Chat 创建的指定版本只读分享给同一用户、业务域和项目的指定会话，或撤回分享。无需逐次确认，不发送消息或触发执行。接收方不能转授。",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "artifact_id": {
-            "description": "从 list_artifacts 或写入结果取得的产物 ID",
-            "type": "string"
-          },
-          "revision": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "revoke": {
-            "description": "传 true 只撤回该版本的主动分享，保留显式引用。",
-            "type": "boolean"
-          },
-          "target_session_id": {
-            "description": "接收会话的稳定 ID",
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifact_id",
-          "revision",
-          "target_session_id"
-        ],
-        "type": "object"
-      },
-      "name": "share_artifact"
     }
   ],
   "file": [
     {
-      "description": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
+      "description": "将工作区文件登记到主会话和侧边会话共享的集合，返回 versionId、artifactId、revision、sizeBytes 和 sha256，不发送消息。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -447,7 +375,7 @@
       "x-grasp-max-bytes": 134217728
     },
     {
-      "description": "把文件作为附件发送到当前会话。传工作区路径（可指定文件名），或传已登记的 artifact_id 和 revision，两种方式互斥。消息始终引用发送时的版本。",
+      "description": "把文件作为附件发送到当前会话。传工作区路径（可指定文件名），或将本组产物的 versionId 传给 artifact_id，消息保留该版本。",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
@@ -486,14 +414,13 @@
               ]
             },
             "required": [
-              "artifact_id",
-              "revision"
+              "artifact_id"
             ]
           }
         ],
         "properties": {
           "artifact_id": {
-            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "description": "传入列表或写入结果中的 versionId。使用普通 artifactId 时可另传 revision 指定版本。",
             "type": "string"
           },
           "caption": {
@@ -513,7 +440,7 @@
             "type": "string"
           },
           "revision": {
-            "description": "使用 artifact_id 时必填的正整数版本。",
+            "description": "使用普通 artifactId 时必填正整数版本，传 versionId 时省略。",
             "minimum": 1,
             "type": "integer"
           }

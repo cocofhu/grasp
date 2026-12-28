@@ -16,7 +16,7 @@ import (
 
 // Use the live queue and the Runner transport. The service must recheck the
 // creating Chat under the session lock without acquiring a second connection.
-func TestRunnerSharesRegisteredVersion(t *testing.T) {
+func TestSideChatReadsRegisteredVersionWithoutShareTool(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	g := newGateChat(true)
 	defer g.release()
@@ -60,29 +60,26 @@ func TestRunnerSharesRegisteredVersion(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	call := func(revoke, success, visible bool) {
+	call := func(revoke bool) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"share_artifact","arguments":{"artifact_id":%q,"revision":2,"target_session_id":%q,"revoke":%t}}}`, file.ID, target.ID, revoke)
 		req := httptest.NewRequest("POST", "/mcp/sessions/"+id, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		h.ServeSessionHTTP(w, req.WithContext(mcp.RunnerContext(req.Context())), id, token)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), fmt.Sprintf(`"isError":%t`, !success)) {
-			t.Fatalf("HTTP %d: %s", w.Code, w.Body)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"isError":true`) {
+			t.Fatalf("retired tool was accepted: %s", w.Body)
 		}
 		rows, err := out.Service.List(t.Context(), target.ID)
-		if err != nil || !visible && len(rows) != 0 || visible && (len(rows) != 1 || rows[0].Revision != 2 || !rows[0].Shared) {
+		if err != nil || len(rows) != 1 || rows[0].Revision != 3 || !rows[0].Local || rows[0].SessionID != id {
 			t.Fatalf("target list %+v: %v", rows, err)
 		}
 	}
-	call(false, false, false)
-	caps.Tools = []string{grantsapi.ToolShareArtifact}
-	call(false, true, true)
-	caps.Tools = nil
-	call(true, false, true)
-	caps.Tools = []string{grantsapi.ToolShareArtifact}
-	call(true, true, false)
+	call(false)
+	caps.Tools = []string{"share_artifact"}
+	call(false)
+	call(true)
 	g.release()
 	waitFor(t, "drained", s.findQueue(id).Idle)
-	call(false, false, false)
+	call(false)
 }

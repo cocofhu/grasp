@@ -14,7 +14,7 @@ func ExternalAction(tool string) string {
 		return "send"
 	case "publish_release", "publish_package":
 		return "publish"
-	case "agent_handoff":
+	case "create_session":
 		return "handoff"
 	}
 	return ""

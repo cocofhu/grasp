@@ -138,9 +138,10 @@
           "set_preview_label": "register preview · {detail}",
           "set_preview_port": "register preview · port {detail}",
           "call": "call {detail}",
-          "workspace_create": "Create workspace {detail}",
-          "list_handoff_targets": "Find handoff targets {detail}",
-          "agent_handoff": "Hand off task {detail}"
+          "create_session": "Create side chat {detail}",
+          "list_sessions": "List chats {detail}",
+          "send_message": "Message a side chat {detail}",
+          "get_messages": "Read chat messages {detail}"
         },
         "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} failed · {reason}"

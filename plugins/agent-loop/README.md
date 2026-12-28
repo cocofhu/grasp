@@ -1,4 +1,4 @@
-# Agent 任务执行与交接
+# Agent 任务执行与侧聊
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
@@ -24,9 +24,9 @@
 
 ## 插件提供的操作
 
-`list_handoff_targets` 是独立的只读授权，默认关闭。[查询](execution/handoff/targets.go)按稳定会话 ID 翻页。同一会话可在侧边栏和项目页显示，查询只读一次会话记录。[会话服务](execution/session/handoff_targets.go)复核当轮授权、工作区与目标模型配置。嵌入页提交的消息保留来源，不能沿用正在查找目标的轮次授权。
+[工具绑定](tools/tools.go) 独立声明 `create_session`、`list_sessions`、`send_message`、`get_messages`。默认关闭。
 
-[工具绑定](tools/tools.go) 通过 `Outputs.AgentHandoff` 接收 `agent_handoff`。[交接模块](execution/handoff/tools.go) 接受已有会话 ID 或助手名。[已有会话](execution/session/handoff_existing.go)由目标队列的持有者复核来源、项目和模型配置，在同一事务中提交分享、消息和回执。按助手名新建时，首条任务随会话一起入队，默认沿用源工作区。创建独立副本还需要 `workspace_create` 授权，交接时先查已有回执，再核对接收助手及其模型配置，最后申请检出。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
+[侧聊服务](execution/session/side_tools.go) 从当前轮次确认发起会话。主会话可以创建空侧聊和排入文字消息，双方可以按游标读取对方已发布的文字。侧聊不能操作其他侧聊。
 
 ## 浏览器与执行接口
 

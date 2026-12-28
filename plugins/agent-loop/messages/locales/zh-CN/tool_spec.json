@@ -1,5 +1,6 @@
 {
-  "list_handoff_targets": "查找当前用户在同一项目中可接收交接的其他会话。只返回会话 ID、标题和可用状态。query 按标题或会话 ID 搜索，翻页时将 nextAfter 传给 after。此工具不会发送任务或读取消息。",
-  "agent_handoff": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。可选的 artifacts 需要 share_artifact 授权，只能指定本 Chat 创建的 artifactId 和固定 revision。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。",
-  "agent_handoff_task_only": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。"
+  "create_session": "在主会话的工作区创建空侧聊，可以指定助手和模型。重试复用 requestId。首条消息单独发送。",
+  "list_sessions": "列出当前主会话和侧聊及排队状态。侧聊只能发现自己和父会话。",
+  "send_message": "主会话给自己的侧聊发送一条文字消息，按顺序执行。重试复用 requestId 和所有参数。用 get_messages 轮询结果。",
+  "get_messages": "主会话读取侧聊、侧聊读取父会话已发布的用户和助手文字。按 nextAfter 增量轮询，不含工具明细或附件。"
 }

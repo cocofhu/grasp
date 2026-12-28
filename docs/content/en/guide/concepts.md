@@ -55,4 +55,4 @@ Each message accepts up to 5 references. Each one appears as a chip right where 
 
 ## Artifacts and built-in tools {#artifacts}
 
-Artifacts, previews and history are authorized per conversation. Choose a reference or attachment explicitly to share a file. A handoff never sends them automatically. See [Built-in tools](/en/help/grasp-tool/).
+Main and side chats share files and artifacts. History and tool grants belong to each chat. Use the web interface to share a fixed version across workspaces.

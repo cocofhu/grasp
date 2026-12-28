@@ -5,7 +5,7 @@ import "testing"
 func TestExternalActionDispatch(t *testing.T) {
 	for tool, want := range map[string]string{
 		"mcp__mail__send_email": "send", "grasp-tool_send_artifact": "send",
-		"send_artifact": "send", "agent_handoff": "handoff", "publish_package": "publish",
+		"send_artifact": "send", "send_message": "send", "mcp__grasp-tool__create_session": "handoff", "publish_package": "publish",
 		"mcp__send_email__read": "", "get_artifact": "", "send_email ...": "",
 		"shell": "", "": "", "mcp__send_artifact": "",
 	} {

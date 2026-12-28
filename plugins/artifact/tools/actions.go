@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
@@ -71,13 +70,20 @@ func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string
 	if err != nil {
 		return "list_artifacts failed: artifact storage unavailable", true
 	}
-	items := make([]toolregistry.ArtifactInfo, len(rows))
+	type item struct {
+		toolregistry.ArtifactInfo
+		VersionID string `json:"versionId,omitempty"`
+	}
+	items := make([]item, len(rows))
 	for i, row := range rows {
-		items[i] = row.Info()
+		items[i].ArtifactInfo = row.Info()
+		if row.Local || row.Shared {
+			items[i].VersionID = versionID(row.ID, row.Revision)
+		}
 	}
 	data, err := json.Marshal(struct {
-		Items []toolregistry.ArtifactInfo `json:"items"`
-		Next  string                      `json:"nextCursor,omitempty"`
+		Items []item `json:"items"`
+		Next  string `json:"nextCursor,omitempty"`
 	}{items, next})
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
@@ -102,32 +108,4 @@ func (a Inputs) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, 
 		return err.Error(), true
 	}
 	return string(body), false
-}
-
-const (
-	targetProperty = "target_session_id"
-	revokeProperty = "revoke"
-)
-
-func (a Inputs) shareArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	if c.Restricted || a.Store == nil {
-		return "share_artifact is unavailable", true
-	}
-	args := c.Arguments
-	target, ok := args[targetProperty].(string)
-	revoke, hasRevoke := args[revokeProperty].(bool)
-	in, valid := decodeArtifact(map[string]any{artifactIDProperty: args[artifactIDProperty], revisionProperty: args[revisionProperty]}, false)
-	if !ok || strings.TrimSpace(target) == "" || !valid || in.rev == 0 || !(len(args) == 3 || len(args) == 4 && hasRevoke) {
-		return "share_artifact requires artifact_id, positive integer revision, target_session_id and optional boolean revoke", true
-	}
-	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
-	if err := a.Store.ShareArtifact(ctx, c.SessionID, c.Token, target, ref, revoke); err != nil {
-		return "share_artifact failed: check the creating Chat, version and target conversation", true
-	}
-	body, err := json.Marshal(struct {
-		toolregistry.ArtifactRef
-		Target string `json:"targetSessionId"`
-		Shared bool   `json:"shared"`
-	}{ref, target, !revoke})
-	return string(body), err != nil
 }

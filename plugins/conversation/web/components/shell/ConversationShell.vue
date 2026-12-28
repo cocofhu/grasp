@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import SessionAvatarEditor from '../../contracts/SessionAvatarEditor.vue'
 import { useConversations } from '../../contracts/useConversations'
-import { useHandoffNotifications } from '../../contracts/useHandoffNotifications'
 
-useHandoffNotifications()
 const { avatarTarget } = useConversations()
 </script>
 

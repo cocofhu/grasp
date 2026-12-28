@@ -93,6 +93,7 @@ type Creation interface {
 }
 
 type AttachmentLifecycle interface {
+	ChatGroup(ctx context.Context, id string) ([]api.Session, error)
 	ArtifactParticipants(ctx context.Context, ids ...string) ([]api.Session, error)
 	ArtifactReferences(ctx context.Context, sessionID, contextID string) (map[attachments.FileRef]string, error)
 	// ArtifactSessions returns a parenthesized, owner-scoped relation with id and title.
@@ -112,6 +113,7 @@ type SessionLifecycle interface {
 }
 
 type Messages interface {
+	DialogueAfter(ctx context.Context, id, after string, limit int) ([]conversationschema.ConversationMessage, error)
 	Messages(id, user string) ([]conversationschema.ConversationMessage, error)
 	ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error)
 	MessageHasAttachment(sessionID, messageID, ref string) bool

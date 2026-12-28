@@ -17,7 +17,7 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 | Work together on the same files | Start a shared chat in the task. Both agents can write concurrently and may overwrite each other’s edits. |
 | Try a different API implementation and decide later whether to merge it | Create a workspace with just the API repository. It gets a separate branch and worktree. |
 
-Each project uses one sandbox. Each task has a default workspace. Chats keep separate messages, models and permissions. The sidebar groups chats by task and marks chats that use a copy as **Isolated**.
+Chats in a project use one sandbox. Each task has a default workspace. The sidebar lists one main chat per workspace. Open its side chats from the chat bubble at the top right.
 
 A workspace sets the agent’s starting directory. The agent can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
@@ -39,7 +39,7 @@ A new task starts from a Git commit. An isolated chat instead takes a snapshot o
 
 If an untracked directory contains its own Git repository, Grasp stops the copy and shows its workspace-relative path, such as `web/sample`. Copy the drafts you want to share into an ordinary directory, then move the nested repository out of the workspace. If you want to exclude it, add the directory to the parent repository’s ignore rules. Check the file list and retry.
 
-Creating a task from project settings sends no message. An authorized agent can [hand off work](/en/help/grasp-tool/) from its current workspace, including a copy. The recipient shares that workspace with `inherit` or gets a fresh snapshot with `isolated`.
+Creating a task from project settings sends no message. Authorized agents can [open side chats](/en/help/grasp-tool/#handoff) in the current directory. Users manage other workspaces in the web interface.
 
 ## Copy local files and run setup {#setup}
 

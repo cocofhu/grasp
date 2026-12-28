@@ -73,7 +73,7 @@ func servePlatformNode(t *testing.T) {
 	if in.Seed {
 		tools := []string{"get_history"}
 		if in.Handoff {
-			tools = append(tools, grants.ToolAgentHandoff)
+			tools = append(tools, grants.ToolSendMessage)
 		}
 		ids = seedPlatformChats(t, core, &projectServices{service: ws, sessions: sessions}, tools, "one", "two")
 	}
@@ -274,7 +274,7 @@ func checkEntryHandoff(t *testing.T, node *nodeProcess, source, sibling string, 
 	call := func() string { return entryResult(t, node.request(t, "POST", route, turn.token, body, 200), false) }
 	first := call()
 	var receipt workspaceReceipt
-	if json.Unmarshal([]byte(first), &receipt) != nil || !receipt.Ready || receipt.TargetSessionID != sibling {
+	if json.Unmarshal([]byte(first), &receipt) != nil || receipt.MessageID == "" || receipt.SessionID != sibling {
 		t.Fatal("missing local existing-chat handoff")
 	}
 	select {

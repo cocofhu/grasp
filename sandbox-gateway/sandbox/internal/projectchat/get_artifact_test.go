@@ -115,7 +115,9 @@ func TestGetArtifactSharedCacheAndRevocation(t *testing.T) {
 	go func() { results <- a.dispatch(ctx, sa.pin(), getRequest) }()
 	<-started
 	waiter := make(chan any, 1)
-	go func() { waiter <- b.dispatch(ctx, sb.pin(), getRequest) }()
+	byVersion := getRequest
+	byVersion.Params = json.RawMessage(`{"name":"get_artifact","arguments":{"artifact_id":"art@2"}}`)
+	go func() { waiter <- b.dispatch(ctx, sb.pin(), byVersion) }()
 	<-ready
 	for range 15 {
 		go func() { results <- a.dispatch(ctx, sa.pin(), getRequest) }()

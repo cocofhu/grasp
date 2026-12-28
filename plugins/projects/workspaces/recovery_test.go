@@ -87,7 +87,7 @@ func restoreWithLateWriter(t *testing.T, f *fixture, peer *projects.Service, iso
 		BaseSHA: member.BaseSHA, URL: f.repositories[member.RepositoryID].RepoURL}
 	targets := map[string]string{
 		"shared":   `"$GRASP_REPO_ROOT/marker"`,
-		"copy":     `"$GRASP_REPO_ROOT/../.grasp-spaces/` + isolated.ID + `/web/marker"`,
+		"copy":     `"` + f.path(isolated.ID, "web", "marker") + `"`,
 		"worktree": "marker",
 	}
 	attempt := func(prefix string, want error) {

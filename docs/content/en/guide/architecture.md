@@ -28,7 +28,7 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 1. Check ownership of the project and workspace and look up the request ID.
 2. Save the message and receipt together. Process the queue in order while other conversations run independently.
 3. Deliver input over the chat connection. Check the token and grants on every MCP call.
-4. Record replies and usage in each conversation. An authorized `agent_handoff` targets an existing chat or creates one by agent name. The server commits version grants, queue entry and receipt together. The caller receives a queue acknowledgment without waiting for or forwarding the recipient’s reply.
+4. Each chat stores its own replies and usage and authenticates independently. The main chat can open a side chat in its workspace, queue a message and poll for results with a cursor.
 
 ## Network and connection direction {#network}
 

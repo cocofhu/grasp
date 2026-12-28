@@ -289,7 +289,7 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
-test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
+test('project expansion preserves the draft and another workspace opens normally without resending', async ({ page }) => {
   await mockInstallationApi(page)
   const source = {
     id: 'source',
@@ -307,7 +307,6 @@ test('project expansion preserves the draft and an agent-created conversation op
     ...source,
     id: 'target',
     spaceId:'review-copy',workspaceKind:'isolated',
-    sourceSessionId: source.id,
     agentName: 'Reviewer',
     title: 'Review',
   }
@@ -347,7 +346,7 @@ test('project expansion preserves the draft and an agent-created conversation op
   await routeApi(page, '**/api/agents', (route) =>
     route.fulfill({
       json: [
-        { name: 'Assistant', modelBinding, capabilities: { tools: ['agent_handoff'] } },
+        { name: 'Assistant', modelBinding, capabilities: { tools: ['send_message'] } },
         { name: 'Reviewer', modelBinding },
       ],
     }),
@@ -438,12 +437,14 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(page.getByTestId('conversation-close-modal')).toHaveCount(0)
   await toggle.click()
   const link = info.getByTestId('handoff-conversation')
-  await expect(link).toContainText('Review')
+  await expect(link).toHaveCount(0)
   await expect(page.getByTestId('handoff-target')).toHaveCount(0)
   await expect(composer).toHaveValue('Keep this source note')
   await expect(page.getByTestId('manual-handoff')).toHaveCount(0)
-  await link.click()
+  await page.keyboard.press('Escape')
   await expect(info).toHaveCount(0)
+  if (page.viewportSize()!.width <= 940) await page.getByRole('button', { name: '打开导航菜单', exact: true }).click()
+  await page.getByTestId('project-chat-target').click()
   await expect(page.getByTestId('conversation-transcript').getByText('Review totals')).toBeVisible()
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)

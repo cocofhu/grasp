@@ -25,7 +25,7 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, 找不�
 
 如果助手提出了问题，先在会话里回复。若无需回复，请检查沙箱是否就绪、当前回合与排队状态。构建和长命令可能暂时没有输出，先检查 CPU 与磁盘活动。
 
-交接任务在目标会话中按顺序执行。已有会话处于待核对状态时，先完成核对，再以原请求号重试。点击交接通知中的「查看对话」即可检查接收方队列和输出。通知已消失时，在原会话的「沙箱信息」中选择接收方会话。如果没有目标会话，先确认助手获准调用 [`agent_handoff`](/help/grasp-tool/#handoff)。新建工作区还需要 `workspace_create`。若返回 `ready: false`，请先[修复或排除失败的仓库](/guide/workspaces/#retry)，再用相同参数重试交接。
+侧聊在自己的队列执行。需要核对外部操作时先处理核对。重试 `send_message` 时沿用原始参数和 `requestId`，再用 `get_messages` 查看进度。
 
 ## 排查空闲回收与恢复状态 {#restore}
 

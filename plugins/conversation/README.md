@@ -38,7 +38,7 @@
 
 [记录层](records/internal/store/session_access.go)维护会话归属、消息、回执和读写条件。`Conversation.UserID` 保存会话所有者的稳定账户标识，当前使用 Identity 不可变的用户名。空值只用于内部会话，不向个人产物目录公开。工作区删除后保留的只读历史仍按会话所有者读取。会话列表、引用和收件箱在分页前限定归属，写操作保留各自的状态和版本判断。执行时机由 Agent Loop 决定，写入时仍需在事务内核对当前轮次的执行权。修改归属规则时，同时检查列表、详情、引用和[工作区删除后的只读历史](../agent-loop/execution/session/workspace_removal_test.go)。
 
-站内收件箱按当前会话的关闭与异常状态查询。单轮回复完成不等于会话关闭。[交接提示](web/contracts/useHandoffNotifications.ts)跟随新子会话，Redis 唤醒只通知服务节点。评审收件箱时用真实响应对照页面状态、筛选与未读数，并检查长历史下的小页查询。
+站内收件箱按当前会话的关闭与异常状态查询。单轮回复完成不等于会话关闭。新增侧聊通过[会话列表](web/contracts/useConversations.ts)刷新到右上角卡片，Redis 唤醒只通知服务节点。评审收件箱时用真实响应对照页面状态、筛选与未读数，并检查长历史下的小页查询。
 
 ## 验证
 

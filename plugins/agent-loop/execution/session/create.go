@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -64,6 +65,9 @@ func (s *Service) resolveSessionLocation(ctx context.Context, user string, in co
 // Creation is idempotent even when the response is lost before the first
 // message is sent. The key is scoped to the authenticated account.
 func (s *Service) Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*ConversationView, error) {
+	if in.ParentSessionID != "" {
+		in.SourceSessionID = in.ParentSessionID
+	}
 	digest, err := conversationops.ContentDigest(in)
 	if err != nil {
 		return nil, err
@@ -124,10 +128,26 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	}
 	if first == nil {
 		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+			if in.ParentSessionID != "" {
+				parent, err := s.LoadContext(txCtx, in.ParentSessionID)
+				if err != nil || parent.UserID != user || parent.ProjectID != loc.ProjectID || parent.SpaceID != loc.SpaceID {
+					return errHandoffTarget
+				}
+				if err := s.LockHandoffSource(txCtx, parent); err != nil {
+					return err
+				}
+				group, err := s.chatGroup(txCtx, parent)
+				if err != nil || group[0].ID != parent.ID {
+					return errHandoffTarget
+				}
+				if err := turnqueue.CheckPlatformCall(txCtx, parent.ID, ""); err != nil {
+					return err
+				}
+			}
 			return s.CreateSessionWithKey(txCtx, key, row)
 		})
 	} else {
-		err = s.handoff().Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
+		err = (handoff.Executor{Records: s, Share: s.shareHandoff}).Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
 	}
 	if err != nil {
 		if in.RequestID != "" {
