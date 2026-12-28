@@ -114,7 +114,6 @@
       "slate": "灰色"
     },
     "title": "项目",
-    "chatWithAgent": "与 {name} 对话",
     "toggleWorkspace": "展开或收起「{name}」",
     "firstProject": "新建一个项目就能开始对话，仓库可以稍后添加。",
     "new": "新建",

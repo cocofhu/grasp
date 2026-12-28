@@ -53,9 +53,6 @@ async function compose() {
   emit('navigate')
 }
 function chatTitle(row: Conversation) {
-  if (row.title && row.title === space.name && row.agentName) {
-    return t('projects.chatWithAgent', { name: row.agentName })
-  }
   return row.title || t('pages.conversation.untitled')
 }
 function chatLabel(row: Conversation) {

@@ -7,6 +7,7 @@ import { vHoverInk } from '@/plugins/api/shared/hoverInkDirective'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
+import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 import { api as projectsApi } from '@plugins/projects/web/contracts/client'
 import type { Project, Space } from '../../api/projectsClient'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
@@ -668,5 +669,54 @@ describe('child workspaces', () => {
     expect(w.get('[role=alert]').text()).toContain(t('deleteBlocked'))
     expect(tree.projects.value[0]?.spaces).toHaveLength(2)
     w.unmount()
+  })
+})
+
+describe('rename regression checks', () => {
+  it('applies a successful commit even if the second editor hits 409', async () => {
+    const row = tree.projects.value[0]!.spaces[1]!
+    const first = deferred<Space>()
+    vi.spyOn(projectsApi, 'renameSpace').mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('409'))
+    const pending = tree.renameSpace(row, { name: 'Saved', revision: 1 })
+    await expect(tree.renameSpace(row, { name: 'too late', revision: 1 })).rejects.toThrow()
+    first.resolve({ ...child, name: 'Saved', revision: 2 })
+    await pending
+    expect(tree.projects.value[0]!.spaces[1]!.name).toBe('Saved')
+  })
+
+  it('reflects a rename committed before retry checkout', async () => {
+    tree.save(structuredClone(partial))
+    const row = tree.projects.value[0]!.spaces[2]!
+    const first = deferred<Space>()
+    vi.spyOn(projectsApi, 'renameSpace').mockReturnValueOnce(first.promise)
+    const pending = tree.renameSpace(row, { name: 'Saved', revision: 1 })
+    vi.spyOn(projectsApi, 'retrySpace').mockResolvedValueOnce({
+      ...partial, ready: true, repos: child.repos, name: 'Saved', revision: 5,
+    })
+    await tree.retrySpace(row, [{ repositoryId: 'web' }])
+    first.resolve({ ...partial, name: 'Saved', revision: 2 })
+    await pending
+    expect(tree.projects.value[0]!.spaces[2]!.name).toBe('Saved')
+  })
+
+  it('retains the visible chat title when a task gets the same name', async () => {
+    const project = tree.projects.value[0]!
+    const space = project.spaces[1]!
+    const store = useConversations()
+    const previous = store.sessions.value
+    store.sessions.value = [{ ...session, title: 'Debug', taskId: space.taskId }]
+    const w = mount(TaskRow, { global, props: { project, space, current: false } })
+    try {
+      const title = () => w.get('[data-testid=project-chat-source] .chat-title').text()
+      expect(title()).toBe('Debug')
+      vi.spyOn(projectsApi, 'renameSpace').mockResolvedValueOnce({ ...child, name: 'Debug', revision: 2 })
+      await tree.renameSpace(space, { name: 'Debug', revision: 1 })
+      await flushPromises()
+      expect(store.sessions.value[0]!.title).toBe('Debug')
+      expect(title()).toBe('Debug')
+    } finally {
+      w.unmount()
+      store.sessions.value = previous
+    }
   })
 })

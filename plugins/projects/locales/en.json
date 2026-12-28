@@ -114,7 +114,6 @@
       "slate": "Slate"
     },
     "title": "Projects",
-    "chatWithAgent": "Chat with {name}",
     "toggleWorkspace": "Expand or collapse {name}",
     "firstProject": "Create a project to start chatting. A Git repository is optional.",
     "new": "New",
