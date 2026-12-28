@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"backend/internal/desktop"
+	"backend/internal/managed"
 	"backend/internal/metrics"
 	"github.com/rs/zerolog/log"
 
@@ -26,6 +27,7 @@ import (
 
 type runtime struct {
 	metrics   *metrics.Sampler
+	managed   *managed.Manager
 	api       http.Handler
 	activity  func() (bool, string)
 	terminals atomic.Int64
@@ -78,7 +80,7 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint strin
 	srv := &http.Server{Handler: session, ReadHeaderTimeout: 15 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
-	rt := runtime{metrics: metrics.New(ctx), api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
+	rt := runtime{managed: managed.New(ctx, "/root/workspace"), metrics: metrics.New(ctx), api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
 		control: desktop.NewControlStore(desktop.DefaultPaths(), nil)}
 	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
@@ -121,6 +123,9 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 	if !t.Valid() {
 		return nil, nil, link.ErrService
 	}
+	if t.Service == link.Managed && r.managed != nil {
+		return r.managed.Serve, nil, nil
+	}
 	if t.Service == link.Metrics && r.metrics != nil {
 		return func(c net.Conn) { r.metrics.Stream(ctx, c) }, nil, nil
 	}
@@ -153,7 +158,7 @@ func (r *runtime) activityStatus() byte {
 	state := activityStatus(r.activity())
 	if state == link.ActivityIdle || state == link.ActivityBackground {
 		// Viewing the desktop or keeping a WSS transport open is passive.
-		if r.terminals.Load() > 0 || r.control != nil && r.control.Read().Holder == desktop.HolderUser {
+		if (r.managed != nil && r.managed.Active()) || r.terminals.Load() > 0 || r.control != nil && r.control.Read().Holder == desktop.HolderUser {
 			return link.ActivityInteraction
 		}
 	}

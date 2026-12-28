@@ -377,3 +377,38 @@ ProjectMetricsWindow:
           values:
             type: object
             additionalProperties: {$ref: '#/components/schemas/ProjectMetricStatistic'}
+ProjectService:
+  type: object
+  required: [id, name, spaceId, repositoryId, directory, command, port, healthPath, revision, runId, runVersion]
+  properties:
+    id: {type: string}
+    name: {type: string, maxLength: 100}
+    spaceId: {type: string}
+    repositoryId: {type: string}
+    directory: {type: string}
+    command: {type: string, maxLength: 2048}
+    port: {type: integer, minimum: 0, maximum: 65535}
+    healthPath: {type: string}
+    revision: {type: integer}
+    runId: {type: string}
+    runVersion: {type: integer}
+ProjectServiceInput:
+  type: object
+  required: [service, action]
+  properties:
+    service: {$ref: '#/components/schemas/ProjectService'}
+    action: {type: string, enum: [save, start, stop, logs, status, remove]}
+    cursor: {type: integer}
+ProjectServiceReply:
+  type: object
+  required: [service, available, unknown, running, ready, failed, log, next, gap]
+  properties:
+    service: {$ref: '#/components/schemas/ProjectService'}
+    available: {type: boolean}
+    unknown: {type: boolean}
+    running: {type: boolean}
+    ready: {type: boolean}
+    failed: {type: boolean}
+    log: {type: string}
+    next: {type: integer}
+    gap: {type: boolean}

@@ -487,3 +487,46 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/{projectId}/services:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: projectServices
+    tags: [projects]
+    summary: List project-owned services
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: '#/components/schemas/ProjectService'}}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+  post:
+    operationId: updateProjectService
+    tags: [projects]
+    summary: Manage project services by execution receipt
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectServiceInput'}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectServiceReply'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}

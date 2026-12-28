@@ -539,6 +539,22 @@ table "sandbox_metric_buckets"
   index "metric_expiry" ("step", "bucket") unique=false
   index "sqlite_autoindex_sandbox_metric_buckets_1" ("project_id", "step", "bucket") unique=true
 
+table "sandbox_project_services"
+  column "actor" type="TEXT" nullable=true default=none
+  column "allocation" type="TEXT" nullable=true default=none
+  column "definition" type="BLOB" nullable=true default=none
+  column "epoch" type="TEXT" nullable=true default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  column "revision" type="INTEGER" nullable=true default=none
+  column "space_id" type="TEXT" nullable=true default=none
+  column "updated_at" type="datetime" nullable=true default=none
+  primary key ("id")
+  index "idx_sandbox_project_services_space_id" ("space_id") unique=false
+  index "project_service_name" ("project_id", "name") unique=true
+  index "sqlite_autoindex_sandbox_project_services_1" ("id") unique=true
+
 table "sandboxes"
   column "cleanup_pending" type="numeric" nullable=false default="false"
   column "created_at" type="datetime" nullable=true default=none

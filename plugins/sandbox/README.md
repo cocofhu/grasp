@@ -66,3 +66,7 @@ Runner 在实例内每 10 秒采一次，最多保留最近 12 份样本。Linux
 控制节点对运行中的项目通过既有 Gateway 打开 Metrics 流。Redis 租约和启动标识、序号过滤重复上报。短断线从缓冲重放。页面只读历史，关闭页面不影响采样，查询不会唤醒实例。旧 Runner 缺少该流时显示无数据。CPU、内存、磁盘及网络指标支持 ECharts 时间选择与缩放。时间戳使用 Unix 毫秒。
 
 Redis 按安装与项目分区，保留最近 1 小时原始点。SQL 按 UTC 保存 1 分钟、5 分钟和 30 分钟聚合，分别保留 1 天、7 天和 30 天。按有效时长加权，保留原始峰值时间。旧安装先离线执行 `grasp upgrade-projects`，部署更新后的 Gateway、Runtime 和控制面。
+
+### Project services
+
+Owners can save foreground commands for ready checkouts. The Runner starts them with a small environment and optional PORT, without injecting the control connection environment. Use the provider's credential handling. Never paste credentials into the definition. Defaults are private to the owner. The newest run has a bounded 64 KiB in-memory log with best-effort masking. A replacement Runner cannot replay old output. Refresh after an uncertain response. Services need the matching Runner and Gateway and do not adopt processes opened by hand. A live supervised process or interactive terminal vetoes automatic idle recovery. No service is automatically restarted.

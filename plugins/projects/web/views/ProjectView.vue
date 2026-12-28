@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, defineAsyncComponent, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getFeatures } from '@/plugins/api/features'
@@ -40,6 +40,19 @@ const choices = computed(() => [...projects.value, ...shared.value].map(p => ({
   value: p.id, label: shared.value.includes(p) ? p.name + ' · ' + t('projects.members.shared') : p.name,
 })))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
+const shell = getFeatures().widgets('projects.shell')[0]
+const shellButton = ref<HTMLButtonElement>()
+const shellOpen = ref(false)
+const expanded = ref(false)
+function closeShell() {
+  expanded.value = false
+  shellOpen.value = false
+  void nextTick(() => shellButton.value?.focus())
+}
+watch([() => project.value?.id, isOwner], () => {
+  shellOpen.value = false
+  expanded.value = false
+})
 const summaries = getFeatures().widgets('projects.summary')
 const widgets = [
   defineProjectTab({
@@ -53,7 +66,7 @@ const widgets = [
     }),
   ...getFeatures().widgets(projectTabsTarget),
 ]
-const extensions = computed(() => projectTabs(widgets, { projectId: project.value?.id ?? '' }))
+const extensions = computed(() => projectTabs(widgets, { owner: isOwner.value, projectId: project.value?.id ?? '' }))
 const tabs = computed(() => [
   { key: 'overview', title: t('projects.hub.overview'), icon: 'dashboard', order: 10 },
   ...extensions.value.map(item => ({ key: item.id, title: t(item.titleKey), icon: item.icon, order: item.order })),
@@ -134,6 +147,10 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
         </div>
         <AppSelect v-if="shared.length" class="max-w-[40%]" :model-value="project.id" :options="choices"
           :aria-label="t('projects.pick')" @update:model-value="router.push({ path: '/project', query: { project: $event } })" />
+        <button v-if="isOwner && shell" ref="shellButton" class="shell-button" :aria-pressed="shellOpen"
+          @click="shellOpen ? closeShell() : shellOpen = true">
+          <Icon name="terminal" :size="16" />{{ t('projects.shellLabel.title') }}
+        </button>
       </header>
         <div class="toolbar">
           <div class="tab-strip">
@@ -146,7 +163,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
               variant="ghost" :model-value="tab" :options="tabOptions" @update:model-value="navigate" />
           </div>
         </div>
-        <div class="columns single">
+        <div class="columns" :class="{ single: !shellOpen, 'shell-open': shellOpen, expanded }">
           <div ref="viewport" class="viewport scroll-area">
             <div class="content" :class="{ overview: tab === 'overview' }">
               <template v-if="tab === 'overview'">
@@ -198,6 +215,8 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
               <ProjectTabPanel v-else-if="pluginTab" :key="pluginTab.id" :tab="pluginTab" :project-id="project.id" @home="navigate('overview')" />
             </div>
           </div>
+          <component v-if="shellOpen && shell && isOwner" :is="shell.component" :key="project.id" :project-id="project.id"
+            :expanded="expanded" @expand="expanded = !expanded" @close="closeShell" />
         </div>
     </div>
   </div>

@@ -14,6 +14,7 @@ The [record store](internal/store/records.go) tracks project allocations, capaci
 - `Sandbox`
 - `SandboxLog`
 - `SandboxMetricBucket`
+- `SandboxProjectService`
 <!-- END GENERATED: owned tables -->
 
 ## Public API

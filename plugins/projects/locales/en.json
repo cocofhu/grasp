@@ -81,6 +81,9 @@
     "repositories": "Repositories"
   },
   "projects": {
+    "shellLabel": {
+      "title": "Shell"
+    },
     "shots": {
       "title": "Previews",
       "all": "All workspaces",

@@ -4,6 +4,7 @@ export const projectTabsTarget = 'projects.tabs'
 
 export interface ProjectTabProps {
   projectId: string
+  owner?: boolean
 }
 
 export interface ProjectTab extends WebWidget {

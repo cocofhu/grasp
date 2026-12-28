@@ -31,6 +31,7 @@ const (
 )
 
 type Service struct {
+	checkServices func(context.Context, string, []string) error
 	activeAccount func(context.Context, string) error
 	auditMember   func(context.Context, string, string, string, string) error
 	sessions      api.WorkspaceSessions

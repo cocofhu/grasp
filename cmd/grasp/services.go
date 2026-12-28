@@ -79,6 +79,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 		return core.Identity.Service.Audit.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: "project.member.change", ResourceType: "project", ResourceID: id, Payload: map[string]any{"account": target, "role": role}})
 	})
 	project.sandboxes.SetProjectValidator(project.service.Validate)
+	project.service.SetServiceCheck(project.sandboxes.CheckServiceDependencies)
 
 	defer func() {
 		if result != nil {

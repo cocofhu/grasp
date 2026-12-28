@@ -548,6 +548,22 @@ table "sandbox_metric_buckets"
   index "metric_expiry" ("step", "bucket") unique=false
   index "sandbox_metric_buckets_pkey" ("project_id", "step", "bucket") unique=true
 
+table "sandbox_project_services"
+  column "actor" type="text" nullable=true default=none
+  column "allocation" type="text" nullable=true default=none
+  column "definition" type="bytea" nullable=true default=none
+  column "epoch" type="text" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "name" type="character varying(128)" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "space_id" type="character varying(64)" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_sandbox_project_services_space_id" ("space_id") unique=false
+  index "project_service_name" ("project_id", "name") unique=true
+  index "sandbox_project_services_pkey" ("id") unique=true
+
 table "sandboxes"
   column "cleanup_pending" type="boolean" nullable=false default="false"
   column "created_at" type="timestamp with time zone" nullable=true default=none

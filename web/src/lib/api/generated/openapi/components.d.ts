@@ -1536,6 +1536,36 @@ export interface components {
             /** @enum {string} */
             role: "owner" | "admin" | "developer" | "viewer";
         };
+        ProjectService: {
+            command: string;
+            directory: string;
+            healthPath: string;
+            id: string;
+            name: string;
+            port: number;
+            repositoryId: string;
+            revision: number;
+            runId: string;
+            runVersion: number;
+            spaceId: string;
+        };
+        ProjectServiceInput: {
+            /** @enum {string} */
+            action: "save" | "start" | "stop" | "logs" | "status" | "remove";
+            cursor?: number;
+            service: components["schemas"]["ProjectService"];
+        };
+        ProjectServiceReply: {
+            available: boolean;
+            failed: boolean;
+            gap: boolean;
+            log: string;
+            next: number;
+            ready: boolean;
+            running: boolean;
+            service: components["schemas"]["ProjectService"];
+            unknown: boolean;
+        };
         ProjectSetupInput: {
             repositoryId: string;
             /** @description Bash command for future worktrees. An empty string clears it. */

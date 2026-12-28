@@ -7,6 +7,15 @@ export default defineWebPlugin({
   provides: ['sandbox.connect', 'sandbox.connections'],
   widgets: [
     defineProjectTab({
+      id: 'sandbox.services', icon: 'terminal', order: 30, titleKey: 'pages.svc.title',
+      component: defineAsyncComponent(() => import('./components/ProjectServices.vue')),
+      visible: ctx => !!ctx.owner,
+    }),
+    {
+      id: 'sandbox.projectShell', order: 10, target: 'projects.shell',
+      component: defineAsyncComponent(() => import('./components/ProjectShell.vue')),
+    },
+    defineProjectTab({
       id: 'sandbox.monitor', icon: 'chart', order: 40, titleKey: 'pages.sandboxMonitor.title',
       component: defineAsyncComponent(() => import('./components/monitor/SandboxMonitor.vue')),
     }),

@@ -2,7 +2,7 @@ import { defineAsyncComponent } from 'vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
-  provides: ['projects.tabs', 'projects.summary'],
+  provides: ['projects.tabs', 'projects.summary', 'projects.shell'],
   widgets: [
     {
       id: 'projects.overlay', target: 'shell.overlay', order: 30,

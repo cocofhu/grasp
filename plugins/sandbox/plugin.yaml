@@ -34,4 +34,5 @@ schemas: [plugins/sandbox/records]
 tables:
   - sandbox_logs
   - sandbox_metric_buckets
+  - sandbox_project_services
   - sandboxes

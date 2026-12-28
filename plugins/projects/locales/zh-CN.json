@@ -81,6 +81,9 @@
     "repositories": "仓库"
   },
   "projects": {
+    "shellLabel": {
+      "title": "Shell"
+    },
     "shots": {
       "title": "预览",
       "all": "全部工作区",

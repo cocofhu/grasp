@@ -2,8 +2,11 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/cocofhu/grasp/link"
 )
@@ -99,4 +102,25 @@ func (m *Manager) OpenMetrics(ctx context.Context, name string) (net.Conn, error
 		return nil, err
 	}
 	return m.gw.openRuntime(ctx, sb.ID, sb.runtimeBinding, link.Target{Service: link.Metrics})
+}
+
+func (m *Manager) ManagedService(ctx context.Context, name string, q link.ManagedRequest) (link.ManagedResult, error) {
+	var result link.ManagedResult
+	sb, err := m.Attach(ctx, name)
+	if err != nil {
+		return result, err
+	}
+	c, err := m.gw.openRuntime(ctx, sb.ID, sb.runtimeBinding, link.Target{Service: link.Managed})
+	if err != nil {
+		return result, err
+	}
+	defer func() { _ = c.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	_ = c.SetDeadline(time.Now().Add(12 * time.Second))
+	if err = json.NewEncoder(c).Encode(q); err != nil {
+		return result, err
+	}
+	err = json.NewDecoder(io.LimitReader(c, 512<<10)).Decode(&result)
+	return result, err
 }

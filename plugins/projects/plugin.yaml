@@ -7,6 +7,8 @@ routes:
   - GET /api/projects
   - GET /api/projects/shared
   - GET /api/projects/:projectId/previews
+  - GET /api/projects/:projectId/services
+  - POST /api/projects/:projectId/services
   - GET /api/projects/:projectId/sandbox/metrics
   - GET /api/projects/:projectId/sandbox/metrics/summary
   - PATCH /api/projects/:projectId/preview-policy
