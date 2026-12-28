@@ -4,9 +4,10 @@ import (
 	"context"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
-	"gorm.io/gorm"
 )
 
 // SetMemberHooks supplies account checks and an audit append on the same transaction.

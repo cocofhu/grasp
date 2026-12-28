@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // ProjectMember only represents grants. Ownership stays on the original project.
