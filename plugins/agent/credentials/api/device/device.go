@@ -10,7 +10,7 @@ import (
 
 // GitHubDeviceFlow starts, polls, and cancels a GitHub device login.
 type GitHubDeviceFlow interface {
-	Cancel(owner string, sessionID string)
+	Cancel(ctx context.Context, owner string, sessionID string) error
 	Enabled() bool
 	Poll(ctx context.Context, owner string, sessionID string) (GitHubDevicePoll, error)
 	Start(ctx context.Context, owner string, name string, credentialID string) (GitHubDeviceStart, error)
@@ -18,7 +18,7 @@ type GitHubDeviceFlow interface {
 
 // CodexDeviceFlow starts, polls, and cancels a Codex device login.
 type CodexDeviceFlow interface {
-	Cancel(owner string, sessionID string)
+	Cancel(ctx context.Context, owner string, sessionID string) error
 	Poll(ctx context.Context, owner string, sessionID string) (CodexDevicePoll, error)
 	Start(ctx context.Context, owner string, name string, credentialID string) (CodexDeviceStart, error)
 }

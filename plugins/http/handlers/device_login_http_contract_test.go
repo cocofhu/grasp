@@ -1,6 +1,7 @@
 package handlers_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
 
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	device "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
@@ -23,7 +26,12 @@ type deviceProvider struct {
 	pollError  string
 }
 
-func (hn *harness) useDeviceFlows(github device.GitHubDeviceFlow, codex device.CodexDeviceFlow) {
+func (hn *harness) useDeviceFlows(t *testing.T, github device.GitHubDeviceFlow, codex device.CodexDeviceFlow) {
+	closeRedis, err := hn.credentials().ConnectDeviceRedis(t.Context(), "redis://"+miniredis.RunT(t).Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeRedis(context.Background()) })
 	var routes router.RouteInputs
 	routes.Agent.GitHubDevice = github
 	routes.Agent.CodexDevice = codex
@@ -39,7 +47,7 @@ func (hn *harness) mountDeviceProviders(t *testing.T, github, codex *deviceProvi
 	githubFlow.SetClock(clock)
 	codexFlow := credential.NewCodexDeviceFlow(hn.credentials(), openAI.URL)
 	codexFlow.SetClock(clock)
-	hn.useDeviceFlows(githubFlow, codexFlow)
+	hn.useDeviceFlows(t, githubFlow, codexFlow)
 	return openAI.URL
 }
 

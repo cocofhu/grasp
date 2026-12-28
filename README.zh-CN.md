@@ -52,6 +52,8 @@
 
 > [!WARNING]
 > 首次启动使用空的 PostgreSQL 数据目录和独立 S3 前缀。启动时自动初始化两个数据库。
+>
+> 单机和集群都需要 Server Redis。`./start.sh` 和 `./start.sh dev` 默认启动独立的 Redis。手动部署时，请在初始化前给所有 Server 副本设置指向同一 Redis 库的 `GRASP_REDIS_URL`。Gateway 单独配置 `SBGW_REDIS_URL`。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git

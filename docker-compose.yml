@@ -42,8 +42,15 @@ services:
     environment:
       MC_HOST_local: "http://grasp:${GRASP_LOCAL_S3_SECRET:-}@object-store:9000"
 
+  server-redis:
+    extends:
+      file: ./deploy/server-redis/compose.yaml
+      service: server-redis
+
   server:
     depends_on:
+      server-redis:
+        condition: service_healthy
       gateway:
         condition: service_healthy
       postgres:
@@ -58,6 +65,7 @@ services:
     working_dir: /app
     environment:
       GRASP_SANDBOX_POOLS: '[{"id":"local","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'
+      GRASP_REDIS_URL: ${GRASP_REDIS_URL:-unix:///run/server-redis/redis.sock}
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       CONFIG_PATH: /etc/grasp/config.yaml
@@ -98,6 +106,7 @@ services:
       # 沙箱运行时包(./start.sh dev / ./start.sh runtime 构建),服务端下发给沙箱。
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
+      - server-redis:/run/server-redis:ro
       - "./.devdata/secrets:/run/grasp-keys:ro"
       - ./deploy/grasp:/etc/grasp:ro
       - ./go.mod:/app/go.mod:ro
@@ -192,6 +201,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  server-redis:
   gateway-redis:
   go-mod-cache:
   go-build-cache:

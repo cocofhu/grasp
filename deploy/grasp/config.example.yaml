@@ -1,3 +1,4 @@
+# Set GRASP_REDIS_URL in the environment before init and startup. All replicas share one Redis database.
 # Grasp 配置示例。完整配置项、默认值与沙箱/gateway 的区别见 CONFIGURATION.md。
 #
 # 上线形态:deploy 阶段由 CI 从部署者选择的配置源获取此 YAML，写入 ConfigMap，

@@ -64,7 +64,7 @@ def run_smoke(args, work, output, product, plugins, browser):
     server = product / "grasp"
     key = secrets.token_hex(32)
     token = secrets.token_hex(32)
-    env = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key, GRASP_DOCTOR_TOKEN=token)
+    env = dict(SAFE_ENV, GRASP_REDIS_URL=postgres.server_redis, GRASP_GATEWAY_SECRET=key, GRASP_DOCTOR_TOKEN=token)
     pool = gateway_fixture.gateway_environment(work, key, free_port(), env, control_port=free_port())
     pool.update(SBGW_DRIVER="docker", SBGW_DOCKER_IMAGE=image, **postgres.gateway)
     config, url = write_config(work, free_port(), database=postgres.server, gateway=pool,

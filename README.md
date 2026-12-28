@@ -52,6 +52,8 @@ Requirements: a **Linux** host with Git, Docker and Docker Compose (services use
 
 > [!WARNING]
 > Use an empty PostgreSQL data directory and a dedicated S3 prefix. The stack initializes both application databases on first start.
+>
+> Server Redis is required for both single-node and clustered deployments. `./start.sh` and `./start.sh dev` start a private Redis automatically. For manual deployment set `GRASP_REDIS_URL` to the same Redis database on every replica before initialization. Keep the Gateway’s `SBGW_REDIS_URL` separate.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git

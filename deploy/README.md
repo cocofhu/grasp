@@ -1,6 +1,6 @@
 # Grasp 单机与集群部署
 
-**默认从一个控制节点开始。** 当需要容忍单个 Grasp 进程退出，或单机容量不足以满足工作负载时，再使用多个相同的副本。先验证没有 Redis 的接管路径，将轮询延迟与数据库负载的实测结果作为是否启用通知加速的依据。
+**默认从一个控制节点开始。** 当需要容忍单个 Grasp 进程退出，或单机容量不足以满足工作负载时，再使用多个相同的副本。单机和集群均需 Redis。
 
 ## 选择配置
 
@@ -12,7 +12,7 @@
 | 业务文件 | S3 兼容存储，本地演示可用 MinIO | 所有节点共用同一桶和前缀 |
 | 控制器工作目录 | 可丢弃的临时目录 | 各副本独立，支持空盘重建 |
 | 沙箱项目文件 | Gateway 管理的卷与恢复点 | 同一资源池和项目持久卷，控制节点不保存唯一工作副本 |
-| Redis | 默认关闭 | full 或 headless 可以按需启用 |
+| Redis | 必需，启动脚本默认提供独立实例 | 必需，所有控制节点使用同一个 Redis 库 |
 | 入口 | 本机 HTTP | 浏览器通过 HTTPS 访问 Server。每个资源池为 Runner 提供独立、稳定的 Gateway WSS 地址 |
 
 新安装使用空数据库和空的 S3 安装命名空间。数据库保存安装 ID、表结构指纹、租约和当前对象引用。控制器启动时校验 S3 安装标记，缺少配置、连接失败或标记不匹配时拒绝启动。
@@ -31,7 +31,7 @@ cp deploy/cluster.yaml /tmp/grasp-release/config.yaml
 cd /tmp/grasp-release
 ```
 
-1. 配置域名、可信代理和 `GRASP_DB_DSN`。使用 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID`、`GRASP_STORAGE_S3_SECRET_ACCESS_KEY` 注入 S3 配置。自托管服务通常需要设置 `GRASP_STORAGE_S3_ENDPOINT` 和 `GRASP_STORAGE_S3_PATH_STYLE=true`。授权列举前缀、条件创建、读写、删除及分段上传。
+1. 配置域名、可信代理、`GRASP_DB_DSN` 和环境变量 `GRASP_REDIS_URL`。使用 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID`、`GRASP_STORAGE_S3_SECRET_ACCESS_KEY` 注入 S3 配置。自托管服务通常需要设置 `GRASP_STORAGE_S3_ENDPOINT` 和 `GRASP_STORAGE_S3_PATH_STYLE=true`。授权列举前缀、条件创建、读写、删除及分段上传。
 2. 通过密钥管理系统提供 `GRASP_SECRETS_KEY` 和 `GRASP_GATEWAY_SECRET`。前者是 32 个随机字节的标准 Base64 编码，后者是与对应 Gateway 一致的独立池密钥。不同池使用不同的密钥。请勿将密钥写入仓库、命令行参数或日志。用 `GRASP_SANDBOX_SSH_KEY_PATH` 指向只读挂载的私钥。启用内置 SSH 网关时另行提供 `GRASP_SSH_GATEWAY_HOST_KEY_PATH`。相同安装的节点使用同一组密钥。
 3. 首次仅执行一次 `./grasp init config.yaml`。它完成数据库、S3 命名空间、租户、密钥标记与配额初始化，然后释放资源并输出安装 ID。将它作为 `GRASP_TENANT_ID` 注入所有副本。初始化命令无需 Gateway 在线。集群服务启动时缺失这个 ID 会被拒绝。
 4. 为 Gateway 设置 `SBGW_POOL_ID=primary`、私有 `SBGW_CONTROL_ADDR` 和独立的 `SBGW_RUNNER_ADDR`。Server 通过 `control_url` 调用本池 Gateway。沙箱内 Runner 仅向 `SBGW_RUNNER_URL=wss://pool.example.com/runner` 注册。
@@ -65,11 +65,15 @@ cd /tmp/grasp-release
 
 对每个安装跟踪最老队首的等待时间、活跃和过期租约数、旧代次写入拒绝、未完成操作与用量日志积压。重点看新请求速率、队首等待 p95/p99、事件补读耗时、主库连接池饱和和 Gateway 离线时长。接管演练应同时记录故障发生、主库可写、认领恢复和首个成功业务请求的时间。预警和生产告警需接入部署方监控。
 
-## 通知加速
+## Server Redis 与设备登录
 
-不配置 `GRASP_REDIS_URL` 即可运行整个集群。订阅端至少每秒向主库核对进度。启用 Redis 后每个安装只发送会话 ID，订阅者由通知提前触发补读。丢失通知、断连或重启后仍以持久游标为准。Redis 没有排队、租约、会话凭据或授权裁决职责。
+所有 Server 均需配置 `GRASP_REDIS_URL`，包括 `grasp init`。例如 `redis://redis.internal:6379/0`。使用密钥管理系统注入带认证的地址。连接缺失、格式无效或 Redis 不可达时启动失败。所有副本须使用相同的 Redis 库、安装 ID 和凭据主密钥。`./start.sh` 和 `./start.sh dev` 默认启动 `server-redis`，通过私有 Unix 套接字连接，不暴露 TCP 端口。可在 `.env` 中指定外部地址。Gateway 继续通过 `SBGW_REDIS_URL` 使用独立的路由存储。
 
-验收时比较同样的事件量。一次单机容器测试并行运行 8 条会话，每条 24 帧。PostgreSQL 轮询 p95 为 937 毫秒，Redis 提示后为 100 毫秒，事件日志读取从 17 次增加到 205 次。MySQL 分别为 953 和 157 毫秒，读取从 16 次增加到 204 次。该测试测量事件传播，不代表模型响应时间或生产吞吐量。只有实测时延不能满足目标且数据库有足够读预算时再启用。
+GitHub 和 Codex 的设备授权请求加密后暂存在 Redis，按安装、提供方和用户隔离。Redis 需要允许 PING、GET、SET、DEL、WATCH 及事务。授权期间切换节点无需粘滞会话。发起轮询的副本退出时，其他节点可在一分钟租约到期后重试。设备码过期后保留两分钟供页面查询过期状态，期间不能兑换。授权成功后先加密暂存结果，写入关系库后清理。暂存写入遇到 Redis 故障时最多重试 15 秒；已暂存的结果可在两分钟内由其他副本继续保存。若兑换成功后仍无法暂存、Redis 数据丢失或离线换钥，需重新发起未完成的授权。已保存的凭据仍在关系库中。
+
+full 和 headless 还通过 Redis 提供聊天增量及会话通知，需要脚本、哈希、过期时间和发布订阅权限。限制访问并预留容量，避免淘汰活跃数据。队列回执和执行权由关系库管理。
+
+验收时比较同样的事件量。一次单机容器测试并行运行 8 条会话，每条 24 帧。PostgreSQL 轮询 p95 为 937 毫秒，Redis 提示后为 100 毫秒，事件日志读取从 17 次增加到 205 次。MySQL 分别为 953 和 157 毫秒，读取从 16 次增加到 204 次。该测试测量事件传播，不代表模型响应时间或生产吞吐量。
 
 ## 停写、密钥与灾备
 

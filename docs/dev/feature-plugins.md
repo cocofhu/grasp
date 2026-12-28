@@ -73,10 +73,10 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 先查 [Core 插件规约与可裁剪清单](plugin-design.md#grasp-服务端的-core-插件规约)，确认目标产品的必需能力和选装功能缺席时的行为。必需的业务能力留在提供方插件中。消费者通过 `Inputs` 取得公开操作，跨插件读取沿用所属模块提供的查询和当前事务。以 [Artifact](../../plugins/artifact/plugin.go) 为例，产品可以裁掉它，启用它时必须同时注入会话目录范围和会话写入锁。
 
-| Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
+| Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | 聊天增量 Redis 插件 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 20 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 19 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| full | 20 | 15 | 有 | 会话、产物、GitHub | 有 | 有 |
+| headless | 19 | 15 | 无 | 会话、产物、GitHub | 有 | 有 |
 | development | 19 | 15 | 有 | 会话、产物 | 有 | 无 |
 | minimal | 13 | 6 | 无 | 无 | 无 | 无 |
 
@@ -215,7 +215,7 @@ type Outputs struct {
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 
-[Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入 Redis。队列始终以数据库为准。未编入 Redis 却设置 `GRASP_REDIS_URL` 会使服务启动报错。
+[Redis](../../plugins/redis/plugin.go) 通过 `queue.wakeups` 提供通知接口。[Conversation](../../plugins/conversation/plugin.go) 声明同名的可选 `turnqueue.Wakeups`。完整产品在 Redis 构造成功后取一次输出，精简产品传 `nil`，不导入聊天通知插件。所有产品均要求 `GRASP_REDIS_URL`，Agent 通过独立连接共享设备授权会话。
 
 ### 路由、工具和项目连接
 

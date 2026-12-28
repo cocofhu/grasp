@@ -65,6 +65,7 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 }
 
 func openConfiguredServices(t *testing.T, cfg *config.Config) (services, lifecycle.Stop) {
+	useTestRedis(t)
 	t.Helper()
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()

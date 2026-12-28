@@ -49,6 +49,8 @@ set +a
 # Defaults so a bare clone can start without editing .env.
 : "${GRASP_PORT:=8080}"
 : "${GRASP_DEPLOYMENT_MODE:=local-demo}"
+# Both stacks wait for the private Server Redis before starting Grasp.
+export GRASP_REDIS_URL="${GRASP_REDIS_URL:-unix:///run/server-redis/redis.sock}"
 # Treat image selection as a set. An older Gateway can reject current pool settings.
 local_images=1
 if [[ -n "${GRASP_IMAGE:-}${SANDBOX_GATEWAY_IMAGE:-}${SANDBOX_IMAGE:-}" ]]; then
