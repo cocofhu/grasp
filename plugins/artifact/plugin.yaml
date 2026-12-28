@@ -10,7 +10,7 @@ extension: true
 tools:
   - {name: pin_artifact, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}
-  - {name: read_artifact, group: artifacts, preset: true}
+  - {name: get_artifact, group: artifacts, preset: true}
   - {name: register_artifact, group: artifacts, preset: true}
   - {name: send_artifact, group: artifacts, preset: true}
   - {name: send_file, group: files, preset: true}

@@ -132,7 +132,7 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 	token := grantScope(h, id)
 	for owner, names := range map[string][]string{
 		"reference": {"read_reference"},
-		"artifact":  {"read_artifact", "list_artifacts", "register_artifact", "pin_artifact", "send_artifact", "send_file"},
+		"artifact":  {"get_artifact", "list_artifacts", "register_artifact", "pin_artifact", "send_artifact", "send_file"},
 	} {
 		for _, name := range names {
 			grant := &grantsapi.AgentCapabilities{Tools: []string{name}}

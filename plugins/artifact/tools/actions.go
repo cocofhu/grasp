@@ -3,43 +3,11 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
-
-func (a Inputs) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	content, err := a.read(ctx, c)
-	if err != nil {
-		return "read_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return content, false
-}
-
-func (a Inputs) read(ctx context.Context, c toolapi.Invocation) (string, error) {
-	if a.Store == nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "", errors.New("artifact name is required")
-	}
-	item, found, err := a.Store.GetRecord(ctx, c.SessionID, name)
-	if err != nil {
-		return "", errors.New("artifact storage unavailable")
-	}
-	if !found {
-		return "", errors.New("mcp: artifact not found")
-	}
-	if file, binary := toolregistry.BinaryAttachment(item); binary {
-		encoded, err := json.Marshal(file)
-		return string(encoded), err
-	}
-	return item.Content, nil
-}
 
 func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	if a.Store == nil {

@@ -311,9 +311,9 @@
         "label": "固定产物",
         "desc": "按 ID 固定本会话中的产物，可指定展示版本。"
       },
-      "read_artifact": {
-        "label": "读取产物",
-        "desc": "打开会话中的产物。"
+      "get_artifact": {
+        "label": "获取产物",
+        "desc": "获取指定版本的产物，返回校验过的本地副本。"
       },
       "register_artifact": {
         "label": "登记产物",

@@ -324,7 +324,7 @@
         "task": "Subtask",
         "grasp": {
           "register_artifact": "Register artifact",
-          "read_artifact": "Read artifact",
+          "get_artifact": "Get artifact",
           "list_artifacts": "List artifacts",
           "send_file": "Send files",
           "send_artifact": "Send artifacts",

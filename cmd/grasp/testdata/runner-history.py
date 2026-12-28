@@ -49,6 +49,32 @@ def read_pages():
     return latest
 
 
+def get_files():
+    exchange = Path(__file__).resolve().parent.parent / "exchange"
+    role, artifact = (exchange / os.environ["GRASP_CHAT_WORKER"]).read_text().split()
+    params = dict(name="get_artifact", arguments=dict(artifact_id=artifact, revision=2))
+    count = 8 if role == "owner" else 1
+    for i in range(count):
+        request = dict(jsonrpc="2.0", id=i+10, method="tools/call", params=params)
+        print(json.dumps(request), file=client.stdin, flush=True)
+    responses = [json.loads(client.stdout.readline()) for _ in range(count)]
+    assert sorted(r["id"] for r in responses) == list(range(10, 10+count))
+    if role == "denied":
+        assert responses[0]["error"]["code"] == -32001 and "result" not in responses[0]
+        return dict(content=[dict(type="text", text="access denied")])
+    paths = set()
+    for reply in responses:
+        result = reply["result"]
+        assert not result["isError"]
+        file = json.loads(result["content"][0]["text"])
+        assert file["artifactId"] == artifact and file["revision"] == 2
+        path = Path(file["path"])
+        assert path.is_absolute() and path.read_bytes() == b"fixed\x00bytes"
+        paths.add(path)
+    assert len(paths) == 1
+    return result
+
+
 root = Path(os.environ["CODEX_HOME"])
 config = (root / "mcp.json").read_text()
 spec = json.loads(config)["mcpServers"]["grasp-tool"]
@@ -63,7 +89,7 @@ for idx, method in enumerate(("initialize", "tools/list"), 1):
     response = json.loads(client.stdout.readline())
     assert response["id"] == idx
 names = [tool["name"] for tool in response["result"]["tools"]]
-assert names in (["get_history"], ["register_artifact"])
+assert names in (["get_history"], ["register_artifact"], ["get_artifact"])
 tool = names[0]
 if tool == "register_artifact":
     from registration import register_files
@@ -84,6 +110,9 @@ for line in sys.stdin:
         if tool == "get_history":
             result = read_pages()
             answer = "history verified"
+        elif tool == "get_artifact":
+            result = get_files()
+            answer = "retrieval verified"
         else:
             result = register_files(client)
             answer = "artifacts verified"

@@ -41,20 +41,20 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	h.host.AddScopeSource(func(id string) (string, bool, bool) {
 		return s["token_a"], true, id == s["session_a"]
 	})
-	const probe = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
-	const read = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
+	probe := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + w.Header().Get("X-Grasp-Doctor-Artifact") + `","revision":1}}}`
+	read := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + w.Header().Get("X-Grasp-Doctor-Artifact") + `","revision":1}}}`
 	a, b := "/mcp/sessions/"+s["session_a"], "/mcp/sessions/"+s["session_b"]
 	for _, tc := range []struct {
 		url, token, body string
 		status           int
 		want             string
 	}{
-		{a, s["token_a"], strings.Replace(probe, "read_artifact", "register_artifact", 1), 200, `"isError":true`},
-		{a, s["token_a"], read, 200, "grasp-doctor"},
+		{a, s["token_a"], strings.Replace(probe, "get_artifact", "register_artifact", 1), 200, `"isError":true`},
+		{a, s["token_a"], read, 200, "475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680"},
 		{b, s["token_a"], read, 401, ""},
 		{b, s["token_b"], read, 200, `"isError":true`},
 		{"/mcp/sessions/doctor-fake", s["token_a"], read, 401, ""},
-		{a, s["token_a"], strings.Replace(probe, "read_artifact", "workspace_create", 1), 200, `"isError":true`},
+		{a, s["token_a"], strings.Replace(probe, "get_artifact", "workspace_create", 1), 200, `"isError":true`},
 	} {
 		r := request(http.MethodPost, tc.url, tc.token, "", tc.body)
 		if r.Code != tc.status || !strings.Contains(r.Body.String(), tc.want) {
@@ -92,13 +92,14 @@ func TestDoctorSessionInstallation(t *testing.T) {
 		if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &s) != nil {
 			t.Fatal(w.Code)
 		}
+		s["artifact"] = w.Header().Get("X-Grasp-Doctor-Artifact")
 		return s
 	}
 	a, b := create(h.r), create(second)
-	const probe = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
 	for _, s := range []map[string]string{a, b} {
+		probe := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + s["artifact"] + `","revision":1}}}`
 		w := request(second, http.MethodPost, "/mcp/sessions/"+s["session_a"], s["token_a"], "", probe)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "grasp-doctor") {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680") {
 			t.Fatalf("probe failed with %d: %s", w.Code, w.Body.String())
 		}
 	}

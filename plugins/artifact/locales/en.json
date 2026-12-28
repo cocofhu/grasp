@@ -311,9 +311,9 @@
         "label": "Pin artifact",
         "desc": "Pin a file from this chat by ID and optionally select a fixed revision."
       },
-      "read_artifact": {
-        "label": "Read artifacts",
-        "desc": "Open artifacts from this chat."
+      "get_artifact": {
+        "label": "Get artifact",
+        "desc": "Get a verified local copy of a specific artifact revision."
       },
       "register_artifact": {
         "label": "Register artifacts",

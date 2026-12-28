@@ -26,6 +26,6 @@ func selectedTools(host *Host, inputs ToolInputs, register func(toolapi.Provider
 	register("conversation", toolsConversation.Bind(inputs.Conversation), "ask_question", "ask_form", "get_history")
 	register("agent-loop", toolsAgentLoop.Bind(inputs.AgentLoop), "agent_handoff", "list_handoff_targets")
 	register("preview", toolsPreview.Bind(host, inputs.Preview), "set_preview")
-	register("artifact", toolsArtifact.Bind(inputs.Artifact), "pin_artifact", "list_artifacts", "read_artifact", "register_artifact", "send_artifact", "send_file")
+	register("artifact", toolsArtifact.Bind(inputs.Artifact), "pin_artifact", "list_artifacts", "get_artifact", "register_artifact", "send_artifact", "send_file")
 	register("reference", toolsReference.Bind(host, inputs.Reference), "read_reference")
 }

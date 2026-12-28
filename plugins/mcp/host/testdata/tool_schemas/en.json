@@ -279,20 +279,42 @@
       "name": "list_artifacts"
     },
     {
-      "description": "Read a named artifact from this conversation.",
+      "description": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
       "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "maxProperties": 2,
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "ref"
+            ]
+          }
+        ],
         "properties": {
-          "name": {
-            "description": "Product file name",
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
             "type": "string"
+          },
+          "ref": {
+            "description": "Artifact reference ID attached to this chat. Requires read_reference.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact positive revision number.",
+            "minimum": 1,
+            "type": "integer"
           }
         },
-        "required": [
-          "name"
-        ],
         "type": "object"
       },
-      "name": "read_artifact"
+      "name": "get_artifact"
     }
   ],
   "file": [

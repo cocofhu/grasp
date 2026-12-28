@@ -1,7 +1,8 @@
 {
   "list_artifacts": "列出本会话中产物的 ID、名称、大小和当前版本。",
-  "read_artifact": "读取本会话内指定名称的产物。",
-  "read_artifact_name": "产物文件名",
+  "get_artifact": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
+  "get_artifact_ref": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
+  "get_artifact_revision": "指定版本号，必须为正整数。",
   "send_artifact": "将当前会话中有权读取的产物发送给用户。消息固定引用该版本，重复调用会去重。",
   "artifact_id": "从 list_artifacts 或写入结果取得的产物 ID",
   "send_artifact_caption": "可选说明",

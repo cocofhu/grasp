@@ -100,6 +100,8 @@ test('tool permissions stay visible on narrow screens and save only the selected
   const switches = panel.getByRole('switch')
   await expect(switches).toHaveCount(14)
   await expect(switches.and(panel.getByTestId('caps-tool-register_artifact'))).toHaveCount(1)
+  await expect(switches.and(panel.getByTestId('caps-tool-get_artifact'))).toHaveAccessibleName('获取产物')
+  await expect(panel.getByTestId('caps-tool-read_artifact')).toHaveCount(0)
   await expect(panel.getByRole('switch', { checked: true })).toHaveCount(0)
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await panel.getByText('创建工作区', { exact: true }).click()

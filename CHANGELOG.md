@@ -6,6 +6,8 @@ All notable public-release changes are documented here.
 
 - 助手用 `register_artifact` 统一登记当前聊天工作区的文本、图片和其他文件。重试同一操作可取回原版本，超限或中断不会生成产物卡片。请同步更新 Runtime 和工具授权，改用文件路径与操作号。
 
+- 助手可用 `get_artifact` 按产物 ID 和版本号或已附加的引用获取本地文件，替代按名称读取的 `read_artifact`。同一沙箱可复用已校验的副本，每次获取仍按当前会话和版本核对权限。撤权不会删除已复制的文件。
+
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
 - 聊天断线后，只有原执行进程仍在时才接回任务。进程丢失时，已保存的回答和用量会保留，未完成的回复标为中断。若外部操作结果仍未知，该对话会保留后续消息，等你选择继续或取消。

@@ -279,20 +279,42 @@
       "name": "list_artifacts"
     },
     {
-      "description": "读取本会话内指定名称的产物。",
+      "description": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
       "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "maxProperties": 2,
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "ref"
+            ]
+          }
+        ],
         "properties": {
-          "name": {
-            "description": "产物文件名",
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
             "type": "string"
+          },
+          "ref": {
+            "description": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
+            "type": "string"
+          },
+          "revision": {
+            "description": "指定版本号，必须为正整数。",
+            "minimum": 1,
+            "type": "integer"
           }
         },
-        "required": [
-          "name"
-        ],
         "type": "object"
       },
-      "name": "read_artifact"
+      "name": "get_artifact"
     }
   ],
   "file": [

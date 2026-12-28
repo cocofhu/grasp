@@ -33,6 +33,7 @@ var errBusy = errors.New("chat unavailable")
 // Manager supervises per-chat processes; it never starts an Agent of its own.
 // Binding changes serialize independently of turn, cancel and model requests.
 type Manager struct {
+	artifacts  artifactCache
 	workspace  string
 	homes      string
 	secret     []byte

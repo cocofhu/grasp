@@ -6,7 +6,7 @@ package mcp
 type toolName string
 
 const (
-	toolNameReadArtifact     toolName = "read_artifact"
+	toolNameGetArtifact      toolName = "get_artifact"
 	toolNameRegisterArtifact toolName = "register_artifact"
 	toolNameListArtifacts    toolName = "list_artifacts"
 	toolNameGetHistory       toolName = "get_history"
@@ -21,6 +21,7 @@ const (
 type auditScalarArg string
 
 const (
+	auditScalarArgID      auditScalarArg = "artifact_id"
 	auditScalarArgName    auditScalarArg = "name"
 	auditScalarArgStatus  auditScalarArg = "status"
 	auditScalarArgError   auditScalarArg = "error"

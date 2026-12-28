@@ -44,6 +44,8 @@ type Listing interface {
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
+	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef) error
+	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
 	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	Reader

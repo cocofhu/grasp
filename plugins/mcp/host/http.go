@@ -81,7 +81,15 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
 		}
+		var stream download
+		if isRunner(r.Context()) && r.Header.Get("Accept") == "application/octet-stream" {
+			stream.w = w
+			r = r.WithContext(context.WithValue(r.Context(), downloadKey{}, &stream))
+		}
 		status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
+		if stream.started {
+			return
+		}
 		if resp != nil {
 			w.Header().Set("Content-Type", "application/json")
 		}
@@ -114,6 +122,30 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+type downloadKey struct{}
+type download struct {
+	w       http.ResponseWriter
+	started bool
+}
+
+// A clean EOF and an exact byte count are both required. A late storage
+// error cannot turn a partial response into a completed transfer.
+func (d *download) send(r io.Reader, size int64) error {
+	d.started = true
+	d.w.Header().Set("Content-Type", "application/octet-stream")
+	d.w.Header().Set("Trailer", "X-Grasp-Complete")
+	d.w.WriteHeader(http.StatusOK)
+	n, err := io.Copy(d.w, io.LimitReader(r, size+1))
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return io.ErrUnexpectedEOF
+	}
+	d.w.Header().Set("X-Grasp-Complete", "1")
+	return nil
 }
 
 type uploadKey struct{}

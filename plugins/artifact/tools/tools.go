@@ -9,14 +9,15 @@ import (
 )
 
 type Inputs struct {
-	Store toolregistry.ArtifactStore `cap:"artifact.service"`
-	Files toolregistry.ArtifactFiles `cap:"artifact.delivery"`
+	References toolregistry.ArtifactReferences `cap:"reference.reader" optional:"true"`
+	Store      toolregistry.ArtifactStore      `cap:"artifact.service"`
+	Files      toolregistry.ArtifactFiles      `cap:"artifact.delivery"`
 }
 
 type actions struct {
 	PinArtifact      toolapi.Handler
 	ListArtifacts    toolapi.Handler
-	ReadArtifact     toolapi.Handler
+	GetArtifact      toolapi.Handler
 	RegisterArtifact toolapi.Handler
 	SendArtifact     toolapi.Handler
 	SendFile         toolapi.Handler
@@ -26,7 +27,7 @@ func Bind(a Inputs) []toolapi.Tool {
 	tools := declarations(actions{
 		PinArtifact:      a.pinArtifact,
 		ListArtifacts:    a.listArtifacts,
-		ReadArtifact:     a.readArtifact,
+		GetArtifact:      a.getArtifact,
 		RegisterArtifact: a.registerArtifact,
 		SendArtifact:     a.fileTool("send_artifact"),
 		SendFile:         a.fileTool("send_file"),
@@ -52,7 +53,7 @@ func declarations(actions actions) []toolapi.Tool {
 	return []toolapi.Tool{
 		{Name: "pin_artifact", Group: toolapi.Base, Call: actions.PinArtifact, Metadata: declarePinArtifact},
 		{Name: "list_artifacts", Group: toolapi.Base, Call: actions.ListArtifacts, Metadata: declareListArtifacts},
-		{Name: "read_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.ReadArtifact, Metadata: declareReadArtifact},
+		{Name: "get_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.GetArtifact, Metadata: declareGetArtifact},
 		{Name: "register_artifact", Group: toolapi.Files, Call: actions.RegisterArtifact, Metadata: declareRegisterArtifact},
 		{Name: "send_artifact", Group: toolapi.Files, Call: actions.SendArtifact, Metadata: declareSendArtifact},
 		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
@@ -76,15 +77,21 @@ func declareListArtifacts(l i18n.Tag) map[string]any {
 	}
 }
 
-func declareReadArtifact(l i18n.Tag) map[string]any {
+func declareGetArtifact(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{
-
-		"description": d(artifactmsg.ToolSpecReadArtifact),
+		"description": d(artifactmsg.ToolSpecGetArtifact),
 		"inputSchema": map[string]any{
-			"type":       "object",
-			"properties": map[string]any{"name": toolapi.StringProperty(d(artifactmsg.ToolSpecReadArtifactName))},
-			"required":   []string{"name"},
+			"type": "object", "additionalProperties": false,
+			"properties": map[string]any{
+				artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+				revisionProperty:   map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecGetArtifactRevision)},
+				"ref":              toolapi.StringProperty(d(artifactmsg.ToolSpecGetArtifactRef)),
+			},
+			"oneOf": []map[string]any{
+				{"required": []string{artifactIDProperty, revisionProperty}, "maxProperties": 2},
+				{"required": []string{"ref"}, "maxProperties": 1},
+			},
 		},
 	}
 }

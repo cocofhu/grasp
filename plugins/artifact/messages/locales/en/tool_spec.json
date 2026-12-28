@@ -1,7 +1,8 @@
 {
   "list_artifacts": "List artifacts in this conversation with their IDs, names, sizes and current revisions.",
-  "read_artifact": "Read a named artifact from this conversation.",
-  "read_artifact_name": "Product file name",
+  "get_artifact": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
+  "get_artifact_ref": "Artifact reference ID attached to this chat. Requires read_reference.",
+  "get_artifact_revision": "Exact positive revision number.",
   "send_artifact": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
   "artifact_id": "Artifact ID from list_artifacts or a previous write",
   "send_artifact_caption": "Optional caption",

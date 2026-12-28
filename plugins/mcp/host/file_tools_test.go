@@ -48,8 +48,16 @@ func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (strin
 	s.lookups++
 	return s.row.SessionID, id == s.row.ID, nil
 }
-func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (attachments.Artifact, bool, error) {
-	return s.row, session == s.row.SessionID && name == s.row.Name, nil
+func (s *fileMetadataStore) CanGetArtifact(_ context.Context, session string, ref attachments.FileRef) error {
+	if session == s.row.SessionID && ref.ID == s.row.ID && ref.Revision == s.row.Revision {
+		return nil
+	}
+	return attachments.ErrNotFound
+}
+func (s *fileMetadataStore) DescribeFile(context.Context, attachments.FileRef) (attachments.Artifact, error) {
+	row := s.row
+	row.SHA256 = strings.Repeat("a", 64)
+	return row, nil
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
@@ -104,8 +112,8 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 		t.Fatal("missing file tool schemas")
 	}
 	store.row.SessionID = "conversation-files"
-	h.SetActiveSession("conversation-files", &grantsapi.AgentCapabilities{Tools: []string{"read_artifact"}})
-	body, failed := h.runTool(t.Context(), "conversation-files", token, "read_artifact", map[string]any{"name": "report.pdf"})
+	h.SetActiveSession("conversation-files", &grantsapi.AgentCapabilities{Tools: []string{"get_artifact"}})
+	body, failed := h.runTool(t.Context(), "conversation-files", token, "get_artifact", map[string]any{"artifact_id": "file-1", "revision": 3})
 	if failed || !strings.Contains(body, `"artifactId":"file-1"`) {
 		t.Fatalf("binary read=%s err=%v", body, failed)
 	}
@@ -123,7 +131,7 @@ func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
 		}
 	})
 	call(t, h, "r", token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"register_artifact","arguments":{"name":"report.md","content":"PRIVATE-FILE-BODY"}}}`)
-	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"report.md"}}}`)
+	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"report.md","revision":1}}}`)
 	if audited != 2 {
 		t.Fatalf("audit calls: %d", audited)
 	}

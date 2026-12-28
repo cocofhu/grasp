@@ -27,7 +27,7 @@ type doctorSessions struct {
 func (in Inputs) doctorHandler(authorize func(*gin.Context) bool, writeError func(*gin.Context, error)) gin.HandlerFunc {
 	h := &doctorSessions{sessions: make(map[string]*doctorArtifactSession)}
 	if in.MCP != nil {
-		h = in.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"read_artifact"}).(*doctorSessions)
+		h = in.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"get_artifact"}).(*doctorSessions)
 	}
 	return func(c *gin.Context) {
 		if authorize(c) {
@@ -98,7 +98,8 @@ func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, in Inputs, w
 	}
 	// Diagnostics own only a fixed probe. They cannot register caller bytes
 	// or substitute their credentials for a live Chat.
-	if _, err := in.Service.SaveFile(c.Request.Context(), created.SessionA, "probe.txt", strings.NewReader("grasp-doctor")); err != nil {
+	probe, err := in.Service.SaveFile(c.Request.Context(), created.SessionA, "probe.txt", strings.NewReader("grasp-doctor"))
+	if err != nil {
 		h.mu.Unlock()
 		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact probe unavailable", nil))
 		return
@@ -109,6 +110,7 @@ func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, in Inputs, w
 	h.sessions[created.ID] = session
 	h.mu.Unlock()
 
+	c.Header("X-Grasp-Doctor-Artifact", probe.ID)
 	c.JSON(http.StatusCreated, session.created)
 }
 
