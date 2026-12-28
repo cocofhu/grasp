@@ -17,6 +17,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -24,6 +25,8 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
@@ -33,6 +36,12 @@ import (
 // Both replicas use their own pool and the same private schema, bucket and
 // Redis namespace. No subscription, history poll or browser drives delivery.
 func deliveryReplicas(t *testing.T, port int, configure func(*gorm.DB)) (*Service, *Service) {
+	t.Helper()
+	owner, peer, _ := deliveryEnvironment(t, port, configure)
+	return owner, peer
+}
+
+func deliveryEnvironment(t *testing.T, port int, configure func(*gorm.DB)) (*Service, *Service, *sandboxtest.FakeGateway) {
 	t.Helper()
 	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
@@ -44,11 +53,26 @@ func deliveryReplicas(t *testing.T, port int, configure func(*gorm.DB)) (*Servic
 	if configure != nil {
 		configure(db)
 	}
-	s, _, _, _, _ := openConversationFixture(t, db, port, 2, nil)
+	s, _, fg, _, _ := openConversationFixture(t, db, port, 2, nil)
 	store := s.runtime.PendingStore().WithWakeups(cache).WithDeltas(cache)
 	s.runtime = s.newConversationRuntime(store, turnqueue.NewExecutionRecords(db).Interrupted)
 	t.Cleanup(s.StopQueueEdits)
-	return s, actionPeer(t, s, cfg)
+	return s, actionPeer(t, s, cfg), fg
+}
+
+func checkPeerCannotPause(t *testing.T, peer *Service, id uint) {
+	t.Helper()
+	sb := peer.sbx.(*SandboxService)
+	if result, err := sb.CleanupIdle(t.Context(), "alice"); err != nil || result != (sandboxapi.CleanupResult{Skipped: 1}) {
+		t.Fatalf("peer cleanup = %+v, %v", result, err)
+	}
+	var conflict *apperr.Error
+	if err := sb.Stop(t.Context(), id); !errors.As(err, &conflict) || conflict.Status != http.StatusConflict || !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		t.Fatalf("peer stop = %v", err)
+	}
+	if row, err := sb.Get(id); err != nil || row.Status != sandboxstate.SandboxStatusRunning || len(row.RecoveryPoints) != 0 {
+		t.Fatal("peer released a busy workspace", err)
+	}
 }
 
 type deliveryWorker struct {
@@ -72,12 +96,13 @@ func (f *deliveryWorker) serve(w http.ResponseWriter, r *http.Request) {
 		if !f.complete(c, r) {
 			return
 		}
-		// Discard the first ACK. Preserve the result across a socket loss.
+		// Hold the first ACK until the peer has checked the committed reply.
+		select {
+		case <-f.discard:
+		case <-f.t.Context().Done():
+			return
+		}
 		if f.takeover {
-			select {
-			case <-f.discard:
-			case <-f.t.Context().Done():
-			}
 			return
 		}
 	} else {
@@ -184,7 +209,8 @@ func checkFinalDelivery(t *testing.T, takeover bool) {
 	discard := sync.OnceFunc(func() { close(f.discard) })
 	defer release()
 	defer discard()
-	owner, peer := deliveryReplicas(t, f.port(t), func(db *gorm.DB) { blockFinal(t, db, takeover, blocked, resume) })
+	owner, peer, fg := deliveryEnvironment(t, f.port(t), func(db *gorm.DB) { blockFinal(t, db, takeover, blocked, resume) })
+	fg.Driver = gateway.DriverE2B
 	row := streamChatRow(t, owner, testProject(t, owner, nil))
 	input := conversationopsapi.TurnInput{Text: "original", ClientMessageID: uuid.NewString()}
 	start, err := owner.QueueTurn(row.ID, row.UserID, input)
@@ -219,19 +245,21 @@ func checkFinalDelivery(t *testing.T, takeover bool) {
 		t.Fatalf("ACK before commit: %+v", ack)
 	case <-time.After(100 * time.Millisecond):
 	}
+	checkPeerCannotPause(t, peer, row.SandboxID)
 	release()
 	first := f.next(t)
 	if first.Position != 2 || first.ReplyID != "reply:"+turn || first.OpID != link.TurnOperation(turn) {
 		t.Fatal(first)
 	}
 	assertFinalStored(t, peer, row.ID, turn, 2)
+	checkPeerCannotPause(t, peer, row.SandboxID)
 	var wantChecks int32
 	if takeover {
 		wantChecks++
 		leaveAbandonedHead(t, owner, row.ID)
 		peer.RestoreQueuedTurns()
-		discard()
 	}
+	discard()
 	for range 3 {
 		ack := f.next(t)
 		expected := first
@@ -250,6 +278,9 @@ func checkFinalDelivery(t *testing.T, takeover bool) {
 	assertFinalStored(t, peer, row.ID, turn, 2)
 	if f.starts.Load() != 1 || f.checks.Load() != wantChecks {
 		t.Fatal("unexpected dispatch count", f.starts.Load(), f.checks.Load())
+	}
+	if result, err := peer.sbx.(*SandboxService).CleanupIdle(t.Context(), row.UserID); err != nil || result != (sandboxapi.CleanupResult{Stopped: 1}) {
+		t.Fatalf("peer cleanup after release = %+v, %v", result, err)
 	}
 	t.Logf("admissions=1+3+1 history=2 events=2 starts=1 receipt checks=%d ACKs=1+3 ledger=1 tokens=22", f.checks.Load())
 }

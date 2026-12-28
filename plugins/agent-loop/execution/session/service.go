@@ -179,7 +179,7 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 					return true
 				}
 			}
-			pending, err := s.runtime.PendingStore().HasAnyPending(ids)
+			pending, err := s.runtime.PendingStore().HasUnfinishedWork(ids)
 			return pending || err != nil
 		})
 	}

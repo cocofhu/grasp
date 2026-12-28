@@ -26,13 +26,14 @@ const (
 	Terminal
 )
 
-// Activity replies are one byte. Preserve the original idle and busy values
-// so a legacy runtime still blocks release when its activity is ambiguous.
+// Activity replies are one byte. An interaction vetoes suspension without
+// resetting the model idle interval. Unknown activity cannot authorize a stop.
 const (
 	ActivityIdle byte = iota
 	ActivityModel
 	ActivityBackground
 	ActivityUnknown
+	ActivityInteraction
 )
 
 type Target struct {

@@ -13,8 +13,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
+
+	"backend/internal/desktop"
 
 	"github.com/rs/zerolog/log"
 
@@ -22,10 +25,12 @@ import (
 )
 
 type runtime struct {
-	api      http.Handler
-	activity func() (bool, string)
-	dir      string
-	editor   editor
+	api       http.Handler
+	activity  func() (bool, string)
+	terminals atomic.Int64
+	control   *desktop.ControlStore
+	dir       string
+	editor    editor
 }
 
 // Run starts the authenticated project API on a private Unix socket. The
@@ -72,7 +77,8 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint strin
 	srv := &http.Server{Handler: session, ReadHeaderTimeout: 15 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
-	rt := runtime{api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
+	rt := runtime{api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
+		control: desktop.NewControlStore(desktop.DefaultPaths(), nil)}
 	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
 	_ = srv.Close()
@@ -116,12 +122,20 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 	}
 	if t.Service == link.Activity {
 		return func(c net.Conn) {
-			_, _ = c.Write([]byte{activityStatus(r.activity())})
+			_, _ = c.Write([]byte{r.activityStatus()})
 		}, nil, nil
 	}
-	// The built-in terminal has its own authorized purpose. Both use the
-	// installed SSH policy and a separate inetd child for each stream.
-	if t.Service == link.SSH || t.Service == link.Terminal {
+	// Reserve a terminal before the open ACK. ServeService runs cleanup
+	// even if that ACK fails. Internal SSH probes never reserve a terminal.
+	if t.Service == link.Terminal {
+		serve, _, err := serveSSH(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.terminals.Add(1)
+		return serve, func() { r.terminals.Add(-1) }, nil
+	}
+	if t.Service == link.SSH {
 		return serveSSH(ctx)
 	}
 	local, err := r.dial(ctx, t)
@@ -129,6 +143,17 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 		return nil, nil, err
 	}
 	return func(c net.Conn) { link.Relay(ctx, c, local) }, func() { _ = local.Close() }, nil
+}
+
+func (r *runtime) activityStatus() byte {
+	state := activityStatus(r.activity())
+	if state == link.ActivityIdle || state == link.ActivityBackground {
+		// Viewing the desktop or keeping a WSS transport open is passive.
+		if r.terminals.Load() > 0 || r.control != nil && r.control.Read().Holder == desktop.HolderUser {
+			return link.ActivityInteraction
+		}
+	}
+	return state
 }
 
 func activityStatus(busy bool, reason string) byte {

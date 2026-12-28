@@ -24,14 +24,21 @@ import (
 type doctorStore struct {
 	attachments.Service
 	finish  chan struct{}
+	owner   string
 	present bool
 	deletes int
 }
 
-func (s *doctorStore) SaveFile(context.Context, string, string, io.Reader) (attachments.Artifact, error) {
+func (s *doctorStore) SaveFile(_ context.Context, sessionID, _ string, _ io.Reader) (attachments.Artifact, error) {
+	s.owner = sessionID
 	s.present = true
 	return attachments.Artifact{ID: "probe"}, nil
 }
+
+func (s *doctorStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
+	return s.owner, s.present && id == "probe", nil
+}
+
 func (s *doctorStore) CanGetArtifact(context.Context, string, attachments.FileRef, bool) error {
 	<-s.finish
 	return attachments.ErrNotFound

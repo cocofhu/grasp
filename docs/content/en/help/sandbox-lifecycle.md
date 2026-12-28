@@ -25,7 +25,11 @@ After Docker or Kubernetes rebuilds a sandbox from a file archive, Grasp sends t
 
 ## When a shared sandbox can stop {#active-work}
 
-The idle countdown and **Never auto-reclaim** controls apply to E2B only. The timer starts when a complete model turn finishes with no queued requests (or when a fresh sandbox becomes ready). Generating, thinking, running tools, and awaiting tool results never count as idle, and each completed turn resets the countdown. Timers persist in the database across Grasp restarts. Page polling, WebSockets, IDE/preview views, and ordinary terminal activity do not extend the countdown, so dev servers, downloads, or background commands left behind after a turn are saved and paused with the sandbox on expiry. The sole exception is a local IDE connected through the [SSH gateway](/en/help/local-ide/): while any IDE connection remains active, reclaim is deferred until the last connection closes, at which point a full interval starts again.
+Only E2B suspends automatically. The countdown starts when a model turn finishes and the queue empties, or when a new sandbox becomes ready. The database preserves the timer across restarts. A local IDE connected through the [SSH gateway](/en/help/local-ide/) defers automatic suspension and starts a full interval on the last disconnect. Background services, page views, WebSocket heartbeats and idle built-in MCPs leave the timer unchanged. E2B can preserve background processes in its snapshot.
+
+Manual pause, bulk cleanup and automatic suspension check all chats in the project. The sandbox stays running while a reply is being saved or awaits Worker confirmation, a permission request or external action needs a decision, or a workspace write is in progress. Closing the chat page leaves these protections in place. Resolve outstanding decisions before retrying.
+
+Exit the built-in terminal and release desktop input control before pausing. Viewing the desktop alone does not prevent suspension. Once interaction ends, an otherwise idle sandbox past its deadline can suspend on the next scan. Before release, the Server checks the Runner again through the pool’s Gateway. If it cannot determine activity, it keeps the sandbox running.
 
 Use **Keep running** in the sandbox info panel for E2B. The project sandbox stores this setting. It stays active even after you close the chat. It continues to consume a capacity slot.
 

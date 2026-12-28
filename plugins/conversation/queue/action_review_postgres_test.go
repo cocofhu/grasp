@@ -62,6 +62,12 @@ func reviewEmptyQueue(t *testing.T, db *gorm.DB) {
 	}
 	peer := NewPendingStore(db).Fenced()
 	defer peer.StopEdits()
+	if busy, err := peer.HasUnfinishedWork([]string{"neighbor", key}); err != nil || !busy {
+		t.Fatal("a review without followers must protect the workspace", busy, err)
+	}
+	if busy, err := peer.HasUnfinishedWork([]string{"neighbor"}); err != nil || busy {
+		t.Fatal("review escaped its project", busy, err)
+	}
 	next := []PendingTurn{{ID: "future", Payload: []byte("future")}}
 	if err := peer.Save(key, next); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("admission bypassed hold: %v", err)
@@ -80,6 +86,9 @@ func reviewEmptyQueue(t *testing.T, db *gorm.DB) {
 	checked := peer.WithDiscard(func(context.Context, string, []string) error { return errors.New("discard on empty queue") })
 	if ok, err := checked.DecideReview(ctx, key, "turn", conversationturn.ReviewCancel, nil); !ok || err != nil {
 		t.Fatal("retry", ok, err)
+	}
+	if busy, err := writer.HasUnfinishedWork([]string{key}); err != nil || busy {
+		t.Fatal("settled review kept the workspace busy", busy, err)
 	}
 	if err := peer.Save(key, next); err != nil {
 		t.Fatal(err)
