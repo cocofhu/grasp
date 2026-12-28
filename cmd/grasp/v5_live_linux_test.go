@@ -119,6 +119,13 @@ func (in entryProbe) handoff(t *testing.T, core *installationServices, sessions 
 	task["targetSessionId"] = in.OtherSibling
 	handoff(true)
 	delete(task, "targetSessionId")
+	// The same well-formed call and grant must fail for a foreign source.
+	status, response := core.Mcp.Host.ServeRPC(in.OtherSource, token, []byte(entryCall(grants.ToolAgentHandoff, task)))
+	if status == 200 {
+		entryResult(t, string(response), true)
+	} else if status != 401 {
+		t.Fatalf("foreign handoff HTTP %d", status)
+	}
 	var receipt workspaceReceipt
 	if json.Unmarshal([]byte(handoff(false)), &receipt) != nil || !receipt.Ready || receipt.TargetSessionID == "" {
 		t.Fatal("missing local handoff receipt")
@@ -168,6 +175,7 @@ func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, targe
 		}
 	}
 	discover(list, in.Sibling, target)
+	discover(entryCall(grants.ToolListHandoffTargets, map[string]string{"query": in.Sibling}), in.Sibling)
 	discover(entryCall(grants.ToolListHandoffTargets, map[string]string{"query": in.OtherSibling}))
 }
 

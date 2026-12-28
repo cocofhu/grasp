@@ -204,9 +204,12 @@ def start_project(call, project):
     return start_conversation(call, project)
 
 
+def conversation_request(project):
+    return {"requestId": str(uuid.uuid4()), "projectId": project, "agentName": "Assistant"}
+
+
 def start_conversation(call, project):
-    chat = call("/api/conversations", {"requestId": str(uuid.uuid4()), "projectId": project,
-                                      "agentName": "Assistant"}, (200, 201, 202))
+    chat = call("/api/conversations", conversation_request(project), (200, 201, 202))
     if not chat["id"] or not chat["sandboxId"] or chat["projectId"] != project:
         raise RuntimeError("first conversation is not bound to the requested project")
     deadline = time.monotonic() + 180

@@ -68,7 +68,8 @@ class Embed(Gateway):
         key, address, api, proxy, profile = settings
         self.fault = E2B.Fault(api, key, "none", profile["templateID"])
         common, self.procs, controls, self.control, _, self.sql = E2B.start_pool(
-            stack, work, TestPostgres(), self.fault, args.gateway, name, key, address, proxy, profile, source)
+            stack, work, TestPostgres(), self.fault, args.gateway, name, key, address, proxy, profile, source,
+            forwarded=name == "embed" and args.embed_forwarded)
         self.secret, self.peers = common["SBGW_API_KEYS"], list(controls.values())
         self.cleanup_addr = controls["a"]
         self.empty()
@@ -99,9 +100,10 @@ class Kubernetes(Gateway):
     def __init__(self, stack, work, args):
         fixture = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("k8s-smoke.py"))))
         tag = "v5-" + secrets.token_hex(6)
-        images, _ = fixture.build(stack, work, tag, "universal-sandbox:" + tag)
+        images, _ = fixture.build(stack, work, tag, "universal-sandbox:" + tag, gateway=args.gateway)
         kube, bridge, node = fixture.cluster(stack, work, tag, args.airgap_images)
         pool = self.pool = Pool(kube, tag, node, None)
+        pool.native = None
         fixture.tls(work, pool.system, bridge)
         with socket.socket() as sock:
             sock.bind((bridge, 0))

@@ -2,12 +2,18 @@
 
 import hashlib
 from io import BytesIO
+from pathlib import Path
+import runpy
+import subprocess
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import yaml
+
 from v5_entries import check_bucket, check_cache, check_database, check_http, probe_turn
-from v5_pools import Gateway
+from v5_pools import E2B, Gateway
 
 
 MARKERS = {"alpha": "a" * 64, "beta": "b" * 64}
@@ -22,6 +28,57 @@ def entry(name):
 
 
 class IsolationTests(unittest.TestCase):
+    def test_forwarded_guest_endpoints(self):
+        api = Mock()
+        api.get.return_value.json.return_value = {"driver": "e2b", "version": 2}
+        with TemporaryDirectory() as tmp, patch.dict(E2B.pool.__globals__, requests=api, launch=Mock(),
+                ready=Mock(return_value=True), docker=Mock(), subprocess=Mock()):
+            root = Path(tmp)
+            for name in ("ca.crt", "tls.key"):
+                (root / name).write_text("fixture")
+            env = {"SBGW_API_KEYS": "fixture"}
+            E2B.pool(Mock(), root, "10.20.30.40", env, "gateway", "127.0.0.1:9090", forwarded=True)
+            proxy = (root / "edge/haproxy.cfg").read_text()
+        self.assertIn("bind 127.0.0.1:18443 ssl", proxy)
+        self.assertIn("bind 127.0.0.1:18091", proxy)
+        self.assertNotIn("10.20.30.40", proxy)
+        self.assertEqual(env["SBGW_RUNNER_URL"], "wss://10.20.30.40:18443/runner")
+        self.assertEqual(env["SBGW_BOOTSTRAP_URL"], "http://10.20.30.40:18091")
+        self.assertEqual(env["SBGW_BOOTSTRAP_SOURCE"], "http://127.0.0.1:9090")
+
+    def test_k3s_uses_host_server_and_in_cluster_client(self):
+        install = runpy.run_path(str(Path(__file__).with_name("k8s-smoke.py")))["install"]
+        docs = {}
+
+        def kubectl(*args, data=None):
+            if args[:4] == ("auth", "can-i", "get", "secrets") and "test-system" in args:
+                raise subprocess.CalledProcessError(1, "kubectl", output="no")
+            if data and "--dry-run=server" not in args:
+                for item in yaml.safe_load_all(data):
+                    docs[item["kind"], item["metadata"]["name"]] = item
+            return "yes"
+
+        pool = Mock(namespace="test", system="test-system", api=None, kube=kubectl)
+        images = {"sandbox-gateway": "gateway:v5", "universal-sandbox": "guest:v5"}
+        with TemporaryDirectory() as tmp, patch.dict(install.__globals__, run=Mock()):
+            root = Path(tmp)
+            for name in ("tls.crt", "tls.key", "gateway-key", "sandbox-key"):
+                (root / name).write_text("fixture")
+            install(pool, images, root, "172.18.0.1:12345", None)
+        self.assertNotIn(("Deployment", "grasp"), docs)
+        self.assertNotIn(("Service", "test-server"), docs)
+        self.assertNotIn(("Secret", "grasp-object-store"), docs)
+        cfg = docs["ConfigMap", "sandbox-gateway-config"]["data"]
+        self.assertNotIn("probe", cfg)
+        kube = yaml.safe_load(cfg["config.yaml"])["kubernetes"]
+        self.assertTrue(kube["inCluster"])
+        self.assertEqual(kube["image"], images["universal-sandbox"])
+        gw = docs["StatefulSet", "sandbox-gateway"]["spec"]["template"]["spec"]["containers"][0]
+        self.assertEqual(gw["image"], images["sandbox-gateway"])
+        self.assertIn(dict(name="SBGW_BOOTSTRAP_SOURCE", value="http://172.18.0.1:12345"), gw["env"])
+        for side, port in (("a", 30090), ("b", 30091)):
+            self.assertEqual(docs["Service", "test-" + side]["spec"]["ports"][0]["nodePort"], port)
+
     def test_marker_ownership(self):
         data = {}
         for owner, marker in MARKERS.items():
@@ -36,7 +93,8 @@ class IsolationTests(unittest.TestCase):
         check_bucket(client, MARKERS)
         first = next(k for k in data if k.startswith("alpha/payloads/"))
         for change in ({"alpha/installation": b"grasp/beta"}, {"third/installation": b"grasp/third"},
-                       {first: b"corrupt"}, {first.replace("alpha/", "beta/"): data[first]}):
+                       {first: b"corrupt"}, {first.replace("alpha/", "beta/"): data[first]},
+                       {"alpha/payloads/sha256/00/" + first.split("/")[-1]: data[first]}):
             with patch.dict(data, change), self.assertRaises(RuntimeError):
                 check_bucket(client, MARKERS)
         data[first.replace("payloads", "attachments")] = data.pop(first)
@@ -72,7 +130,11 @@ class IsolationTests(unittest.TestCase):
                      "/api/conversations/alpha-target/messages": {"messages": [{"content": a.marker}]},
                      "/api/conversations/alpha/artifacts": [{"id": a.artifact, "name": "twin.txt"}],
                      "/api/artifacts/alpha-artifact/raw?revision=1": a.marker.encode()}
-        def call(path, expected=(200,), raw=False):
+        def call(path, body=None, expected=(200,), raw=False):
+            if path == "/api/conversations":
+                self.assertEqual(body["projectId"], b.project)
+                self.assertEqual(expected, (403, 404))
+                return
             self.assertEqual(expected, (403, 404) if "beta" in path else (200,))
             return responses.get(path)
         a.entry.call = call

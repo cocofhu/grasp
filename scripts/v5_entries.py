@@ -9,7 +9,7 @@ import subprocess
 
 from backend_probe import SAFE_ENV
 from e2b_drill import require
-from startup_probe import start_conversation
+from startup_probe import conversation_request, start_conversation
 
 
 def probe_turn(binary, run, other):
@@ -56,6 +56,7 @@ def check_http(run, other):
     path = "/api/artifacts/" + artifact + "/raw?revision=1"
     require(entry.call(path, raw=True) == run.marker.encode(), "wrong artifact revision bytes")
     # Requests use a valid login from the receiving installation, then a foreign cookie.
+    entry.call("/api/conversations", conversation_request(other.project), (403, 404))
     for path in ("/api/conversations/" + other.session, "/api/conversations/" + other.session + "/artifacts",
                  "/api/conversations/" + other.target + "/messages"):
         entry.call(path, expected=(403, 404))
@@ -93,8 +94,9 @@ def check_bucket(client, markers):
             if path == "installation":
                 require(data == ("grasp/" + owner).encode(), "wrong installation marker")
             else:
-                require(re.fullmatch(r"(?:bootstrap/sha256/[0-9]+|payloads/sha256/[a-f0-9]{2})/[a-f0-9]{64}", path)
-                        and path.endswith("/" + hashlib.sha256(data).hexdigest()), "wrong object key or digest")
+                sha = hashlib.sha256(data).hexdigest()
+                require(path == f"payloads/sha256/{sha[:2]}/{sha}" or re.fullmatch(r"bootstrap/sha256/[0-9]+/" + sha, path),
+                        "wrong object key or digest")
             require(all(value.encode() not in data for key, value in markers.items() if key != owner),
                     "foreign marker in object")
         print(f"ok   installation={owner[:8]} scoped objects={len(paths)}", flush=True)

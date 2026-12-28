@@ -132,9 +132,12 @@ class Run:
 
 
 def exercise(stack, work, args):
-    embed_settings = E2B.settings(stack, args)
+    # Read only the explicit Embed settings before dropping host defaults.
+    embed_settings = E2B.settings(stack, args) if args.embed_template else None
     os.environ.clear()
     os.environ.update(SAFE_ENV, HOME=str(work))
+    if args.mock_image:
+        embed_settings = E2B.settings(stack, args)
     cluster, embed = open_pools(stack, work, args, embed_settings)
     pg = TestPostgres()
     objects, storage = minio(stack)
@@ -155,6 +158,7 @@ def exercise(stack, work, args):
         require(left.sandbox == right.sandbox, "expected colliding local sandbox IDs")
         cache = redis.Redis.from_url(pg.gateway["SBGW_REDIS_URL"])
         stack.callback(cache.close)
+    require(cluster.binding != embed.binding and left.project != right.project, "expected distinct pool bindings and projects")
     for change in (None, cluster, embed):
         if change:
             change.switch()
@@ -179,7 +183,13 @@ def main():
     embed.add_argument("--embed-template", type=Path)
     embed.add_argument("--mock-image")
     parser.add_argument("--gateway-ip")
+    parser.add_argument("--embed-forwarded", action="store_true",
+                        help="bind the forwarded guest listeners to loopback, advertise --gateway-ip")
     args = parser.parse_args()
+    if (args.embed_forwarded or args.gateway_ip) and not args.embed_template:
+        parser.error("--embed-forwarded and --gateway-ip require --embed-template")
+    if args.airgap_images and not args.k3s:
+        parser.error("--airgap-images requires --k3s")
     if args.case == "entries" and not args.probe:
         parser.error("--case entries requires --probe")
     os.umask(0o077)
