@@ -83,18 +83,26 @@ func (h *Handlers) previewPolicy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+func thumbnailRegistration(c *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(c.Query("registration"), 10, strconv.IntSize)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+	return uint(id), true
+}
+
 func (h *Handlers) GetThumbnail(c *gin.Context) {
 	if !h.previewSession(c) {
 		return
 	}
 	shots, ok := h.Preview.(previewapi.Shots)
-	if !ok {
+	reg, valid := thumbnailRegistration(c)
+	if !ok || !valid {
 		projectAbsent(c)
 		return
 	}
-	reg, _ := strconv.ParseUint(c.Query("registration"), 10, 64)
 	width, _ := strconv.Atoi(c.Query("w"))
-	data, err := shots.ReadShot(c.Request.Context(), c.Param("id"), uint(reg), c.Query("v"), width)
+	data, err := shots.ReadShot(c.Request.Context(), c.Param("id"), reg, c.Query("v"), width)
 	if err != nil {
 		projectAbsent(c)
 		return
@@ -109,8 +117,8 @@ func (h *Handlers) changeThumbnail(c *gin.Context, refresh bool) {
 		return
 	}
 	shots, ok := h.Preview.(previewapi.Shots)
-	reg, _ := strconv.ParseUint(c.Query("registration"), 10, 64)
-	if !ok || shots.ChangeShot(c.Request.Context(), c.Param("id"), uint(reg), refresh) != nil {
+	reg, valid := thumbnailRegistration(c)
+	if !ok || !valid || shots.ChangeShot(c.Request.Context(), c.Param("id"), reg, refresh) != nil {
 		projectAbsent(c)
 		return
 	}
