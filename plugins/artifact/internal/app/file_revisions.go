@@ -139,13 +139,25 @@ func (s *ArtifactDeliveryService) MaxFileBytes() int64 { return s.Arts.maxFileBy
 // original grant again under the namespace lock. Never hold SQL locks during
 // the incoming transfer.
 func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string, in attachments.Registration) (attachments.ArtifactAttachment, error) {
-	var empty attachments.ArtifactAttachment
-	if in.Body == nil || in.Size < 0 || in.Size > s.MaxFileBytes() || len(in.SHA256) != 64 || strings.TrimSpace(in.OperationID) == "" || strings.ContainsRune(in.OperationID, 0) {
-		return empty, errors.New("invalid artifact manifest")
-	}
 	turn, err := s.current(ctx, sessionID)
 	if err != nil {
-		return empty, err
+		return attachments.ArtifactAttachment{}, err
+	}
+	return s.register(ctx, turn, in)
+}
+
+func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments.Turn, in attachments.Registration) (attachments.ArtifactAttachment, error) {
+	var empty attachments.ArtifactAttachment
+	if in.Body == nil || in.Size < 0 || in.Size > s.MaxFileBytes() || len(in.SHA256) != 64 || !validOperation(in.OperationID) {
+		return empty, errors.New("invalid artifact manifest")
+	}
+	sessionID := turn.SessionID
+	id := operationKey(turn, in.OperationID)
+	receipt := artifactschema.ArtifactRegistration{ID: id, SessionID: sessionID, TurnID: turn.TurnID, SHA256: in.SHA256}
+	// A Runner waiting for 100 Continue need not transfer a committed file.
+	// Recheck under the session lock in case another writer wins the race.
+	if found, err := lookupRegistration(s.db.For(ctx).WithContext(ctx), in, &receipt); found || err != nil {
+		return receipt.ArtifactAttachment, err
 	}
 	ctx = fileTurn(ctx, turn)
 	file, err := s.Arts.prepare(ctx, sessionID, in.Name, in.Body)
@@ -155,8 +167,6 @@ func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string
 	if int64(file.SizeBytes) != in.Size || file.SHA256 != in.SHA256 {
 		return empty, errors.New("artifact size or digest mismatch")
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(sessionID+"\x00"+turn.TurnID+"\x00"+in.OperationID)))
-	receipt := artifactschema.ArtifactRegistration{ID: id, SessionID: sessionID, TurnID: turn.TurnID, SHA256: file.SHA256}
 	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.Arts.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
@@ -165,16 +175,7 @@ func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string
 		if err != nil || current != turn {
 			return errors.New("originating turn changed")
 		}
-		var saved artifactschema.ArtifactRegistration
-		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).Take(&saved).Error
-		if err == nil {
-			if saved.SessionID != sessionID || saved.TurnID != turn.TurnID || saved.Name != file.Name || saved.SHA256 != file.SHA256 || saved.SizeBytes != file.SizeBytes {
-				return errors.New("operation already registered different content")
-			}
-			receipt = saved
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if found, err := lookupRegistration(tx.Clauses(clause.Locking{Strength: "UPDATE"}), in, &receipt); found || err != nil {
 			return err
 		}
 		if err := file.publish(ctx, tx); err != nil {
@@ -187,6 +188,32 @@ func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string
 		return empty, err
 	}
 	return receipt.ArtifactAttachment, nil
+}
+
+func lookupRegistration(db *gorm.DB, in attachments.Registration, receipt *artifactschema.ArtifactRegistration) (bool, error) {
+	var saved artifactschema.ArtifactRegistration
+	err := db.Session(&gorm.Session{}).Where("id = ?", receipt.ID).Take(&saved).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// An ID-only send has no registration. Its operation must not
+		// publish a new version when retried with a workspace path.
+		var sent artifactschema.ArtifactDelivery
+		err = db.Select("id").Where("id = ?", receipt.ID).Take(&sent).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		if err == nil {
+			err = errors.New("operation already delivered a stored revision")
+		}
+		return false, err
+	}
+	if err != nil {
+		return false, err
+	}
+	if saved.SessionID != receipt.SessionID || saved.TurnID != receipt.TurnID || saved.Name != in.Name || saved.SHA256 != in.SHA256 || int64(saved.SizeBytes) != in.Size {
+		return false, errors.New("operation already registered different content")
+	}
+	*receipt = saved
+	return true, nil
 }
 
 func artifactDigest(existing artifactschema.Artifact) string {

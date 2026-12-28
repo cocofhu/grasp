@@ -20,7 +20,7 @@ func TestPlatformStdioArchives(t *testing.T) {
 	for _, chat := range []string{"one", "two", "revoked"} {
 		t.Run(chat, func(t *testing.T) {
 			profile := t.TempDir()
-			if err := os.WriteFile(filepath.Join(profile, "config.toml"), []byte("[mcp_servers.grasp-tool]\nurl='http://stale'\nbearer_token='stale'\nrequired=true\ndisabled_tools=['send_file']\n"), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(profile, "config.toml"), []byte("[mcp_servers.grasp-tool]\nurl='http://stale'\nbearer_token='stale'\nrequired=true\ndisabled_tools=['send_artifact']\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			servers := []gateway.MCPServerSpec{{Name: "third-party", Command: "unrelated"}}
@@ -93,7 +93,7 @@ func checkPlatformConfig(t *testing.T, name, text string, granted bool) {
 			t.Fatalf("%s has unexpected %s count", name, key)
 		}
 	}
-	if name == "config.toml" && (strings.Contains(text, "disabled_tools") != granted || strings.Contains(text, "send_file") != granted) {
+	if name == "config.toml" && (strings.Contains(text, "disabled_tools") != granted || strings.Contains(text, "send_artifact") != granted) {
 		t.Fatal("explicit tool policy lost")
 	}
 }

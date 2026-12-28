@@ -160,10 +160,10 @@ if "get_artifact" in names:
     assert sorted(names) == ["get_artifact", "list_artifacts", "read_reference"]
     tool = "get_artifact"
 else:
-    assert names in (["get_history"], ["register_artifact"])
+    assert names in (["get_history"], ["register_artifact"], ["send_artifact"])
     tool = names[0]
-if tool == "register_artifact":
-    from registration import register_files
+if tool in ("register_artifact", "send_artifact"):
+    from registration import register_files, send_artifact
 thread = "local-" + str(os.getpid())
 for line in sys.stdin:
     req = json.loads(line)
@@ -181,6 +181,9 @@ for line in sys.stdin:
         if tool == "get_history":
             result = read_pages()
             answer = "history verified"
+        elif tool == "send_artifact":
+            result = send_artifact(client)
+            answer = "delivery verified"
         elif tool == "get_artifact":
             result = get_files()
             answer = "retrieval verified"

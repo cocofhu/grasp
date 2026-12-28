@@ -326,7 +326,6 @@
           "register_artifact": "登记产物",
           "get_artifact": "获取产物",
           "list_artifacts": "列出产物",
-          "send_file": "发送文件",
           "send_artifact": "发送产物",
           "share_artifact": "分享产物",
           "pin_artifact": "固定产物",

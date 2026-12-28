@@ -323,6 +323,8 @@ export interface components {
         ConversationDeliveredAttachment: {
             artifactId: string;
             caption?: string;
+            /** @description Opaque delivery receipt shared by live events and message history. Absent on older attachments. */
+            deliveryId?: string;
             kind: string;
             mimeType?: string;
             name: string;

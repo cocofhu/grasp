@@ -10,7 +10,7 @@ import { createTurnCancellation } from './turnCancellation'
 import { createWsReconnectController } from './wsReconnect'
 import { createSessionStateCursor, validSessionFrame } from '../chat/sessionQueue'
 import {
-  bindTurnIdentity, completedStream, deltaPosition, matchSend, mergeQueue, receiptResolved, reconcileTranscript,
+  bindTurnIdentity, completedStream, deltaPosition, hasDelivery, matchSend, mergeQueue, receiptResolved, reconcileTranscript,
   savedReplyFor, sendKey, streamHistoryId, interruptedStreamId, subscriptionHistory,
   type LocalSend, type ConversationQueueItem,
 } from './conversationMessageSync'
@@ -1061,7 +1061,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         const turn = activeTurn.value
         if (turn && frame.userMsgId === activeId.value && frame.file?.artifactId && frame.file?.revision > 0) {
           const files = turn.files ?? []
-          if (!files.some(file => file.artifactId === frame.file.artifactId && file.revision === frame.file.revision)) turn.files = [...files, frame.file]
+          if (!hasDelivery(files, frame.file)) turn.files = [...files, frame.file]
         }
         break
       }

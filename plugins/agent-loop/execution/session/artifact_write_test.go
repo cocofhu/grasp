@@ -26,10 +26,6 @@ func (p deliveryProject) RequireTool(ctx context.Context, id, token, name string
 	return p.requireTool(ctx, id, token, name)
 }
 
-func (deliveryProject) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
-	return attachments.Workspace{}, false
-}
-
 func sessionArtifacts(t *testing.T, s *Service) *attachments.Capabilities {
 	t.Helper()
 	var in plugintest.NodeInputs

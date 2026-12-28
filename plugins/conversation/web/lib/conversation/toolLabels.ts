@@ -21,7 +21,6 @@ const GRASP_KIND: Record<string, ToolKind> = {
   register_artifact: 'artifact',
   get_artifact: 'artifact',
   list_artifacts: 'artifact',
-  send_file: 'artifact',
   send_artifact: 'artifact',
   pin_artifact: 'artifact',
   share_artifact: 'artifact',

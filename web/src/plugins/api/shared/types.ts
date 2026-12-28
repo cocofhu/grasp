@@ -252,6 +252,7 @@ export interface ChatMessageMetadata {
 export type ArtifactKind = 'markdown' | 'json' | 'yaml' | 'html' | 'image' | 'text' | 'video' | 'audio' | 'pdf' | 'file'
 
 export interface ArtifactAttachment {
+  deliveryId?: string
   artifactId: string
   revision: number
   name: string

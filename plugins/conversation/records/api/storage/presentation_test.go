@@ -13,7 +13,7 @@ import (
 )
 
 func TestPresentMessagesKeepsPinnedRevisionsAndInteractionFields(t *testing.T) {
-	file := attachments.Attachment{ArtifactID: "report", Revision: 4, Name: "r.txt", Kind: "text", Caption: "draft", MimeType: "text/plain", SizeBytes: 13}
+	file := attachments.Attachment{DeliveryID: "delivery", ArtifactID: "report", Revision: 4, Name: "r.txt", Kind: "text", Caption: "draft", MimeType: "text/plain", SizeBytes: 13}
 	rows := []conversationschema.ConversationMessage{{
 		ID: "input", Images: []blob.PromptImage{{Ref: "blob:image"}},
 		Annotations: []message.ReactAnnotation{{Selector: "#save"}},

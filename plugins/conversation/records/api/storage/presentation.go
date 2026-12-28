@@ -63,7 +63,7 @@ func projectSlice[T, U any](items []T, project func(T) U) []U {
 
 func attachment(file attachments.ArtifactAttachment) attachments.Attachment {
 	return attachments.Attachment{
-		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name,
+		DeliveryID: file.DeliveryID, ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name,
 		Kind: string(file.Kind), MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
 	}
 }

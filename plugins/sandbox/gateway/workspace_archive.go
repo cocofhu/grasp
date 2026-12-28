@@ -204,3 +204,10 @@ func lastLine(s string) string {
 	}
 	return s
 }
+
+type exportReader struct {
+	*io.PipeReader
+	closeSource func()
+}
+
+func (r *exportReader) Close() error { r.closeSource(); return r.PipeReader.Close() }

@@ -20,7 +20,6 @@ import (
 // Project resolves the live conversation and sandbox for each file operation.
 type Project interface {
 	RequireTool(context.Context, string, string, string) error
-	ActiveWorkspace(context.Context, string) (attachments.Workspace, bool)
 	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
 	NotifySession(string)
 }
@@ -53,7 +52,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	service := m.API()
 	files := m.Store.NewDelivery(attachments.DeliveryOptions{
-		Open: BindWorkspace(in.Project.ActiveWorkspace), Replies: in.Replies,
+		Replies:     in.Replies,
 		CurrentTurn: in.Project.CurrentConversationTurn, NotifySession: in.Project.NotifySession,
 	}, delivery.Commit)
 	out := Outputs{

@@ -470,11 +470,13 @@ func (s *stack) assertAssistantGrants(agent map[string]any) {
 	s.t.Helper()
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
-	if len(tools) != 12 || tools[0] != "ask_question" || tools[3] != "set_preview" ||
-		!slices.Contains(tools, "register_artifact") || !slices.Contains(tools, "share_artifact") ||
-		!slices.Contains(tools, "get_artifact") || !slices.Contains(tools, "send_file") ||
-		slices.Contains(tools, "read_artifact") || slices.Contains(tools, "list_handoff_targets") {
-		s.t.Fatalf("unexpected Assistant grants: %v", tools)
+	wantTools := []any{
+		"ask_question", "ask_form", "get_history", "set_preview",
+		"pin_artifact", "list_artifacts", "get_artifact",
+		"share_artifact", "register_artifact", "send_artifact", "read_reference",
+	}
+	if !slices.Equal(tools, wantTools) {
+		s.t.Fatalf("unexpected Assistant grants: got %v, want %v", tools, wantTools)
 	}
 }
 

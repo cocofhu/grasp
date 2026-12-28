@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -81,15 +80,13 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return turn, nil }
-	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
-		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "conversation-session", nil
-	}
+	upload := func() attachments.Registration { return manifest("report.pdf", "send", "%PDF-1.7\nreport") }
 	ctx := context.Background()
-	a, err := s.SendFile(ctx, "conversation-session", "report.pdf", "", "Result")
+	a, err := s.SendUpload(ctx, "conversation-session", upload(), "Result")
 	if err != nil {
 		t.Fatal(err)
 	}
-	duplicate, err := s.SendFile(ctx, "conversation-session", "report.pdf", "", "Result")
+	duplicate, err := s.SendUpload(ctx, "conversation-session", upload(), "Result")
 	if err != nil || a != duplicate {
 		t.Fatalf("duplicate=%+v err=%v", duplicate, err)
 	}
@@ -109,11 +106,15 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if bytes.Contains(encoded, []byte(filestore.Prefix)) || bytes.Contains(encoded, []byte("%PDF")) {
 		t.Fatalf("message exposes storage or bytes: %s", encoded)
 	}
-	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
-		turn.TurnID = "human-2"
-		return io.NopCloser(strings.NewReader("%PDF-1.7\nnew report")), "conversation-session", nil
+	checks := 0
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
+		checks++
+		if checks == 3 {
+			turn.TurnID = "human-2"
+		}
+		return turn, nil
 	}
-	if _, err = s.SendFile(ctx, "conversation-session", "new.pdf", "", "late"); err == nil {
+	if _, err = s.SendUpload(ctx, "conversation-session", manifest("new.pdf", "late", "%PDF-1.7\nnew report"), "late"); err == nil || checks != 3 {
 		t.Fatal("late import attached to another turn")
 	}
 	db.Model(&artifactschema.ArtifactDelivery{}).Count(&count)
@@ -123,7 +124,7 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{}, errors.New("turn ended")
 	}
-	if _, err = s.SendExisting(ctx, "conversation-session", a.ArtifactID, 1, ""); err == nil {
+	if _, err = s.SendExisting(ctx, "conversation-session", attachments.FileRef{ID: a.ArtifactID, Revision: 1}, "send", ""); err == nil {
 		t.Fatal("sent without active turn")
 	}
 }

@@ -26,7 +26,7 @@ func readAttachments(query *gorm.DB) ([]attachments.Attachment, error) {
 	err := query.Order("created_at,id").Find(&rows).Error
 	out := make([]attachments.Attachment, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, ToAttachment(row.ArtifactAttachment))
+		out = append(out, deliveredFile(row))
 	}
 	return out, err
 }
@@ -41,9 +41,9 @@ func ToArtifact(row artifactschema.Artifact) attachments.Artifact {
 	}
 }
 
-func ToAttachment(row attachments.ArtifactAttachment) attachments.Attachment {
+func deliveredFile(row artifactschema.ArtifactDelivery) attachments.Attachment {
 	return attachments.Attachment{
-		ArtifactID: row.ArtifactID, Revision: row.Revision, Name: row.Name, Kind: string(row.Kind),
+		DeliveryID: row.ID, ArtifactID: row.ArtifactID, Revision: row.Revision, Name: row.Name, Kind: string(row.Kind),
 		MimeType: row.MimeType, SizeBytes: row.SizeBytes, Caption: row.Caption,
 	}
 }

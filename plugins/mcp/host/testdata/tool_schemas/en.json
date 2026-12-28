@@ -447,9 +447,50 @@
       "x-grasp-max-bytes": 134217728
     },
     {
-      "description": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
+      "description": "Attach a file to this conversation. Supply either a workspace path (optional name) or an existing artifact_id and revision. The message keeps that revision.",
       "inputSchema": {
         "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "artifact_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "revision"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "name"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "artifact_id",
+              "revision"
+            ]
+          }
+        ],
         "properties": {
           "artifact_id": {
             "description": "Artifact ID from list_artifacts or a previous write",
@@ -459,43 +500,31 @@
             "description": "Optional caption",
             "type": "string"
           },
+          "name": {
+            "description": "Optional file name. Defaults to the last path component.",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Unique operation ID within this turn. Retry with the same ID and the same file or revision.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path relative to this Chat workspace, or an absolute path inside it.",
+            "type": "string"
+          },
           "revision": {
-            "description": "Optional version, the current version by default",
+            "description": "Required positive revision when using artifact_id.",
             "minimum": 1,
             "type": "integer"
           }
         },
         "required": [
-          "artifact_id"
+          "operation_id"
         ],
         "type": "object"
       },
-      "name": "send_artifact"
-    },
-    {
-      "description": "Send a file from the current sandbox workspace to the user of the current conversation. The platform imports the file and registers it as a message attachment; images, audio, video, PDFs and other files are supported. Pass only the file path, never inline base64; sending the same version again is deduplicated.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "caption": {
-            "description": "Optional file caption",
-            "type": "string"
-          },
-          "name": {
-            "description": "Optional display file name",
-            "type": "string"
-          },
-          "path": {
-            "description": "File path in the current sandbox, preferably relative to the workspace",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "name": "send_file"
+      "name": "send_artifact",
+      "x-grasp-max-bytes": 134217728
     }
   ]
 }

@@ -10,7 +10,7 @@ func ExternalAction(tool string) string {
 	}
 	tool = strings.TrimPrefix(tool, "grasp-tool_")
 	switch tool {
-	case "send_email", "send_message", "send_file", "send_artifact":
+	case "send_email", "send_message", "send_artifact":
 		return "send"
 	case "publish_release", "publish_package":
 		return "publish"

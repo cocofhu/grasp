@@ -21,7 +21,6 @@ type actions struct {
 	GetArtifact      toolapi.Handler
 	RegisterArtifact toolapi.Handler
 	SendArtifact     toolapi.Handler
-	SendFile         toolapi.Handler
 }
 
 func Bind(a Inputs) []toolapi.Tool {
@@ -31,8 +30,7 @@ func Bind(a Inputs) []toolapi.Tool {
 		ListArtifacts:    a.listArtifacts,
 		GetArtifact:      a.getArtifact,
 		RegisterArtifact: a.registerArtifact,
-		SendArtifact:     a.fileTool("send_artifact"),
-		SendFile:         a.fileTool("send_file"),
+		SendArtifact:     a.sendArtifact,
 	})
 	for i := range tools {
 		if tools[i].Group != toolapi.Files {
@@ -40,9 +38,10 @@ func Bind(a Inputs) []toolapi.Tool {
 		}
 		if a.Files == nil {
 			tools[i].Metadata = nil
-		} else if tools[i].Name == "register_artifact" {
+		} else {
+			declare := tools[i].Metadata
 			tools[i].Metadata = func(l i18n.Tag) map[string]any {
-				spec := declareRegisterArtifact(l)
+				spec := declare(l)
 				spec["x-grasp-max-bytes"] = a.Files.MaxFileBytes()
 				return spec
 			}
@@ -59,7 +58,6 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "share_artifact", Group: toolapi.Base, Call: actions.ShareArtifact, Metadata: declareShareArtifact},
 		{Name: "register_artifact", Group: toolapi.Files, Call: actions.RegisterArtifact, Metadata: declareRegisterArtifact},
 		{Name: "send_artifact", Group: toolapi.Files, Call: actions.SendArtifact, Metadata: declareSendArtifact},
-		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
 	}
 }
 
@@ -120,12 +118,23 @@ func declareRegisterArtifact(l i18n.Tag) map[string]any {
 
 func declareSendArtifact(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return description(d(artifactmsg.ToolSpecSendArtifact), map[string]any{"artifact_id": toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)), "revision": map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecSendArtifactRevision)}, "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactCaption))}, "artifact_id")
-}
-
-func declareSendFile(l i18n.Tag) map[string]any {
-	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return description(d(artifactmsg.ToolSpecSendFile), map[string]any{"path": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFilePath)), "name": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFileName)), "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendFileCaption))}, "path")
+	spec := description(d(artifactmsg.ToolSpecSendArtifact), map[string]any{
+		pathProperty:       toolapi.StringProperty(d(artifactmsg.ToolSpecRegisterArtifactPath)),
+		nameProperty:       toolapi.StringProperty(d(artifactmsg.ToolSpecRegisterArtifactName)),
+		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+		revisionProperty:   map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecSendArtifactRevision)},
+		operationProperty:  toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactOperation)),
+		captionProperty:    toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactCaption)),
+	}, operationProperty)
+	spec["inputSchema"].(map[string]any)["oneOf"] = []map[string]any{
+		{"required": []string{pathProperty}, "not": map[string]any{"anyOf": []map[string]any{
+			{"required": []string{artifactIDProperty}}, {"required": []string{revisionProperty}},
+		}}},
+		{"required": []string{artifactIDProperty, revisionProperty}, "not": map[string]any{"anyOf": []map[string]any{
+			{"required": []string{pathProperty}}, {"required": []string{nameProperty}},
+		}}},
+	}
+	return spec
 }
 
 func description(desc string, props map[string]any, required ...string) map[string]any {

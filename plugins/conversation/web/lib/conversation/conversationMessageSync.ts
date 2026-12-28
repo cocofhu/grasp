@@ -1,5 +1,5 @@
 import type { MessageReference, QueueSteerMark, Conversation } from '@/plugins/api/transport/apiTypes'
-import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import type { ArtifactAttachment, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
 import type { ConversationTurn } from './acpTurn'
 
 export type ConversationQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
@@ -129,9 +129,18 @@ export function receiptResolved(row: Conversation, key: string): boolean {
   }
 }
 
+// A new operation may deliver the same revision again, even with the same
+// caption. Only pre-delivery-ID frames use the original version identity.
+export function hasDelivery(files: ArtifactAttachment[] | undefined, file: ArtifactAttachment) {
+  return files?.some(other => file.deliveryId || other.deliveryId
+    ? other.deliveryId === file.deliveryId
+    : other.artifactId === file.artifactId && other.revision === file.revision) ?? false
+}
+
 function historyCoversLive(saved: ConversationTurn | undefined, live: ConversationTurn | undefined): boolean {
   if (!saved || saved.role !== 'agent') return false
   if (!live) return true
+  if (live.files?.some(file => !hasDelivery(saved.files, file))) return false
   // A committed successful answer can differ from the transient narration.
   // Stopped or failed turns may only store an outcome, so preserve their text.
   if (live.turnSeq && saved.finalized && !saved.status && saved.turnId === live.turnId) return true
@@ -144,7 +153,6 @@ function historyCoversLive(saved: ConversationTurn | undefined, live: Conversati
   const thoughts = (turn: ConversationTurn) => turn.steps.flatMap((step) => step.kind === 'thought' ? [step.text] : []).join('')
   if (!thoughts(saved).startsWith(thoughts(live))) return false
   if (live.plan.length && !saved.plan.length) return false
-  if (live.files?.some(file => !saved.files?.some(other => other.artifactId === file.artifactId && other.revision === file.revision))) return false
   return live.tools.every((tool) => saved.tools.some((other) => other.id === tool.id &&
     (!['completed', 'failed'].includes(tool.status) || other.status === tool.status) &&
     (!tool.input || (other.input || '').startsWith(tool.input)) &&
@@ -193,11 +201,10 @@ function mergeReply(live: ConversationTurn, saved: ConversationTurn): Conversati
     if (saved.error) result.error = saved.error
   }
   if (saved.files?.length) {
-    const files = [...(live.files ?? [])]
-    for (const file of saved.files) {
-      if (!files.some(other => other.artifactId === file.artifactId && other.revision === file.revision)) files.push(file)
-    }
-    result.files = files
+    // The saved reply has commit order, including earlier deliveries missed
+    // while disconnected. A frame newer than the snapshot belongs at the end.
+    const pending = live.files?.filter(file => !hasDelivery(saved.files, file)) ?? []
+    result.files = [...saved.files, ...pending]
   }
   if (saved.questions?.length) result.questions = saved.questions
   if (saved.forms?.length) result.forms = saved.forms
@@ -260,7 +267,7 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
     !current?.plan.length && !current?.error && !current?.status &&
     (!current?.files?.length || historyCoversLive(reply, current))
   const deliveryOnly = reply?.files?.length && !reply.text && !reply.finalized
-  const committed = current?.turnSeq && reply?.finalized && !reply.status && reply.turnId === active
+  const committed = current?.turnSeq && reply?.finalized && !reply.status && reply.turnId === active && historyCoversLive(reply, current)
   const settled = commands.has(active) || !!committed || (placeholder && !!reply && !deliveryOnly)
   const retained = new Set<string>()
   if (active && !settled) retained.add(active)

@@ -171,6 +171,44 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
   await expect(transcript.getByText('Older message')).toBeInViewport()
 })
 
+test('390px Conversation stacks independent deliveries of the same revision and ignores replay', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'delivery', title: 'Reports', agentName: 'Demo', status: 'running' }
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    await route.fulfill({ json: session })
+  })
+  const item = { id: 'send', text: 'Send the report twice', images: [] }
+  let chat: WebSocketRoute
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    chat = ws
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: true, activeItem: item, items: [] }))
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const history = page.waitForResponse(response => new URL(response.url()).pathname === `/api/conversations/${session.id}/messages` && response.ok())
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await history
+  const transcript = page.getByTestId('conversation-transcript')
+  await expect(transcript.getByText(item.text, { exact: true })).toBeVisible()
+  const file = { artifactId: 'report', revision: 1, name: 'report.md', kind: 'markdown', sizeBytes: 16, caption: 'beta' }
+  for (const [seq, deliveryId] of ['one', 'two', 'one', 'two'].entries()) {
+    chat!.send(JSON.stringify({ type: 'session', event: 'artifact', userMsgId: item.id, seq, file: { ...file, deliveryId } }))
+  }
+  chat!.send(JSON.stringify({ type: 'session', event: 'phase', phase: 'running', seq: 4 }))
+  await expect(transcript.getByTestId('conversation-agent-activity')).toContainText('Agent 正在处理')
+  const chips = transcript.getByTestId('artifact-file-chip')
+  await expect(chips).toHaveCount(2)
+  for (const chip of await chips.all()) {
+    await expect(chip).toHaveAttribute('title', 'report.md\nbeta')
+    await expect(chip.getByRole('link')).toHaveAttribute('href', /\/report\/download\?revision=1$/)
+  }
+  const [first, second] = await Promise.all([chips.first().boundingBox(), chips.last().boundingBox()])
+  expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height)
+  expect(await transcript.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
 test('390px Conversation keeps composer actions on one row and moves navigation into the header', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'mobile-composer', title: 'Conversation', agentName: 'Conversation', status: 'running', sandboxId: 42 }

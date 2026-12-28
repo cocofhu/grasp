@@ -326,7 +326,6 @@
           "register_artifact": "Register artifact",
           "get_artifact": "Get artifact",
           "list_artifacts": "List artifacts",
-          "send_file": "Send files",
           "send_artifact": "Send artifacts",
           "share_artifact": "Share artifact",
           "pin_artifact": "Pin artifact",

@@ -54,6 +54,7 @@ type Version struct {
 
 // Attachment identifies the exact artifact revision attached to a turn.
 type Attachment struct {
+	DeliveryID string `json:"deliveryId,omitempty"`
 	ArtifactID string `json:"artifactId"`
 	Revision   int    `json:"revision"`
 	Name       string `json:"name"`
@@ -65,7 +66,7 @@ type Attachment struct {
 
 func (f Attachment) Model() ArtifactAttachment {
 	return ArtifactAttachment{
-		ArtifactID: f.ArtifactID, Revision: f.Revision, Name: f.Name, Kind: ArtifactKind(f.Kind),
+		DeliveryID: f.DeliveryID, ArtifactID: f.ArtifactID, Revision: f.Revision, Name: f.Name, Kind: ArtifactKind(f.Kind),
 		MimeType: f.MimeType, SizeBytes: f.SizeBytes, Caption: f.Caption,
 	}
 }
