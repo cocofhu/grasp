@@ -290,18 +290,6 @@
       "chats": "会话",
       "count": "{n} 个",
       "shared": "{n} 个会话共享文件"
-    },
-    "workspaceMode": {
-      "inherit": {
-        "short": "共享",
-        "title": "共享工作区",
-        "help": "直接编辑任务的共享文件。"
-      },
-      "isolated": {
-        "short": "独立",
-        "title": "独立工作区",
-        "help": "在单独的副本中编辑，互不影响。"
-      }
     }
   },
   "agentCapabilities": {

@@ -30,7 +30,7 @@ import { DEFAULT_AGENT_NAME } from '@plugins/agent/web/contracts/onboardingWizar
 import { firstInstallCompletedAt } from '@plugins/agent/web/contracts/firstInstall'
 
 /** Loads the available agent/model catalog for a new chat. */
-export function useConversationLauncher() {
+export function useConversationLauncher({ rememberAgent = true } = {}) {
   const { t, te, locale } = useI18n()
   const store = useConversations()
   const projects = useProjects()
@@ -84,7 +84,7 @@ export function useConversationLauncher() {
     )
   }
 
-  watch(agentName, (v) => conversationPrefs.setLastAgent(v))
+  if (rememberAgent) watch(agentName, (v) => conversationPrefs.setLastAgent(v))
   watch(
     agentName,
     () => {
@@ -228,11 +228,12 @@ export function useConversationLauncher() {
   let attempt: HomeSubmission['attempt']
   const { user } = useAuth()
   async function start(
-    space: Space,
+    space: Pick<Space, 'id' | 'projectId' | 'ready'>,
     draft?: Draft,
     title = '',
     submission?: HomeSubmission,
     workspaceMode?: WorkspaceMode,
+    parentSessionId?: string,
   ) {
     if (creating.value || !space.ready) return null
     error.value = ''
@@ -241,6 +242,7 @@ export function useConversationLauncher() {
     const workspace = submission?.workspace
     const placement = {
       ...(workspaceMode && { workspaceMode }),
+      ...(parentSessionId && { parentSessionId }),
       projectId: space.projectId,
       spaceId: space.id,
       title: title.trim() || undefined,
@@ -248,6 +250,7 @@ export function useConversationLauncher() {
     const reuse =
       previous &&
       previous.body.workspaceMode === workspaceMode &&
+      previous.body.parentSessionId === parentSessionId &&
       unchanged(previous) &&
       previous.body.projectId === placement.projectId &&
       (workspace || previous.body.spaceId === space.id) &&

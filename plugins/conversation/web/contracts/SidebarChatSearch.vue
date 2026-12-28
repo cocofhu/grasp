@@ -6,6 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import ConversationStatusDot from './ConversationStatusDot.vue'
 import { startReferenceDrag } from './referenceDrag'
 import { useConversations } from './useConversations'
+import { workspaceChats } from './sideChatTree'
 import { sessionRepoLabel } from './sessionRepos'
 
 const { running, project } = defineProps<{
@@ -19,13 +20,12 @@ const input = ref<HTMLInputElement>()
 const closeButton = ref<HTMLButtonElement>()
 const search = ref('')
 const query = computed(() => search.value.trim().toLocaleLowerCase())
-const projectChats = computed(() => sessions.value.filter(s => s.projectId === project?.id))
+const projectChats = computed(() => workspaceChats(sessions.value.filter(s => s.projectId === project?.id))
+  .filter(({ main, sides }) => !running || query.value || [main, ...sides].some(s => s.status === 'starting' || (s.status === 'running' && s.busy)))
+  .map(({ main }) => main))
 const matches = computed(() => {
   // Empty search exposes history that isn't part of the project tree.
-  if (!query.value) {
-    if (!running) return projectChats.value
-    return projectChats.value.filter(s => s.status === 'starting' || (s.status === 'running' && s.busy))
-  }
+  if (!query.value) return projectChats.value
   return projectChats.value.filter(s =>
     [s.title, s.agentName, ...(s.repos ?? []).map(repo => repo.name)]
       .some(value => value?.toLocaleLowerCase().includes(query.value)),

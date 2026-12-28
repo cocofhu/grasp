@@ -150,6 +150,20 @@ describe('project dashboard', () => {
     wrapper.unmount()
   })
 
+  it.each(['mobile', 'checkout'])('uses the original checkout once, then requests a copy for %s', async id => {
+    const { wrapper, router } = await render()
+    await router.push('/dashboard?space=' + id)
+    await flushPromises()
+    await wrapper.get('[data-testid="home-input"]').setValue('Start on this task')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    const input = vi.mocked(conversationApi.createConversation).mock.calls[0]?.[0]
+    expect(input?.spaceId).toBe(id)
+    expect(input?.workspaceMode).toBe(id === 'mobile' ? 'isolated' : undefined)
+    expect(projectsApi.createSpace).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('keeps the destination of a draft when another tab creates a project', async () => {
     const { wrapper } = await render()
     const input = wrapper.get<HTMLInputElement>('[data-testid="home-input"]')

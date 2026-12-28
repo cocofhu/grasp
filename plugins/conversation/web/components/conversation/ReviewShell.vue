@@ -15,6 +15,8 @@ const props = withDefaults(defineProps<{
   sessionId?: string
   /** Embedded page already hosts the product; only render its conversation. */
   chatOnly?: boolean
+  nested?: boolean
+  sideChat?: boolean
   /** Conversation hosts the sandbox stage: resource and artifact icons share one drawer. */
   splitDrawer?: boolean
   /** Workspace shells with an artifact panel read and write the remembered drawer switch. */
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<{
   toolbar?: ConversationToolbarContext
 }>(), { scopeKey: 'review-conversation', chatOnly: false, splitDrawer: false, rememberArtifactPanel: false })
 
+const emit = defineEmits<{ leaveSide: [] }>()
 const { t } = useI18n()
 const remembersPanel = () => props.rememberArtifactPanel && !props.chatOnly
 const memoryKey = () => props.panelMemoryKey || props.sessionId
@@ -71,13 +74,13 @@ watch([panelOpen, panelMode], ([open, mode], [prevOpen]) => {
   else if (prevOpen) writeArtifactPanelOpen(false, undefined, memoryKey())
 }, { flush: 'sync' })
 watch(
-  () => [props.sessionId, props.splitDrawer, props.chatOnly, panelOpen.value, panelMode.value] as const,
+  () => [props.sessionId, props.splitDrawer, props.chatOnly, props.sideChat, panelOpen.value, panelMode.value] as const,
   () => {
     const entry = ensureConversationDrawer(props.sessionId)
     if (!entry) return
     entry.split = splitToolbar()
     const mode = panelMode.value ?? (artifactPanel ? 'artifacts' : 'resources')
-    entry.mode = panelOpen.value && (mode === 'resources' || mode === 'artifacts') ? mode : null
+    entry.mode = !props.sideChat && panelOpen.value && (mode === 'resources' || mode === 'artifacts') ? mode : null
   },
   { immediate: true },
 )
@@ -91,6 +94,7 @@ onBeforeUnmount(() => {
 provideConversationArtifacts({
   async open(target) {
     if ((!target.preview && !artifactPanel) || props.chatOnly || !props.sessionId || (target.sessionId && target.sessionId !== props.sessionId)) return
+    if (props.sideChat) emit('leaveSide')
     const scope = props.scopeKey
     if (splitToolbar()) panelMode.value = target.preview ? 'resources' : 'artifacts'
     panelOpen.value = true
@@ -109,6 +113,7 @@ async function onSidebarClick(e: MouseEvent) {
   const link = (e.target as Element | null)?.closest?.('.chat-prose a[href]')
   if (!(link instanceof HTMLAnchorElement) || !isLoopbackUrl(link.href)) return
   e.preventDefault()
+  if (props.sideChat) emit('leaveSide')
   const url = link.href
   const scope = props.scopeKey
   if (splitToolbar()) panelMode.value = 'resources'
@@ -125,6 +130,9 @@ async function onSidebarClick(e: MouseEvent) {
     <ConversationWorkspace
       v-model:open="panelOpen"
       v-model:mode="panelMode"
+      :side-chat="sideChat"
+      :nested="nested"
+      @leave-side="emit('leaveSide')"
       :split-modes="splitDrawer && !chatOnly"
       :retain-open="rememberArtifactPanel && !chatOnly"
       :title="artifactPanel ? t('pages.artifacts.title') : t('pages.conversationWorkspace.resources')"
@@ -133,13 +141,16 @@ async function onSidebarClick(e: MouseEvent) {
       :artifacts="artifacts"
       :toolbar="toolbar"
       :scope-key="scopeKey"
-      :panel-enabled="!chatOnly"
+      :panel-enabled="!chatOnly || sideChat"
       :show-toolbar="!chatOnly || !!$slots.actions"
       class="min-h-0 min-w-0 flex-1"
     >
       <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="review-shell-sidebar" @click="onSidebarClick">
         <slot name="sidebar" />
       </div>
+      <template #side-chat="layout">
+        <slot name="side-chat" v-bind="layout" />
+      </template>
       <template #panel>
         <section v-if="!chatOnly" class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="review-shell-stage">
           <slot name="stage" />

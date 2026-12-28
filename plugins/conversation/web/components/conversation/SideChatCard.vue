@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/ui/Icon.vue'
+import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
+import type { SideChats } from '../../lib/conversation/useSideChats'
+
+const props = defineProps<{ chats: SideChats }>()
+const { rows, creatable, unread, open, active } = props.chats
+const { t } = useI18n()
+</script>
+
+<template>
+  <ConversationPickerShell
+    v-if="creatable || rows.length"
+    test-id="side-chat"
+    class="side-chat-picker"
+    :class="{ 'has-side': active }"
+    :label="t('pages.conversation.sideChat.title')"
+    :panel-width="304"
+    panel-align="end"
+    content-role="group"
+    flat
+  >
+    <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
+    <template #trigger>
+      <span class="relative shrink-0">
+        <Icon name="chat" :size="16" />
+        <span v-if="unread.size" class="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" role="status"
+          :aria-label="t('pages.conversation.sideChat.unread')" />
+      </span>
+    </template>
+    <template #default="{ close }">
+      <section data-testid="side-chat-card">
+        <button v-if="creatable" type="button" data-testid="side-chat-new" data-picker-opt @click="close(); open()">
+          <Icon name="plus" :size="16" />
+          {{ t('pages.conversation.sideChat.draftTitle') }}
+        </button>
+        <button v-for="row in rows" :key="row.id" type="button" :data-testid="'side-chat-row-' + row.id"
+          data-picker-opt :aria-pressed="active === row.id" @click="close(); open(row.id)">
+          <Icon name="chat" :size="16" class="shrink-0" />
+          <span class="flex-1 truncate" :title="row.title">{{ row.title || row.agentName }}</span>
+          <span v-if="row.title && row.title !== row.agentName" class="max-w-[34%] truncate text-xs text-txt3">{{ row.agentName }}</span>
+          <span v-if="unread.has(row.id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
+          <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
+        </button>
+      </section>
+    </template>
+  </ConversationPickerShell>
+</template>
+
+<style scoped>
+.side-chat-picker :deep(.conversation-picker__trigger) {
+  color: rgb(var(--c-txt2));
+  font-size: 13px;
+  border-radius: 9px;
+}
+.side-chat-picker :deep(.conversation-picker__chev) { display: none; }
+.has-side :deep(.conversation-picker__trigger),
+button[aria-pressed='true'] {
+  background: rgb(var(--c-accent-dim));
+  color: rgb(var(--c-accent-2));
+}
+</style>

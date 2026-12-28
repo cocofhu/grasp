@@ -674,7 +674,41 @@ func TestWorkspaceModeChain(t *testing.T) {
 	}
 	manual.SpaceID, manual.RequestID, manual.WorkspaceMode = b.SpaceID, "join", workspaceapi.WorkspaceInherit
 	if _, err := s.Create(t.Context(), source.UserID, manual); err == nil {
-		t.Fatal("joined isolated target without handoff")
+		t.Fatal("joined isolated target without a parent or handoff")
+	}
+	checkSideWorkspace(t, s, reviewer, source, manual)
+}
+
+func checkSideWorkspace(t *testing.T, s *Service, parent, other *conversationapi.Session, in conversationopsapi.CreateInput) {
+	t.Helper()
+	in.ParentSessionID = other.ID
+	if _, err := s.Create(t.Context(), parent.UserID, in); err == nil {
+		t.Fatal("joined a different workspace from the parent")
+	}
+	in.ParentSessionID = "missing"
+	if _, err := s.Create(t.Context(), parent.UserID, in); err == nil {
+		t.Fatal("accepted an unknown parent")
+	}
+	in.ParentSessionID, in.WorkspaceMode = parent.ID, workspaceapi.WorkspaceIsolate
+	if _, err := s.Create(t.Context(), parent.UserID, in); err == nil {
+		t.Fatal("side chat unexpectedly copied a workspace")
+	}
+	in.WorkspaceMode = workspaceapi.WorkspaceInherit
+	row, err := s.Create(t.Context(), parent.UserID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Load(row.ID)
+	if err != nil || saved.SpaceID != parent.SpaceID || saved.WorkDir != parent.WorkDir ||
+		saved.SandboxID != parent.SandboxID || saved.SourceSessionID != "" || saved.ID == parent.ID {
+		t.Fatal("side chat did not get its own conversation in the parent's checkout", err)
+	}
+	if retry, err := s.Create(t.Context(), parent.UserID, in); err != nil || retry.ID != row.ID {
+		t.Fatal("retry created a second side chat", err)
+	}
+	in.ParentSessionID = other.ID
+	if _, err := s.Create(t.Context(), parent.UserID, in); err == nil {
+		t.Fatal("retry with a different parent was accepted")
 	}
 }
 

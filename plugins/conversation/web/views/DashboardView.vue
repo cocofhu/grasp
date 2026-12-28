@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import WorkspaceTag from '@plugins/projects/web/contracts/WorkspaceTag.vue'
-import WorkspaceMode from '@plugins/projects/web/contracts/WorkspaceMode.vue'
-import { isIsolated, useWorkspaceChoice } from '@plugins/projects/web/contracts/workspaceChoice'
+import { isIsolated } from '@plugins/projects/web/contracts/workspaceChoice'
 import SessionAvatarIcon from '../contracts/SessionAvatarIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -31,7 +30,7 @@ const router = useRouter()
 const route = useRoute()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
-const { active } = useConversations()
+const { mainChats, sessions, loaded, error: chatError, refresh: refreshChats } = useConversations()
 const launcher = useConversationLauncher()
 const {
   agents,
@@ -98,7 +97,6 @@ const scope = computed(() => ({
 const draft = useChatComposerDraft()
 // A new request and a chat in the primary workspace have different destinations.
 const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + targetId.value : ''))
-const { workspaceMode, clearWorkspaceMode } = useWorkspaceChoice(draftKey)
 const { capture, restore, restored, current } = useSessionDraft(draftKey, draft)
 const submission = computed(() => homeSubmissions.get(draftKey.value))
 watch(
@@ -125,17 +123,18 @@ watchPostEffect(() => {
 const canSubmit = computed(
   () =>
     ready.value &&
+    (!shared.value || loaded.value) &&
     !creating.value &&
     !submission.value?.pending &&
     !!(draft.input.value.trim() || draft.attach.attachments.value.length || draft.mention.refs.value.length),
 )
 const counts = computed(() => {
   const map = new Map<string, number>()
-  for (const row of active.value) if (row.projectId) map.set(row.projectId, (map.get(row.projectId) || 0) + 1)
+  for (const row of mainChats.value) if (row.projectId) map.set(row.projectId, (map.get(row.projectId) || 0) + 1)
   return map
 })
 const workspaceChats = computed(() =>
-  active.value.filter(
+  mainChats.value.filter(
     (row) => shared.value && row.taskId === shared.value.taskId && row.projectId === shared.value.projectId,
   ),
 )
@@ -155,12 +154,16 @@ async function submit() {
   restored.value = request.id
   homeSubmissions.set(key, request)
   cheerTick.value++
+  // Reuse the first attempt's placement even if a refresh saw a successful POST before its response.
+  const used = shared.value && sessions.value.some(row =>
+    row.projectId === shared.value?.projectId && row.spaceId === shared.value?.id && !row.workspaceDeleted,
+  )
   const row = await launcher.start(
     space.value,
     request.snapshot,
     '',
     request,
-    shared.value ? workspaceMode.value : undefined,
+    request.attempt ? request.attempt.body.workspaceMode : used ? 'isolated' : undefined,
   )
   if (!current() || homeSubmissions.get(key) !== request) return
   if (!row) {
@@ -169,7 +172,7 @@ async function submit() {
   }
   if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
   homeSubmissions.delete(key)
-  clearWorkspaceMode(key)
+  if (row.workspaceKind === 'isolated') void refresh()
   if (mounted && key === draftKey.value && restored.value === request.id) {
     restore()
     void router.push('/conversations/' + row.id)
@@ -182,7 +185,7 @@ onMounted(() => {
     const preset = route.query?.agent
     if (typeof preset === 'string' && agents.value.some((a) => a.name === preset)) agentName.value = preset
     else if (targetId.value) {
-      const prior = active.value.find((row) => row.spaceId === targetId.value)
+      const prior = mainChats.value.find((row) => row.spaceId === targetId.value)
       if (prior) await launcher.preselect(prior)
     }
   })
@@ -278,12 +281,6 @@ onBeforeUnmount(() => {
             />
           </template>
           <template #context>
-            <WorkspaceMode
-              v-if="shared"
-              :key="draftKey"
-              v-model="workspaceMode"
-              :disabled="!ready || creating || !!submission?.pending"
-            />
             <HomeProjectPicker v-if="!shared" :disabled="creating" :counts="counts" @select="chooseProject" />
           </template>
           <template #actions>
@@ -317,6 +314,10 @@ onBeforeUnmount(() => {
         {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
+      <div v-if="shared && !loaded && chatError" class="flex items-center gap-2 text-sm text-err" role="alert">
+        {{ chatError }}
+        <button type="button" @click="refreshChats()">{{ t('common.buttons.retry') }}</button>
+      </div>
       <section v-if="shared && workspaceChats.length" class="group-block" data-testid="workspace-conversations">
         <div class="section-title">
           <h2>{{ t('projects.continueChat') }}</h2>

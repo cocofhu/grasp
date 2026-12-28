@@ -28,6 +28,10 @@ import ClarifyFormCard from './ClarifyFormCard.vue'
 import ClarifyDemoWindow from './ClarifyDemoWindow.vue'
 import type { conversationEmbedClient } from '../../lib/conversation/conversationEmbedClient'
 import { appendPreviewPick, type AppPreviewPickPayload } from '../../contracts/previewPickUrl'
+import SideChatCard from './SideChatCard.vue'
+import SideChatTabs from './SideChatTabs.vue'
+import SideChatDraft from './SideChatDraft.vue'
+import { draftTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
 import { resolveComposerWidgets, type ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
@@ -65,8 +69,8 @@ import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 
 
-const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof conversationEmbedClient> }>()
-const emit = defineEmits<{ back: []; ready: [] }>()
+const props = defineProps<{ sessionId: string; side?: boolean; sideId?: string; embedded?: ReturnType<typeof conversationEmbedClient> }>()
+const emit = defineEmits<{ back: []; ready: []; selectSide: [id: string] }>()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const store = useConversations()
@@ -74,6 +78,12 @@ const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const sides = useSideChats(
+  computed(() => props.side || props.embedded ? null : session.value),
+  store.sessions,
+  () => props.sideId,
+  id => emit('selectSide', id),
+)
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)
 const concurrentEdits = computed(() => {
   const current = session.value
@@ -571,7 +581,8 @@ async function doDelete() {
   try {
     await conversationApi.deleteConversation(props.sessionId)
     store.remove(props.sessionId)
-    void router.push('/dashboard')
+    if (props.side) emit('back')
+    else void router.push('/dashboard')
   } catch (e) {
     actionError.value = conversationErrorText(e, t, te, locale.value)
   }
@@ -606,16 +617,19 @@ const featurePlugins = getFeatures()
       v-else-if="session"
       :scope-key="`conversation:${props.sessionId}`"
       :session-id="props.sessionId"
-      :session-name="title"
+      :session-name="side ? session.agentName : title"
       :artifacts="resources?.artifacts"
       :toolbar="toolbar"
       :chat-only="!!embedded || historyOnly"
+      :nested="side"
+      :side-chat="!!sides.active.value"
+      @leave-side="sides.home"
       split-drawer
       remember-artifact-panel
       :panel-memory-key="`conversation:${props.sessionId}`"
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="isIsolated(session)" #workspace-label>
+      <template v-if="!side && isIsolated(session)" #workspace-label>
         <WorkspaceTag :row="session" location="heading" />
       </template>
       <template v-if="session.avatar" #session-icon>
@@ -630,11 +644,29 @@ const featurePlugins = getFeatures()
         </button>
       </template>
       <template v-if="!embedded" #actions>
+        <SideChatCard v-if="!side" :chats="sides" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>
+      </template>
+      <template #side-chat="{ compact, expanded, expand }">
+        <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer">
+          <SideChatTabs :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
+          <SideChatDraft
+            v-if="sides.active.value === draftTab"
+            :parent="session"
+            @created="sides.created"
+          />
+          <ConversationPane
+            v-else-if="sides.active.value"
+            :key="sides.active.value"
+            :session-id="sides.active.value"
+            side
+            @back="sides.close(sides.active.value)"
+          />
+        </section>
       </template>
       <template #stage>
         <ConversationStage

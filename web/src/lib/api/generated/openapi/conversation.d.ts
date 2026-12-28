@@ -241,12 +241,14 @@ export interface operations {
                     agentName: string;
                     initialConfigurationId?: string;
                     initialModelId?: string;
+                    /** @description Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed. */
+                    parentSessionId?: string;
                     projectId: string;
                     reasoningEffort?: string;
                     /** @description An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request. */
                     requestId?: string;
                     serviceTier?: string;
-                    /** @description The default workspace of the task. */
+                    /** @description The task default workspace or the workspace of parentSessionId. */
                     spaceId?: string;
                     title?: string;
                     /**

@@ -100,7 +100,8 @@
               title:
                 type: string
               projectId: {type: string}
-              spaceId: {type: string, description: The default workspace of the task.}
+              spaceId: {type: string, description: The task default workspace or the workspace of parentSessionId.}
+              parentSessionId: {type: string, description: Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed.}
               workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
               requestId:
                 type: string

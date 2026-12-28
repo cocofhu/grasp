@@ -94,6 +94,7 @@
       "referenceTokens.ts",
       "sessionDrafts.ts",
       "sessionRepos.ts",
+      "sideChatTree.ts",
       "sidebarPins.ts",
       "tokenAnalyticsShared.ts",
       "tokenUsage.ts",
@@ -135,6 +136,7 @@
       "useConversationLauncher.ts",
       "useDraftDelivery.ts",
       "useSessionModelCatalog.ts",
+      "useSideChats.ts",
       "wsReconnect.ts"
     ],
     "plugins/conversation/web/lib/inbox": [
@@ -300,9 +302,9 @@
     "plugins/artifact/web/lib/composables": 1,
     "plugins/artifact/web/lib/conversation": 8,
     "plugins/conversation/web/api": 5,
-    "plugins/conversation/web/contracts": 26,
+    "plugins/conversation/web/contracts": 27,
     "plugins/conversation/web/lib/chat": 7,
-    "plugins/conversation/web/lib/conversation": 22,
+    "plugins/conversation/web/lib/conversation": 23,
     "plugins/conversation/web/lib/inbox": 7,
     "plugins/desktop-browser/web/composables": 2,
     "plugins/desktop-browser/web/lib/shared": 4,

@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { SandboxView, Conversation } from '@/plugins/api/transport/apiTypes'
+import { workspaceChats } from './sideChatTree'
 
 const sessions = ref<Conversation[]>([])
 const avatarTarget = ref<Conversation | null>(null)
@@ -43,6 +44,11 @@ export function isConversationComputing(s: Pick<Conversation, 'status' | 'sandbo
 function isConversationEnded(s: Pick<Conversation, 'status'>): boolean {
   return s.status === 'closed' || s.status === 'error'
 }
+
+// Keep a closed main chat reachable while its shared siblings are active.
+const mainChats = computed(() => workspaceChats(sessions.value)
+  .filter(({ main, sides }) => isConversationActive(main) || sides.some(isConversationActive))
+  .map(({ main }) => main))
 
 /** Shared session data for the project tree, sidebar search and session details. */
 export function useConversations() {
@@ -128,5 +134,5 @@ export function useConversations() {
   const computing = computed(() => sessions.value.filter(isConversationComputing))
   const ended = computed(() => sessions.value.filter(isConversationEnded))
 
-  return { sessions, avatarTarget, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
+  return { sessions, mainChats, avatarTarget, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
 }

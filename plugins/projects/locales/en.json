@@ -290,18 +290,6 @@
       "chats": "Chats",
       "count": "{n} chat",
       "shared": "{n} chats share files"
-    },
-    "workspaceMode": {
-      "inherit": {
-        "short": "Shared",
-        "title": "Shared workspace",
-        "help": "Edit the task’s shared files."
-      },
-      "isolated": {
-        "short": "Isolated",
-        "title": "Isolated workspace",
-        "help": "Work on a separate copy of the files."
-      }
     }
   },
   "agentCapabilities": {

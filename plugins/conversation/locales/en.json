@@ -492,6 +492,17 @@
       "close": "Close"
     },
     "conversation": {
+      "sideChat": {
+        "title": "Side chats",
+        "draftTitle": "New chat",
+        "draftHint": "This chat shares the main workspace and has its own message history.",
+        "draftPlaceholder": "Ask about this task or delegate work…",
+        "backMain": "Back to main chat",
+        "expand": "Expand side chat",
+        "restore": "Restore split view",
+        "unread": "New reply",
+        "closeTab": "Close tab {title}"
+      },
       "emptyActive": "No running sessions",
       "untitled": "Untitled session",
       "limitTitle": "Sandbox limit reached",

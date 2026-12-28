@@ -54,6 +54,8 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 交接]
 
 `POST /api/conversations` 接收 `projectId` 和 `agentName`。传入任务的默认 `spaceId`，可用 `workspaceMode` 选择共享目录（`inherit`）或独立快照（`isolated`）。根据 `taskId` 归组，按 `spaceId` 判断是否共用文件，根据 `workspaceKind` 标记独立副本。
 
+创建共享侧聊时，把当前会话 ID 填入 `parentSessionId`，同时传入它的 `projectId` 和 `spaceId`，并使用 `workspaceMode: inherit`。主会话需要属于当前用户，正在该工作区运行。加入已有的独立副本时必须提供对应的主会话。新会话有独立的消息记录，不会自动复制聊天内容。
+
 1. 每次调用 `POST /turns` 都必须传入 UUID 格式的 `clientMessageId`，包括插话。新消息使用新 ID，重试时保持原 ID 和原内容。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。
 3. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。

@@ -31,7 +31,7 @@ const name = computed(() => space.name)
 const expanded = computed(() => !collapsed.value.has(space.id))
 const rows = computed(() =>
   orderWithPins(
-    store.active.value.filter((s) => s.projectId === project.id && s.taskId === space.taskId),
+    store.mainChats.value.filter((s) => s.projectId === project.id && s.taskId === space.taskId),
     (row) => 'conversation:' + row.id,
     pins.value,
   ),

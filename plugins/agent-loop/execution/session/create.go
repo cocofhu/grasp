@@ -150,9 +150,27 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	return row, nil
 }
 
-// Manual chats may only select the task default. Handoffs have already
-// resolved their source or reserved their own copy before reaching this point.
+// A user can start a side chat in a copy only through an existing conversation.
+// Unlike a handoff, this does not transfer a task, messages or tool permissions.
+func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
+	if in.WorkspaceMode != "" && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "side chat must share its parent's workspace")
+	}
+	parent, err := s.requireWritable(in.ParentSessionID, user)
+	if err != nil {
+		return projectapi.Location{}, err
+	}
+	if parent.ProjectID != loc.ProjectID || parent.SpaceID != loc.SpaceID || parent.Status != sessionstate.Running {
+		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "parent is not running in this workspace")
+	}
+	return loc, nil
+}
+
+// Handoffs resolve their source or reserve their own copy before reaching this point.
 func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
+	if in.ParentSessionID != "" {
+		return s.sideWorkspace(user, in, loc)
+	}
 	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
 	}

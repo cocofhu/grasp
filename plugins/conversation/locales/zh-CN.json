@@ -492,6 +492,17 @@
       "close": "关闭"
     },
     "conversation": {
+      "sideChat": {
+        "title": "侧边聊天",
+        "draftTitle": "新建聊天",
+        "draftHint": "与主聊天共享工作区，聊天记录相互独立。",
+        "draftPlaceholder": "询问当前任务，或交给另一位助手…",
+        "backMain": "返回主聊天",
+        "expand": "放大侧边聊天",
+        "restore": "恢复分栏",
+        "unread": "有新回复",
+        "closeTab": "关闭标签页 {title}"
+      },
       "emptyActive": "没有运行中的会话",
       "untitled": "未命名会话",
       "limitTitle": "沙箱已达上限",
