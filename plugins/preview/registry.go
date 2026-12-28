@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -29,9 +30,12 @@ type Runtime interface {
 
 // Service persists active preview registrations and resolves their upstreams.
 type Service struct {
-	db   *gorm.DB
-	mgr  Runtime
-	opts Options
+	blobs      blob.Store
+	background context.Context
+	shots      chan struct{}
+	db         *gorm.DB
+	mgr        Runtime
+	opts       Options
 
 	mu      sync.Mutex
 	desktop previewapi.Desktop
@@ -70,13 +74,27 @@ func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPo
 			row.Kind = previewtypes.PreviewPortKindPort
 		}
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var previous previewschema.SessionPreviewPort
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if s.blobs != nil {
+			if err := tx.Select("id").Where("session_id = ?", rec.SessionID).Limit(1).Find(&previous).Error; err != nil {
+				return err
+			}
+		}
 		selector := tx.Where("session_id = ?", rec.SessionID)
 		if err := selector.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
 	})
+	if err == nil && previous.ID != 0 {
+		go func() { _ = s.clear(s.background, previous.ID) }()
+	}
+	if err == nil && s.blobs != nil && rec.Port > 0 {
+		rec.RegistrationID = row.ID
+		_ = s.queueShot(ctx, rec)
+	}
+	return err
 }
 
 // ActivePreview returns the session's registration, or nil when none.

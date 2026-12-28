@@ -61,10 +61,13 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 				return nil, nil, errors.New("preview requires open project sessions and a sandbox manager")
 			}
 			svc := New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation})
+			background, cancel := context.WithCancel(context.Background())
+			svc.background, svc.blobs, svc.shots = background, in.Blobs, make(chan struct{}, 2)
 			if !current.CompareAndSwap(nil, svc) {
+				cancel()
 				return nil, nil, errors.New("preview already started")
 			}
-			return svc, func() { current.CompareAndSwap(svc, nil) }, nil
+			return svc, func() { cancel(); current.CompareAndSwap(svc, nil) }, nil
 		},
 	}, nil
 }

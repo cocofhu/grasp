@@ -81,6 +81,22 @@
     "repositories": "仓库"
   },
   "projects": {
+    "shots": {
+      "title": "预览",
+      "all": "全部工作区",
+      "empty": "这些会话尚未设置预览。",
+      "open": "打开预览",
+      "refresh": "刷新缩略图",
+      "clear": "清除缩略图",
+      "auto": "自动截图",
+      "paused": "沙箱未运行",
+      "failed": "截图暂不可用",
+      "next": "下一页",
+      "prev": "上一页",
+      "pending": "正在生成缩略图…",
+      "external": "外部链接",
+      "waiting": "已登记"
+    },
     "appendRepo": {
       "title": "添加仓库",
       "select": "选择已登记仓库",

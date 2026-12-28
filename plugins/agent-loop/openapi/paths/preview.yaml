@@ -239,3 +239,53 @@
       '502': {$ref: '#/components/responses/PreviewMountedBadGateway'}
       '503': {$ref: '#/components/responses/PreviewMountedUnavailable'}
       default: {$ref: '#/components/responses/PreviewMountedUpstream'}
+/conversations/{id}/preview/thumbnail:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: registration, in: query, required: true, schema: {type: integer}}
+  get:
+    operationId: getPreviewThumbnail
+    tags: [preview]
+    summary: Get the current private preview thumbnail
+    security: [{InstallationSession: []}]
+    parameters:
+      - {name: v, in: query, required: true, schema: {type: string}}
+      - {name: w, in: query, required: true, schema: {type: integer, enum: [640, 1280, 2560]}}
+    responses:
+      '200':
+        description: Success
+        content:
+          image/webp:
+            schema: {type: string, format: binary}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '404': {description: Registration or image unavailable}
+  delete:
+    operationId: clearPreviewThumbnail
+    tags: [preview]
+    summary: Clear the current private preview thumbnail
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: object, properties: {ok: {type: boolean}}}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '404': {description: Registration or image unavailable}
+/conversations/{id}/preview/thumbnail/refresh:
+  parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    - {name: registration, in: query, required: true, schema: {type: integer}}
+  post:
+    operationId: refreshPreviewThumbnail
+    tags: [preview]
+    summary: Refresh the current private preview thumbnail
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: object, properties: {ok: {type: boolean}}}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '404': {description: Registration or image unavailable}

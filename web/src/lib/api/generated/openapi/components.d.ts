@@ -1475,6 +1475,29 @@ export interface components {
             role?: "admin" | "developer" | "viewer";
             username: string;
         };
+        ProjectPreviewPolicy: {
+            enabled: boolean;
+        };
+        ProjectPreviews: {
+            auto: boolean;
+            items: {
+                domain?: string;
+                label: string;
+                port: number;
+                registration: number;
+                running?: boolean;
+                sessionId: string;
+                spaceId: string;
+                thumbnail?: {
+                    failed?: boolean;
+                    pending?: boolean;
+                    takenAt?: number;
+                    version?: string;
+                };
+                title: string;
+            }[];
+            total: number;
+        };
         ProjectRoster: {
             actor: string;
             members: {

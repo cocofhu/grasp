@@ -41,6 +41,11 @@ const choices = computed(() => [...projects.value, ...shared.value].map(p => ({
 })))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
 const widgets = [
+  defineProjectTab({
+    id: 'projects.previews', titleKey: 'projects.shots.title', order: 20, icon: 'stage-browser',
+    component: defineAsyncComponent(() => import('./ProjectPreviews.vue')),
+    visible: () => isOwner.value,
+  }),
     defineProjectTab({
       id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
       component: defineAsyncComponent(() => import('./ProjectMembers.vue')),

@@ -12,6 +12,8 @@ Register app previews and user feedback for an authenticated chat. HTTP and MCP 
 
 <!-- BEGIN GENERATED: owned tables -->
 - `PreviewIssue`
+- `PreviewPolicy`
+- `PreviewShot`
 - `SessionPreviewPort`
 <!-- END GENERATED: owned tables -->
 

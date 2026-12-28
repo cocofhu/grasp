@@ -81,6 +81,22 @@
     "repositories": "Repositories"
   },
   "projects": {
+    "shots": {
+      "title": "Previews",
+      "all": "All workspaces",
+      "empty": "No previews registered in these chats.",
+      "open": "Open preview",
+      "refresh": "Retake screenshot",
+      "clear": "Clear screenshot",
+      "auto": "Automatic screenshots",
+      "paused": "Sandbox offline",
+      "failed": "Screenshot unavailable",
+      "next": "Next",
+      "prev": "Previous",
+      "pending": "Taking screenshot…",
+      "external": "External site",
+      "waiting": "Registered"
+    },
     "appendRepo": {
       "title": "Add repository",
       "select": "Choose a registered repository",

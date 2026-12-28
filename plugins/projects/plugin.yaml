@@ -6,6 +6,8 @@ mount: true
 routes:
   - GET /api/projects
   - GET /api/projects/shared
+  - GET /api/projects/:projectId/previews
+  - PATCH /api/projects/:projectId/preview-policy
   - GET /api/projects/:projectId/members
   - POST /api/projects/:projectId/members
   - POST /api/projects

@@ -465,6 +465,25 @@ table "preview_issues"
   index "PRIMARY" ("id") unique=true
   index "idx_preview_issues_session_id" ("session_id") unique=false
 
+table "preview_policies"
+  column "disabled" type="tinyint(1)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  primary key ("project_id")
+  index "PRIMARY" ("project_id") unique=true
+
+table "preview_shots"
+  column "attempt" type="varchar(36)" nullable=true default=none
+  column "failed" type="tinyint(1)" nullable=true default=none
+  column "files" type="longtext" nullable=true default=none
+  column "lease_until" type="bigint" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=true default=none
+  column "registration_id" type="bigint unsigned" nullable=false default=none
+  column "taken_at" type="bigint" nullable=true default=none
+  column "version" type="varchar(36)" nullable=true default=none
+  primary key ("registration_id")
+  index "PRIMARY" ("registration_id") unique=true
+  index "idx_preview_shots_project_id" ("project_id") unique=false
+
 table "project_members"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "project_id" type="varchar(36)" nullable=false default=none

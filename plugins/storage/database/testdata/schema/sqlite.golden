@@ -458,6 +458,24 @@ table "preview_issues"
   index "idx_preview_issues_session_id" ("session_id") unique=false
   index "sqlite_autoindex_preview_issues_1" ("id") unique=true
 
+table "preview_policies"
+  column "disabled" type="numeric" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  primary key ("project_id")
+  index "sqlite_autoindex_preview_policies_1" ("project_id") unique=true
+
+table "preview_shots"
+  column "attempt" type="TEXT" nullable=true default=none
+  column "failed" type="numeric" nullable=true default=none
+  column "files" type="TEXT" nullable=true default=none
+  column "lease_until" type="INTEGER" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  column "registration_id" type="INTEGER" nullable=true default=none
+  column "taken_at" type="INTEGER" nullable=true default=none
+  column "version" type="TEXT" nullable=true default=none
+  primary key ("registration_id")
+  index "idx_preview_shots_project_id" ("project_id") unique=false
+
 table "project_members"
   column "created_at" type="datetime" nullable=true default=none
   column "project_id" type="TEXT" nullable=true default=none

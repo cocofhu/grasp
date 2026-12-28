@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 项目预览按会话和工作区展示，支持高清缩略图、刷新、清除和停用自动截图。
+
 - 项目概览可为默认工作区增补仓库并指定分支，工作区详情支持独立编辑和停用初始化脚本。
 
 - 项目支持管理成员与角色，共享项目可查看工作区概况。已有完整安装请离线执行 grasp upgrade-projects。

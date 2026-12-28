@@ -10,6 +10,8 @@ tools:
 schemas: [plugins/preview]
 tables:
   - preview_issues
+  - preview_shots
+  - preview_policies
   - session_preview_ports
 public: [api, settings]
 shared:

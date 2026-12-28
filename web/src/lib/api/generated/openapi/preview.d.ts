@@ -68,6 +68,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/preview/thumbnail": {
+        parameters: {
+            query: {
+                registration: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get the current private preview thumbnail */
+        get: operations["getPreviewThumbnail"];
+        put?: never;
+        post?: never;
+        /** Clear the current private preview thumbnail */
+        delete: operations["clearPreviewThumbnail"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/preview/thumbnail/refresh": {
+        parameters: {
+            query: {
+                registration: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh the current private preview thumbnail */
+        post: operations["refreshPreviewThumbnail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/preview/{sessionId}/{port}/{path}": {
         parameters: {
             query?: never;
@@ -236,6 +279,108 @@ export interface operations {
             401: components["responses"]["IdentitySessionUnauthorized"];
             500: components["responses"]["PreviewFeedbackWriteFailed"];
             503: components["responses"]["PreviewFeedbackUnavailable"];
+        };
+    };
+    getPreviewThumbnail: {
+        parameters: {
+            query: {
+                registration: number;
+                v: string;
+                w: 640 | 1280 | 2560;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            /** @description Registration or image unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clearPreviewThumbnail: {
+        parameters: {
+            query: {
+                registration: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            /** @description Registration or image unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    refreshPreviewThumbnail: {
+        parameters: {
+            query: {
+                registration: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok?: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            /** @description Registration or image unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     proxyMountedPreviewGet: {

@@ -18,9 +18,10 @@ func New() *database.Schema {
 
 // ProjectUpgradeSources lists reviewed full products and only the tables absent there.
 func ProjectUpgradeSources() map[string][]string {
-	additions := []string{"project_members"}
+	additions := []string{"project_members", "preview_shots", "preview_policies"}
 	return map[string][]string{
-		"1c352b3f4b67f66acea9a5d37c219f5247588d8f279dec32355ff50c9dea5162": {},
+		"fc792f436e7e2c665ee322ef12fd3c1079c1e755352c445aa068e445987b5b76": {"preview_shots", "preview_policies"},
+		"1c352b3f4b67f66acea9a5d37c219f5247588d8f279dec32355ff50c9dea5162": {"preview_shots", "preview_policies"},
 		"b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a": additions,
 		"8729584a7e3fdebb7207ceb9f74ad3a49d95bda4d6b2fc6a6670d36410851526": additions,
 		"2eb8502ca7032e76954d054422bb5e6f9ec82702cb3c05000a4819baa596450a": additions,

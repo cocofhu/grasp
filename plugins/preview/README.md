@@ -55,3 +55,9 @@ go test ./cmd/grasp/serverschema -run 'TestPreviewTableRegistration|TestProductB
 go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$' -count=1
 go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|PreviewApplicationStreams|PreviewIssueHandlers|SetPreviewReplacementPreservesPinnedArtifact)$' -count=1
 ```
+
+## 会话缩略图
+
+项目主页的预览按已授权的会话列出并支持工作区筛选。会话设置本地应用后，控制面复核当前登记和运行实例，经现有 Gateway 执行流让 Runner 调用 Runtime 的 `bin/preview-shot.mjs`。脚本只接收端口和登记路径，使用临时 Chromium 用户目录独立渲染，输出三档 WebP。无浏览器、旧运行包、登录页或外部链接时仍可打开原入口。列表和图片读取不会请求唤醒。
+
+截图可能包含业务数据。每个项目可关闭自动截图，也可单独清理。对象保存在私有存储，读取前验证会话归属、登记 ID 和图片版本。刷新期间旧图仅限同一次登记。失效任务可在租约超时后手动重试。升级时同步更新 Server、Runtime 及数据库，现有沙箱重建后才拥有新脚本。

@@ -44,4 +44,24 @@ type PreviewIssue struct {
 	CreatedAt time.Time                       `json:"createdAt"`
 }
 
-func Tables() []any { return []any{&SessionPreviewPort{}, &PreviewIssue{}} }
+func Tables() []any {
+	return []any{&SessionPreviewPort{}, &PreviewIssue{}, &PreviewShot{}, &PreviewPolicy{}}
+}
+
+// PreviewShot links a private image set to a single registration.
+type PreviewShot struct {
+	RegistrationID uint   `gorm:"primaryKey;autoIncrement:false"`
+	ProjectID      string `gorm:"size:36;index"`
+	Attempt        string `gorm:"size:36"`
+	Version        string `gorm:"size:36"`
+	LeaseUntil     int64
+	Failed         bool
+	TakenAt        int64
+	Files          []blob.Ref `gorm:"serializer:json"`
+}
+
+// PreviewPolicy persists an explicit opt-out across re-registration.
+type PreviewPolicy struct {
+	ProjectID string `gorm:"size:36;primaryKey"`
+	Disabled  bool
+}

@@ -313,3 +313,35 @@ AddProjectRepository:
     spaceRevision: {type: integer, format: int64}
     repositoryId: {type: string}
     branch: {type: string}
+ProjectPreviewPolicy:
+  type: object
+  required: [enabled]
+  properties:
+    enabled: {type: boolean}
+ProjectPreviews:
+  type: object
+  required: [items, total, auto]
+  properties:
+    total: {type: integer}
+    auto: {type: boolean}
+    items:
+      type: array
+      items:
+        type: object
+        required: [registration, sessionId, spaceId, title, label, port]
+        properties:
+          registration: {type: integer}
+          sessionId: {type: string}
+          spaceId: {type: string}
+          title: {type: string}
+          label: {type: string}
+          domain: {type: string}
+          port: {type: integer}
+          running: {type: boolean}
+          thumbnail:
+            type: object
+            properties:
+              version: {type: string}
+              takenAt: {type: integer}
+              pending: {type: boolean}
+              failed: {type: boolean}
