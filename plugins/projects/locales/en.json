@@ -142,6 +142,7 @@
       "select": "Choose a registered repository",
       "branch": "Leave blank for the default branch",
       "note": "This may wake the sandbox. Only the default workspace changes. Existing tasks and copies retain their files.",
+      "conflict": "The project or workspace changed, or the repository directory is already in use. Refresh and check the repository and directory.",
       "failed": "Check the latest workspace and branch before retrying.",
       "none": "Register another repository in Settings first."
     },

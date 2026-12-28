@@ -75,7 +75,7 @@ func (s *Store) BeginLifecycle(ctx context.Context, p Project, record *ProjectLi
 		if err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("project_id = ?", p.ID).Limit(1).Find(&current).Error; err != nil {
 			return err
 		}
-		if current.Deleted || current.Operation != prior || current.Pending && current.Until > now.UnixMilli() {
+		if current.Deleted || current.Operation != prior || current.Pending != (record.Operation == prior) || current.Pending && current.Until > now.UnixMilli() {
 			return changed()
 		}
 		var locked []TaskSpace
@@ -91,6 +91,16 @@ func (s *Store) BeginLifecycle(ctx context.Context, p Project, record *ProjectLi
 		record.Until = now.Add(10 * time.Minute).UnixMilli()
 		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(record).Error
 	})
+}
+
+// CancelLifecycle restores the previous barrier only before side effects.
+// Keep the increased project revision so a stale confirmation cannot replay.
+func (s *Store) CancelLifecycle(ctx context.Context, r, previous ProjectLifecycle) error {
+	q := s.dbFor(ctx).Model(&ProjectLifecycle{}).Where("project_id = ? AND operation = ? AND lease = ? AND pending = ?", r.ProjectID, r.Operation, r.Lease, true)
+	if previous.Operation == "" {
+		return requireChanged(q.Delete(&ProjectLifecycle{}), 1)
+	}
+	return requireChanged(q.Select("*").Updates(&previous), 1)
 }
 
 func (s *Store) FinishLifecycle(ctx context.Context, r ProjectLifecycle, failed bool) error {

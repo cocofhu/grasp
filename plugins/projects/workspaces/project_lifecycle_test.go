@@ -110,3 +110,61 @@ func checkProjectLifecycle(t *testing.T, db *gorm.DB) {
 		t.Fatal("creation replay")
 	}
 }
+
+func TestProjectLifecycleRevalidatesBeforeRelease(t *testing.T) {
+	ctx := t.Context()
+	db := projectDB(t)
+	a, b := projects.New(db, nil, nil, nil), projects.New(db, nil, nil, nil)
+	a.SetWorkspaceSessions(&sessionRemoval{})
+	var probes, applied int
+	change := true
+	a.SetLifecycle(func(ctx context.Context, user, id string, action projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
+		probes++
+		report := projectstate.ResourceImpact{Stamp: "stable"}
+		if change && probes == 3 {
+			if b.ProjectActive(ctx, user, id) {
+				t.Fatal("missing barrier")
+			}
+			report.Stamp = "changed"
+		}
+		return report, nil
+	}, func(context.Context, string, string, projectstate.LifecycleAction) error {
+		applied++
+		return nil
+	}, func(context.Context, string, []string, bool) error { return nil })
+	p, err := a.CreateProject(ctx, "owner", api.ProjectInput{Name: "app", RequestID: uuid.NewString()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(action projectstate.LifecycleAction) error {
+		t.Helper()
+		probes = 0
+		in := projectstate.LifecycleRequest{Action: action, Name: p.Name}
+		v, err := a.Lifecycle(ctx, "owner", p.ID, "", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Confirmation, in.Expires = v.Confirmation, v.Expires
+		_, err = a.Lifecycle(ctx, "owner", p.ID, "", in)
+		return err
+	}
+	if err := run(projectstate.DeleteProject); err == nil || applied != 0 || !b.ProjectActive(ctx, "owner", p.ID) {
+		t.Fatal("changed deletion scope", err, applied)
+	}
+	change = false
+	if err := run(projectstate.ArchiveProject); err != nil || applied != 1 {
+		t.Fatal(err, applied)
+	}
+	change = true
+	if err := run(projectstate.RestoreProject); err == nil || applied != 1 || b.ProjectActive(ctx, "owner", p.ID) {
+		t.Fatal("changed restore scope", err, applied)
+	}
+	list, err := b.Archives(ctx, "owner")
+	if err != nil || len(list) != 1 || list[0].Pending || list[0].Action != projectstate.ArchiveProject {
+		t.Fatal(list, err)
+	}
+	change = false
+	if err := run(projectstate.RestoreProject); err != nil || !b.ProjectActive(ctx, "owner", p.ID) {
+		t.Fatal(err)
+	}
+}

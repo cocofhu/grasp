@@ -16,16 +16,17 @@ func (s *Service) SetMemberHooks(active func(context.Context, string) error, aud
 }
 
 func (s *Service) activeRoster(ctx context.Context, r membership.Roster) error {
-	if s.activeAccount == nil || s.activeAccount(ctx, r.Actor) != nil || s.activeAccount(ctx, r.Members[0].Username) != nil {
+	if s.activeAccount == nil || s.activeAccount(ctx, r.Actor) != nil || r.Role != membership.Owner && s.activeAccount(ctx, r.Members[0].Username) != nil {
 		return gorm.ErrRecordNotFound
 	}
 	return nil
 }
 
 func (s *Service) Members(ctx context.Context, actor, id string) (membership.Roster, error) {
-	r, err := s.store.Roster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
-		return nil, s.activeRoster(tx, r)
-	})
+	r, err := s.store.ReadRoster(ctx, actor, id)
+	if err == nil {
+		err = s.activeRoster(ctx, r)
+	}
 	if err != nil {
 		return membership.Roster{}, lookupError(err)
 	}
@@ -41,7 +42,7 @@ func (s *Service) Members(ctx context.Context, actor, id string) (membership.Ros
 }
 
 func (s *Service) ChangeMember(ctx context.Context, actor, id, _ string, in membership.Change) (map[string]bool, error) {
-	_, err := s.store.Roster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
+	err := s.store.EditRoster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
 		return s.grantChange(tx, actor, id, r, in)
 	})
 	if err != nil {
@@ -57,22 +58,37 @@ func (s *Service) SharedProjects(ctx context.Context, actor string) ([]api.Proje
 		return nil, err
 	}
 	list := make([]api.Project, 0, len(rows))
+	if len(rows) == 0 || actor == "" || s.activeAccount == nil || s.activeAccount(ctx, actor) != nil {
+		return list, nil
+	}
+	owners := make(map[string]bool)
+	ids := make([]string, 0, len(rows))
+	index := make(map[string]int)
 	for _, p := range rows {
-		spaces, err := s.store.Spaces(ctx, []string{p.ID})
-		if err != nil {
-			return nil, err
+		if _, ok := owners[p.Owner]; !ok {
+			owners[p.Owner] = s.activeAccount(ctx, p.Owner) == nil
 		}
-		item := api.Project{ID: p.ID, Name: p.Name, Icon: p.Icon, Revision: p.Revision, DefaultSpaceID: p.DefaultSpaceID, Spaces: []api.Space{}}
-		for _, sp := range spaces {
-			v := spaceView(sp)
-			for i, m := range v.Repos {
-				v.Repos[i] = api.Repo{RepositoryID: m.RepositoryID, Name: m.Name, RepoDirName: m.RepoDirName, Branch: m.Branch, Ready: m.Ready}
-			}
-			item.Spaces = append(item.Spaces, v)
+		if !owners[p.Owner] {
+			continue
 		}
-		if _, err := s.Members(ctx, actor, p.ID); err == nil {
-			list = append(list, item)
+		index[p.ID] = len(list)
+		ids = append(ids, p.ID)
+		list = append(list, api.Project{ID: p.ID, Name: p.Name, Icon: p.Icon, Revision: p.Revision, DefaultSpaceID: p.DefaultSpaceID, Spaces: []api.Space{}})
+	}
+	if len(ids) == 0 {
+		return list, nil
+	}
+	spaces, err := s.store.Spaces(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, sp := range spaces {
+		item := &list[index[sp.ProjectID]]
+		v := spaceView(sp)
+		for i, m := range v.Repos {
+			v.Repos[i] = api.Repo{RepositoryID: m.RepositoryID, Name: m.Name, RepoDirName: m.RepoDirName, Branch: m.Branch, Ready: m.Ready}
 		}
+		item.Spaces = append(item.Spaces, v)
 	}
 	return list, nil
 }

@@ -267,7 +267,7 @@ func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
 // AppendRepository binds the clone descriptor and root choice atomically.
 // Existing task worktrees keep their own independent repository selections.
 func (s *Store) AppendRepository(ctx context.Context, p *Project, root *TaskSpace) error {
-	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		result := projectRevision(tx, p).Select("Repos", "Revision").Updates(&Project{Repos: p.Repos, Revision: p.Revision + 1})
 		if result.Error != nil {
 			return result.Error
@@ -277,4 +277,8 @@ func (s *Store) AppendRepository(ctx context.Context, p *Project, root *TaskSpac
 		}
 		return saveProgress(available(tx), root)
 	})
+	if err == nil {
+		p.Revision++
+	}
+	return err
 }

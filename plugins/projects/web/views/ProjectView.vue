@@ -33,7 +33,10 @@ onBeforeUnmount(() => {
   sharedController.abort()
   window.clearInterval(interval)
 })
-const requested = computed(() => route.query.project)
+const requested = computed(() => {
+  const id = route.query.project
+  return typeof id === 'string' && id.trim() ? id : null
+})
 const project = computed(() => requested.value == null ? home.value : [...projects.value, ...shared.value].find(p => p.id === requested.value))
 const isOwner = computed(() => !!project.value && projects.value.some(p => p.id === project.value?.id))
 const choices = computed(() => [...projects.value, ...shared.value].map(p => ({

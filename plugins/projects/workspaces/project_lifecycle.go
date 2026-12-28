@@ -60,7 +60,7 @@ type lifecyclePlan struct {
 	spaces    []string
 	sessions  []string
 	scope     string
-	allocated bool
+	resources projectstate.ResourceImpact
 }
 
 func busyTree(sp store.TaskSpace, now int64) bool {
@@ -158,7 +158,7 @@ func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in proj
 	if err != nil {
 		return plan, unavailable()
 	}
-	plan.allocated = resources.Allocated
+	plan.resources = resources
 	v.Services = resources.Services
 	v.Points = resources.Points
 	v.Running = resources.Running
@@ -207,7 +207,7 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	if err != nil {
 		return empty, err
 	}
-	if previous.HadGuest && !plan.allocated && in.Action == projectstate.RestoreProject {
+	if previous.HadGuest && !plan.resources.Allocated && in.Action == projectstate.RestoreProject {
 		plan.view.Blockers = append(plan.view.Blockers, "unknown")
 	}
 	if in.Resume == "" && in.Confirmation == "" {
@@ -228,7 +228,7 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	if !previous.Pending {
 		r = store.ProjectLifecycle{ProjectID: p.ID, Owner: p.Owner, Name: p.Name, RequestID: p.RequestID, Operation: uuid.NewString(), Action: plan.view.Action, Confirmation: plan.view.Confirmation}
 	}
-	r.HadGuest = r.HadGuest || plan.allocated
+	r.HadGuest = r.HadGuest || plan.resources.Allocated
 	r.Lease = uuid.NewString()
 	err := s.store.BeginLifecycle(ctx, p, &r, previous.Operation, func(tx context.Context) error {
 		now, err := s.store.Now(tx)
@@ -249,6 +249,20 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	}
 	work, cancel := context.WithTimeout(ctx, 8*time.Minute)
 	defer cancel()
+	// The first probe was outside the SQL transaction. Check its result again
+	// once admission is fenced, before releasing any guest or deleting data.
+	current, probeErr := s.lifecycleProbe(work, p.Owner, p.ID, r.Action)
+	if probeErr != nil || current != plan.resources {
+		rollback, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer done()
+		if err := s.store.CancelLifecycle(rollback, r, previous); err != nil {
+			return projectstate.LifecycleView{}, err
+		}
+		if probeErr != nil {
+			return projectstate.LifecycleView{}, unavailable()
+		}
+		return projectstate.LifecycleView{}, conflict("project resources changed")
+	}
 	err = s.executeLifecycle(work, plan)
 	finish, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer done()

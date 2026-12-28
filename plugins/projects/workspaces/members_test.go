@@ -82,3 +82,44 @@ func TestMembersAcrossNodes(t *testing.T) {
 		t.Fatal("revoke or audit failed", writes)
 	}
 }
+
+func TestSharedProjectsBatchAndDisabledOwner(t *testing.T) {
+	ctx := t.Context()
+	s := projects.New(projectDB(t), nil, nil, nil)
+	defer s.Stop()
+	checks := map[string]int{}
+	disabled := false
+	s.SetMemberHooks(func(_ context.Context, user string) error {
+		checks[user]++
+		if disabled && user == "owner" {
+			return errors.New("disabled")
+		}
+		return nil
+	}, func(context.Context, string, string, string, string) error { return nil })
+	for _, name := range []string{"a", "b", "c"} {
+		p, err := s.CreateProject(ctx, "owner", api.ProjectInput{Name: name, RequestID: uuid.NewString()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.ChangeMember(ctx, "owner", p.ID, "", membership.Change{Username: "viewer", Role: membership.Viewer, Revision: p.Revision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clear(checks)
+	list, err := s.SharedProjects(ctx, "viewer")
+	if err != nil || len(list) != 3 || checks["owner"] != 1 || checks["viewer"] != 1 {
+		t.Fatal(list, checks, err)
+	}
+	for _, p := range list {
+		if len(p.Spaces) != 1 || p.Spaces[0].ID != p.DefaultSpaceID {
+			t.Fatal(p)
+		}
+	}
+	disabled = true
+	if list, err := s.SharedProjects(ctx, "viewer"); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+	if _, err := s.Members(ctx, "viewer", list[0].ID); err == nil {
+		t.Fatal("granted access with disabled owner")
+	}
+}

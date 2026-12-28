@@ -15,7 +15,7 @@ const root = computed(() => props.project.spaces.find(s => s.id === props.projec
 const open = ref(false)
 const busy = ref(false)
 const pending = ref(false)
-const failed = ref(false)
+const failed = ref('')
 const id = ref('')
 const branch = ref('')
 const options = ref<Awaited<ReturnType<typeof api.listRepositories>>>([])
@@ -29,13 +29,13 @@ async function show() {
   snapshot = { revision: props.project.revision, spaceRevision: root.value.revision }
   id.value = branch.value = ''
   options.value = []
-  failed.value = false
+  failed.value = ''
   open.value = pending.value = true
   try {
     const rows = await api.listRepositories()
     if (request === version) options.value = rows.filter(row => !root.value?.repos.some(r => r.repositoryId === row.id))
   } catch {
-    failed.value = true
+    if (request === version) failed.value = t('projects.appendRepo.failed')
   } finally {
     if (request === version) pending.value = false
   }
@@ -52,11 +52,16 @@ async function add() {
     if (!result.spaces.find(s => s.id === result.defaultSpaceId)?.ready) {
       manager.value = { kind: 'inspect', projectId, spaceId: result.defaultSpaceId }
     }
-  } catch {
-    failed.value = true
+  } catch (error) {
+    if (request === version) {
+      failed.value = (error as { status?: number })?.status === 409
+        ? t('projects.appendRepo.conflict') : t('projects.appendRepo.failed')
+    }
   } finally {
-    await refresh()
-    busy.value = false
+    if (request === version) {
+      await refresh()
+      if (request === version) busy.value = false
+    }
   }
 }
 </script>
@@ -65,7 +70,7 @@ async function add() {
   <AppModal :open="open" :title="t('projects.appendRepo.title')" :width="470" trap-focus close-on-esc
     :close-label="t('projects.members.cancel')" @close="!busy && (open = false)">
     <AppSkeleton v-if="pending" />
-    <div v-else-if="failed" role="alert">{{ t('projects.appendRepo.failed') }} <AppButton @click="show">{{ t('projects.hub.retry') }}</AppButton></div>
+    <div v-else-if="failed" role="alert">{{ failed }} <AppButton @click="show">{{ t('projects.hub.retry') }}</AppButton></div>
     <div v-else-if="options.length" class="grid gap-3">
       <AppSelect v-model="id" :options="options.map(r => ({ value: r.id, label: r.name }))" searchable
         :placeholder="t('projects.appendRepo.select')" :aria-label="t('projects.appendRepo.select')" @update:model-value="branch = ''" />
@@ -76,7 +81,7 @@ async function add() {
     <RouterLink v-else to="/settings/repositories">{{ t('projects.appendRepo.none') }}</RouterLink>
     <template #footer>
       <AppButton variant="ghost" :disabled="busy" @click="open = false">{{ t('projects.members.cancel') }}</AppButton>
-      <AppButton variant="primary" :loading="busy" :disabled="failed || pending || !repo || busy" @click="add">{{ t('projects.appendRepo.title') }}</AppButton>
+      <AppButton variant="primary" :loading="busy" :disabled="!!failed || pending || !repo || busy" @click="add">{{ t('projects.appendRepo.title') }}</AppButton>
     </template>
   </AppModal>
 </template>
