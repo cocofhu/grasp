@@ -28,8 +28,8 @@ func TestMonitorStreamsAndForgetsOnlySelectedProject(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	reader, writer := net.Pipe()
-	defer writer.Close()
-	defer reader.Close()
+	defer func() { _ = writer.Close() }()
+	defer func() { _ = reader.Close() }()
 	m := New(db, "tenant", endpoint, func(_ context.Context, name string) (net.Conn, error) {
 		if name != guest.Name {
 			t.Errorf("wrong guest %s", name)
@@ -97,11 +97,16 @@ func TestCollectorRejectsReplacedResident(t *testing.T) {
 	}
 	server := miniredis.RunT(t)
 	reader, writer := net.Pipe()
-	defer writer.Close()
+	defer func() { _ = writer.Close() }()
+	defer func() { _ = reader.Close() }()
 	m := New(db, "tenant", "redis://"+server.Addr(), func(context.Context, string) (net.Conn, error) { return reader, nil })
 	defer func() { _ = m.cache.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := writer.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
