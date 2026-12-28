@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,29 +16,66 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
-// Exercise the packaged stdio client and real Runner listener. All three
-// chats see the same artifact ID. Only its owner may get a path.
+// All three Chats use the same packaged Runner. Repeat the withdrawal
+// with an independent, user-attached reference to the same revision.
 func TestIsolatedRunnerGetArtifact(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	var streams atomic.Int32
-	testRunner(t, "get_artifact", func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Accept") == "application/octet-stream" {
-				streams.Add(1)
+	for _, attached := range []bool{false, true} {
+		t.Run(fmt.Sprintf("attached-%t", attached), func(t *testing.T) {
+			if attached {
+				plugintest.Requires(t, "reference/artifact")
 			}
-			next.ServeHTTP(w, r)
+			probe := &artifactProbe{attached: attached, accepted: make(chan string, 1), resume: make(chan struct{}, 1)}
+			defer close(probe.resume)
+			testRunner(t, "get_artifact", probe.intercept, probe.checkRetrievedFiles)
+			if probe.streams.Load() != 1 {
+				t.Fatalf("got %d file requests, want one", probe.streams.Load())
+			}
 		})
-	}, checkRetrievedFiles)
-	if streams.Load() != 1 {
-		t.Fatalf("got %d file requests, want one", streams.Load())
 	}
 }
 
-func checkRetrievedFiles(t *testing.T, root string, core *installationServices, p *projectServices) {
+type artifactProbe struct {
+	attached bool
+	streams  atomic.Int32
+	hold     atomic.Bool
+	accepted chan string
+	resume   chan struct{}
+}
+
+// Hold one successful metadata response after platform authorization.
+// The Runner must not trust that response alone when returning a cached path.
+func (p *artifactProbe) intercept(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") == "application/octet-stream" {
+			p.streams.Add(1)
+		}
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/mcp/sessions/") || !p.hold.CompareAndSwap(true, false) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		p.accepted <- rec.Body.String()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-p.resume:
+		}
+		for k, v := range rec.Header() {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	})
+}
+
+func (probe *artifactProbe) checkRetrievedFiles(t *testing.T, root string, core *installationServices, p *projectServices) {
 	ids := createPlatformChats(t, core, p, "owner", "other", "third")
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	var item attachments.Artifact
@@ -59,15 +97,20 @@ func checkRetrievedFiles(t *testing.T, root string, core *installationServices, 
 		if err := os.MkdirAll(filepath.Join(root, "workspace", row.WorkDir), 0700); err != nil {
 			t.Fatal(err)
 		}
-		role := "denied"
-		if i == 0 {
-			role = "owner"
-		}
+		role := []string{"owner", "recipient", "denied"}[i]
 		if err := os.WriteFile(filepath.Join(root, "exchange", row.ChatID), []byte(role+" "+item.ID), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.sessions.QueueTurn(id, "alice", opsapi.TurnInput{ClientMessageID: "get-" + id, Text: "retrieve version"}); err != nil {
+		input := opsapi.TurnInput{ClientMessageID: "get-" + id, Text: "retrieve version"}
+		version := attachments.FileRef{ID: item.ID, Revision: 2}
+		if role == "recipient" && probe.attached {
+			input.References = []chatref.ReferenceInput{{Kind: string(chatref.ReferenceKindArtifact), Target: version.ID, Revision: version.Revision}}
+		}
+		if _, err := p.sessions.QueueTurn(id, "alice", input); err != nil {
 			t.Fatal(err)
+		}
+		if role == "recipient" {
+			probe.changeGrant(t, filepath.Join(root, "exchange"), store, p, ids[0], id, version)
 		}
 		sandboxtest.WaitForWithin(t, "stdio artifact retrieval", 50*time.Second, func() bool {
 			rows, err := p.sessions.Messages(id, "alice")
@@ -85,6 +128,51 @@ func checkRetrievedFiles(t *testing.T, root string, core *installationServices, 
 	}
 	sandboxtest.WaitFor(t, "Workers settled", func() bool { return p.sessions.ActiveCount() == 0 })
 	waitRunnerSettled(t, ids...)
+}
+
+func (probe *artifactProbe) changeGrant(t *testing.T, dir string, store attachments.Service, p *projectServices, owner, target string, version attachments.FileRef) {
+	t.Helper()
+	wait := func(name string) {
+		sandboxtest.WaitForWithin(t, "recipient "+name, 50*time.Second, func() bool {
+			_, err := os.Stat(filepath.Join(dir, name))
+			return err == nil
+		})
+	}
+	wait("denied")
+	handle := "-"
+	if probe.attached {
+		rows, err := p.sessions.Messages(target, "alice")
+		if err != nil || len(rows) == 0 || len(rows[0].References) != 1 || rows[0].References[0].Anchor != "2" {
+			t.Fatalf("missing pinned v2 reference: %v", err)
+		}
+		handle = rows[0].References[0].ID
+	}
+	if err := store.SetShare(t.Context(), "alice", owner, target, version, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "handle"), []byte(handle), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shared"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	wait("warm")
+	probe.hold.Store(true)
+	if err := os.WriteFile(filepath.Join(dir, "next"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case meta := <-probe.accepted:
+		if !strings.Contains(meta, version.ID) || !strings.Contains(meta, "sha256") || !strings.Contains(meta, `"isError":false`) {
+			t.Fatal("expected an authorized version before revocation")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("missing metadata request")
+	}
+	if err := store.SetShare(t.Context(), "alice", owner, target, version, true); err != nil {
+		t.Fatal(err)
+	}
+	probe.resume <- struct{}{}
 }
 
 // Use a saved handle and the recipient's live turn after the source changed.
