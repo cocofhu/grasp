@@ -18,7 +18,7 @@ func (s *Schema) UpgradeAdditive(cfg config.DatabaseConfig, sources map[string][
 	if err != nil {
 		return err
 	}
-	defer Close(db)
+	defer func() { _ = Close(db) }()
 	return withSchemaLock(db, func(tx *gorm.DB) error {
 		expected, err := s.expectedSchema(tx)
 		if err != nil {
