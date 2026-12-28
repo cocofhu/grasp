@@ -81,6 +81,29 @@
     "repositories": "Repositories"
   },
   "projects": {
+    "members": {
+      "title": "Members",
+      "shared": "Shared with me",
+      "mine": "My projects",
+      "role": "Project role",
+      "actions": "Actions",
+      "joined": "Joined",
+      "you": "You",
+      "admin": "Admin",
+      "owner": "Owner",
+      "viewer": "Viewer",
+      "developer": "Developer",
+      "search": "Search members",
+      "add": "Add member",
+      "remove": "Remove",
+      "leave": "Leave project",
+      "user": "Exact account name",
+      "note": "Shared access includes project metadata. Only admins may manage lower roles. Execution, private chats and credentials stay with the owner.",
+      "confirm": "Remove {name} from this project?",
+      "failed": "Could not save. Check the account and latest permissions.",
+      "cancel": "Cancel",
+      "none": "No matching members"
+    },
     "hub": {
       "overview": "Overview",
       "tabs": "All project tabs",

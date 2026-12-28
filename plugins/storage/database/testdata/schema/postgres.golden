@@ -465,6 +465,15 @@ table "preview_issues"
   index "idx_preview_issues_session_id" ("session_id") unique=false
   index "preview_issues_pkey" ("id") unique=true
 
+table "project_members"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "project_id" type="character varying(36)" nullable=false default=none
+  column "role" type="character varying(16)" nullable=false default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("project_id", "username")
+  index "idx_project_members_username" ("username") unique=false
+  index "project_members_pkey" ("project_id", "username") unique=true
+
 table "projects"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "default_space_id" type="character varying(36)" nullable=false default=none

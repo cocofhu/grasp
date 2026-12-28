@@ -1,0 +1,116 @@
+package projects
+
+import (
+	"context"
+	"strings"
+
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
+	"gorm.io/gorm"
+)
+
+// SetMemberHooks supplies account checks and an audit append on the same transaction.
+func (s *Service) SetMemberHooks(active func(context.Context, string) error, audit func(context.Context, string, string, string, string) error) {
+	s.activeAccount, s.auditMember = active, audit
+}
+
+func (s *Service) activeRoster(ctx context.Context, r membership.Roster) error {
+	if s.activeAccount == nil || s.activeAccount(ctx, r.Actor) != nil || s.activeAccount(ctx, r.Members[0].Username) != nil {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (s *Service) Members(ctx context.Context, actor, id string) (membership.Roster, error) {
+	r, err := s.store.Roster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
+		return nil, s.activeRoster(tx, r)
+	})
+	if err != nil {
+		return membership.Roster{}, lookupError(err)
+	}
+	if r.Role != membership.Owner && r.Role != membership.Admin {
+		for _, m := range r.Members {
+			if m.Username == actor {
+				r.Members = []membership.Member{m}
+				break
+			}
+		}
+	}
+	return r, nil
+}
+
+func (s *Service) ChangeMember(ctx context.Context, actor, id, _ string, in membership.Change) (map[string]bool, error) {
+	_, err := s.store.Roster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
+		if err := s.activeRoster(tx, r); err != nil {
+			return nil, err
+		}
+		if in.Revision != r.Revision {
+			return nil, conflict("membership changed")
+		}
+		target := strings.TrimSpace(in.Username)
+		if target == "" || target != in.Username || len(target) > 191 || in.Remove != (in.Role == membership.NoGrant) {
+			return nil, invalid("invalid project member")
+		}
+		var old membership.Role
+		for _, m := range r.Members {
+			if m.Username == target {
+				old = m.Role
+			}
+		}
+		if old == membership.Owner || in.Role == membership.Owner || actor == target && !in.Remove {
+			return nil, gorm.ErrRecordNotFound
+		}
+		if actor != target && r.Role != membership.Owner && (r.Role != membership.Admin || old == membership.Admin || in.Role == membership.Admin) {
+			return nil, gorm.ErrRecordNotFound
+		}
+		if !in.Remove {
+			if in.Role != membership.Admin && in.Role != membership.Developer && in.Role != membership.Viewer {
+				return nil, invalid("invalid project role")
+			}
+			if s.activeAccount(tx, target) != nil {
+				return nil, invalid("account unavailable")
+			}
+		}
+		if old == in.Role {
+			return nil, conflict("membership already current")
+		}
+		if s.auditMember == nil {
+			return nil, conflict("audit unavailable")
+		}
+		if err := s.auditMember(tx, actor, id, target, string(in.Role)); err != nil {
+			return nil, err
+		}
+		return &in, nil
+	})
+	if err != nil {
+		return nil, lookupError(err)
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
+// SharedProjects provides metadata only. It never feeds the execution picker.
+func (s *Service) SharedProjects(ctx context.Context, actor string) ([]api.Project, error) {
+	rows, err := s.store.Shared(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]api.Project, 0, len(rows))
+	for _, p := range rows {
+		spaces, err := s.store.Spaces(ctx, []string{p.ID})
+		if err != nil {
+			return nil, err
+		}
+		item := api.Project{ID: p.ID, Name: p.Name, Icon: p.Icon, Revision: p.Revision, DefaultSpaceID: p.DefaultSpaceID, Spaces: []api.Space{}}
+		for _, sp := range spaces {
+			v := spaceView(sp)
+			for i, m := range v.Repos {
+				v.Repos[i] = api.Repo{RepositoryID: m.RepositoryID, Name: m.Name, RepoDirName: m.RepoDirName, Branch: m.Branch, Ready: m.Ready}
+			}
+			item.Spaces = append(item.Spaces, v)
+		}
+		if _, err := s.Members(ctx, actor, p.ID); err == nil {
+			list = append(list, item)
+		}
+	}
+	return list, nil
+}

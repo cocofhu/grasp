@@ -81,6 +81,29 @@
     "repositories": "仓库"
   },
   "projects": {
+    "members": {
+      "title": "成员",
+      "shared": "与我共享",
+      "mine": "我的项目",
+      "role": "项目角色",
+      "actions": "操作",
+      "joined": "加入时间",
+      "you": "你",
+      "admin": "管理员",
+      "owner": "所有者",
+      "viewer": "只读成员",
+      "developer": "开发者",
+      "search": "搜索成员",
+      "add": "添加成员",
+      "remove": "移除成员",
+      "leave": "退出项目",
+      "user": "完整账号名",
+      "note": "成员可查看项目概况，管理员还可管理开发者和只读成员。当前仅所有者可执行命令，私人会话和凭据保持独立。",
+      "confirm": "确定将 {name} 移出项目？",
+      "failed": "保存失败，请检查账号和最新权限。",
+      "cancel": "取消",
+      "none": "未找到成员"
+    },
     "hub": {
       "overview": "概览",
       "tabs": "全部项目页签",

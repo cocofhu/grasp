@@ -465,6 +465,15 @@ table "preview_issues"
   index "PRIMARY" ("id") unique=true
   index "idx_preview_issues_session_id" ("session_id") unique=false
 
+table "project_members"
+  column "created_at" type="datetime(3)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  column "role" type="varchar(16)" nullable=false default=none
+  column "username" type="varchar(191)" nullable=false default=none
+  primary key ("project_id", "username")
+  index "PRIMARY" ("project_id", "username") unique=true
+  index "idx_project_members_username" ("username") unique=false
+
 table "projects"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "default_space_id" type="varchar(36)" nullable=false default=none

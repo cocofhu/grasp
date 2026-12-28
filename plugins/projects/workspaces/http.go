@@ -37,6 +37,14 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 			Projects []api.Project `json:"projects"`
 		}{projects}, err
 	}))
+	routes.GET("/projects/shared", auth(func(c *gin.Context, user string) (any, error) {
+		return s.SharedProjects(c.Request.Context(), user)
+	}))
+	const membership = "/projects/:projectId/members"
+	routes.GET(membership, auth(func(c *gin.Context, user string) (any, error) {
+		return s.Members(c.Request.Context(), user, c.Param("projectId"))
+	}))
+	routes.POST(membership, auth(post(s.ChangeMember)))
 	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
 		return s.CreateProject(ctx, user, in)
 	})))

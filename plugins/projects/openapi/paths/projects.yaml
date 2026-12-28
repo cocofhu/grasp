@@ -304,3 +304,65 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/shared:
+  get:
+    operationId: sharedProjects
+    tags: [projects]
+    summary: Visible metadata without execution access
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: '#/components/schemas/Project'}}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/{projectId}/members:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: projectRoster
+    tags: [projects]
+    summary: List authorized project members
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectRoster'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+  post:
+    operationId: changeProjectMember
+    tags: [projects]
+    summary: Change a project grant at a known revision
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectMemberChange'}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: object, required: [ok], properties: {ok: {type: boolean}}}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 项目支持管理成员与角色，共享项目可查看工作区概况。已有完整安装请离线执行 grasp upgrade-projects。
+
 - 从侧栏打开项目主页，查看仓库、工作区并编辑图标。项目页签支持插件扩展。
 
 - `./start.sh` 默认使用配套的 `6.0.0-rc.1` 预发布镜像。需要从当前代码构建并启动时，请运行 `GRASP_BUILD_LOCAL=1 ./start.sh -d`。

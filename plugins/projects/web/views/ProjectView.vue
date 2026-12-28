@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getFeatures } from '@/plugins/api/features'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
-import { projectTabs, projectTabsTarget } from '../contracts/projectTabs'
+import { defineProjectTab, projectTabs, projectTabsTarget } from '../contracts/projectTabs'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { useProjects } from '../contracts/useProjects'
 import ProjectIcon, { projectColor } from '../contracts/ProjectIcon.vue'
+import { api, type Project } from '../contracts/client'
 import ProjectTabPanel from './ProjectTabPanel.vue'
 
 const { t } = useI18n()
@@ -17,10 +18,34 @@ const route = useRoute()
 const router = useRouter()
 const { projects, home, selection, manager, editingIcon, refresh, error, loading } = useProjects()
 const initialized = ref(false)
+const shared = ref<Project[]>([])
+const sharedController = new AbortController()
+async function refreshShared() {
+  try {
+    shared.value = await api.sharedProjects(sharedController.signal)
+  } catch {
+    shared.value = []
+  }
+}
+let interval: number | undefined
+onBeforeUnmount(() => {
+  sharedController.abort()
+  window.clearInterval(interval)
+})
 const requested = computed(() => route.query.project)
-const project = computed(() => requested.value == null ? home.value : projects.value.find(p => p.id === requested.value))
+const project = computed(() => requested.value == null ? home.value : [...projects.value, ...shared.value].find(p => p.id === requested.value))
+const isOwner = computed(() => !!project.value && projects.value.some(p => p.id === project.value?.id))
+const choices = computed(() => [...projects.value, ...shared.value].map(p => ({
+  value: p.id, label: shared.value.includes(p) ? p.name + ' · ' + t('projects.members.shared') : p.name,
+})))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
-const widgets = getFeatures().widgets(projectTabsTarget)
+const widgets = [
+    defineProjectTab({
+      id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
+      component: defineAsyncComponent(() => import('./ProjectMembers.vue')),
+    }),
+  ...getFeatures().widgets(projectTabsTarget),
+]
 const extensions = computed(() => projectTabs(widgets, { projectId: project.value?.id ?? '' }))
 const tabs = computed(() => [
   { key: 'overview', title: t('projects.hub.overview'), icon: 'dashboard', order: 10 },
@@ -29,12 +54,14 @@ const tabs = computed(() => [
 const tab = computed(() => tabs.value.find(row => row.key === route.query.tab)?.key ?? 'overview')
 const viewport = ref<HTMLElement>()
 onMounted(async () => {
-  await refresh()
+  await Promise.all([refresh(), refreshShared()])
+  if (sharedController.signal.aborted) return
+  interval = window.setInterval(refreshShared, 15000)
   initialized.value = true
 })
 watch([initialized, requested, project], () => {
   if (!initialized.value || route.path !== '/project' || !project.value) return
-  selection.value = project.value.id
+  if (isOwner.value) selection.value = project.value.id
   if (requested.value == null) {
     void router.replace({ path: '/project', query: { ...route.query, project: project.value.id } })
   }
@@ -82,6 +109,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
   <div class="project-hub">
     <div v-if="!initialized || (loading && !project)" class="sheet" role="status"><AppSkeleton /></div>
     <div v-else-if="error || !project" class="empty">
+      <AppButton v-for="row in shared" :key="row.id" @click="router.push({ path: '/project', query: { project: row.id } })">{{ row.name }} · {{ t('projects.members.shared') }}</AppButton>
       <p role="status">{{ error || t(requested ? 'projects.hub.missing' : 'projects.firstProject') }}</p>
       <AppButton v-if="error" @click="refresh()">{{ t('projects.hub.retry') }}</AppButton>
       <AppButton v-else-if="home" @click="router.replace('/project')">{{ t('projects.inspectProject') }}</AppButton>
@@ -89,14 +117,16 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
     </div>
     <div v-else :key="project.id" class="sheet" :style="{ '--project-color': projectColor(project.id, project.icon) }">
       <header class="identity">
-        <button class="mark" data-testid="edit-mark" :aria-label="t('projects.editIcon')" :title="t('projects.editIcon')" @click="editingIcon = project">
+        <button :disabled="!isOwner" class="mark" data-testid="edit-mark" :aria-label="t('projects.editIcon')" :title="t('projects.editIcon')" @click="editingIcon = project">
           <ProjectIcon :project-id="project.id" :draft="project.icon" :size="31" />
-          <span><Icon name="edit" :size="15" /></span>
+          <span v-if="isOwner"><Icon name="edit" :size="15" /></span>
         </button>
         <div class="title-block">
           <div class="project-name"><h1 class="truncate" :title="project.name">{{ project.name }}</h1></div>
           <div class="status">{{ t('projects.hub.totals', { spaces: project.spaces.length, repos: repos.length }) }}</div>
         </div>
+        <AppSelect v-if="shared.length" class="max-w-[40%]" :model-value="project.id" :options="choices"
+          :aria-label="t('projects.pick')" @update:model-value="router.push({ path: '/project', query: { project: $event } })" />
       </header>
         <div class="toolbar">
           <div class="tab-strip">
@@ -119,7 +149,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                   </div>
                   <div class="panel">
                     <div v-if="!repos.length" class="empty-row">{{ t('projects.hub.empty') }}</div>
-                    <button v-for="r in repos" :key="r.repositoryId" class="repo list-row"
+                    <button v-for="r in repos" :disabled="!isOwner" :key="r.repositoryId" class="repo list-row"
                       @click="manager = { kind: 'inspect', projectId: project.id, spaceId: project.defaultSpaceId }">
                       <span class="repo-icon"><Icon name="git" :size="18" /></span>
                       <strong class="truncate" :title="r.name">{{ r.name }}</strong>
@@ -131,13 +161,13 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                 <section>
                   <div class="section-heading">
                     <h2>{{ t('projects.hub.spaces') }} <span class="total">{{ project.spaces.length }}</span></h2>
-                    <AppButton class="compact-button" icon="plus" @click="manager = { kind: 'workspace', projectId: project.id }">{{ t('projects.newWorkspace') }}</AppButton>
+                    <AppButton v-if="isOwner" class="compact-button" icon="plus" @click="manager = { kind: 'workspace', projectId: project.id }">{{ t('projects.newWorkspace') }}</AppButton>
                   </div>
                   <div class="panel workspaces">
                     <div class="space-grid column-labels">
                       <span>{{ t('projects.spaceName') }}</span><span class="branch">{{ t('projects.hub.branch') }}</span><span class="repo-count">{{ t('projects.repositories') }}</span>
                     </div>
-                    <button v-for="s in project.spaces" :key="s.id" class="space-grid space-row"
+                    <button v-for="s in project.spaces" :disabled="!isOwner" :key="s.id" class="space-grid space-row"
                       @click="manager = { kind: 'inspect', projectId: s.projectId, spaceId: s.id }">
                       <span class="workspace-name">
                         <Icon name="folder" :size="17" />

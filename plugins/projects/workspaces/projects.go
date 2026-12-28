@@ -31,12 +31,14 @@ const (
 )
 
 type Service struct {
-	sessions     api.WorkspaceSessions
-	mutations    sync.Map // Project Git metadata operations only, never Agent writes.
-	store        *store.Store
-	repositories api.Catalog
-	acquire      api.Acquire
-	resolve      envauth.GitCredentialFunc
+	activeAccount func(context.Context, string) error
+	auditMember   func(context.Context, string, string, string, string) error
+	sessions      api.WorkspaceSessions
+	mutations     sync.Map // Project Git metadata operations only, never Agent writes.
+	store         *store.Store
+	repositories  api.Catalog
+	acquire       api.Acquire
+	resolve       envauth.GitCredentialFunc
 
 	setupMu      sync.Mutex
 	setupCtx     context.Context

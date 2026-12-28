@@ -279,3 +279,28 @@ SpaceRemovalPreview:
           id: {type: string}
           spaceId: {type: string}
           title: {type: string}
+ProjectRoster:
+  type: object
+  required: [revision, actor, role, members]
+  properties:
+    revision: {type: integer, format: int64}
+    actor: {type: string}
+    role: {type: string, enum: [owner, admin, developer, viewer]}
+    members:
+      type: array
+      items:
+        type: object
+        required: [username, role, joinedAt]
+        properties:
+          username: {type: string}
+          role: {type: string, enum: [owner, admin, developer, viewer]}
+          joinedAt: {type: string, format: date-time}
+ProjectMemberChange:
+  type: object
+  additionalProperties: false
+  required: [username, revision]
+  properties:
+    revision: {type: integer, format: int64}
+    username: {type: string}
+    role: {type: string, enum: [admin, developer, viewer]}
+    remove: {type: boolean}

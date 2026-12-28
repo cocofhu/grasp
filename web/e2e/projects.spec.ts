@@ -1008,3 +1008,36 @@ test('deleting a side chat from the card preserves the parent and sibling', asyn
   await expect(page.getByTestId('side-chat-row-tests')).toBeVisible()
   await expect(page.getByTestId('side-chat-new')).toBeVisible()
 })
+
+test('the project roster uses current revisions and refreshes on removal', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  const joinedAt = new Date().toISOString()
+  let revision = 1
+  const members = [{ username: 'alice', role: 'owner', joinedAt }]
+  await routeApi(page, '**/api/projects/shop/members', route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { revision, actor: 'alice', role: 'owner', members } })
+    }
+    const body = route.request().postDataJSON()
+    expect(body.revision).toBe(revision++)
+    expect(body.username).toBe('bob')
+    if (body.remove) members.pop()
+    else {
+      expect(body.role).toBe('viewer')
+      members.push({ username: body.username, role: body.role, joinedAt })
+    }
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  await page.getByRole('button', { name: 'Members', exact: true }).click()
+  await page.getByRole('button', { name: 'Add member', exact: true }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByRole('textbox', { name: 'Exact account name' }).fill('bob')
+  await modal.getByRole('button', { name: 'Add member' }).click()
+  await page.getByRole('button', { name: 'Remove bob' }).click()
+  await modal.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByRole('row')).toHaveCount(2)
+  expect(revision).toBe(3)
+})

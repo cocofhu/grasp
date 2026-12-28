@@ -11,6 +11,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -73,6 +74,9 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
+	project.service.SetMemberHooks(core.Identity.CheckMembership, func(ctx context.Context, actor, id, target, role string) error {
+		return core.Identity.Service.Audit.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: "project.member.change", ResourceType: "project", ResourceID: id, Payload: map[string]any{"account": target, "role": role}})
+	})
 	project.sandboxes.SetProjectValidator(project.service.Validate)
 
 	defer func() {

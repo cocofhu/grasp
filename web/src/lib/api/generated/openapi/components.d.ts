@@ -1459,6 +1459,28 @@ export interface components {
             /** Format: uuid */
             requestId: string;
         };
+        ProjectMemberChange: {
+            remove?: boolean;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            role?: "admin" | "developer" | "viewer";
+            username: string;
+        };
+        ProjectRoster: {
+            actor: string;
+            members: {
+                /** Format: date-time */
+                joinedAt: string;
+                /** @enum {string} */
+                role: "owner" | "admin" | "developer" | "viewer";
+                username: string;
+            }[];
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            role: "owner" | "admin" | "developer" | "viewer";
+        };
         ProjectSetupInput: {
             repositoryId: string;
             /** @description Bash command for future worktrees. An empty string clears it. */
