@@ -64,12 +64,14 @@ func (s *CodexDeviceFlowService) SetClock(now func() time.Time) {
 func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credentialID string) (CodexDeviceStart, error) {
 	credentialID = strings.TrimSpace(credentialID)
 	name = strings.TrimSpace(name)
+	var revision uint64
 	if credentialID != "" {
 		target, err := s.reloginTarget(ctx, credentialID)
 		if err != nil {
 			return CodexDeviceStart{}, err
 		}
 		name = target.Name
+		revision = target.SecretRevision
 	} else {
 		if name == "" {
 			return CodexDeviceStart{}, ErrCredentialName
@@ -95,7 +97,7 @@ func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credent
 		verify = s.verify
 	}
 	now := s.now()
-	req := deviceRequest{ID: "cxd-" + uuid.NewString(), Owner: owner, Provider: codexDevice, Name: name, CredentialID: credentialID, Device: device}
+	req := deviceRequest{ID: "cxd-" + uuid.NewString(), Owner: owner, Provider: codexDevice, Name: name, CredentialID: credentialID, Revision: revision, Device: device}
 	if err := s.creds.startDevice(ctx, req, now, device.ExpiresIn, interval, codexDeviceMaxPerOwner); err != nil {
 		return CodexDeviceStart{}, err
 	}
@@ -122,16 +124,22 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 		}
 		return pending(), nil
 	}
+	if result := sess.request.Result; result != nil {
+		return s.commitAuthorization(ctx, sess, *result)
+	}
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codexDevicePollTimeout)
 	tokens, authorized, err := s.client.PollDevice(pctx, sess.request.Device)
 	cancel()
+	if err == nil && authorized && tokens.AccessToken != "" && tokens.RefreshToken != "" {
+		return s.commitAuthorization(ctx, sess, deviceAuthorization{Codex: tokens})
+	}
 	var oe *codexoauth.Error
 	retry := err == nil && !authorized
 	if err != nil && !errors.As(err, &oe) {
 		log.Warn().Err(err).Msg("Codex device token poll failed")
 		retry = true
 	}
-	// Finish an authorized exchange even if the browser disconnected.
+	// Release the lease even if the browser disconnected.
 	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelSave()
 	if finishErr := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); finishErr != nil {
@@ -153,10 +161,27 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 		}
 		return CodexDevicePoll{Status: CodexDeviceError, Error: code}, nil
 	}
-	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
-		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
+	return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
+}
+
+func (s *CodexDeviceFlowService) commitAuthorization(ctx context.Context, sess deviceSession, result deviceAuthorization) (CodexDevicePoll, error) {
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := s.creds.stageDevice(saveCtx, &sess, s.now, result); err != nil {
+		return CodexDevicePoll{}, err
 	}
-	return s.save(saveCtx, &sess.request, tokens), nil
+	out := s.save(saveCtx, &sess.request, result.Codex)
+	retry := out.Error == DeviceLoginSaveFailed
+	if err := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); err != nil {
+		if out.Credential == nil {
+			return CodexDevicePoll{}, err
+		}
+		log.Warn().Err(err).Msg("device login saved but Redis cleanup failed")
+	}
+	if retry {
+		return CodexDevicePoll{Status: CodexDevicePending, Interval: int(sess.Interval / time.Second), ExpiresIn: sess.remaining(s.now())}, nil
+	}
+	return out, nil
 }
 
 // Cancel drops only the owner's matching session, including an in-flight poll.
@@ -188,10 +213,10 @@ func (s *CodexDeviceFlowService) save(ctx context.Context, sess *deviceRequest, 
 	updated := sess.CredentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(ctx, sess.CredentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.CredentialID, CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, Value: content}, metadata)
+			view, err = s.creds.updateDevice(ctx, sess, CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {
-		view, err = s.creds.create(ctx, CredentialInput{
+		view, err = s.creds.createDevice(ctx, sess, CredentialInput{
 			Purpose: envauth.CredentialPurposeToolAuth, ToolID: "codex", Type: envauth.CredentialTypeAI, Provider: "codex",
 			EnvKey: envauth.EnvCodexAuthFile, Name: sess.Name, Value: content,
 		}, metadata)

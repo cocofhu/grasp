@@ -22,6 +22,7 @@ type DeviceLogin struct {
 	Interval                        time.Duration
 	NextPoll, ExpiresAt, LeaseUntil int64
 	Lease                           string
+	CollectAt                       int64
 }
 
 func OpenDevices(ctx context.Context, url, tenant string) (*Devices, error) {
@@ -87,7 +88,7 @@ func (s *Devices) change(ctx context.Context, owner, provider string, now int64,
 			changed = true
 			var until int64
 			for id, row := range rows {
-				end := max(row.ExpiresAt, row.LeaseUntil)
+				end := max(row.ExpiresAt, row.LeaseUntil, row.CollectAt)
 				if end <= now {
 					delete(rows, id)
 				}
@@ -139,11 +140,24 @@ func (s *Devices) Device(ctx context.Context, owner, provider, id string) (Devic
 func (s *Devices) ClaimDevice(ctx context.Context, row DeviceLogin, now, until int64, lease string) (bool, error) {
 	return s.change(ctx, row.Owner, row.Provider, now, func(rows sessions) bool {
 		r, ok := rows[row.ID]
-		if !ok || r.NextPoll > now || r.LeaseUntil > now || r.ExpiresAt <= now {
+		if !ok || r.Payload != row.Payload || r.NextPoll > now || r.LeaseUntil > now || r.ExpiresAt <= now {
 			return false
 		}
 		r.Lease, r.LeaseUntil = lease, until
 		rows[row.ID] = r
+		return true
+	})
+}
+
+// StageDevice replaces the one-use code with an encrypted authorization
+// result. A repeat after a lost EXEC reply is safe under the same lease.
+func (s *Devices) StageDevice(ctx context.Context, row DeviceLogin, now int64) (bool, error) {
+	return s.change(ctx, row.Owner, row.Provider, now, func(rows sessions) bool {
+		current, ok := rows[row.ID]
+		if !ok || current.Lease != row.Lease || current.LeaseUntil <= now {
+			return false
+		}
+		rows[row.ID] = row
 		return true
 	})
 }

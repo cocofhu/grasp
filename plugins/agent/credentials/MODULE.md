@@ -36,7 +36,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 
 ## In-process state
 
-Every Server opens a dedicated Redis client for GitHub and Codex device requests. Replicas share encrypted requests by installation, provider and owner. WATCH and conditional transactions serialize lease acquisition and completion. No Redis connection is held during provider I/O. Cancellation removes the request across replicas. After offline key rotation, start a new device login. Authorized credentials remain in SQL.
+Every Server opens a dedicated Redis client for GitHub and Codex device requests. Replicas share encrypted requests by installation, provider and owner. WATCH and conditional transactions serialize lease acquisition and completion. No Redis connection is held during provider I/O. Cancellation removes the request across replicas. After offline key rotation, start a new device login. Before the SQL write, the lease holder stages the encrypted authorization result for two minutes. A takeover resumes that write using the reserved credential ID or the original secret revision. Committed credentials remain in SQL.
 
 ## Tests
 

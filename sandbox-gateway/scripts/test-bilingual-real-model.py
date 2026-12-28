@@ -136,7 +136,7 @@ class Run:
         cfg = self.data/'config.json'
         cfg.write_text(json.dumps(config))
         cfg.chmod(0o600)
-        senv = {**env, 'GIT_TERMINAL_PROMPT': '0'}
+        senv = {**env, 'GRASP_REDIS_URL': postgres.server_redis, 'GIT_TERMINAL_PROMPT': '0'}
         self.launch([str(Path(self.args.server).resolve()), str(cfg)], senv, 'server')
         self.wait(lambda: self.req('/api/health').get('ready'), 'server', 90)
         code = subprocess.check_output([str(Path(self.args.server).resolve()), 'setup-code', str(cfg)], cwd=ROOT, env=senv, text=True).strip()

@@ -260,3 +260,72 @@ func TestDeviceExpiryDuringProviderPoll(t *testing.T) {
 		t.Fatalf("poll: %v, start: %v", pollErr, err)
 	}
 }
+
+func TestDeviceRecoverStagedGitHubLogin(t *testing.T) {
+	for _, committed := range []bool{false, true} {
+		ctx := t.Context()
+		svc, creds, gh, clock := newDeviceFlowFixture(t, "cid")
+		start, err := svc.Start(ctx, "alice", "example", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock.add(5 * time.Second)
+		sess, err := creds.claimDevice(ctx, "alice", githubDevice, start.SessionID, clock.now(), ErrGitHubDeviceSessionNotFound)
+		if err != nil || !sess.claimed {
+			t.Fatal("claim", err)
+		}
+		result := deviceAuthorization{Token: "synthetic", Login: "octo", Scopes: []string{"repo"}}
+		if err := creds.stageDevice(ctx, &sess, clock.now, result); err != nil {
+			t.Fatal(err)
+		}
+		if committed {
+			out := svc.save(ctx, &sess.request, result.Token, result.Login, result.Scopes)
+			if out.Status != GitHubDeviceAuthorized {
+				t.Fatal(out.Status)
+			}
+			if _, err := creds.Update(out.Credential.ID, CredentialInput{Name: "renamed"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Simulate a crash on either side of the SQL commit, before cleanup.
+		clock.add(deviceLease + time.Second)
+		peer := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
+		peer.SetClock(clock.now)
+		peer.SetBaseURLs(gh.server.URL, gh.server.URL)
+		out, err := peer.Poll(ctx, "alice", start.SessionID)
+		if err != nil || out.Status != GitHubDeviceAuthorized || out.Credential.ID != sess.request.Result.NewID {
+			t.Fatal("resume", out.Status, err)
+		}
+		if _, polls := gh.calls(); polls != 0 {
+			t.Fatal("exchanged a consumed code")
+		}
+		if rows, err := creds.List(); err != nil || len(rows) != 1 {
+			t.Fatal("expected one credential", len(rows), err)
+		}
+	}
+}
+
+func TestDeviceReloginCannotOverwriteNewerSecret(t *testing.T) {
+	ctx := t.Context()
+	svc, creds, gh, clock := newDeviceFlowFixture(t, "cid")
+	old, err := creds.Create(CredentialInput{Purpose: "git", Provider: "github", Name: "team", Value: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := svc.Start(ctx, "alice", "", old.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := creds.Update(old.ID, CredentialInput{Value: "newer"}); err != nil {
+		t.Fatal(err)
+	}
+	gh.setToken(successToken)
+	clock.add(5 * time.Second)
+	out, err := svc.Poll(ctx, "alice", start.SessionID)
+	if err != nil || out.Error != DeviceLoginCredentialUnavailable {
+		t.Fatal(out.Status, err)
+	}
+	if current, ok := creds.ResolveGitValue(old.ID); !ok || current.Secret != "newer" {
+		t.Fatal("overwrote newer secret")
+	}
+}

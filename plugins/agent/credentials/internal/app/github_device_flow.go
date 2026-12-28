@@ -91,12 +91,14 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 	}
 	credentialID = strings.TrimSpace(credentialID)
 	name = strings.TrimSpace(name)
+	var revision uint64
 	if credentialID != "" {
 		target, err := s.reloginTarget(ctx, credentialID)
 		if err != nil {
 			return GitHubDeviceStart{}, err
 		}
 		name = target.Name
+		revision = target.SecretRevision
 	} else {
 		if name == "" {
 			return GitHubDeviceStart{}, ErrCredentialName
@@ -132,7 +134,7 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 		ttl = githubDeviceDefaultTTL
 	}
 	now := s.now()
-	req := deviceRequest{ID: "ghd-" + uuid.NewString(), Owner: owner, Provider: githubDevice, Name: name, CredentialID: credentialID, DeviceCode: resp.DeviceCode}
+	req := deviceRequest{ID: "ghd-" + uuid.NewString(), Owner: owner, Provider: githubDevice, Name: name, CredentialID: credentialID, Revision: revision, DeviceCode: resp.DeviceCode}
 	if err := s.creds.startDevice(ctx, req, now, ttl, interval, githubDeviceMaxPerOwner); err != nil {
 		return GitHubDeviceStart{}, err
 	}
@@ -159,7 +161,12 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 		}
 		return pending(), nil
 	}
-	tok, err := s.requestToken(ctx, s.currentClientID(), sess.request.DeviceCode)
+	if result := sess.request.Result; result != nil {
+		return s.commitAuthorization(ctx, sess, *result)
+	}
+	pctx, cancelPoll := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	tok, err := s.requestToken(pctx, s.currentClientID(), sess.request.DeviceCode)
+	cancelPoll()
 	var apiErr *GitHubAPIError
 	retry := false
 	if err != nil {
@@ -185,8 +192,9 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 		if scopes == nil {
 			scopes = splitScopes(tok.Scope)
 		}
+		return s.commitAuthorization(ctx, sess, deviceAuthorization{Token: tok.AccessToken, Login: login, Scopes: scopes})
 	}
-	// Finish an authorized exchange even if the browser disconnected.
+	// Release the lease even if the browser disconnected.
 	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelSave()
 	if finishErr := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); finishErr != nil {
@@ -204,10 +212,27 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 		}
 		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginError(apiErr.Code)}, nil
 	}
-	if tok.AccessToken == "" {
-		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginInvalidResponse}, nil
+	return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginInvalidResponse}, nil
+}
+
+func (s *GitHubDeviceFlowService) commitAuthorization(ctx context.Context, sess deviceSession, result deviceAuthorization) (GitHubDevicePoll, error) {
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := s.creds.stageDevice(saveCtx, &sess, s.now, result); err != nil {
+		return GitHubDevicePoll{}, err
 	}
-	return s.save(saveCtx, &sess.request, tok.AccessToken, login, scopes), nil
+	out := s.save(saveCtx, &sess.request, result.Token, result.Login, result.Scopes)
+	retry := out.Error == DeviceLoginSaveFailed
+	if err := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); err != nil {
+		if out.Credential == nil {
+			return GitHubDevicePoll{}, err
+		}
+		log.Warn().Err(err).Msg("device login saved but Redis cleanup failed")
+	}
+	if retry {
+		return GitHubDevicePoll{Status: GitHubDevicePending, Interval: int(sess.Interval / time.Second), ExpiresIn: sess.remaining(s.now())}, nil
+	}
+	return out, nil
 }
 
 // Cancel drops only the owner's matching session, including an in-flight poll.
@@ -249,10 +274,10 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *deviceRequest,
 	updated := sess.CredentialID != ""
 	if updated {
 		if _, err = s.reloginTarget(ctx, sess.CredentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.CredentialID, CredentialInput{Purpose: envauth.CredentialPurposeGit, Value: token}, metadata)
+			view, err = s.creds.updateDevice(ctx, sess, CredentialInput{Purpose: envauth.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {
-		view, err = s.creds.create(ctx, CredentialInput{
+		view, err = s.creds.createDevice(ctx, sess, CredentialInput{
 			Purpose: envauth.CredentialPurposeGit, Type: envauth.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
 			EnvKey: envauth.EnvGitHubToken, Name: sess.Name, Value: token,
 		}, metadata)
