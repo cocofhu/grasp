@@ -331,7 +331,7 @@ watch(
   [() => props.sessionId, () => session.value?.id, status],
   ([id, loadedId, currentStatus], _, onCleanup) => {
     if (resources.value?.sessionId !== id) resources.value = undefined
-    if (!id || loadedId !== id || props.embedded) return
+    if (!id || loadedId !== id || props.embedded || props.side) return
     const controller = new AbortController()
     let loading = false
     async function refresh() {
@@ -615,10 +615,10 @@ const featurePlugins = getFeatures()
       v-else-if="session"
       :scope-key="`conversation:${props.sessionId}`"
       :session-id="props.sessionId"
-      :session-name="side ? session.agentName : title"
+      :session-name="title"
       :artifacts="resources?.artifacts"
       :toolbar="toolbar"
-      :chat-only="!!embedded || historyOnly"
+      :chat-only="!!embedded || historyOnly || side"
       :nested="side"
       :side-chat="!!sides.active.value"
       @leave-side="sides.home"
@@ -627,7 +627,7 @@ const featurePlugins = getFeatures()
       :panel-memory-key="`conversation:${props.sessionId}`"
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="session.avatar" #session-icon>
+      <template v-if="session.avatar && !side" #session-icon>
         <SessionAvatarIcon v-if="embedded || historyOnly" :avatar="session.avatar" :size="22" />
         <button
           v-else type="button" data-testid="edit-session-avatar"
@@ -638,16 +638,16 @@ const featurePlugins = getFeatures()
           <SessionAvatarIcon :avatar="session.avatar" :size="23" />
         </button>
       </template>
-      <template v-if="!embedded" #actions>
-        <SideChatCard v-if="!side" :chats="sides" />
+      <template v-if="!embedded && !side" #actions>
+        <SideChatCard :chats="sides" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>
       </template>
-      <template #side-chat="{ compact, expanded, expand }">
-        <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer">
+      <template #side-chat="{ compact, expanded, expand, openLink }">
+        <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer" @click="openLink">
           <SideChatTabs :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
           <SideChatDraft
             v-if="sides.active.value === draftTab"

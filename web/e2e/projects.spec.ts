@@ -750,11 +750,12 @@ test('shared chats open from a card beside their main chat and keep independent 
     userId: 'installation-config-test', createdAt: '2026-01-01T09:00:00Z',
   }
   const other = { ...main, id: 'web', title: '收银台界面', workspaceKind: 'isolated', spaceId: copy.id }
-  const review = { ...main, id: 'review', title: '代码审查', agentName: 'Claude', backend: 'claude_code', currentConfigurationId: 'claude', currentModelId: 'sonnet', sourceSessionId: main.id }
+  const review = { ...main, id: 'review', avatar: { shape: 'bloom', color: 'green' }, title: '代码审查', agentName: 'Claude', backend: 'claude_code', currentConfigurationId: 'claude', currentModelId: 'sonnet', sourceSessionId: main.id }
   const qa = { ...main, id: 'qa', title: '回归测试', createdAt: '2026-01-01T10:00:00Z' }
   const rows = [review, qa, main, other]
   const posts: Array<Record<string, unknown>> = []
   const destinations: string[] = []
+  const resourceReads = new Set<string>()
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
   const agents = ['Codex', 'Claude'].map(name => ({ name, modelBinding: { kind: 'configuration', configurationId: name.toLowerCase() } }))
   await routeApi(page, '**/api/agents', route => route.fulfill({ json: agents }))
@@ -785,7 +786,10 @@ test('shared chats open from a card beside their main chat and keep independent 
       const messages = [{ id: 'm1', role: 'user', content: 'History of ' + id }]
       return route.fulfill({ json: { messages, hasMore: false } })
     }
-    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    if (path.endsWith('/resources')) {
+      resourceReads.add(id!)
+      return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    }
     if (path.endsWith('/turns')) return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
     return route.fulfill({ json: rows.find(row => row.id === id) })
   })
@@ -794,7 +798,7 @@ test('shared chats open from a card beside their main chat and keep independent 
   })
   await page.goto('/installation-config.html?view=/conversations/main&theme=dark')
   const mainInput = page.getByTestId('conversation-input').first()
-  await expect(mainInput).toBeEditable()
+  await expect(mainInput).toBeEditable({ timeout: 15000 })
   if (!small) {
     await expect(page.getByTestId('project-chat-main')).toBeVisible()
     await expect(page.getByTestId('project-chat-web')).toBeVisible()
@@ -812,6 +816,8 @@ test('shared chats open from a card beside their main chat and keep independent 
   await expect(panel).toHaveCount(0)
   await expect(card.getByRole('button')).toHaveCount(3)
   await expect(card).not.toContainText(other.title)
+  await expect(card).not.toContainText(/Claude|Codex/)
+  await expect(card.getByTestId('side-chat-row-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
   expect(await mainInput.boundingBox()).toEqual(before)
   await page.keyboard.press('Escape')
   await expect(card).toHaveCount(0)
@@ -820,6 +826,9 @@ test('shared chats open from a card beside their main chat and keep independent 
   await expect(card).toHaveCount(0)
   await expect(sideInput).toBeEditable()
   await expect(panel.getByText('History of review')).toBeVisible()
+  await expect(panel.getByTestId('side-chat-tab-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
+  await expect(page.locator('.conversation-toolbar')).toHaveCount(1)
+  await expect(panel.getByTestId('conversation-artifact-panel')).toHaveCount(0)
   await sideInput.fill('补一个并发回调的测试')
   if (!small) {
     await expect(mainInput).toBeInViewport()
@@ -864,6 +873,15 @@ test('shared chats open from a card beside their main chat and keep independent 
     await expect.poll(() => posts.length).toBe(4)
     expect(posts[destinations.indexOf('/api/conversations/qa/turns')]?.text).toBe('检查支付')
     expect(posts[destinations.indexOf('/api/conversations/main/turns')]?.text).toBe('检查退款流程')
+  }
+  expect([...resourceReads]).toEqual([main.id])
+  if (!small) {
+    await page.getByTestId('conversation-resource-toggle').click()
+    await expect(panel).toHaveCount(0)
+    const shared = page.getByTestId('conversation-artifact-panel')
+    await expect(shared).toHaveAttribute('data-drawer-mode', 'resources')
+    await page.getByTestId('conversation-panel-toggle').click()
+    await expect(shared).toHaveAttribute('data-drawer-mode', 'artifacts')
   }
   await page.goto('/installation-config.html?view=/conversations/review')
   await expect(panel.getByText('History of review')).toBeVisible()

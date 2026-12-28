@@ -149,7 +149,7 @@ async function onSidebarClick(e: MouseEvent) {
         <slot name="sidebar" />
       </div>
       <template #side-chat="layout">
-        <slot name="side-chat" v-bind="layout" />
+        <slot name="side-chat" v-bind="layout" :open-link="onSidebarClick" />
       </template>
       <template #panel>
         <section v-if="!chatOnly" class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="review-shell-stage">

@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
 import type { SideChats } from '../../lib/conversation/useSideChats'
 
@@ -38,9 +39,9 @@ const { t } = useI18n()
         </button>
         <button v-for="row in rows" :key="row.id" type="button" :data-testid="'side-chat-row-' + row.id"
           data-picker-opt :aria-pressed="active === row.id" @click="close(); open(row.id)">
-          <Icon name="chat" :size="16" class="shrink-0" />
-          <span class="flex-1 truncate" :title="row.title">{{ row.title || row.agentName }}</span>
-          <span v-if="row.title && row.title !== row.agentName" class="max-w-[34%] truncate text-xs text-txt3">{{ row.agentName }}</span>
+          <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" :size="18" />
+          <Icon v-else name="chat" :size="16" class="shrink-0" />
+          <span class="flex-1 truncate" :title="row.title">{{ row.title || t('pages.conversation.untitled') }}</span>
           <span v-if="unread.has(row.id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
           <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
         </button>

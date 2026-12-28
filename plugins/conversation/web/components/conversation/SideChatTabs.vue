@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
+import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
 import { draftTab, type SideChats } from '../../lib/conversation/useSideChats'
 
@@ -10,10 +11,11 @@ const emit = defineEmits<{ expand: [] }>()
 const { tabs, byId, active, pending, unread, open, close, home, creatable } = props.chats
 const { t } = useI18n()
 const bar = ref<HTMLElement>()
-function label(id: string) {
+const items = computed(() => tabs.value.map(id => {
   const row = byId.value.get(id)
-  return row ? row.title || row.agentName : t('pages.conversation.sideChat.draftTitle')
-}
+  const label = row ? row.title || t('pages.conversation.untitled') : t('pages.conversation.sideChat.draftTitle')
+  return { id, row, label }
+}))
 watch(active, async () => {
   await nextTick()
   bar.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -26,15 +28,20 @@ watch(active, async () => {
       <Icon name="arrow-left" :size="16" />
     </button>
     <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-      <div v-for="id in tabs" :key="id" class="flex max-w-[180px] shrink-0 items-center rounded-lg pr-0.5" :class="active === id ? 'bg-elevated text-txt' : 'hover:bg-elevated/60'">
-        <button type="button" :aria-pressed="active === id" :data-testid="'side-chat-tab-' + id" :title="label(id)"
+      <div v-for="{ id, row, label } in items" :key="id" class="flex max-w-[180px] shrink-0 items-center rounded-lg pr-0.5" :class="active === id ? 'bg-elevated text-txt' : 'hover:bg-elevated/60'">
+        <button type="button" :aria-pressed="active === id" :data-testid="'side-chat-tab-' + id" :title="label"
           class="flex min-w-0 items-center gap-2 rounded-lg py-2 pl-2.5 pr-1" @click="open(id)">
-          <span v-if="unread.has(id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
-          <ConversationStatusDot v-else-if="byId.get(id)" :status="byId.get(id)!.status" :busy="byId.get(id)!.busy" />
-          <Icon v-else name="chat" :size="13" />
-          <span class="truncate">{{ label(id) }}</span>
+          <span class="relative inline-flex shrink-0">
+            <SessionAvatarIcon v-if="row?.avatar" :avatar="row.avatar" :size="17" />
+            <Icon v-else name="chat" :size="14" />
+            <span v-if="row" class="tab-status">
+              <span v-if="unread.has(id)" role="status" class="size-2 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
+              <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
+            </span>
+          </span>
+          <span class="truncate">{{ label }}</span>
         </button>
-        <button type="button" class="tab-action !size-6" :disabled="id === draftTab && pending" :aria-label="t('pages.conversation.sideChat.closeTab', { title: label(id) })" :data-testid="'side-chat-close-' + id" @click="close(id)">
+        <button type="button" class="tab-action !size-6" :disabled="id === draftTab && pending" :aria-label="t('pages.conversation.sideChat.closeTab', { title: label })" :data-testid="'side-chat-close-' + id" @click="close(id)">
           <Icon name="close" :size="12" />
         </button>
       </div>
@@ -49,6 +56,7 @@ watch(active, async () => {
 </template>
 
 <style scoped>
+.tab-status { display: flex; position: absolute; bottom: -2px; right: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(var(--c-bg)); transform: scale(.85); }
 .tab-action { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 7px; }
 .tab-action:hover:not(:disabled) { background: rgb(var(--c-txt) / .07); color: rgb(var(--c-txt)); }
 </style>
