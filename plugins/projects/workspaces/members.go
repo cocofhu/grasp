@@ -42,46 +42,7 @@ func (s *Service) Members(ctx context.Context, actor, id string) (membership.Ros
 
 func (s *Service) ChangeMember(ctx context.Context, actor, id, _ string, in membership.Change) (map[string]bool, error) {
 	_, err := s.store.Roster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
-		if err := s.activeRoster(tx, r); err != nil {
-			return nil, err
-		}
-		if in.Revision != r.Revision {
-			return nil, conflict("membership changed")
-		}
-		target := strings.TrimSpace(in.Username)
-		if target == "" || target != in.Username || len(target) > 191 || in.Remove != (in.Role == membership.NoGrant) {
-			return nil, invalid("invalid project member")
-		}
-		var old membership.Role
-		for _, m := range r.Members {
-			if m.Username == target {
-				old = m.Role
-			}
-		}
-		if old == membership.Owner || in.Role == membership.Owner || actor == target && !in.Remove {
-			return nil, gorm.ErrRecordNotFound
-		}
-		if actor != target && r.Role != membership.Owner && (r.Role != membership.Admin || old == membership.Admin || in.Role == membership.Admin) {
-			return nil, gorm.ErrRecordNotFound
-		}
-		if !in.Remove {
-			if in.Role != membership.Admin && in.Role != membership.Developer && in.Role != membership.Viewer {
-				return nil, invalid("invalid project role")
-			}
-			if s.activeAccount(tx, target) != nil {
-				return nil, invalid("account unavailable")
-			}
-		}
-		if old == in.Role {
-			return nil, conflict("membership already current")
-		}
-		if s.auditMember == nil {
-			return nil, conflict("audit unavailable")
-		}
-		if err := s.auditMember(tx, actor, id, target, string(in.Role)); err != nil {
-			return nil, err
-		}
-		return &in, nil
+		return s.grantChange(tx, actor, id, r, in)
 	})
 	if err != nil {
 		return nil, lookupError(err)
@@ -114,4 +75,48 @@ func (s *Service) SharedProjects(ctx context.Context, actor string) ([]api.Proje
 		}
 	}
 	return list, nil
+}
+
+func (s *Service) grantChange(tx context.Context, actor, id string, r membership.Roster, in membership.Change) (*membership.Change, error) {
+	if err := s.activeRoster(tx, r); err != nil {
+		return nil, err
+	}
+	if in.Revision != r.Revision {
+		return nil, conflict("membership changed")
+	}
+	target := strings.TrimSpace(in.Username)
+	if target == "" || target != in.Username || len(target) > 191 || in.Remove != (in.Role == membership.NoGrant) {
+		return nil, invalid("invalid project member")
+	}
+	var old membership.Role
+	for _, m := range r.Members {
+		if m.Username == target {
+			old = m.Role
+		}
+	}
+	if old == membership.Owner || in.Role == membership.Owner || actor == target && !in.Remove {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if actor != target && r.Role != membership.Owner && (r.Role != membership.Admin || old == membership.Admin || in.Role == membership.Admin) {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if !in.Remove {
+		if in.Role != membership.Admin && in.Role != membership.Developer && in.Role != membership.Viewer {
+			return nil, invalid("invalid project role")
+		}
+		if s.activeAccount(tx, target) != nil {
+			return nil, invalid("account unavailable")
+		}
+	}
+	if old == in.Role {
+		return nil, conflict("membership already current")
+	}
+	if s.auditMember == nil {
+		return nil, conflict("audit unavailable")
+	}
+	if err := s.auditMember(tx, actor, id, target, string(in.Role)); err != nil {
+		return nil, err
+	}
+	return &in, nil
+
 }
