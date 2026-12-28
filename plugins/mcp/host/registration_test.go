@@ -18,7 +18,7 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 	files := &testFileTools{}
 	h := newFileHost(&memStore{}, files)
 	defer h.Stop()
-	caps := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "read_artifact", "send_artifact"}}
+	caps := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "get_artifact", "send_artifact"}}
 	if err := h.BindPlatform(func(ctx context.Context, id, token string) (context.Context, *grantsapi.AgentCapabilities, error) {
 		if id != "current" || token != "bound-turn" {
 			return ctx, nil, ErrUnauthorized
@@ -50,7 +50,7 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 	check(request(name), "current", "bound-turn", false, 400, "")
 	check(request(name), "sibling", "bound-turn", true, 401, "")
 	check(request(name), "current", "revoked", true, 401, "")
-	check(request("read_artifact"), "current", "bound-turn", true, 200, "")
+	check(request("get_artifact"), "current", "bound-turn", true, 200, "")
 	for _, breakHeader := range []func(*http.Request){
 		func(r *http.Request) { r.Header.Add("X-Grasp-Artifact", "extra") },
 		func(r *http.Request) { r.Header.Set("X-Grasp-Artifact", "!") },

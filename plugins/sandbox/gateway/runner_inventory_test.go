@@ -142,16 +142,16 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 
 func checkInventoryRetirement(t *testing.T, ctx context.Context, g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool, id string, count func() int) {
 	t.Helper()
-	if _, err := g.List(ctx); err != nil || count() != 2 {
-		t.Fatal("disconnect lost adapters", err)
+	if _, err := g.List(ctx); err != nil || count() != 1 {
+		t.Fatal("disconnect lost the session adapter", err)
 	}
 	current.Store(nil)
-	if _, err := g.List(ctx, "label:other"); err != nil || count() != 2 {
-		t.Fatal("filtered list lost adapters", err)
+	if _, err := g.List(ctx, "label:other"); err != nil || count() != 1 {
+		t.Fatal("filtered list lost the session adapter", err)
 	}
 	malformed.Store(true)
-	if _, err := g.List(ctx); err == nil || count() != 2 {
-		t.Fatal("missing list lost adapters", err)
+	if _, err := g.List(ctx); err == nil || count() != 1 {
+		t.Fatal("missing list lost the session adapter", err)
 	}
 	malformed.Store(false)
 	if _, err := g.Get(ctx, id); err == nil {

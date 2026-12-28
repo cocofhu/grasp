@@ -324,9 +324,10 @@
         "task": "Subtask",
         "grasp": {
           "register_artifact": "Register artifact",
-          "read_artifact": "Read artifact",
+          "get_artifact": "Get artifact",
           "list_artifacts": "List artifacts",
           "send_artifact": "Send artifacts",
+          "share_artifact": "Share artifact",
           "pin_artifact": "Pin artifact",
           "set_preview": "Register preview",
           "ask_question": "Ask you",

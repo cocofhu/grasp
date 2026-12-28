@@ -40,11 +40,11 @@ The editor dialer captures the authorized launch. Login, HTTP and WebSocket requ
 
 Command execution uses SSH by default. An optional executor handles rendered commands and streams for a single manager or a standalone sandbox. Interactive SSH authentication stays on the SSH connection and never passes credentials to the executor.
 
-[Desktop streams](desktop.go) use the observed pool-qualified ID and launch for both the display startup script and each connection to the fixed Desktop service. The browser plugin selects the RFB or PCM path. Only CDP still uses a browser adapter.
+[Desktop streams](desktop.go) use the observed pool-qualified ID and launch for the display startup script and each connection to the fixed Desktop and Browser services. The browser plugin selects the RFB or PCM path and handles CDP discovery and upgrade. Only Session retains a local listener.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
-[Activity probes](idle_activity.go) distinguish model turns and queued requests from background jobs. A failed or unrecognized reply leaves activity unknown. Older runtimes only report busy or idle, so a busy reply still counts as model activity.
+[Activity probes](idle_activity.go) use the bound Runner stream through the pool Gateway. A Worker reports running or queued prompts, pending permissions, session writes and unacknowledged replies as Chat work. A separate interaction signal covers built-in terminals and unexpired desktop input control. Transport heartbeats and idle subscribers produce neither signal. A native snapshot can preserve a detached job. File release requires that job to finish. A failed or unrecognized reply leaves activity unknown and blocks release.
 
 ## Allowed dependencies
 

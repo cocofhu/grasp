@@ -70,7 +70,8 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	if isRunner(ctx) && req.Method != rpcMethodToolsCall && req.Method != rpcMethodToolsList {
 		return 400, nil
 	}
-	if _, binary := ctx.Value(uploadKey{}).(upload); binary && (req.Method != rpcMethodToolsCall || len(req.ID) == 0 || string(req.ID) == jsonLiteralNull) {
+	_, binary := ctx.Value(uploadKey{}).(upload)
+	if (binary || ctx.Value(downloadKey{}) != nil) && (req.Method != rpcMethodToolsCall || len(req.ID) == 0 || string(req.ID) == jsonLiteralNull) {
 		return 400, nil
 	}
 	// Notifications (no id) get no JSON-RPC response.
@@ -174,6 +175,8 @@ func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
 	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
+	case string(toolNameGetArtifact):
+		return map[string]any{"artifact_id": whitelistArg(args, "artifact_id"), "ref": whitelistArg(args, "ref")}
 	case string(toolNameRegisterArtifact), string(toolNameSendArtifact):
 		return map[string]any{"name": whitelistArg(args, "name")}
 	default:

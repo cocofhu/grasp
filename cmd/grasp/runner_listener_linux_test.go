@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
 	"testing"
@@ -117,7 +119,7 @@ func TestRunnerTurnIsolation(t *testing.T) {
 func TestRunnerPinnedReference(t *testing.T) {
 	plugintest.Requires(t, "reference/artifact")
 	core, project, n, starts := runnerTurnFixture(t)
-	ids := seedPlatformChats(t, core, project, []string{"read_reference", "list_artifacts"}, "source", "destination")
+	ids := seedPlatformChats(t, core, project, []string{"read_reference", "list_artifacts", "get_artifact"}, "source", "destination")
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	file, err := store.SaveFile(t.Context(), ids[0], "note.txt", strings.NewReader("pinned"))
 	if err != nil {
@@ -153,8 +155,50 @@ func TestRunnerPinnedReference(t *testing.T) {
 	if n.request(t, "GET", ref, item.token, "", 200) != "pinned" {
 		t.Fatal("download did not use the attached revision")
 	}
+	checkPinnedRetrieval(t, n, item, path, rows[0].References[0].ID, file)
 	list := n.request(t, "POST", path, item.token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_artifacts","arguments":{}}}`, 200)
 	if !strings.Contains(list, `"isError":false`) || strings.Contains(list, "note.txt") {
 		t.Fatal("unexpected artifact catalog for the destination")
 	}
+
+	// A direct share can expose the same revision in the catalog, but
+	// withdrawing it must leave only the original reference readable.
+	pin := attachments.FileRef{ID: file.ID, Revision: 1}
+	if err := store.SetShare(t.Context(), "alice", ids[0], ids[1], pin, false); err != nil {
+		t.Fatal(err)
+	}
+	shared := runnerArtifactCatalog(t, n, path, item.token)
+	if len(shared) != 1 || shared[0].ID != file.ID || shared[0].Revision != 1 || !shared[0].Shared || !shared[0].Referenced {
+		t.Fatalf("expected one shared, pinned revision, got %+v", shared)
+	}
+	if err := store.SetShare(t.Context(), "alice", ids[0], ids[1], pin, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(runnerArtifactCatalog(t, n, path, item.token)) != 0 || n.request(t, "GET", ref, item.token, "", 200) != "pinned" {
+		t.Fatal("withdrawal must remove the catalog entry and preserve the pinned reference")
+	}
+	checkPinnedRetrieval(t, n, item, path, rows[0].References[0].ID, file)
+	noShare := fmt.Sprintf(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":%q,"revision":1}}}`, file.ID)
+	if out := n.request(t, "POST", path, item.token, noShare, 200); !strings.Contains(out, `"isError":true`) || strings.Contains(out, file.SHA256) {
+		t.Fatal("direct access survived without a share")
+	}
+}
+
+func runnerArtifactCatalog(t *testing.T, n *nodeProcess, path, token string) []attachments.Info {
+	t.Helper()
+	raw := n.request(t, "POST", path, token, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_artifacts","arguments":{}}}`, 200)
+	var response struct {
+		Result struct {
+			IsError bool
+			Content []struct{ Text string }
+		}
+	}
+	if err := json.Unmarshal([]byte(raw), &response); err != nil || response.Result.IsError || len(response.Result.Content) != 1 {
+		t.Fatal("missing Runner artifact list")
+	}
+	var items []attachments.Info
+	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &items); err != nil || items == nil {
+		t.Fatal("expected a JSON array of artifact revisions")
+	}
+	return items
 }

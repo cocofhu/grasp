@@ -20,13 +20,13 @@ func (h *handlers) SandboxVNC(c *gin.Context) {
 	if row == nil {
 		return
 	}
-	ip, code, msg := h.resolveDesktopSandbox(c.Request.Context(), row.Name)
+	_, code, msg := h.resolveDesktopSandbox(c.Request.Context(), row.Name)
 	if code != 0 {
 		c.String(code, msg)
 		return
 	}
 	viewer := browser.Viewer{SandboxID: row.ID, Name: row.Name, User: user}
-	h.serveDesktopVNC(c, desktop, viewer, ip, h.desktopClipboardOptions(c.Request.Context(), row, user))
+	h.serveDesktopVNC(c, desktop, viewer, h.desktopClipboardOptions(c.Request.Context(), row, user))
 }
 
 func (h *handlers) desktopClipboardOptions(ctx context.Context, row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {

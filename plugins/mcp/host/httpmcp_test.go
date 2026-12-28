@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -30,7 +31,7 @@ func (m *memStore) Save(_ context.Context, sessionID, name, kind, content string
 	m.data[key] = content
 	m.kind[key] = kind
 	m.n++
-	return "art-test", nil
+	return key, nil
 }
 
 func (m *memStore) Get(_ context.Context, sessionID, name string) (string, bool) {
@@ -85,7 +86,7 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	if plugintest.Selected("artifact") {
-		h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "read_artifact"}})
+		h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "get_artifact"}})
 		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"register_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
 		if _, failed := toolText(t, wr); !failed {
 			t.Fatal("accepted inline bytes")
@@ -97,11 +98,11 @@ func TestMCPDispatcher(t *testing.T) {
 			t.Fatalf("artifact not stored, got %q", c)
 		}
 
-		// read_artifact returns content
-		rd := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"design.md"}}}`)
+		// The platform returns only pinned metadata. File bytes stay out of JSON.
+		rd := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"session-x|design.md","revision":1}}}`)
 		content := rd["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"]
-		if content != "hello" {
-			t.Fatalf("read_artifact got %v", content)
+		if text := content.(string); !strings.Contains(text, fmt.Sprintf("%x", sha256.Sum256([]byte("hello")))) || strings.Contains(text, "hello") {
+			t.Fatalf("get_artifact got %v", content)
 		}
 
 	}
@@ -150,6 +151,12 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 	return txt, isErr
 }
 
+func (*memStore) ShareArtifact(context.Context, string, string, string, attachments.FileRef, bool) error {
+	return attachments.ErrNotFound
+}
+func (*memStore) OpenSessionFile(context.Context, string, attachments.FileRef) (attachments.File, error) {
+	return attachments.File{}, attachments.ErrNotFound
+}
 func (*memStore) PinArtifact(context.Context, string, string, attachments.FileRef) error {
 	return attachments.ErrNotFound
 }
@@ -218,23 +225,34 @@ func TestReadAndWriteUseTheExactArtifactName(t *testing.T) {
 	store := &memStore{}
 	h := newToolHost(store)
 	token := grantScope(h, session)
-	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "read_artifact"}})
+	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "get_artifact"}})
 	for _, name := range []string{"report.html", " report.html", "report.html "} {
 		if _, err := store.Save(t.Context(), session, name, "html", name); err != nil {
 			t.Fatal(err)
 		}
-		if body, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": name}); bad || body != name {
+		var got struct{ Name string }
+		if body, bad := h.runTool(t.Context(), session, token, "get_artifact", map[string]any{"artifact_id": session + "|" + name, "revision": 1}); bad || json.Unmarshal([]byte(body), &got) != nil || got.Name != name {
 			t.Fatalf("read %q: %q", name, body)
 		}
 	}
-	if _, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": " report.html "}); !bad {
+	if _, bad := h.runTool(t.Context(), session, token, "get_artifact", map[string]any{"artifact_id": session + "| report.html ", "revision": 1}); !bad {
 		t.Error("missing exact match selected a different file")
 	}
 }
 
-func (m *memStore) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
-	content, found := m.Get(ctx, sessionID, name)
-	return attachments.Artifact{Content: content}, found, nil
+func (m *memStore) CanGetArtifact(_ context.Context, session string, ref attachments.FileRef, _ bool) error {
+	if _, ok := m.data[ref.ID]; !ok || !strings.HasPrefix(ref.ID, session+"|") || ref.Revision != 1 {
+		return attachments.ErrNotFound
+	}
+	return nil
+}
+func (m *memStore) DescribeFile(_ context.Context, ref attachments.FileRef) (attachments.Artifact, error) {
+	body := m.data[ref.ID]
+	_, name, _ := strings.Cut(ref.ID, "|")
+	return attachments.Artifact{ID: ref.ID, Revision: ref.Revision, Name: name, SizeBytes: len(body), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(body)))}, nil
+}
+func (*memStore) OpenFile(context.Context, attachments.FileRef) (attachments.File, error) {
+	return attachments.File{}, attachments.ErrNotFound
 }
 func (*memStore) ArtifactSession(context.Context, string) (string, bool, error) {
 	return "", false, nil

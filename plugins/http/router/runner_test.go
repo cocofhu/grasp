@@ -79,7 +79,7 @@ func TestRunnerRequiresTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.AddScopeSource(func(s string) (string, bool, bool) { return "local", true, s == "diagnostic" })
-	caps := &grants.AgentCapabilities{Tools: []string{"get_history", grants.ToolAskForm, grants.ToolAskQuestion, "read_artifact"}}
+	caps := &grants.AgentCapabilities{Tools: []string{"get_history", grants.ToolAskForm, grants.ToolAskQuestion, "get_artifact"}}
 	if err := host.BindPlatform(func(ctx context.Context, s, token string) (context.Context, *grants.AgentCapabilities, error) {
 		if s != id || token != "only-current" {
 			return ctx, nil, mcp.ErrUnauthorized
@@ -115,7 +115,7 @@ func TestRunnerRequiresTurn(t *testing.T) {
 	request(path, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, 400, auth)
 	list := request(path, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, 200, auth)
 	if !strings.Contains(list, "get_history") || strings.Contains(list, "ask_question") || strings.Contains(list, "ask_form") ||
-		strings.Contains(list, "read_artifact") != plugintest.Selected("artifact") {
+		strings.Contains(list, "get_artifact") != plugintest.Selected("artifact") {
 		t.Fatal("incorrect Runner discovery")
 	}
 	for _, tool := range []string{grants.ToolAskQuestion, grants.ToolAskForm} {

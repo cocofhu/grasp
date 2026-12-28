@@ -367,3 +367,65 @@
         content:
           application/json:
             schema: { $ref: '#/components/schemas/Error' }
+
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/download:
+  parameters: &sessionVersion
+    - $ref: '#/components/parameters/ArtifactID'
+    - { name: artifactId, in: path, required: true, schema: { type: string } }
+    - { name: rev, in: path, required: true, schema: { type: integer, minimum: 1 } }
+  get:
+    operationId: downloadSessionArtifact
+    tags: [artifact]
+    summary: Download an exact version readable by this conversation
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '503': { description: Artifact storage unavailable }
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares:
+  parameters: *sessionVersion
+  get:
+    operationId: artifactShareTargets
+    tags: [artifact]
+    summary: List recipients of this version's direct grants in the source conversation
+    security: [{ InstallationSession: [] }]
+    responses:
+      '200':
+        description: Target conversation IDs
+        content:
+          application/json:
+            schema: { type: array, items: { type: string } }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503': { description: Artifact storage unavailable }
+/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares/{target}:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - { name: artifactId, in: path, required: true, schema: { type: string } }
+    - { name: rev, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    - { name: target, in: path, required: true, schema: { type: string } }
+  put:
+    operationId: shareArtifactVersion
+    tags: [artifact]
+    summary: Grant one other conversation read access to this exact version
+    security: [{ InstallationSession: [] }]
+    responses: &shareResult
+      '204': { description: The requested direct grant state is in effect }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503': { description: Artifact storage unavailable }
+  delete:
+    operationId: revokeArtifactVersion
+    tags: [artifact]
+    summary: Remove this direct grant and retain independent references
+    security: [{ InstallationSession: [] }]
+    responses: *shareResult

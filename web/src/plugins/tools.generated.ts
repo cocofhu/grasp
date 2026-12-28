@@ -3,6 +3,6 @@
 export const TOOL_GROUPS = [
   { key: 'collaboration', tools: ["workspace_create", "agent_handoff", "list_handoff_targets", "set_preview", "pin_artifact"] },
   { key: 'conversation', tools: ["ask_question", "ask_form", "get_history", "read_reference"] },
-  { key: 'artifacts', tools: ["list_artifacts", "read_artifact", "register_artifact", "send_artifact"] },
+  { key: 'artifacts', tools: ["list_artifacts", "get_artifact", "share_artifact", "register_artifact", "send_artifact"] },
   { key: 'files', tools: [] },
 ] as const

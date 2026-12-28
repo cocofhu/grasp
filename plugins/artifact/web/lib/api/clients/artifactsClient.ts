@@ -29,7 +29,15 @@ type ListArtifactsParams = {
   q?: string
 }
 
+function sharesPath(session: string, id: string, revision: number) {
+  return `/conversations/${encodeURIComponent(session)}/artifacts/${encodeURIComponent(id)}/versions/${revision}/shares`
+}
+
 export const artifactsClient = {
+  artifactShares: (session: string, id: string, revision: number) =>
+    req<string[]>(sharesPath(session, id, revision)),
+  setArtifactShare: (session: string, id: string, revision: number, target: string, grant: boolean) =>
+    req<void>(`${sharesPath(session, id, revision)}/${encodeURIComponent(target)}`, { method: grant ? 'PUT' : 'DELETE' }),
   listArtifacts: (params: ListArtifactsParams) => {
     const qs = new URLSearchParams()
     if (params.sessionId) qs.set('sessionId', params.sessionId)

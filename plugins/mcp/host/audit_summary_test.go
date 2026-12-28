@@ -21,8 +21,8 @@ func TestFormatMCPAuditSummary_DoesNotLeakContentOrResult(t *testing.T) {
 	}
 
 	hugeJSON := `{"summary":"` + strings.Repeat("leak", 80) + `"}`
-	got = DescribeMCPAudit("read_artifact", map[string]any{"name": "research.json"}, hugeJSON, false).Text
-	if got != "read artifact research.json" {
+	got = DescribeMCPAudit("get_artifact", map[string]any{"artifact_id": "art-research"}, hugeJSON, false).Text
+	if got != "get artifact art-research" {
 		t.Fatalf("success must not mine resultText: %q", got)
 	}
 	if strings.Contains(got, "leak") {

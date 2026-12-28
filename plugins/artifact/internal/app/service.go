@@ -17,6 +17,7 @@ import (
 )
 
 type Permission interface {
+	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
 	RequireTool(context.Context, string, string, string) error
 }
 
@@ -158,7 +159,15 @@ func (s serviceAdapter) OpenFile(ctx context.Context, ref attachments.FileRef) (
 }
 
 func (s serviceAdapter) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
-	return s.store.List(ctx, sessionID)
+	rows, err := s.ReadableArtifacts(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]attachments.Info, 0, len(rows))
+	for _, a := range rows {
+		items = append(items, attachments.Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Size: a.SizeBytes, Shared: a.Shared, Referenced: a.Referenced})
+	}
+	return items, nil
 }
 
 func artifacts(rows []artifactschema.Artifact) []attachments.Artifact {

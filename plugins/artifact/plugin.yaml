@@ -10,7 +10,8 @@ extension: true
 tools:
   - {name: pin_artifact, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}
-  - {name: read_artifact, group: artifacts, preset: true}
+  - {name: get_artifact, group: artifacts, preset: true}
+  - {name: share_artifact, group: artifacts, preset: true}
   - {name: register_artifact, group: artifacts, preset: true}
   - {name: send_artifact, group: artifacts, preset: true}
 mount: true
@@ -26,6 +27,10 @@ routes:
   - HEAD /api/artifacts/:id/raw
   - GET /api/conversations/:id/artifacts
   - GET /api/conversations/:id/artifacts/pack
+  - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/download
+  - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares
+  - PUT /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target
+  - DELETE /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target
   - GET /embed-api/conversations/:sessionId/artifacts
   - GET /embed/sessions/:sessionId/artifacts
   - POST /_internal/doctor/artifact-sessions
@@ -34,5 +39,6 @@ schemas: [plugins/artifact]
 tables:
   - artifact_deliveries
   - artifact_registrations
+  - artifact_shares
   - artifact_versions
   - artifacts

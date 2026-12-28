@@ -79,7 +79,7 @@ func TestPlan_g2_liveContentCoversXvfb(t *testing.T) {
 
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	waitCDP(t, base)
-	engine, err := dialRod(t.Context(), base)
+	engine, err := dialRod(t.Context(), loopbackBrowser(strings.TrimPrefix(base, "http://")))
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}

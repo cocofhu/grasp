@@ -36,6 +36,12 @@ func attachmentOf(a artifactschema.Artifact) attachments.ArtifactAttachment {
 	return attachments.ArtifactAttachment{ArtifactID: a.ID, Revision: rev, Name: a.Name, Kind: a.Kind, MimeType: a.MimeType, SizeBytes: a.SizeBytes}
 }
 
+type creatorKey struct{}
+
+func fileTurn(ctx context.Context, turn attachments.Turn) context.Context {
+	return context.WithValue(attachments.WithTurn(ctx, turn.TurnID), creatorKey{}, turn.ChatID)
+}
+
 func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string) (attachments.Turn, error) {
 	if s.CurrentTurn == nil {
 		return attachments.Turn{}, errors.New("file delivery has no active conversation")

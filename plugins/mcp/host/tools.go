@@ -32,7 +32,16 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !p.platform && h.resolveScope(sessionID).check(token) != "" {
 		return ErrUnauthorized.Error(), true
 	}
-	return tool.Call(p.ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, Arguments: args, Body: file.body, Size: file.size})
+	call := toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, Arguments: args, Body: file.body, Size: file.size}
+	if name == string(toolNameGetArtifact) {
+		if _, ref := args["ref"]; ref && !p.caps.HasTool(string(toolNameReadReference)) {
+			return ErrUnauthorized.Error(), true
+		}
+		if stream, ok := ctx.Value(downloadKey{}).(*download); ok {
+			call.Download = stream.send
+		}
+	}
+	return tool.Call(p.ctx, call)
 }
 
 func asString(v any) string {

@@ -1,7 +1,8 @@
 {
-  "list_artifacts": "List artifacts in this conversation with their IDs, names, sizes and current revisions.",
-  "read_artifact": "Read a named artifact from this conversation.",
-  "read_artifact_name": "Product file name",
+  "list_artifacts": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
+  "get_artifact": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
+  "get_artifact_ref": "Artifact reference ID attached to this chat. Requires read_reference.",
+  "get_artifact_revision": "Exact positive revision number.",
   "send_artifact": "Attach a file to this conversation. Supply either a workspace path (optional name) or an existing artifact_id and revision. The message keeps that revision.",
   "artifact_id": "Artifact ID from list_artifacts or a previous write",
   "send_artifact_caption": "Optional caption",
@@ -12,5 +13,8 @@
   "register_artifact_path": "Path relative to this Chat workspace, or an absolute path inside it.",
   "register_artifact_name": "Optional file name. Defaults to the last path component.",
   "register_artifact_operation": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes.",
-  "send_artifact_operation": "Unique operation ID within this turn. Retry with the same ID and the same file or revision."
+  "send_artifact_operation": "Unique operation ID within this turn. Retry with the same ID and the same file or revision.",
+  "share_artifact": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
+  "share_target": "Stable ID of the receiving conversation",
+  "share_revoke": "Set true to withdraw only this version’s direct share. Explicit references remain valid."
 }

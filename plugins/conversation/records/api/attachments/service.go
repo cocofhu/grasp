@@ -8,19 +8,18 @@ import (
 
 // Reader reads live artifacts and historical revisions.
 type Reader interface {
-	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
 	BySession(ctx context.Context, id string) ([]Artifact, error)
 	GetByID(ctx context.Context, id string) (Artifact, bool, error)
 	ListVersions(ctx context.Context, artifactID string) ([]Version, error)
 	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool, error)
 }
 
-// Catalog lists artifacts across sessions and summarizes the catalog.
+// Catalog checks artifact access and lists artifacts across sessions.
 type Catalog interface {
+	Reader
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	Owned(ctx context.Context, id, userID string) (bool, error)
-	ArtifactSession(ctx context.Context, id string) (string, bool, error)
 }
 
 // Writer creates and removes artifacts and their revisions.
@@ -37,20 +36,43 @@ type Files interface {
 	OpenFile(ctx context.Context, ref FileRef) (File, error)
 }
 
-// Listing exposes the per-session metadata needed by the MCP store adapter.
+// Listing resolves local records, ownership and session listings.
 type Listing interface {
+	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
+	ArtifactSession(ctx context.Context, id string) (string, bool, error)
 	List(ctx context.Context, sessionID string) ([]Info, error)
+}
+
+// ToolActions binds artifact changes to a verified assistant turn.
+type ToolActions interface {
+	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
+	ShareArtifact(ctx context.Context, sessionID, token, target string, ref FileRef, revoke bool) error
+}
+
+// ShareManager manages a version's direct grants for its authenticated owner.
+type ShareManager interface {
+	SetShare(ctx context.Context, user, sessionID, target string, ref FileRef, revoke bool) error
+	ShareTargets(ctx context.Context, user, sessionID string, ref FileRef) ([]string, error)
+}
+
+// SessionReader checks local ownership, direct grants and explicit references.
+type SessionReader interface {
+	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef, byReference bool) error
+	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
+	ReadableArtifacts(ctx context.Context, sessionID string) ([]Artifact, error)
+	OpenSessionFile(ctx context.Context, sessionID string, ref FileRef) (File, error)
 }
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
-	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
-	Reader
 	Catalog
 	Writer
 	Files
 	Listing
+	ToolActions
+	ShareManager
+	SessionReader
 }
 
 // Registration carries the Runner's manifest and raw stream. Paths never cross

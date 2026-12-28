@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -161,25 +161,8 @@ func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, re
 }
 
 func artifactDownload(refID string) string {
-	// Read the session endpoint from the environment or the tool configuration.
-	return fmt.Sprintf(`python3 - <<'PY'
-import json, os, shutil, tempfile, urllib.request
-from pathlib import Path
-
-base = os.environ.get("GRASP_ARTIFACT_URL")
-token = os.environ.get("GRASP_ARTIFACT_TOKEN")
-if base and token:
-    headers = {"Authorization": "Bearer " + token}
-else:
-    config = Path(os.environ.get("CONFIG_ROOT") or "/root/.cursor") / "mcp.json"
-    server = json.loads(config.read_text())["mcpServers"]["grasp-tool"]
-    base, headers = server["url"], server["headers"]
-request = urllib.request.Request(base.rstrip("/") + %q, headers=headers)
-with urllib.request.urlopen(request, timeout=60) as response:
-    with tempfile.NamedTemporaryFile(prefix="grasp-reference-", delete=False) as file:
-        shutil.copyfileobj(response, file)
-        print(file.name)
-PY`, "/references/"+url.PathEscape(refID))
+	args, _ := json.Marshal(map[string]string{"ref": refID})
+	return "get_artifact(" + string(args) + ")"
 }
 
 //go:embed locales

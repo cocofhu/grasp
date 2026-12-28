@@ -10,6 +10,8 @@
 
 Server 按同一沙箱、实例和启动代次分别打开两条 Gateway Desktop 流，对接沙箱内的 `/` 和 `/audio`。画面按顺序转发，浏览器写入繁忙时跳过过期声音。关声或音频握手失败不影响画面。断开画面会取消声音握手并关闭两条流。客户端停止键鼠续期，只归还本次接管的控制。重连不会唤醒已停止的沙箱。
 
+CDP 控制跟随同一个查看会话。Server 用登录用户和沙箱记录核对归属，按记录中的资源池、实例和当前启动分别打开 Browser 流。就绪探针和 Rod 各自通过 `/json/version` 发现浏览器，升级只使用返回的 `/devtools/browser/<id>` 路径。沙箱内由 Runner 连接回环 CDP，Server 只为 Session 保留本地监听。取点和导航会重新检查归属、运行状态及启动绑定。切换 Gateway 后重新进入桌面，仍按原规则选用第一个普通页面。关闭查看窗口不会关闭 Chromium。
+
 在仓库根目录运行以下检查。构建脚本只复制 Git 跟踪的文件，输出目录需为新目录。
 
 ```bash
@@ -21,7 +23,7 @@ python3 scripts/build-profile.py without-desktop-browser --verify --output "$wor
 
 要在无桌面产品中检查浏览器页面，可为上面的无桌面构建增加 `--smoke`。它需要 Docker、PostgreSQL 16 镜像、Moto Server 和 Playwright Chromium。浏览器用例在删去桌面插件的源码目录运行，使用会话和应用响应夹具。服务端的聊天分发和应用代理由 Go 测试独立检查。
 
-在独立的空白 Chromium 实例上打开本机调试端口后，可在仓库根目录检查授权、真实 CDP 连接和停止。测试用本地 WebSocket 上游提供 RFB 标识和音频帧，将 `TEST_POSTGRES_DSN` 指向隔离的本地 PostgreSQL 测试库。双 Server 测试会共用同一临时 schema、登录态和测试 Gateway。
+在独立的空白 Chromium 实例上打开本机调试端口后，可在仓库根目录检查授权、真实 CDP 连接和停止。`TestDesktopBrowserControl` 在无外部浏览器时也会经过登录、真实资源池解析、Browser 流和 Rod，用受控 CDP 响应核对选页、断线重连与停止后拒绝导航。以下实测用本地 WebSocket 上游提供 RFB 标识和音频帧，将 `TEST_POSTGRES_DSN` 指向隔离的本地 PostgreSQL 测试库。双 Server 测试会共用同一临时 schema、登录态和测试 Gateway。
 
 ```bash
 PREVIEW_DESKTOP_CDP=127.0.0.1:9222 go test ./cmd/grasp -count=1 -run '^TestDesktop(ConnectionAndStop|AcrossServers|ReconnectAfterManualStop)$'

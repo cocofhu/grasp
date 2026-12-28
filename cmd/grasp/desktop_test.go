@@ -35,8 +35,6 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	plugintest.Requires(t, "desktop-browser")
 	fg := sandboxtest.New(t)
 	server := startDesktopTestServer(t, fg)
-	endpoints := map[string]string{"session": "127.0.0.1:34567", "cdp": "127.0.0.1:9222"}
-	fg.SetEndpoints(server.sandbox.Name, endpoints)
 
 	alice, bob := server.login(t, "alice"), server.login(t, "bob")
 	server.dial(t, "vnc", "", http.StatusUnauthorized)
@@ -45,11 +43,9 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 		server.dial(t, "audio", cookie, http.StatusNotFound)
 	}
 
-	// Without a CDP endpoint, the upgrade still checks project ownership
+	// Without an online Runner, the upgrade still checks project ownership
 	// before reporting that the sandbox has no display.
 	cdp := os.Getenv("PREVIEW_DESKTOP_CDP")
-	endpoints["cdp"] = cdp
-	fg.SetEndpoints(server.sandbox.Name, endpoints)
 	vnc := server.dial(t, "vnc", alice, http.StatusSwitchingProtocols)
 	if cdp != "" {
 		viewer := desktopReady(t, vnc)
@@ -82,12 +78,14 @@ func TestDesktopAcrossServers(t *testing.T) {
 	fg := sandboxtest.New(t)
 	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
 	t.Cleanup(upstream.Close)
-	a := desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
-	b := desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
+	name := sandboxtest.LocalID("desktop")
+	fg.RuntimeBinding = "current-launch"
+	fg.Seed(name)
+	a := desktopReplica(t, cfg, name, fg.DesktopClient(t, name, upstream.Listener.Addr().String(), cdp))
+	b := desktopReplica(t, cfg, name, fg.DesktopClient(t, name, upstream.Listener.Addr().String(), cdp))
 	if a.core == b.core || a.sandbox.ID != b.sandbox.ID {
 		t.Fatal("expected independent installations sharing one sandbox")
 	}
-	fg.SetEndpoints(a.sandbox.Name, map[string]string{"session": "127.0.0.1:34567", "cdp": cdp})
 	cookie := a.login(t, "alice")
 	old := "expired"
 	for i, server := range []*sandboxTestServer{a, b, a} {
@@ -120,7 +118,6 @@ func TestDesktopReconnectAfterManualStop(t *testing.T) {
 	var screen *websocket.Conn
 	var viewer string
 	if cdp := os.Getenv("PREVIEW_DESKTOP_CDP"); cdp != "" {
-		fg.SetEndpoints(server.sandbox.Name, map[string]string{"session": "127.0.0.1:34567", "cdp": cdp})
 		screen = server.dial(t, "vnc", alice, http.StatusSwitchingProtocols)
 		viewer = desktopReady(t, screen)
 	}
@@ -151,20 +148,28 @@ type sandboxTestServer struct {
 
 func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxTestServer {
 	t.Helper()
-	cfg := compiledServiceConfig(t)
-	if os.Getenv("TEST_POSTGRES_DSN") != "" {
-		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
-	}
-	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
-	t.Cleanup(upstream.Close)
-	return desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
+	return desktopWithBrowser(t, fg, os.Getenv("PREVIEW_DESKTOP_CDP"))
 }
 
-func desktopReplica(t *testing.T, fg *sandboxtest.FakeGateway, cfg *config.Config, addr string) *sandboxTestServer {
+func desktopWithBrowser(t *testing.T, fg *sandboxtest.FakeGateway, cdp string) *sandboxTestServer {
+	t.Helper()
+	name := sandboxtest.LocalID("desktop")
+	fg.Seed(name)
+	var client *gateway.GatewayClient
+	if cdp == "" {
+		client = fg.Client()
+	} else {
+		fg.RuntimeBinding = "current-launch"
+		upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
+		t.Cleanup(upstream.Close)
+		client = fg.DesktopClient(t, name, upstream.Listener.Addr().String(), cdp)
+	}
+	return desktopReplica(t, compiledIntegrationConfig(t), name, client)
+}
+
+func desktopReplica(t *testing.T, cfg *config.Config, name string, client *gateway.GatewayClient) *sandboxTestServer {
 	t.Helper()
 	core := openPreviewInstallation(t, cfg)
-	name := sandboxtest.LocalID("desktop")
-	client := fg.DesktopClient(name, addr)
 	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.InstallationID)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +194,6 @@ func desktopReplica(t *testing.T, fg *sandboxtest.FakeGateway, cfg *config.Confi
 	if err := core.Storage.DB.Where("name = ?", name).FirstOrCreate(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	fg.Seed(sb.Name)
 	return &sandboxTestServer{core: core, server: server, sandbox: sb}
 }
 

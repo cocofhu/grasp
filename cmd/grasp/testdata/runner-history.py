@@ -49,6 +49,80 @@ def read_pages():
     return latest
 
 
+def get_files():
+    exchange = Path(__file__).resolve().parent.parent / "exchange"
+    role, artifact = (exchange / os.environ["GRASP_CHAT_WORKER"]).read_text().split()
+    params = dict(name="get_artifact", arguments=dict(artifact_id=artifact, revision=2))
+    def call(name, args, idx):
+        rpc = dict(jsonrpc="2.0", id=idx, method="tools/call", params=dict(name=name, arguments=args))
+        print(json.dumps(rpc), file=client.stdin, flush=True)
+        reply = json.loads(client.stdout.readline())
+        assert reply["id"] == idx
+        return reply
+
+    def rejected(revision, idx):
+        reply = call("get_artifact", dict(artifact_id=artifact, revision=revision), idx)
+        assert reply["error"]["code"] == -32001 and "result" not in reply and "path" not in json.dumps(reply)
+
+    def catalog(idx):
+        reply = call("list_artifacts", {}, idx)
+        return json.loads(reply["result"]["content"][0]["text"])
+
+    def sync(signal, ready):
+        (exchange / signal).touch()
+        deadline = time.monotonic() + 30
+        while not (exchange / ready).exists():
+            assert time.monotonic() < deadline
+            time.sleep(0.025)
+
+    if role == "recipient":
+        rejected(2, 3)
+        assert not catalog(4)
+        sync("denied", "shared")
+        rows = catalog(5)
+        assert len(rows) == 1 and rows[0]["id"] == artifact and rows[0]["revision"] == 2
+        rejected(3, 6)
+    if role == "denied":
+        assert not catalog(7)
+    count = 8 if role == "owner" else 1
+    for i in range(count):
+        request = dict(jsonrpc="2.0", id=i+10, method="tools/call", params=params)
+        print(json.dumps(request), file=client.stdin, flush=True)
+    responses = [json.loads(client.stdout.readline()) for _ in range(count)]
+    assert sorted(r["id"] for r in responses) == list(range(10, 10+count))
+    if role == "denied":
+        assert responses[0]["error"]["code"] == -32001 and "result" not in responses[0]
+        return dict(content=[dict(type="text", text="access denied")])
+    paths = set()
+    for reply in responses:
+        result = reply["result"]
+        assert not result["isError"]
+        file = json.loads(result["content"][0]["text"])
+        assert file["artifactId"] == artifact and file["revision"] == 2
+        path = Path(file["path"])
+        assert path.is_absolute() and path.read_bytes() == b"fixed\x00bytes"
+        paths.add(path)
+    assert len(paths) == 1
+    path = paths.pop()
+    if role == "owner":
+        (exchange / "ownerpath").write_text(str(path))
+    if role == "recipient":
+        assert str(path) == (exchange / "ownerpath").read_text()
+        sync("warm", "next")
+        rejected(2, 20)  # Withdrawn between the first metadata check and the cache hit.
+        rejected(2, 21)
+        assert not catalog(22)
+        assert path.read_bytes() == b"fixed\x00bytes"
+        handle = (exchange / "handle").read_text()
+        if handle != "-":
+            reply = call("get_artifact", dict(ref=handle), 23)
+            pinned = json.loads(reply["result"]["content"][0]["text"])
+            assert pinned["revision"] == 2 and pinned["artifactId"] == artifact
+            assert Path(pinned["path"]) == path and path.read_bytes() == b"fixed\x00bytes"
+            rejected(2, 24)
+    return result
+
+
 root = Path(os.environ["CODEX_HOME"])
 config = (root / "mcp.json").read_text()
 spec = json.loads(config)["mcpServers"]["grasp-tool"]
@@ -63,9 +137,13 @@ for idx, method in enumerate(("initialize", "tools/list"), 1):
     response = json.loads(client.stdout.readline())
     assert response["id"] == idx
 names = [tool["name"] for tool in response["result"]["tools"]]
-assert names in (["get_history"], ["register_artifact"], ["send_artifact"])
-tool = names[0]
-if tool != "get_history":
+if "get_artifact" in names:
+    assert sorted(names) == ["get_artifact", "list_artifacts", "read_reference"]
+    tool = "get_artifact"
+else:
+    assert names in (["get_history"], ["register_artifact"], ["send_artifact"])
+    tool = names[0]
+if tool in ("register_artifact", "send_artifact"):
     from registration import register_files, send_artifact
 thread = "local-" + str(os.getpid())
 for line in sys.stdin:
@@ -87,6 +165,9 @@ for line in sys.stdin:
         elif tool == "send_artifact":
             result = send_artifact(client)
             answer = "delivery verified"
+        elif tool == "get_artifact":
+            result = get_files()
+            answer = "retrieval verified"
         else:
             result = register_files(client)
             answer = "artifacts verified"

@@ -15,6 +15,7 @@ import (
 
 type toolCatalog struct {
 	uploads  sync.Map
+	cache    *artifactCache
 	root     *os.Root
 	cwd      string
 	maxBytes int64
@@ -145,6 +146,9 @@ func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req 
 		}
 		if json.Unmarshal(req.Params, &call) != nil || !tools.names[call.Name] {
 			return nil
+		}
+		if call.Name == getArtifact {
+			return tools.get(ctx, turn, req)
 		}
 		if _, path := call.Arguments["path"]; call.Name == registerArtifact || call.Name == sendArtifact && path {
 			return tools.upload(ctx, turn, req, call.Name, call.Arguments)

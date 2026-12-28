@@ -174,8 +174,12 @@ func seedRunnerAgent(t *testing.T, core *installationServices, tool string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	selected := []string{tool}
+	if tool == "get_artifact" {
+		selected = append(selected, "list_artifacts", "read_reference")
+	}
 	agent := agentapi.Agent{Name: "author", AcpBackend: clicatalog.BackendCodex,
-		ModelBinding: modelrouting.ConfigurationReference(cfg.ID), Capabilities: &grants.AgentCapabilities{Tools: []string{tool}}}
+		ModelBinding: modelrouting.ConfigurationReference(cfg.ID), Capabilities: &grants.AgentCapabilities{Tools: selected}}
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}

@@ -161,7 +161,7 @@ func assertNamedService(t *testing.T, addr string, want link.Target) {
 
 func openTestSSH(t *testing.T, g *GatewayClient, sb *GWSandbox) net.Conn {
 	t.Helper()
-	if sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" || len(sb.Endpoints) != 2 {
+	if sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" || sb.Endpoint("cdp") != "" || sb.Endpoint("session") == "" || len(sb.Endpoints) != 1 {
 		t.Fatalf("unexpected local endpoints %v", sb.Endpoints)
 	}
 	c, err := g.openRuntime(t.Context(), sb.ID, sb.RuntimeBinding, link.Target{Service: link.SSH})
@@ -189,6 +189,7 @@ func TestGuestActivityWireValues(t *testing.T) {
 		{"\x00", GuestActivity{}},
 		{"\x01", GuestActivity{Model: true}},
 		{"\x02", GuestActivity{Background: true}},
+		{"\x04", GuestActivity{Interaction: true}},
 	} {
 		if got, err := readActivity(strings.NewReader(tc.wire)); err != nil || got != tc.want {
 			t.Fatalf("activity %q: got %+v, %v", tc.wire, got, err)
@@ -218,9 +219,7 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, kind := range map[string]link.Service{"session": link.Session, "cdp": link.Browser} {
-		assertNamedService(t, sb.Endpoint(key), link.Target{Service: kind})
-	}
+	assertNamedService(t, sb.Endpoint("session"), link.Target{Service: link.Session})
 	for _, service := range []link.Service{link.IDE, link.Terminal} {
 		c, err := g.openRuntime(t.Context(), id, sb.RuntimeBinding, link.Target{Service: service})
 		if err != nil {
@@ -229,10 +228,15 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 		assertServiceReply(t, c, link.Target{Service: service})
 	}
 	assertServiceReply(t, openTestSSH(t, g, sb), link.Target{Service: link.SSH})
-	cdp, binding, err := m.Desktop(t.Context(), id)
-	if err != nil || cdp != sb.Endpoint("cdp") || binding != guest.Binding() {
-		t.Fatalf("desktop launch: %q %q %v", cdp, binding, err)
+	binding, err := m.Desktop(t.Context(), id)
+	if err != nil || binding != guest.Binding() {
+		t.Fatalf("desktop launch: %q %v", binding, err)
 	}
+	browser, err := m.OpenBrowser(t.Context(), id, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertServiceReply(t, browser, link.Target{Service: link.Browser})
 	stream, err := m.OpenDesktop(t.Context(), id, binding)
 	if err != nil {
 		t.Fatal(err)

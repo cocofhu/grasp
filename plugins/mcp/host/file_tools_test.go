@@ -48,8 +48,16 @@ func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (strin
 	s.lookups++
 	return s.row.SessionID, id == s.row.ID, nil
 }
-func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (attachments.Artifact, bool, error) {
-	return s.row, session == s.row.SessionID && name == s.row.Name, nil
+func (s *fileMetadataStore) CanGetArtifact(_ context.Context, session string, ref attachments.FileRef, _ bool) error {
+	if session == s.row.SessionID && ref.ID == s.row.ID && ref.Revision == s.row.Revision {
+		return nil
+	}
+	return attachments.ErrNotFound
+}
+func (s *fileMetadataStore) DescribeFile(context.Context, attachments.FileRef) (attachments.Artifact, error) {
+	row := s.row
+	row.SHA256 = strings.Repeat("a", 64)
+	return row, nil
 }
 
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
@@ -59,16 +67,16 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	token := grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
 	f := &testFileTools{}
-	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_artifact", nil); !failed {
+	args := map[string]any{"artifact_id": "file-1", "revision": 3, "operation_id": "send"}
+	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_artifact", args); !failed {
 		t.Fatal("unauthorized call accepted")
 	}
-	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", nil); !failed || msg != "file delivery is unavailable" || len(h.listedTools("conversation-files")) != 0 {
+	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed || msg != "file delivery is unavailable" || len(h.listedTools("conversation-files")) != 0 {
 		t.Fatal("missing service accepted", msg)
 	}
 	h = newFileHost(store, f)
 	token = grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
-	args := map[string]any{"artifact_id": "file-1", "revision": 3, "operation_id": "send"}
 	out, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args)
 	if failed || f.called != "existing" || f.session != "conversation-files" || !strings.Contains(out, `"revision":3`) {
 		t.Fatalf("out=%s f=%+v failed=%v", out, f, failed)
@@ -105,8 +113,8 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 		t.Fatal("missing file tool schemas")
 	}
 	store.row.SessionID = "conversation-files"
-	h.SetActiveSession("conversation-files", &grantsapi.AgentCapabilities{Tools: []string{"read_artifact"}})
-	body, failed := h.runTool(t.Context(), "conversation-files", token, "read_artifact", map[string]any{"name": "report.pdf"})
+	h.SetActiveSession("conversation-files", &grantsapi.AgentCapabilities{Tools: []string{"get_artifact"}})
+	body, failed := h.runTool(t.Context(), "conversation-files", token, "get_artifact", map[string]any{"artifact_id": "file-1", "revision": 3})
 	if failed || !strings.Contains(body, `"artifactId":"file-1"`) {
 		t.Fatalf("binary read=%s err=%v", body, failed)
 	}
@@ -124,7 +132,7 @@ func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
 		}
 	})
 	call(t, h, "r", token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"register_artifact","arguments":{"name":"report.md","content":"PRIVATE-FILE-BODY"}}}`)
-	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"report.md"}}}`)
+	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"report.md","revision":1}}}`)
 	if audited != 2 {
 		t.Fatalf("audit calls: %d", audited)
 	}

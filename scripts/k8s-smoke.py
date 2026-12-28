@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -49,21 +50,27 @@ RUN mkdir -p /run/sshd && \
            "BOOTSTRAP_BASE=startup-check", "-f", "-", context, data=recipe)
 
 
-def build(stack, work, tag, sandbox):
+def build(stack, work, tag, sandbox, *, gateway=None):
     revision = run("git", "rev-parse", "HEAD")
     require(not run("git", "status", "--porcelain", "--", "cmd", "plugins", "kernel", "sandbox-gateway",
                     "scripts/build-sandbox-runtime.sh", "go.mod", "go.sum"), "commit build inputs before smoke")
     images = {"grasp": f"grasp:{tag}", "sandbox-gateway": f"sandbox-gateway:{tag}", "universal-sandbox": sandbox}
+    if gateway is not None:
+        del images["grasp"]
     for image in images.values():
         require(not docker("image", "ls", "-q", image), "temporary image already exists: " + image)
     output = work / "build"
     output.mkdir()
-    run("go", "build", "-ldflags", f"-s -w -X github.com/cocofhu/grasp/plugins/http/internal/version.commit={revision}",
-        "-o", output / "grasp", "./cmd/grasp")
-    run("go", "build", "-ldflags", "-s -w", "-o", output / "gateway", "./cmd/server", cwd=ROOT / "sandbox-gateway/gateway")
-    version = run("bash", "scripts/build-sandbox-runtime.sh", output)
-    run("go", "test", "-ldflags", "-s -w", "-c", "-o", work / "live", "./plugins/sandbox/gateway")
-    print(f"source={revision} runtime={version}", flush=True)
+    if gateway is not None:
+        # V5 must run the same Gateway binary on both providers.
+        shutil.copy(gateway, output / "gateway")
+    else:
+        run("go", "build", "-ldflags", f"-s -w -X github.com/cocofhu/grasp/plugins/http/internal/version.commit={revision}",
+            "-o", output / "grasp", "./cmd/grasp")
+        run("go", "build", "-ldflags", "-s -w", "-o", output / "gateway", "./cmd/server", cwd=ROOT / "sandbox-gateway/gateway")
+        version = run("bash", "scripts/build-sandbox-runtime.sh", output)
+        run("go", "test", "-ldflags", "-s -w", "-c", "-o", work / "live", "./plugins/sandbox/gateway")
+        print(f"source={revision} runtime={version}", flush=True)
     for product, image in images.items():
         args = ("build", "--label", "org.opencontainers.image.revision=" + revision, "--label", "grasp.test.run=" + tag,
                 "--provenance=false", "-t", image)
@@ -199,21 +206,29 @@ def install(pool, images, work, source, storage):
            GRASP_PG_SERVER_PASSWORD=password, GRASP_PG_GATEWAY_PASSWORD=secrets.token_hex(32)))
     create("ConfigMap", "grasp-postgres-init", {"10-grasp.sql": (ROOT / "deploy/postgres/init.sql").read_text()}, "data")
     create("Secret", "gateway-state", dict(REDIS_PASSWORD=secrets.token_hex(32), SBGW_STATE_KEY=random_key()))
-    create("Secret", "grasp-object-store", storage)
+    if storage is not None:
+        create("Secret", "grasp-object-store", storage)
     create("Secret", "unrelated", {"keep": "true"})
     create("Secret", "gateway-tls", {f: (work / f).read_text() for f in ("tls.crt", "tls.key")})
     create("ConfigMap", "gateway-ca", {"ca.crt": (work / "tls.crt").read_text()}, "data")
-    cfg = {"apiVersion": "v1", "kind": "Config", "current-context": "probe",
-           "clusters": [{"name": "probe", "cluster": {"server": "https://%s:%d" % pool.api.server_address,
-                         "certificate-authority": "/etc/pool-ca/ca.crt"}}],
-           "contexts": [{"name": "probe", "context": {"cluster": "probe", "user": "gateway"}}],
-           "users": [{"name": "gateway", "user": {"tokenFile": "/var/run/secrets/kubernetes.io/serviceaccount/token"}}]}
+    if pool.api is not None:
+        cfg = {"apiVersion": "v1", "kind": "Config", "current-context": "probe",
+               "clusters": [{"name": "probe", "cluster": {"server": "https://%s:%d" % pool.api.server_address,
+                             "certificate-authority": "/etc/pool-ca/ca.crt"}}],
+               "contexts": [{"name": "probe", "context": {"cluster": "probe", "user": "gateway"}}],
+               "users": [{"name": "gateway", "user": {"tokenFile": "/var/run/secrets/kubernetes.io/serviceaccount/token"}}]}
     docs = manifests("stack", pool.namespace, images)
+    # V5 starts the business Server on the host, outside the pool.
+    if storage is None:
+        docs = [doc for doc in docs if doc["metadata"]["name"] not in ("grasp", "grasp-config", "grasp-runner-tools")]
     for item in docs:
         if item["metadata"]["name"] == "sandbox-gateway-config":
             config = yaml.safe_load(item["data"]["config.yaml"])
-            config["kubernetes"].update(inCluster=False, kubeconfig="/etc/sandbox-gateway/probe", imagePullPolicy="Never")
-            item["data"].update({"config.yaml": yaml.safe_dump(config), "probe": json.dumps(cfg)})
+            config["kubernetes"]["imagePullPolicy"] = "Never"
+            if pool.api is not None:
+                config["kubernetes"].update(inCluster=False, kubeconfig="/etc/sandbox-gateway/probe")
+                item["data"]["probe"] = json.dumps(cfg)
+            item["data"]["config.yaml"] = yaml.safe_dump(config)
         if item["kind"] == "StatefulSet" and item["metadata"]["name"] == "sandbox-gateway":
             gateway = item["spec"]["template"]["spec"]["containers"][0]
             next(v for v in gateway["env"] if v["name"] == "SBGW_BOOTSTRAP_SOURCE")["value"] = "http://" + source
@@ -221,6 +236,8 @@ def install(pool, images, work, source, storage):
         ("a", {"statefulset.kubernetes.io/pod-name": A}, 30090, 8090),
         ("b", {"statefulset.kubernetes.io/pod-name": B}, 30091, 8090),
         ("fixture", {"app": "grasp-postgres"}, 30432, 5432), ("server", {"app": "grasp"}, 30080, 8080)]:
+        if storage is None and name in ("fixture", "server"):
+            continue
         create("Service", "test-" + name, dict(type="NodePort", selector=selector, publishNotReadyAddresses=True,
                ports=[dict(port=target, nodePort=port)]), "spec")
     # Avoid unpacking postgres:16 concurrently for the DB and both init containers.
@@ -231,7 +248,8 @@ def install(pool, images, work, source, storage):
     kube("create", "-f", "-", data=yaml.safe_dump_all(doc for doc in docs if doc not in state))
     kube("create", "--dry-run=server", "-f", "-", data=yaml.safe_dump_all(manifests("ingress", pool.namespace, images)))
     pool.rollout()
-    pool.control("rollout", "status", "deployment/grasp", "--timeout=5m")
+    if storage is not None:
+        pool.control("rollout", "status", "deployment/grasp", "--timeout=5m")
     return secret, f"postgres://grasp:{password}@{pool.node}:30432/grasp?sslmode=disable"
 
 

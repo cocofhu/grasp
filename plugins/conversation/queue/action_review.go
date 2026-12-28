@@ -55,6 +55,21 @@ func retireExecution(tx *gorm.DB, row turnqueueschema.ChatExecution, after []Pen
 	return requireRows(execution(tx, row.SessionID).Updates(values), 1)
 }
 
+// HasUnfinishedWork also covers a retired operation awaiting a decision with
+// no followers. Read the FIFO first: retirement publishes the review in the
+// same transaction that removes its head.
+func (p *PendingStore) HasUnfinishedWork(keys []string) (bool, error) {
+	if !p.enabled() || len(keys) == 0 {
+		return false, nil
+	}
+	if pending, err := p.HasAnyPending(keys); err != nil || pending {
+		return pending, err
+	}
+	var row turnqueueschema.ChatExecution
+	result := p.db.Select("session_id").Where("session_id IN ? AND review_id <> ?", keys, "").Limit(1).Find(&row)
+	return result.RowsAffected > 0, result.Error
+}
+
 // ActionReview projects the safe owner-facing fields only.
 func (p *PendingStore) ActionReview(ctx context.Context, key string) (*conversationturn.ActionReview, error) {
 	if !p.enabled() {

@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -14,7 +16,7 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	store := &memStore{}
 	h := saved.host(store)
 	first, second := grantScope(h, "one"), grantScope(h, "two")
-	grants := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "list_artifacts", "read_artifact"}}
+	grants := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "list_artifacts", "get_artifact"}}
 	for _, id := range []string{"one", "two"} {
 		h.SetActiveSession(id, grants)
 	}
@@ -31,17 +33,19 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	if _, failed := h.runTool(t.Context(), "one", first, "register_artifact", map[string]any{"name": "blob.png", "kind": "image"}); !failed {
 		t.Fatal("text upload accepted an image")
 	}
-	for _, name := range []string{"list_artifacts", "read_artifact"} {
+	args = map[string]any{"artifact_id": "one|memo.md", "revision": 1}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("note")))
+	for _, name := range []string{"list_artifacts", "get_artifact"} {
 		value, failed := h.runTool(t.Context(), "one", first, name, args)
-		if failed || !strings.Contains(value, map[string]string{"list_artifacts": "memo.md", "read_artifact": "note"}[name]) {
+		if failed || !strings.Contains(value, map[string]string{"list_artifacts": "memo.md", "get_artifact": digest}[name]) {
 			t.Fatalf("owner read %q", value)
 		}
 		other, failed := h.runTool(t.Context(), "two", second, name, args)
-		if strings.Contains(other, "memo.md") || strings.Contains(other, "note") || failed != (name == "read_artifact") {
+		if strings.Contains(other, "memo.md") || strings.Contains(other, "note") || strings.Contains(other, digest) || failed != (name == "get_artifact") {
 			t.Fatalf("foreign conversation: %q", other)
 		}
 	}
-	for _, name := range []string{"list_artifacts", "read_artifact", "register_artifact"} {
+	for _, name := range []string{"list_artifacts", "get_artifact", "register_artifact"} {
 		if _, failed := h.runTool(t.Context(), "one", second, name, map[string]any{"name": "memo.md", "content": "overwrite"}); !failed {
 			t.Fatalf("foreign token authorized %s", name)
 		}
