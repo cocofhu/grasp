@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -119,6 +120,19 @@ os.rename("pending", "committed")
 		}
 	}()
 	waitFor(t, "pending workspace write", func() bool { _, err := os.Stat(filepath.Join(work, "pending")); return err == nil })
+	// Unlike the sandbox, an unprivileged test host shares /proc with
+	// unrelated users. Give the provider fixture just this writer's view.
+	// Keep the actual Runner probe in an isolated sandbox running as root.
+	if os.Geteuid() != 0 {
+		cwd := filepath.Join("/proc", strconv.Itoa(cmd.Process.Pid), "cwd")
+		fg.Activity = func() (gateway.GuestActivity, error) {
+			dir, err := os.Readlink(cwd)
+			if os.IsNotExist(err) {
+				return gateway.GuestActivity{}, nil
+			}
+			return gateway.GuestActivity{Background: dir == work}, err
+		}
+	}
 	if state, err := fg.Activity(); err != nil || state != (gateway.GuestActivity{Background: true}) {
 		t.Fatalf("writer activity = %+v, %v", state, err)
 	}
