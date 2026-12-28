@@ -113,18 +113,18 @@ def test_bucket():
             "path_style": True, "endpoint": endpoint}
 
 
-def configure_storage(config, secrets_dir):
+def configure_storage(config, secrets_dir, storage=None):
     secrets_dir.mkdir(exist_ok=True)
     ssh_key = secrets_dir / "sandbox-key"
     if not ssh_key.exists():
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-f", str(ssh_key), "-N", ""], check=True)
     config.setdefault("security", {}).setdefault("secrets_key", base64.b64encode(secrets.token_bytes(32)).decode())
     config["sandbox"]["ssh_key_path"] = str(ssh_key)
-    config["storage"] = {"s3": test_bucket()}
+    config["storage"] = {"s3": storage or test_bucket()}
 
 
 def write_config(work, port, *, database, gateway, mcp_port=None, runtime=None, cluster=False,
-                 secrets_dir=None, master_key=None):
+                 secrets_dir=None, master_key=None, storage=None):
     data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
@@ -145,7 +145,7 @@ def write_config(work, port, *, database, gateway, mcp_port=None, runtime=None, 
         settings["server"].update(mcp_listen=mcp_addr, mcp_advertise="http://" + mcp_addr)
     if runtime:
         settings["sandbox"]["runtime_bundle"] = str(runtime)
-    configure_storage(settings, secrets_dir or work)
+    configure_storage(settings, secrets_dir or work, storage)
     config.write_text(json.dumps(settings))
     config.chmod(0o600)
     return config, url
