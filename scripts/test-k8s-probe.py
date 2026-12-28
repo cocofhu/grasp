@@ -72,6 +72,10 @@ class KubernetesSmokeTest(unittest.TestCase):
         self.assertEqual(gateway["image"], images["sandbox-gateway"])
         self.assertEqual(objects["Deployment", "grasp"]["spec"]["template"]["spec"]["containers"][0]["image"],
                          images["grasp"])
+        server = objects["Deployment", "grasp"]["spec"]["template"]["spec"]["containers"][0]
+        server_env = {v["name"]: v for v in server["env"]}
+        self.assertEqual(server_env["GRASP_REDIS_URL"]["valueFrom"]["secretKeyRef"],
+                         {"name": "grasp-secrets", "key": "server-redis-url"})
         env = {v["name"]: v for v in gateway["env"]}
         self.assertEqual(env["SBGW_REPLICA_ID"]["valueFrom"]["fieldRef"]["fieldPath"], "metadata.name")
         self.assertEqual(env["SBGW_REPLICA_ORIGINS"]["value"].split(","),

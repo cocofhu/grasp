@@ -1,0 +1,13 @@
+# Private Server socket. The Gateway has a separate Redis and volume.
+services:
+  server-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--port", "0", "--unixsocket", "/data/redis.sock", "--unixsocketperm", "600", "--appendonly", "yes", "--save", ""]
+    volumes:
+      - server-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-s", "/data/redis.sock", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped

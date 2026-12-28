@@ -37,7 +37,7 @@ func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	githubFlow.SetBaseURLs(github.URL, github.URL)
 	githubClock := startTime
 	githubFlow.SetClock(func() time.Time { return githubClock })
-	hn.useDeviceFlows(githubFlow, nil)
+	hn.useDeviceFlows(t, githubFlow, nil)
 	githubID := characterizeCredentialDevice(t, contract, "github", "ghd-", "https://github.com/login/device", &githubClock, &githubProvider.authorized)
 
 	var codexProvider deviceProvider
@@ -45,11 +45,11 @@ func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	codexFlow := credential.NewCodexDeviceFlow(hn.credentials(), openAI.URL)
 	codexClock := startTime
 	codexFlow.SetClock(func() time.Time { return codexClock })
-	hn.useDeviceFlows(githubFlow, codexFlow)
+	hn.useDeviceFlows(t, githubFlow, codexFlow)
 	codexID := characterizeCredentialDevice(t, contract, "codex", "cxd-", openAI.URL+"/codex/device", &codexClock, &codexProvider.authorized)
 
 	closedProvider := newDeviceOpenAI(t, &deviceProvider{disabled: true})
-	hn.useDeviceFlows(githubFlow, credential.NewCodexDeviceFlow(hn.credentials(), closedProvider.URL))
+	hn.useDeviceFlows(t, githubFlow, credential.NewCodexDeviceFlow(hn.credentials(), closedProvider.URL))
 	contract.request("codex_upstream_disabled", http.MethodPost, contractCredentials+"/codex/device", map[string]any{"name": "Provider disabled"}, http.StatusConflict)
 
 	contract.request("revoke_missing", http.MethodPost, contractCredentials+"/missing/revoke", nil, http.StatusNotFound)

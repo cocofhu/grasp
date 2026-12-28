@@ -100,10 +100,9 @@ type ChatResult struct {
 	// Timeline it is never capped or reset at a segment boundary.
 	Steers     []string               `json:"-"`
 	SteerItems []messageapi.SteerItem `json:"-"`
-	// paragraph marks that a tool, thought or steer event arrived since the
-	// last reply text, so the next text starts a new paragraph. A tool update
-	// changes its row in place, so the Timeline alone cannot tell.
-	paragraph bool
+	// A one-based index keeps the open message addressable past tool rows.
+	messageStep int
+	messageID   string
 
 	// Prompt / ImageCount / StartedAt / EndedAt describe the request side of
 	// the turn. Stamped by the runtime after the turn so the persisted
@@ -131,6 +130,8 @@ func (r *ChatResult) sealSegment() {
 	r.Segments = append(r.Segments, ChatSegment{Thought: r.Thought, Narration: r.Narration})
 	r.Thought = ""
 	r.Narration = ""
+	r.messageStep = 0
+	r.messageID = ""
 	// Only the open row has a timeline; steers move on to it so the user's
 	// input survives the boundary.
 	var steers []ChatStep
@@ -364,13 +365,13 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 	switch {
 	case kind == acpUpdateMessage:
 		if t := extractContentText(flat["content"]); t != "" {
-			result.addMessage(t)
+			result.addMessage(t, stringField(flat, "messageId", "message_id", "itemId", "item_id"))
 		}
 	case kind == acpUpdateThought:
 		if t := extractContentText(flat["content"]); t != "" {
 			result.Thought += t
 			result.addText(messageapi.AcpPartThought, t)
-			result.paragraph = true
+			result.messageStep = 0
 		}
 	case kind == acpUpdatePlan:
 		if entries := extractPlanEntries(flat); len(entries) > 0 {
@@ -384,7 +385,6 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 		// silent meta
 	case isToolKind(kind):
 		applyToolCall(flat, result)
-		result.paragraph = true
 	}
 }
 

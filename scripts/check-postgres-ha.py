@@ -87,7 +87,7 @@ def node_drill(work, primary, password):
     gateway_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
-    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
+    common = dict(SAFE_ENV, GRASP_REDIS_URL=gateway_redis(), GRASP_GATEWAY_SECRET=key)
     pool = gateway_fixture.gateway_environment(work, key, free_port(), common, control_port=free_port())
     gateway_env = dict(SAFE_ENV, **pool, SBGW_REDIS_URL=gateway_redis(),
                        SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
@@ -143,7 +143,7 @@ def node_drill(work, primary, password):
             return addresses[1]
 
         exercise_api(addresses[0], code, ["artifact", "reference"], switch)
-        print("replicas=2 gateway=1 server_redis=off gateway_redis=on after_kill=authenticated same_project=1", flush=True)
+        print("replicas=2 gateway=1 server_redis=on gateway_redis=on after_kill=authenticated same_project=1", flush=True)
 
 
 def drill(work, net, primary, replica):

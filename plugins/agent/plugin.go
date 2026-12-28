@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"os"
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
@@ -42,10 +44,17 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	}
 	cfg := in.Config.CodexLogin
 	logins := codexlogin.New(s.Credentials, cfg)
+	closeDeviceRedis, err := s.Credentials.ConnectDeviceRedis(in.Context, os.Getenv("GRASP_REDIS_URL"))
 	env.OnStop(func(ctx context.Context) error {
 		logins.Stop()
+		if closeDeviceRedis != nil {
+			return errors.Join(closeDeviceRedis(ctx), s.Catalog.Close(ctx))
+		}
 		return s.Catalog.Close(ctx)
 	})
+	if err != nil {
+		return Outputs{}, err
+	}
 	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID)
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{

@@ -59,6 +59,7 @@ func serveTestNode(t *testing.T, client *gateway.GatewayClient) (*serverNode, co
 }
 
 func serveConfiguredTestNode(t *testing.T, client *gateway.GatewayClient, root string, cfg *config.Config) (*serverNode, context.CancelCauseFunc, <-chan error) {
+	useTestRedis(t)
 	t.Helper()
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()

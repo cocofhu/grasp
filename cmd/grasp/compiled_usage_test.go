@@ -25,6 +25,7 @@ import (
 const interruptedBeforeReceipt = 42
 
 func TestCompiledUsageReplay(t *testing.T) {
+	useTestRedis(t)
 	if path := os.Getenv("GRASP_TEST_USAGE_DB"); path != "" {
 		interruptUsageWriter(t, path, os.Getenv("GRASP_TEST_USAGE_ENDPOINT"))
 		return

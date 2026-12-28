@@ -49,7 +49,7 @@ func TestGitHubDeviceRoutesDisabled(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Fatalf("status=%d %s", w.Code, w.Body.String())
 	}
-	hn.useDeviceFlows(credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "" }), nil)
+	hn.useDeviceFlows(t, credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "" }), nil)
 	for _, req := range []struct{ method, path string }{
 		{http.MethodPost, "/api/installation/credentials/github/device"},
 		{http.MethodPost, "/api/installation/credentials/github/device/ghd-x/poll"},
@@ -68,7 +68,7 @@ func TestGitHubDeviceRoutesSignInAndAudit(t *testing.T) {
 	gh := newDeviceGitHub(t, &deviceProvider{})
 	svc := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "cid" })
 	svc.SetBaseURLs(gh.URL, gh.URL)
-	hn.useDeviceFlows(svc, nil)
+	hn.useDeviceFlows(t, svc, nil)
 
 	if w := hn.do(http.MethodGet, "/api/installation/credentials/github/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
 		t.Fatalf("status %s", w.Body.String())
@@ -126,7 +126,7 @@ func TestGitHubDeviceRoutesSavesCredentialWithoutLeakingToken(t *testing.T) {
 	svc.SetBaseURLs(gh.URL, gh.URL)
 	now := time.Now()
 	svc.SetClock(func() time.Time { return now })
-	hn.useDeviceFlows(svc, nil)
+	hn.useDeviceFlows(t, svc, nil)
 
 	w := hn.do(http.MethodPost, "/api/installation/credentials/github/device", map[string]any{"name": "Device"})
 	var start device.GitHubDeviceStart

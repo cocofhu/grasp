@@ -12,7 +12,7 @@ import (
 // Split reports the run a frame continues and its text. Only the exact shape
 // the bridge streams folds
 // ({op,opId,data:{sessionId,type,update:{sessionUpdate,content:{type,text}}}});
-// a chunk carrying any other field is not a plain text chunk.
+// messageId, when present on reply text, is part of the run identity.
 func Split(raw json.RawMessage) (run, text string, ok bool) {
 	top, _ := object(raw)
 	return split(top)
@@ -27,7 +27,9 @@ func split(top map[string]json.RawMessage) (run, text string, ok bool) {
 		return "", "", false
 	}
 	update, ok := object(data["update"])
-	if !ok || !onlyKeys(update, "sessionUpdate", "content") {
+	messageID := str(update["messageId"])
+	identified := messageID != "" && chunkKind(str(update["sessionUpdate"])) == chunkMessage && onlyKeys(update, "sessionUpdate", "content", "messageId")
+	if !ok || !identified && !onlyKeys(update, "sessionUpdate", "content") {
 		return "", "", false
 	}
 	kind := chunkKind(str(update["sessionUpdate"]))
@@ -43,20 +45,28 @@ func split(top map[string]json.RawMessage) (run, text string, ok bool) {
 		json.Unmarshal(content["text"], &text) != nil {
 		return "", "", false
 	}
-	key, _ := json.Marshal([3]string{opID, sessionID, string(kind)})
+	parts := []string{opID, sessionID, string(kind)}
+	if identified {
+		parts = append(parts, messageID)
+	}
+	key, _ := json.Marshal(parts)
 	return string(key), text, true
 }
 
 // Join renders text as one chunk frame of run, as Split read it.
 func Join(run, text string) json.RawMessage {
-	var key [3]string
+	var key [4]string
 	_ = json.Unmarshal([]byte(run), &key)
+	update := map[string]any{"sessionUpdate": key[2], "content": map[string]any{"type": string(contentText), "text": text}}
+	if key[3] != "" {
+		update["messageId"] = key[3]
+	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(map[string]any{"op": string(frameOpEvent), "opId": key[0], "data": map[string]any{
 		"sessionId": key[1], "type": string(frameTypeSessionUpdate),
-		"update": map[string]any{"sessionUpdate": key[2], "content": map[string]any{"type": string(contentText), "text": text}},
+		"update": update,
 	}})
 	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n"))
 }

@@ -186,6 +186,11 @@ func TestTurnStartReplaysNotificationsInOrder(t *testing.T) {
 	receive("2")
 	s.bindTurn(turn, "current")
 	receive("4")
+	for _, update := range rec.updates("agent_message_chunk") {
+		if update["messageId"] != "a" {
+			t.Fatalf("missing delta identity: %v", update)
+		}
+	}
 	if got := rec.text("agent_message_chunk"); got != "1234" {
 		t.Fatalf("notification order = %q", got)
 	}
@@ -307,6 +312,9 @@ func TestSteerJoinsRunningTurn(t *testing.T) {
 	}
 	if res := await(t, ch); res.StopReason != "end_turn|" {
 		t.Fatalf("steered turn = %+v", res)
+	}
+	if updates := rec.updates("agent_message_chunk"); len(updates) != 1 || updates[0]["messageId"] != "steered" {
+		t.Fatalf("missing completed identity: %v", updates)
 	}
 	if got := rec.text("agent_message_chunk"); got != "steered: more detail" {
 		t.Fatalf("steered output = %q", got)

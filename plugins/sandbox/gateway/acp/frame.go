@@ -47,6 +47,11 @@ func decodeFrame(raw json.RawMessage) frame {
 // apply folds an event frame into the turn and reports whether it ended the
 // turn (prompt_done). usageModel attributes usage reported without a model.
 func (r *ChatResult) apply(f frame, usageModel string) bool {
+	// A retry after a failed operation starts a new response even on
+	// bridges that do not supply message IDs.
+	if f.Op == bridgeOpError && r != nil {
+		r.messageStep = 0
+	}
 	if f.Op != bridgeOpEvent {
 		return false
 	}
@@ -82,6 +87,7 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 		// oneshot provider surfaces model/CLI failures as raw error_text frames
 		// before prompt_done{stopReason:failed}. Capture the body so React can
 		// show it instead of an empty agent bubble.
+		r.messageStep = 0
 		r.appendErrorText(ev.Text)
 	case bridgeEventUserSteer:
 		r.addSteer(f.Data)

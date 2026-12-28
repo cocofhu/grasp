@@ -80,7 +80,7 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	svc := credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
 	clock := time.Now()
 	svc.SetClock(func() time.Time { return clock })
-	hn.useDeviceFlows(nil, svc)
+	hn.useDeviceFlows(t, nil, svc)
 
 	if w := hn.do(http.MethodGet, "/api/installation/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
 		t.Fatalf("status %s", w.Body.String())
@@ -125,7 +125,7 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	api := newDeviceOpenAI(t, &deviceProvider{disabled: true})
-	hn.useDeviceFlows(nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
+	hn.useDeviceFlows(t, nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
 	w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "x"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"codex_device_not_enabled"`) {
 		t.Fatalf("not enabled=%d %s", w.Code, w.Body.String())
@@ -169,7 +169,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 				_ = conn.Close()
 			}))
 			t.Cleanup(api.Close)
-			hn.useDeviceFlows(nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
+			hn.useDeviceFlows(t, nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
 			w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "ChatGPT"})
 			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"codex_sign_in_upstream_failed"`) {
 				t.Fatalf("%s: upstream=%d %s", failure, w.Code, w.Body.String())
