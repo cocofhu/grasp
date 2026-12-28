@@ -36,11 +36,15 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	args = map[string]any{"artifact_id": "one|memo.md", "revision": 1}
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("note")))
 	for _, name := range []string{"list_artifacts", "get_artifact"} {
-		value, failed := h.runTool(t.Context(), "one", first, name, args)
+		input := args
+		if name == "list_artifacts" {
+			input = nil
+		}
+		value, failed := h.runTool(t.Context(), "one", first, name, input)
 		if failed || !strings.Contains(value, map[string]string{"list_artifacts": "memo.md", "get_artifact": digest}[name]) {
 			t.Fatalf("owner read %q", value)
 		}
-		other, failed := h.runTool(t.Context(), "two", second, name, args)
+		other, failed := h.runTool(t.Context(), "two", second, name, input)
 		if strings.Contains(other, "memo.md") || strings.Contains(other, "note") || strings.Contains(other, digest) || failed != (name == "get_artifact") {
 			t.Fatalf("foreign conversation: %q", other)
 		}

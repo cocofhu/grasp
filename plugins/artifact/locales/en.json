@@ -279,6 +279,15 @@
     },
     "reactArtifactStage": {
       "closeTab": "Close",
+      "local": "This chat",
+      "shared": "Shared",
+      "referenced": "Referenced",
+      "search": "Search by name or ID",
+      "allSources": "All sources",
+      "loadMore": "Load more",
+      "noResults": "No matching artifacts",
+      "pinned": "Pinned",
+      "retry": "Load failed. Retry",
       "newTab": "New tab",
       "novncCardMeta": "Sandbox browser · pick to annotate",
       "fixedIdeMeta": "Sandbox IDE",
@@ -354,7 +363,6 @@
       "implementationResult": "Implementation result",
       "mergeRequest": "Merge request",
       "preflight": "Preflight",
-      "pagePreview": "Web preview",
       "artifact": "Artifact"
     }
   }

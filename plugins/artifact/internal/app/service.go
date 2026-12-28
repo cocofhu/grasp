@@ -165,7 +165,7 @@ func (s serviceAdapter) List(ctx context.Context, sessionID string) ([]attachmen
 	}
 	items := make([]attachments.Info, 0, len(rows))
 	for _, a := range rows {
-		items = append(items, attachments.Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Size: a.SizeBytes, Shared: a.Shared, Referenced: a.Referenced})
+		items = append(items, a.Info())
 	}
 	return items, nil
 }

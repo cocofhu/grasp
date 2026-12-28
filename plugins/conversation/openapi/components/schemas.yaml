@@ -613,6 +613,11 @@ ArtifactListItem:
     Lightweight artifact metadata without the content body. Sessions return
     an empty list when the product does not support artifacts.
   properties:
+    revision: { type: integer, minimum: 1 }
+    local: { type: boolean, description: Latest version owned by this conversation }
+    shared: { type: boolean, description: Direct grant for this version }
+    referenced: { type: boolean, description: User-attached version }
+    ref: { type: string, description: Original attached reference handle }
     id:
       type: string
     sessionId:

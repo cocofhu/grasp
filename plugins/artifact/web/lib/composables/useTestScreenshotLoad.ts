@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { api } from '../api/api'
+import { reportImageUrl } from '../conversation/reportImages'
 import { exactArtifactName, findArtifactByName } from '../conversation/reactArtifactPreview'
 import type { Artifact } from '@/plugins/api/shared/types'
 
@@ -27,10 +27,12 @@ export function allowsScreenshotError(sessionStatus?: string | null): boolean {
 export function buildScreenshotContentFingerprint(
   s: TestScreenshotInput,
   artifacts: Artifact[],
+  session?: string,
 ): string {
   const artifactName = exactArtifactName(s.artifact)
-  if (!artifactName) return 'unknown'
   const art = findArtifactByName(artifacts, artifactName)
+  if (session) return JSON.stringify([session, artifactName, art?.id, art?.revision])
+  if (!artifactName) return 'unknown'
   if (!art) return `${artifactName}|missing`
   return `${artifactName}|${art.id}|${art.sizeBytes ?? 0}|${art.updatedAt ?? ''}|${art.etag ?? ''}`
 }
@@ -45,6 +47,7 @@ export function useTestScreenshotLoad(
   screenshots: Ref<TestScreenshotInput[]>,
   artifacts: Ref<Artifact[]>,
   sessionStatus?: Ref<string | undefined | null>,
+  readSession?: Readonly<Ref<string | undefined>>,
 ) {
   const states = ref<TestScreenshotState[]>([])
   const contentFingerprints = ref<string[]>([])
@@ -60,6 +63,7 @@ export function useTestScreenshotLoad(
   }
 
   function revokeAll() {
+    itemGens.length = 0
     for (const url of blobUrls) URL.revokeObjectURL(url)
     blobUrls.clear()
   }
@@ -85,15 +89,16 @@ export function useTestScreenshotLoad(
     gen: number,
     prev: TestScreenshotState | undefined,
   ) {
-    const id = findArtifactByName(artifacts.value, artifact)?.id ?? null
-    if (!id) {
+    const match = findArtifactByName(artifacts.value, artifact)
+    const url = match && reportImageUrl(match, readSession?.value)
+    if (!url) {
       if (itemGens[index] !== gen) return
       softFailed[index] = true
       states.value[index] = failureState(artifact, caption, prev)
       return
     }
     try {
-      const res = await fetch(api.artifactDownloadUrl(id), { credentials: 'include' })
+      const res = await fetch(url, { credentials: 'include' })
       if (!res.ok) throw new Error(String(res.status))
       const blob = await res.blob()
       if (itemGens[index] !== gen) return
@@ -123,8 +128,8 @@ export function useTestScreenshotLoad(
   }
 
   watch(
-    [screenshots, artifacts, () => sessionStatus?.value],
-    () => {
+    [screenshots, artifacts, () => sessionStatus?.value, () => readSession?.value] as const,
+    ([,,, session], previous) => {
       const items = screenshots.value || []
       const arts = artifacts.value || []
       const prevStates = states.value
@@ -135,10 +140,18 @@ export function useTestScreenshotLoad(
 
       for (let i = 0; i < items.length; i++) {
         const s = items[i]
-        const contentFp = buildScreenshotContentFingerprint(s, arts)
+        const contentFp = buildScreenshotContentFingerprint(s, arts, session)
         nextFps[i] = contentFp
-        const prev = prevStates[i]
+        let prev: TestScreenshotState | undefined = prevStates[i]
         const prevFp = prevFps[i]
+        if (prevFp !== contentFp) {
+          // A missing or ambiguous name also invalidates an outstanding fetch.
+          itemGens[i] = (itemGens[i] || 0) + 1
+          if (session || previous?.[3]) {
+            if (prev?.status === 'success') revokeOne(prev.blobUrl)
+            prev = undefined
+          }
+        }
 
         // F1: same content identity + already painted → keep frame (poll noise / new array refs).
         // If a prior SWR fetch soft-failed while we still show a success frame, keep the
@@ -223,7 +236,7 @@ export function useTestScreenshotLoad(
       contentFingerprints.value = nextFps
 
       for (const i of toFetch) {
-        startFetch(i, items[i], prevStates[i])
+        startFetch(i, items[i], nextStates[i])
       }
     },
     { immediate: true, deep: true },

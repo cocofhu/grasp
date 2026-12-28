@@ -54,13 +54,15 @@ The receipt includes `handoffId` and `status`. While the workspace is unavailabl
 | --- | --- |
 | `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `artifactId`, `revision`, `sizeBytes` and `sha256`. |
 | `get_artifact(artifact_id, revision)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
-| `list_artifacts()` | Lists the artifacts visible to the agent in the current chat. |
+| `list_artifacts(q?, source?, limit?, cursor?)` | Search by file name or ID. Filter by current chat heads (`local`), direct grants (`shared`) or attached references (`referenced`). |
 | `send_artifact(path, operation_id, name?, caption?)` | Registers a workspace file and attaches it to the current conversation. |
 | `send_artifact(artifact_id, revision, operation_id, caption?)` | Attaches an existing revision without uploading it again. |
 
 Choose one input form. When sending a workspace file, `report.md` and `./report.md` refer to the same file. An `artifact_id` requires a positive integer `revision` and excludes `path` and `name`. Use `list_artifacts` to look up the current revision. The attachment keeps the revision sent. Sending grants no other conversation access.
 
-Use the ID and positive revision number from `list_artifacts`, or pass only the `ref` of an artifact attached to this chat. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
+The grid and `list_artifacts` distinguish same-name files by ID and revision. One revision can have multiple sources. The tool lists references and their handles only with the `read_reference` grant. Without it, local and shared versions remain visible. This does not affect references in the web grid. The tool returns 24 items by default. Set `limit` to a number from 1 to 100. Read `items`, then pass `nextCursor` as `cursor` with the same filters until the response omits it.
+
+Use the ID and positive revision number for local or directly shared files. For a reference alone, pass only the original `ref` returned by the list. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
 
 The platform checks access to that revision for the current chat before each retrieval. The Runner can reuse a verified copy within the sandbox. Revoking a grant stops future retrieval through that grant. Files already copied may remain on disk. Copy the file to your workspace before editing it.
 

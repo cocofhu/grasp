@@ -319,9 +319,31 @@
       "name": "pin_artifact"
     },
     {
-      "description": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
+      "description": "List readable versions in this chat. Reference sources and handles require read_reference. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
       "inputSchema": {
-        "properties": {},
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 24,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "q": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "local",
+              "shared",
+              "referenced"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "name": "list_artifacts"

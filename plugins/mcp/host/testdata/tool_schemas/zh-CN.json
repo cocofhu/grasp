@@ -319,9 +319,31 @@
       "name": "pin_artifact"
     },
     {
-      "description": "列出本会话的最新产物和其他会话直接分享的只读版本。仅在消息中引用的文件不会加入此列表。",
+      "description": "列出本会话的可读版本。列出引用来源和句柄需要 read_reference 授权。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
       "inputSchema": {
-        "properties": {},
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 24,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "q": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "local",
+              "shared",
+              "referenced"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "name": "list_artifacts"

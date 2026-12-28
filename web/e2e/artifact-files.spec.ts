@@ -154,3 +154,126 @@ test('dark theme keeps thumbnails and paper icons light; narrow screens stack fu
   expect(widths.every(w => Math.abs(w - listWidth) < 1)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
+
+test('session grid keeps same-name HTML revisions separate and discards a withdrawn tab on reload', async ({ page }) => {
+  let shared = true
+  const file = { name: 'page.html', kind: 'html', sizeBytes: 110, createdAt: '2026-11-03T00:00:00Z' }
+  const local = { ...file, id: 'own', sessionId: 'current', local: true, revision: 1 }
+  const first = { ...file, id: 'sender', sessionId: 'producer', shared: true, revision: 1 }
+  const second = { ...first, revision: 2 }
+  const seen: string[] = []
+  await page.context().route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const base = '/api/conversations/current'
+    if (path === base + '/resources') return route.fulfill({
+      json: { sessionId: 'current', artifacts: shared ? [local, second, first] : [local, first], preview: null, previewArtifact: null },
+    })
+    if (path === base + '/artifacts/own/versions') return route.fulfill({ json: [] })
+    const match = path.match(/^\/api\/conversations\/current\/artifacts\/(own|sender)\/versions\/(\d+)\/download$/)
+    if (!match && !path.includes('/artifacts/')) return route.continue()
+    seen.push(path)
+    if (!match || Number(match[2]) > (shared && match[1] === 'sender' ? 2 : 1)) {
+      return route.fulfill({ status: 404, body: 'unreadable' })
+    }
+    const marker = match[1] === 'own' ? 'B-V1' : 'A-V' + match[2]
+    return route.fulfill({ headers: { 'Content-Disposition': 'attachment; filename=page.html' }, contentType: 'text/html', body: `<title>${marker}</title><h1>${marker}</h1>` })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  const cards = page.getByTestId('react-artifact-card-page.html')
+  const preview = page.locator('[data-testid="react-artifact-preview-page.html"]:visible').frameLocator('iframe:visible')
+  await expect(cards.getByTestId('react-artifact-card-summary')).toHaveText(['B-V1', 'A-V2', 'A-V1'])
+  for (const [index, marker] of ['B-V1', 'A-V1', 'A-V2'].entries()) {
+    await cards.nth([0, 2, 1][index]).locator('.artifact-card-cover').click()
+    await expect(preview.getByRole('heading')).toHaveText(marker)
+    await page.getByTestId('react-artifact-tab-grid').click()
+  }
+  await expect(page.getByTestId('react-artifact-tab-page.html')).toHaveCount(3)
+  await cards.nth(2).getByTestId('react-artifact-version-chip-btn-page.html').click()
+  await expect(page.getByTestId('react-artifact-version-option-v3')).toHaveCount(0)
+  await page.getByTestId('react-artifact-version-option-v2').click()
+  await expect(preview.getByRole('heading')).toHaveText('A-V2')
+  const download = page.waitForEvent('download')
+  await page.locator('[data-testid="react-artifact-preview-page.html"]:visible').getByTestId('artifact-preview-download-raw').click()
+  expect((await download).url()).toContain('/conversations/current/artifacts/sender/versions/2/download')
+  shared = false
+  await page.reload()
+  await page.getByTestId('react-artifact-tab-grid').click()
+  await expect(cards.getByTestId('react-artifact-card-summary')).toHaveText(['B-V1', 'A-V1'])
+  await expect(cards.nth(1).getByTestId('react-artifact-version-chip')).toHaveCount(0)
+  await expect(page.getByTestId('react-artifact-tab-page.html')).toHaveCount(2)
+  await cards.nth(1).locator('.artifact-card-cover').click()
+  await expect(preview.getByRole('heading')).toHaveText('A-V1')
+  expect(seen.every(path => /\/current\/artifacts\/(own|sender)\/versions\/[12]\/download$/.test(path))).toBe(true)
+})
+
+test('report screenshots and fallback diagrams follow the readable revision and clear on withdrawal', async ({ page }) => {
+  const base = '/api/conversations/current'
+  const file = { sessionId: 'current', revision: 1, sizeBytes: 110, createdAt: '2026-11-03T00:00:00Z' }
+  const report = { ...file, id: 'report', kind: 'json', name: 'test_result.json', local: true }
+  const plan = { ...report, id: 'plan', name: 'plan.json' }
+  const shot = { ...file, sessionId: 'producer', id: 'shot', kind: 'image', name: 'shot.png', shared: true }
+  let shared = true
+  const reads: string[] = []
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === base + '/resources') return route.fulfill({
+      json: { sessionId: 'current', artifacts: shared ? [report, plan, shot] : [report, plan], preview: null },
+    })
+    if (path.endsWith('/versions')) return route.fulfill({ json: [] })
+    if (path === base + '/artifacts/report/versions/1/download') return route.fulfill({
+      json: { screenshots: [{ artifact: 'shot.png', caption: 'Report screenshot' }] },
+    })
+    if (path === base + '/artifacts/plan/versions/1/download') return route.fulfill({
+      json: { architecture: { diagrams: [{ format: 'image', source: 'diagram', fallback_artifact: 'shot.png' }] } },
+    })
+    if (!path.includes('/artifacts/')) return route.continue()
+    reads.push(path)
+    return route.fulfill({ contentType: 'image/png', body: image })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  const screenshot = page.getByAltText('Report screenshot')
+  const diagram = page.getByTestId('plan-diagram-fallback-img')
+  await page.getByTestId('react-artifact-card-test_result.json').click()
+  await expect(screenshot).toBeVisible()
+  await page.getByTestId('react-artifact-tab-grid').click()
+  await page.getByTestId('react-artifact-card-plan.json').click()
+  await expect(diagram).toBeVisible()
+  const url = base + '/artifacts/shot/versions/1/download'
+  await expect(diagram).toHaveAttribute('src', url)
+  expect(reads.length).toBeGreaterThan(0)
+  expect(reads.every(path => path === url)).toBe(true)
+  shared = false
+  await page.getByTestId('refresh-resources').click()
+  await expect(diagram).toHaveCount(0)
+  await page.getByTestId('react-artifact-tab-test_result.json').click()
+  await expect(screenshot).toHaveCount(0)
+})
+
+test('an open file gets pinned to the previous revision in the same resources refresh as a new head', async ({ page }) => {
+  const base = '/api/conversations/current'
+  const file = { sessionId: 'current', local: true, id: 'demo', name: 'demo.txt', kind: 'text', sizeBytes: 6, createdAt: '2026-11-03T00:00:00Z' }
+  const reads: string[] = []
+  let revision = 1
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === base + '/resources') return route.fulfill({ json: {
+      sessionId: 'current', artifacts: [{ ...file, revision }], preview: null,
+      previewArtifact: revision === 1 ? null : { artifactId: 'demo', revision: 1 },
+    } })
+    if (path === base + '/artifacts/demo/versions') return route.fulfill({
+      json: revision === 1 ? [] : [{ ...file, artifactId: 'demo', revision: 1 }],
+    })
+    if (!path.includes('/artifacts/')) return route.continue()
+    reads.push(path)
+    return route.fulfill({ contentType: 'text/plain', body: path.endsWith('/1/download') ? 'DEMO-V1' : 'DEMO-V2' })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  await page.getByTestId('react-artifact-card-demo.txt').click()
+  const preview = page.getByTestId('react-artifact-preview-demo.txt')
+  await expect(preview).toContainText('DEMO-V1')
+  revision = 2
+  await page.getByTestId('refresh-resources').click()
+  await expect(preview).toHaveAttribute('data-revision', '2')
+  await expect(preview).toContainText('DEMO-V1')
+  expect(reads).toEqual(Array(2).fill(base + '/artifacts/demo/versions/1/download'))
+})

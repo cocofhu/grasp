@@ -19,7 +19,7 @@ const GRASP = location.origin
 initLocale()
 setTheme('dark')
 installIdleScrollbar()
-resetStageOpenStateForTests()
+if (mode !== 'catalog') resetStageOpenStateForTests()
 
 const research: Artifact = {
   id: 'a1',
@@ -46,14 +46,18 @@ const plan: Artifact = {
   content: JSON.stringify({ title: '计划', goals: ['底部 Artifact'] }, null, 2),
 }
 
-;(api as { artifactContent: (id: string) => Promise<Artifact> }).artifactContent = async (id: string) => {
-  const hit = [research, plan].find((a) => a.id === id)
-  if (!hit) throw new Error('missing ' + id)
-  return { ...hit }
+if (mode !== 'catalog') {
+  api.artifactContent = async (id: string) => {
+    const hit = [research, plan].find(a => a.id === id)
+    if (!hit) throw new Error('missing ' + id)
+    return { ...hit }
+  }
+  api.artifactVersions = async () => []
 }
-;(api as { artifactVersions: () => Promise<unknown[]> }).artifactVersions = async () => []
 
 async function mountStage() {
+  const resources = ref(mode === 'catalog' ? await api.getConversationResources('current') : undefined)
+  const refresh = async () => { resources.value = await api.getConversationResources('current') }
   const App = defineComponent({
     name: 'PreviewArtifactStageHarness',
     setup() {
@@ -66,13 +70,19 @@ async function mountStage() {
             class: 'mx-auto flex h-screen max-w-5xl flex-col bg-base',
           },
           [
-            h('div', { class: 'shrink-0 border-b border-line bg-surface px-3 py-2 text-sm font-medium' }, '产物'),
+            h('div', { class: 'shrink-0 border-b border-line bg-surface px-3 py-2 text-sm font-medium' }, [
+              '产物',
+              resources.value && h('button', { class: 'ml-4', 'data-testid': 'refresh-resources', onClick: refresh }, '刷新'),
+            ]),
             h(ReactArtifactStage, {
               class: 'min-h-0 flex-1',
-              artifacts: artifacts.value,
-              sessionId: 'session-1',
-              hideAppPreview: true,
-              remoteKind: 'app',
+              artifacts: resources.value?.artifacts ?? artifacts.value,
+              sessionId: resources.value?.sessionId ?? 'session-1',
+              previewArtifact: resources.value?.previewArtifact,
+              registeredPreview: resources.value?.preview,
+              inlineContent: false,
+              hideAppPreview: !resources.value,
+              remoteKind: 'off',
               annotatable: false,
             }),
           ],

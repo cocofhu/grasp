@@ -156,13 +156,16 @@ func TestRunnerPinnedReference(t *testing.T) {
 		t.Fatal("download did not use the attached revision")
 	}
 	checkPinnedRetrieval(t, n, item, path, rows[0].References[0].ID, file)
-	list := n.request(t, "POST", path, item.token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_artifacts","arguments":{}}}`, 200)
-	if !strings.Contains(list, `"isError":false`) || strings.Contains(list, "note.txt") {
-		t.Fatal("unexpected artifact catalog for the destination")
+	checkReferenceOnly := func() {
+		t.Helper()
+		items := runnerArtifactCatalog(t, n, path, item.token)
+		if len(items) != 1 || items[0].Name != file.Name || items[0].ID != file.ID || items[0].Revision != 1 ||
+			items[0].Shared || !items[0].Referenced || items[0].Ref != rows[0].References[0].ID {
+			t.Fatalf("expected only the original reference, got %+v", items)
+		}
 	}
-
-	// A direct share can expose the same revision in the catalog, but
-	// withdrawing it must leave only the original reference readable.
+	checkReferenceOnly()
+	// Granting and withdrawing direct access must preserve the saved reference.
 	pin := attachments.FileRef{ID: file.ID, Revision: 1}
 	if err := store.SetShare(t.Context(), "alice", ids[0], ids[1], pin, false); err != nil {
 		t.Fatal(err)
@@ -174,8 +177,9 @@ func TestRunnerPinnedReference(t *testing.T) {
 	if err := store.SetShare(t.Context(), "alice", ids[0], ids[1], pin, true); err != nil {
 		t.Fatal(err)
 	}
-	if len(runnerArtifactCatalog(t, n, path, item.token)) != 0 || n.request(t, "GET", ref, item.token, "", 200) != "pinned" {
-		t.Fatal("withdrawal must remove the catalog entry and preserve the pinned reference")
+	checkReferenceOnly()
+	if n.request(t, "GET", ref, item.token, "", 200) != "pinned" {
+		t.Fatal("withdrawal must preserve the pinned reference")
 	}
 	checkPinnedRetrieval(t, n, item, path, rows[0].References[0].ID, file)
 	noShare := fmt.Sprintf(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":%q,"revision":1}}}`, file.ID)
@@ -196,9 +200,9 @@ func runnerArtifactCatalog(t *testing.T, n *nodeProcess, path, token string) []a
 	if err := json.Unmarshal([]byte(raw), &response); err != nil || response.Result.IsError || len(response.Result.Content) != 1 {
 		t.Fatal("missing Runner artifact list")
 	}
-	var items []attachments.Info
-	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &items); err != nil || items == nil {
-		t.Fatal("expected a JSON array of artifact revisions")
+	var page struct{ Items []attachments.Info }
+	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &page); err != nil || page.Items == nil {
+		t.Fatal("expected a page of artifact revisions")
 	}
-	return items
+	return page.Items
 }

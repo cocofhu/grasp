@@ -14,6 +14,7 @@ import {
 } from './artifactPreviewRegistry'
 import {
   artifactFingerprint,
+  artifactKey,
   type ArtifactVersionChoice,
 } from './reactArtifactPreview'
 import { useArtifactVersions } from './useArtifactVersions'
@@ -32,6 +33,8 @@ export interface ArtifactPreviewProps {
   emptyHint?: string
   artifacts?: Artifact[]
   sessionId?: string
+  /** Session-bound cards may only fetch the selected revision. */
+  readSession?: string
   hideDelete?: boolean
   hideCopy?: boolean
   hideZoom?: boolean
@@ -115,7 +118,14 @@ const viewingHistorical = computed(() => {
   return !!sel && !sel.latest
 })
 
+// The personal library refreshes a live body in place. A session card or
+// fixed selection must never reuse the content of a different revision.
+function cacheKey(a: Artifact) {
+  return props.readSession || props.fixedRevision ? artifactKey(a) : a.id
+}
+
 function downloadUrl(a: Artifact) {
+  if (props.readSession) return api.sessionArtifactUrl(props.readSession, a.id, a.revision!)
   const revision = props.fixedRevision ?? (viewingHistorical.value ? selectedChoice.value?.revision : undefined)
   return revision ? api.artifactDownloadUrl(a.id, revision) : api.artifactDownloadUrl(a.id)
 }
@@ -147,9 +157,9 @@ watch(
   () => `${props.artifact?.id || ''}:${props.artifact?.revision ?? ''}`,
   () => {
     selectedVersionIndex.value = null
-    const id = props.artifact?.id
-    if (!id || props.hideVersionChip) return
-    void versions.ensureVersions(id, undefined, true).then(() => {
+    const a = props.artifact
+    if (!a?.id || props.hideVersionChip) return
+    void versions.ensureVersions(a, props.readSession).then(() => {
       const choices = versions.choicesFor(props.artifact)
       const latest = choices[choices.length - 1]
       if (latest?.available) selectedVersionIndex.value = latest.index
@@ -162,7 +172,7 @@ const activeContent = computed(() => {
   const a = displayArtifact.value
   if (!a) return ''
   if (viewingHistorical.value && typeof a.content === 'string') return a.content
-  return contentCache.value[a.id] ?? (typeof a.content === 'string' ? a.content : '')
+  return contentCache.value[cacheKey(a)] ?? (typeof a.content === 'string' ? a.content : '')
 })
 const activeIsHtml = computed(() => displayArtifact.value?.kind === 'html')
 const activeIsJson = computed(() => isJsonArtifact(displayArtifact.value))
@@ -304,12 +314,12 @@ function handleImageLoadError() {
 }
 
 async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boolean }) {
-  if (isMediaPreviewKind(a.kind)) { loading.value = false; loadErr.value = ''; return }
-  if (!opts?.force && contentCache.value[a.id] !== undefined) return
+  if (isMediaPreviewKind(a.kind) || (props.readSession && a.kind === 'image')) { loading.value = false; loadErr.value = ''; return }
+  if (!opts?.force && contentCache.value[cacheKey(a)] !== undefined) return
   if (typeof a.content === 'string') {
     contentLoadAbort?.abort()
     contentLoadGen++
-    contentCache.value[a.id] = a.content
+    contentCache.value[cacheKey(a)] = a.content
     loading.value = false
     loadErr.value = ''
     return
@@ -322,14 +332,17 @@ async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boole
   loading.value = !opts?.silent
   loadErr.value = ''
   try {
-    const full = await api.artifactContent(a.id, { signal: contentLoadAbort.signal })
+    const signal = contentLoadAbort.signal
+    const content = props.readSession
+      ? await api.sessionArtifactText(props.readSession, a.id, a.revision!, signal)
+      : (await api.artifactContent(a.id, { signal })).content
     if (gen !== contentLoadGen) return
-    contentCache.value[a.id] = full.content ?? ''
+    contentCache.value[cacheKey(a)] = content ?? ''
   } catch (e: any) {
     if (gen !== contentLoadGen || isAbortError(e) || contentLoadAbort.signal.aborted) return
     if (opts?.silent) return
     loadErr.value = t('pages.artifactPreview.loadFailed')
-    if (contentCache.value[a.id] === undefined) contentCache.value[a.id] = ''
+    if (contentCache.value[cacheKey(a)] === undefined) contentCache.value[cacheKey(a)] = ''
   } finally {
     if (gen === contentLoadGen) loading.value = false
   }
@@ -419,7 +432,7 @@ async function confirmDelete() {
   deleteError.value = ''
   try {
     await api.deleteArtifact(a.id)
-    delete contentCache.value[a.id]
+    delete contentCache.value[cacheKey(a)]
     resetImageDownloadState()
     showDeleteConfirm.value = false
     toast.success(t('pages.artifactPreview.deleteSuccess'))
@@ -449,7 +462,7 @@ watch(
       resetImageDownloadState()
     }
     if (displayArtifact.value) {
-      const cached = sameId && contentCache.value[displayArtifact.value.id] !== undefined
+      const cached = sameId && contentCache.value[cacheKey(displayArtifact.value)] !== undefined
       void loadContent(displayArtifact.value, { force: sameId, silent: cached })
       if (isImagePreviewArtifact(displayArtifact.value.name, displayArtifact.value.kind)) {
         void loadImageDownload(displayArtifact.value)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { htmlPreviewHost } from '@plugins/conversation/web/contracts/htmlPreviewHost'
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
+import { reportReadSession } from '../../lib/conversation/reportImages'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<ArtifactPreviewProps>(), {
   previewActive: true,
 })
 const emit = defineEmits<ArtifactPreviewEmit>()
+provide(reportReadSession, computed(() => props.readSession))
 
 const {
   t,
@@ -167,7 +169,7 @@ const htmlCanvasOverlay = computed(
       data-review-annotate-stage
       :class="activeIsHtml ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
     >
-      <component v-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
+      <component v-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" />
       <template v-else-if="displayArtifact && isImageBranch">
         <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-[12px] text-err" role="alert">
           {{ t('pages.artifactPreview.loadFailed') }}
@@ -399,7 +401,7 @@ const htmlCanvasOverlay = computed(
         {{ t('pages.artifactPreview.contentEmpty') }}
       </div>
     </div>
-    <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
+    <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" />
     <div
       v-else-if="displayArtifact && previewBranch.kind === 'image'"
       class="flex min-h-[280px] items-center justify-center"

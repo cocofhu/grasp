@@ -9,11 +9,18 @@ import (
 // ArtifactRef selects a file and, for shared reads or grants, a mandatory revision.
 type ArtifactRef = attachments.FileRef
 
+// ArtifactQuery and ArtifactInfo expose the session catalog at the MCP boundary.
+type ArtifactQuery = attachments.SessionQuery
+type ArtifactSourceFilter = attachments.ArtifactSourceFilter
+type ArtifactInfo = attachments.Info
+
+var ErrInvalidArtifactQuery = attachments.ErrInvalidQuery
+
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
 	attachments.ToolActions
 	CanGetArtifact(ctx context.Context, sessionID string, ref ArtifactRef, byReference bool) error
-	List(context.Context, string) ([]attachments.Info, error)
+	ReadablePage(ctx context.Context, sessionID string, query ArtifactQuery) ([]attachments.Artifact, string, error)
 	DescribeFile(context.Context, ArtifactRef) (attachments.Artifact, error)
 	attachments.Files
 	ArtifactSession(context.Context, string) (string, bool, error)

@@ -12,13 +12,13 @@ import (
 )
 
 type sources struct {
-	from       string
-	referenced bool
+	from   string
+	handle string
 }
 
 // The immutable key is shared by direct grants and user-selected references.
 // References are read from their original publication, never copied on grant.
-func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachments.FileRef) ([]attachments.Artifact, error) {
+func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachments.FileRef, includeReferences bool) ([]attachments.Artifact, error) {
 	sessions, err := s.participants(ctx, id)
 	if err != nil {
 		return nil, err
@@ -27,7 +27,7 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	if target.ID == "" || target.ProjectID == "" || target.WorkspaceDeleted {
 		return nil, nil
 	}
-	access, err := s.sources(ctx, target, only)
+	access, err := s.sources(ctx, target, only, includeReferences)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	return rows, nil
 }
 
-func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef) (map[attachments.FileRef]sources, error) {
+func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef, includeReferences bool) (map[attachments.FileRef]sources, error) {
 	id := target.ID
 	var grants []artifactschema.ArtifactShare
 	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id = ? AND tenant_id = ?", id, target.TenantID)
@@ -56,10 +56,6 @@ func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Sess
 	if err := query.Find(&grants).Error; err != nil {
 		return nil, err
 	}
-	pins, err := s.pins.ArtifactReferences(ctx, id, target.ContextID)
-	if err != nil {
-		return nil, err
-	}
 	access := make(map[attachments.FileRef]sources)
 	for _, grant := range grants {
 		ref := attachments.FileRef{ID: grant.ArtifactID, Revision: grant.Revision}
@@ -67,12 +63,19 @@ func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Sess
 			access[ref] = sources{from: grant.SessionID}
 		}
 	}
-	for _, ref := range pins {
+	if !includeReferences {
+		return access, nil
+	}
+	pins, err := s.pins.ArtifactReferences(ctx, id, target.ContextID)
+	if err != nil {
+		return nil, err
+	}
+	for ref, handle := range pins {
 		if only != nil && *only != ref {
 			continue
 		}
 		value := access[ref]
-		value.referenced = true
+		value.handle = handle
 		access[ref] = value
 	}
 	return access, nil
@@ -92,7 +95,8 @@ func (s serviceAdapter) authorizedVersions(ctx context.Context, target conversat
 		}
 		a := ToArtifact(row)
 		a.Shared = access[ref].from != "" && access[ref].from == a.SessionID
-		a.Referenced = access[ref].referenced
+		a.Ref = access[ref].handle
+		a.Referenced = a.Ref != ""
 		if a.Shared || a.Referenced {
 			rows = append(rows, a)
 			ids = append(ids, a.SessionID)
@@ -105,21 +109,49 @@ func (s serviceAdapter) authorizedVersions(ctx context.Context, target conversat
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows, func(a attachments.Artifact) bool { return !peers(owners[a.SessionID], target) }), nil
+	return slices.DeleteFunc(rows, func(a attachments.Artifact) bool {
+		if a.SessionID == target.ID {
+			return !a.Referenced
+		}
+		return !peers(owners[a.SessionID], target)
+	}), nil
 }
 
-// ReadableArtifacts includes local heads and only the pinned foreign versions.
+// ReadableArtifacts supplies the complete snapshot used for drawer tabs and unread counts.
 // Owner-only operations (delivery, pinning, pack and deletion) keep BySession.
 func (s serviceAdapter) ReadableArtifacts(ctx context.Context, id string) ([]attachments.Artifact, error) {
+	return s.readable(ctx, id, attachments.SessionQuery{IncludeReferences: true})
+}
+
+func (s serviceAdapter) readable(ctx context.Context, id string, query attachments.SessionQuery) ([]attachments.Artifact, error) {
 	local, err := s.BySession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	foreign, err := s.incoming(ctx, id, nil)
-	if err != nil {
-		return nil, err
+	heads := make(map[attachments.FileRef]int, len(local))
+	for i, a := range local {
+		local[i].Local = true
+		heads[attachments.FileRef{ID: a.ID, Revision: a.Revision}] = i
 	}
-	return append(local, foreign...), nil
+	if !query.Restricted {
+		incoming, err := s.incoming(ctx, id, nil, query.IncludeReferences)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range incoming {
+			if i, ok := heads[attachments.FileRef{ID: a.ID, Revision: a.Revision}]; ok {
+				local[i].Ref, local[i].Referenced = a.Ref, a.Referenced
+			} else {
+				local = append(local, a)
+			}
+		}
+	}
+	slices.SortFunc(local, compareVersions)
+	return local, nil
+}
+
+func compareVersions(a, b attachments.Artifact) int {
+	return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.Revision, b.Revision))
 }
 
 // readableVersion checks the session on each request. Callers must use this
@@ -139,7 +171,7 @@ func (s serviceAdapter) readableVersion(ctx context.Context, id string, ref atta
 		a, err := s.store.versionMetadata(ctx, ref)
 		return ToArtifact(a), err
 	}
-	rows, err := s.incoming(ctx, id, &ref)
+	rows, err := s.incoming(ctx, id, &ref, true)
 	if err != nil {
 		return attachments.Artifact{}, err
 	}

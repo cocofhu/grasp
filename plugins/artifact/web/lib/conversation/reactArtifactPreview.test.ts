@@ -11,7 +11,6 @@ import {
   buildStageCardThumb,
   extractVisualHtmlSummary,
   buildArtifactVersionChoices,
-  isVisualPreviewArtifactName,
   loadStageOpenState,
   parseStructuredArtifactSummary,
   restoreStageOpenState,
@@ -179,13 +178,11 @@ describe('reactArtifactPreview helpers', () => {
     expect(artifactFriendlyNameKey('implementation_result.json')).toBe(
       'common.artifactLabels.implementationResult',
     )
-    expect(artifactFriendlyNameKey('page.html')).toBe('common.artifactLabels.pagePreview')
+    expect(artifactFriendlyNameKey('page.html')).toBeNull()
     expect(artifactFriendlyNameKey('report.page.html')).toBeNull()
     expect(artifactFriendlyNameKey('notes.json')).toBeNull()
     expect(artifactTechnicalDisplayName('page.html')).toBe('page.html')
-    expect(isVisualPreviewArtifactName('page.html')).toBe(true)
-    expect(isVisualPreviewArtifactName('report.page.html')).toBe(false)
-    expect(isVisualPreviewArtifactName('research.json')).toBe(false)
+    expect(findArtifactByName([art({ id: 'a', name: 'page.html' }), art({ id: 'b', name: 'page.html' })], 'page.html')).toBeNull()
   })
 
   it('parses structured JSON root title/summary and falls back when missing', () => {
@@ -229,10 +226,10 @@ describe('reactArtifactPreview helpers', () => {
     })
   })
 
-  it('builds text thumbs for JSON/visual HTML and html thumbs for other HTML', () => {
+  it('builds summary thumbs by kind and HTML thumbs when no summary exists', () => {
     expect(wantsTextSummaryThumb({ kind: 'json', name: 'research.json' })).toBe(true)
     expect(wantsTextSummaryThumb({ kind: 'html', name: 'page.html' })).toBe(true)
-    expect(wantsTextSummaryThumb({ kind: 'html', name: 'brand-row-preview.html' })).toBe(false)
+    expect(wantsTextSummaryThumb({ kind: 'html', name: 'brand-row-preview.html' })).toBe(true)
     expect(
       buildStageCardThumb(
         { kind: 'json', name: 'research.json' },

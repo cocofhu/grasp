@@ -263,6 +263,10 @@ export interface ArtifactAttachment {
 }
 
 export interface Artifact {
+  local?: boolean
+  shared?: boolean
+  referenced?: boolean
+  ref?: string
   id: string
   name: string
   kind: ArtifactKind

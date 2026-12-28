@@ -17,6 +17,8 @@ import { api } from '../../lib/api/api'
 
 vi.mock('../../lib/api/api', () => ({
   api: {
+    sessionArtifactPage: vi.fn(),
+    sessionArtifactText: vi.fn(),
     artifactContent: vi.fn(async () => ({
       id: 'thumb',
       name: 'thumb.html',
@@ -177,6 +179,73 @@ describe('ReactArtifactStage', () => {
     })
   }
 
+  it('keeps scoped thumbnails and open tabs separate across revocation of a same-name revision', async () => {
+    const shared = art({ id: 'a', sessionId: 'producer', name: 'page.html', kind: 'html', shared: true })
+    const local = art({ id: 'b', name: 'page.html', kind: 'html', local: true })
+    const text = vi.mocked(api.sessionArtifactText).mockImplementation(async (session, id, revision) =>
+      `<title>${session}-${id}-v${revision}</title>`,
+    )
+    vi.mocked(api.artifactContent).mockClear()
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [local, shared, { ...shared, revision: 2 }], sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    const cards = () => wrapper.findAll('.artifact-file-card')
+    expect(cards().map(card => card.get('[data-testid="react-artifact-card-summary"]').text())).toEqual([
+      'run-1-b-v1', 'run-1-a-v1', 'run-1-a-v2',
+    ])
+    expect(text).toHaveBeenCalledTimes(3)
+    expect(api.artifactContent).not.toHaveBeenCalled()
+    const tabs = () => wrapper.findAll('[data-testid="react-artifact-tab-page.html"]')
+    expect(tabs()).toHaveLength(0)
+    await cards()[1]!.trigger('click')
+    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
+    await cards()[2]!.trigger('click')
+    expect(tabs().map(tab => tab.attributes('aria-selected'))).toEqual(['false', 'true'])
+    await wrapper.setProps({ artifacts: [local, { ...shared, shared: false, referenced: true, ref: 'saved' }] })
+    await flushPromises()
+    expect(tabs()).toHaveLength(1)
+    expect(tabs()[0]!.text()).toContain('v1')
+    expect(cards()).toHaveLength(2)
+    expect(cards()[1]!.text()).toContain('run-1-a-v1')
+    expect(cards()[1]!.text()).toContain('引用')
+    wrapper.unmount()
+  })
+
+  it('paginates by cursor and discards obsolete search results and rows outside the snapshot', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) =>
+      art({ id: String(i), sessionId: 'producer', name: `${i}.txt`, kind: 'text', shared: true }),
+    )
+    const page = vi.mocked(api.sessionArtifactPage).mockReset()
+      .mockResolvedValueOnce({ items: rows.slice(0, 24), nextCursor: 'at-23' })
+      .mockResolvedValueOnce({ items: rows.slice(23), nextCursor: '' })
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: rows, sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    const files = () => wrapper.findAll('.artifact-file-card').map(card => card.attributes('data-artifact-id'))
+    await flushPromises()
+    expect(files()).toHaveLength(24)
+    await wrapper.get('[data-testid="artifact-grid-more"]').trigger('click')
+    await flushPromises()
+    expect(page.mock.calls[1]![1].get('cursor')).toBe('at-23')
+    expect(files()).toEqual(rows.map(row => row.id))
+    expect(wrapper.find('[data-testid="artifact-grid-more"]').exists()).toBe(false)
+    let finish!: (result: { items: Artifact[]; nextCursor: string }) => void
+    page.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ items: [rows[2]!, { ...rows[2]!, revision: 3 }], nextCursor: '' })
+    await wrapper.get('[data-testid="artifact-grid-search"]').setValue('2.txt')
+    await wrapper.get('[data-testid="artifact-grid-source"]').setValue('shared')
+    expect(page.mock.calls[2]![2].aborted).toBe(true)
+    expect(Object.fromEntries(page.mock.calls[3]![1])).toEqual({ limit: '24', q: '2.txt', source: 'shared' })
+    finish({ items: rows, nextCursor: 'obsolete' })
+    await flushPromises()
+    expect(files()).toEqual(['2'])
+    expect(wrapper.find('[data-testid="artifact-grid-more"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('defaults to session artifacts grid, then opens a named preview tab on card click (g2.1)', async () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
@@ -335,6 +404,32 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     const previews = wrapper.findAll('[data-testid="artifact-preview"]')
     expect(previews.map((n) => n.text())).toEqual(['research.json|on', 'plan.json|on'])
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('pins the previous head in the same poll as an update (late history: %s)', async (late) => {
+    const a = art({ id: 'demo', name: 'demo.txt', kind: 'text', local: true })
+    let finish!: () => void
+    const history = vi.mocked(api.artifactVersions).mockClear()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
+      .mockResolvedValueOnce([{ artifactId: a.id, revision: 1, createdAt: a.createdAt, sizeBytes: 5 }])
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await wrapper.get('[data-testid="react-artifact-card-demo.txt"]').trigger('click')
+    if (!late) finish()
+    await flushPromises()
+    await wrapper.setProps({ artifacts: [{ ...a, revision: 2 }], previewArtifact: { artifactId: a.id, revision: 1 } })
+    await flushPromises()
+    const preview = () => wrapper.getComponent(stubs.ArtifactPreview).props('artifact')
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1, sizeBytes: 5 })
+    if (late) finish()
+    await flushPromises()
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1 })
+    expect(wrapper.find('[data-testid="react-artifact-version-chip-btn-demo.txt"]').exists()).toBe(true)
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(history).toHaveBeenLastCalledWith('demo', { session: 'run-1' })
     wrapper.unmount()
   })
 
@@ -1209,7 +1304,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-card-clarified_requirement.json"]').text()).toContain(
       '需求澄清',
     )
-    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').text()).toContain('网页预览')
+    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').get('.artifact-card-title').text()).toBe('page.html')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').text()).toContain('调研')
@@ -1326,8 +1421,8 @@ describe('ReactArtifactStage', () => {
     sessionStorage.setItem(
       'grasp.reactStageOpen:run-gone',
       JSON.stringify({
-        openIds: ['p', 'gone', 'r'],
-        activeTab: 'preview:gone',
+        openIds: ['p:1', 'gone:1', 'r:1'],
+        activeTab: 'preview:gone:1',
         novncOpen: false,
       }),
     )

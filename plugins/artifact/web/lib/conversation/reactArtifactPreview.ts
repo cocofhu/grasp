@@ -100,10 +100,20 @@ export function artifactRevision(a: Pick<Artifact, 'revision'> | null | undefine
   return 1
 }
 
+/** One tab, preview and thumbnail per immutable revision. */
+export function artifactKey(a: Pick<Artifact, 'id' | 'revision'>): string {
+  return `${a.id}:${artifactRevision(a)}`
+}
+
+export function isIncoming(a: Artifact): boolean {
+  return !a.local && !!(a.shared || a.referenced)
+}
+
 export function findArtifactByName(artifacts: Artifact[], name: string | null | undefined): Artifact | null {
   const n = exactArtifactName(name)
   if (!n) return null
-  return artifacts.find((a) => a.name === n) || null
+  const matches = artifacts.filter((a) => a.name === n)
+  return matches.length === 1 ? matches[0] : null
 }
 
 export function resolveEffectivePreviewPin(opts: {
@@ -111,7 +121,7 @@ export function resolveEffectivePreviewPin(opts: {
   artifacts: Artifact[]
 }): ArtifactPin | null {
   const pin = opts.previewArtifact
-  return pin && opts.artifacts.some((a) => a.id === pin.artifactId) ? pin : null
+  return pin && opts.artifacts.some((a) => a.id === pin.artifactId && !isIncoming(a)) ? pin : null
 }
 
 function isHtmlStageArtifact(artifact: Pick<Artifact, 'kind' | 'name'>) {
@@ -174,7 +184,7 @@ export function clearStageTabUnread(
   return next
 }
 
-/** Card thumb: text peep for known JSON / visual HTML; HtmlPreview for other grid HTML. */
+/** Prefer a text summary for JSON and HTML. Otherwise render isolated HTML. */
 export type StageCardThumb =
   | { kind: 'text'; title: string; summary: string }
   | { kind: 'html'; html: string }
@@ -191,16 +201,11 @@ const FRIENDLY_NAME_KEYS: Record<string, string> = {
   'preflight.json': 'common.artifactLabels.preflight',
 }
 
-export function isVisualPreviewArtifactName(name: string | null | undefined): boolean {
-  return name === 'page.html'
-}
-
 /** i18n key for reserved product display names; null → keep technical file name. */
 export function artifactFriendlyNameKey(name: string | null | undefined): string | null {
   const base = exactArtifactName(name)
   if (!base) return null
   if (FRIENDLY_NAME_KEYS[base]) return FRIENDLY_NAME_KEYS[base]
-  if (isVisualPreviewArtifactName(base)) return 'common.artifactLabels.pagePreview'
   return null
 }
 
@@ -290,10 +295,7 @@ export function extractVisualHtmlSummary(html: string | null | undefined): {
 
 /** Whether this grid card should try text summary peep (vs HtmlPreview / icon). */
 export function wantsTextSummaryThumb(artifact: Pick<Artifact, 'kind' | 'name'> | null | undefined): boolean {
-  if (!artifact) return false
-  if (artifact.kind === 'json') return true
-  if (isVisualPreviewArtifactName(artifact.name)) return true
-  return false
+  return !!artifact && (artifact.kind === 'json' || isHtmlStageArtifact(artifact))
 }
 
 /** Build StageCardThumb from fetched content; null → keep document icon. */
@@ -308,8 +310,9 @@ export function buildStageCardThumb(
       artifact.kind === 'json'
         ? parseStructuredArtifactSummary(body)
         : extractVisualHtmlSummary(body)
-    if (!peep) return null
-    return { kind: 'text', title: peep.title, summary: peep.summary }
+    if (peep && (artifact.kind === 'json' || peep.summary || /<title[ >]/i.test(body))) {
+      return { kind: 'text', title: peep.title, summary: peep.summary }
+    }
   }
   if (artifact.kind === 'html' || isHtmlStageArtifact(artifact)) {
     if (!String(body).trim()) return null

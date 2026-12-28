@@ -18,33 +18,36 @@ function versionContentKey(id: string, rev: number): string {
 export function useArtifactVersions() {
   const archivedById = ref<Record<string, ArtifactVersionMeta[]>>({})
   const contentByKey = ref<Record<string, Awaited<ReturnType<typeof api.artifactVersionContent>>>>({})
-  const inflight = new Map<string, Promise<void>>()
+  const inflight = new Map<string, { head: number; session?: string; task: Promise<void> }>()
 
   function choicesFor(artifact: Artifact | null | undefined): ArtifactVersionChoice[] {
     if (!artifact?.id) return []
     return buildArtifactVersionChoices(artifactRevision(artifact), archivedById.value[artifact.id] || [])
   }
 
-  async function ensureVersions(id: string, signal?: AbortSignal, refresh = false): Promise<void> {
-    const key = String(id || '').trim()
-    if (!key || (!refresh && archivedById.value[key])) return
-    const pending = inflight.get(key)
-    if (pending) {
-      await pending
-      return
-    }
-    const task = (async () => {
-      try {
-        const rows = await api.artifactVersions(key, signal ? { signal } : undefined)
-        archivedById.value = { ...archivedById.value, [key]: Array.isArray(rows) ? rows : [] }
-      } catch (e) {
-        if (isAbortError(e) || signal?.aborted) return
-        archivedById.value = { ...archivedById.value, [key]: [] }
-      } finally {
-        inflight.delete(key)
-      }
-    })()
-    inflight.set(key, task)
+  // A new head can archive the previous one while its history request is
+  // still in flight. Only callers looking at the same head share a request.
+  async function ensureVersions(a: Artifact, session?: string): Promise<void> {
+    const id = a.id.trim()
+    if (!id) return
+    const head = artifactRevision(a)
+    const pending = inflight.get(id)
+    if (pending && pending.head === head && pending.session === session) return pending.task
+    const task = api.artifactVersions(id, session ? { session } : undefined)
+      .then(rows => {
+        if (inflight.get(id)?.task === task) {
+          archivedById.value = { ...archivedById.value, [id]: Array.isArray(rows) ? rows : [] }
+        }
+      })
+      .catch(error => {
+        if (inflight.get(id)?.task === task && !isAbortError(error)) {
+          archivedById.value = { ...archivedById.value, [id]: [] }
+        }
+      })
+      .finally(() => {
+        if (inflight.get(id)?.task === task) inflight.delete(id)
+      })
+    inflight.set(id, { head, session, task })
     await task
   }
 
@@ -58,7 +61,15 @@ export function useArtifactVersions() {
   }
 
   /** A live selection can become historical between the list and content reads. */
-  async function loadRevision(a: Artifact, revision: number, signal: AbortSignal): Promise<Artifact> {
+  async function loadRevision(a: Artifact, revision: number, signal: AbortSignal, session?: string): Promise<Artifact> {
+    if (session) {
+      if (revision === artifactRevision(a)) return a
+      const archived = () => archivedById.value[a.id]?.find(row => row.revision === revision)
+      if (!archived()) await ensureVersions(a, session)
+      const meta = archived()
+      if (!meta) throw new Error('Missing archived revision')
+      return { ...a, ...meta, content: undefined }
+    }
     if (revision === artifactRevision(a)) {
       if (typeof a.content === 'string' || isMediaPreviewKind(a.kind) || a.kind === 'image') return a
       const current = await api.artifactContent(a.id, { signal })
@@ -81,7 +92,7 @@ export function useArtifactVersions() {
       revision: choice.revision,
       kind: meta?.kind || artifact.kind,
       mimeType: meta?.mimeType || artifact.mimeType,
-      content: html ?? '',
+      content: html,
       sizeBytes: meta?.sizeBytes ?? html?.length ?? artifact.sizeBytes,
     }
   }

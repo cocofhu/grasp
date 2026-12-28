@@ -29,7 +29,7 @@ func (s *Records) ArtifactParticipants(ctx context.Context, ids ...string) ([]ap
 
 // ArtifactReferences accepts only fixed versions explicitly attached to published
 // user messages in the current context. A queued or failed pin grants nothing.
-func (s *Records) ArtifactReferences(ctx context.Context, sessionID, contextID string) ([]attachments.FileRef, error) {
+func (s *Records) ArtifactReferences(ctx context.Context, sessionID, contextID string) (map[attachments.FileRef]string, error) {
 	var rows []conversationschema.ConversationMessage
 	err := s.historyQuery(ctx, sessionID, "").Select("message_references").
 		Where("context_id = ?", contextID).
@@ -37,12 +37,16 @@ func (s *Records) ArtifactReferences(ctx context.Context, sessionID, contextID s
 	if err != nil {
 		return nil, err
 	}
-	var refs []attachments.FileRef
+	refs := make(map[attachments.FileRef]string)
 	for _, row := range rows {
 		for _, pin := range row.References {
 			rev, err := strconv.Atoi(pin.Anchor)
 			if pin.Kind == chatref.ReferenceKindArtifact && pin.ID != "" && pin.Target != "" && pin.Error == "" && err == nil && rev > 0 {
-				refs = append(refs, attachments.FileRef{ID: pin.Target, Revision: rev})
+				key := attachments.FileRef{ID: pin.Target, Revision: rev}
+				// Pick a stable original handle if the same file occurs in multiple messages.
+				if prev := refs[key]; prev == "" || pin.ID < prev {
+					refs[key] = pin.ID
+				}
 			}
 		}
 	}

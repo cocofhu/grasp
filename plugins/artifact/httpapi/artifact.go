@@ -118,7 +118,11 @@ func (h Config) ArtifactContent(c *gin.Context) {
 
 // ArtifactVersions lists archived snapshots for one artifact (metadata only).
 func (h Config) ArtifactVersions(c *gin.Context) {
-	versions, err := h.Artifacts.ListVersions(c.Request.Context(), c.Param("id"))
+	h.versions(c, c.Param("id"))
+}
+
+func (h Config) versions(c *gin.Context, id string) {
+	versions, err := h.Artifacts.ListVersions(c.Request.Context(), id)
 	if err != nil {
 		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact versions", nil))
 		return
@@ -172,10 +176,28 @@ func (h Config) SessionArtifacts(c *gin.Context) {
 	if _, ok := h.Session(c, id); !ok {
 		return
 	}
-	rows, err := h.Artifacts.ReadableArtifacts(c.Request.Context(), id)
+	query := attachments.SessionQuery{
+		Q: c.Query("q"), Source: attachments.ArtifactSourceFilter(c.Query("source")), Cursor: c.Query("cursor"),
+		IncludeReferences: true,
+	}
+	if raw, set := c.GetQuery("limit"); set {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 {
+			value = -1
+		}
+		query.Limit = value
+	}
+	rows, next, err := h.Artifacts.ReadablePage(c.Request.Context(), id, query)
+	if errors.Is(err, attachments.ErrInvalidQuery) {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, apperr.RequestInvalid, "invalid artifact list query", nil))
+		return
+	}
 	if err != nil {
 		h.lookupFailed(c, err)
 		return
+	}
+	if next != "" {
+		c.Header("X-Next-Cursor", next)
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, rows)

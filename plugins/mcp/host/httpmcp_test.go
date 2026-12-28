@@ -38,17 +38,14 @@ func (m *memStore) Get(_ context.Context, sessionID, name string) (string, bool)
 	c, ok := m.data[sessionID+"|"+name]
 	return c, ok
 }
-func (m *memStore) List(_ context.Context, sessionID string) ([]attachments.Info, error) {
-	var out []attachments.Info
+func (m *memStore) ReadablePage(_ context.Context, sessionID string, _ attachments.SessionQuery) ([]attachments.Artifact, string, error) {
+	var out []attachments.Artifact
 	for k, v := range m.data {
 		if strings.HasPrefix(k, sessionID+"|") {
-			out = append(out, attachments.Info{
-				Name: strings.TrimPrefix(k, sessionID+"|"),
-				Size: len(v),
-			})
+			out = append(out, attachments.Artifact{ID: k, Revision: 1, Name: strings.TrimPrefix(k, sessionID+"|"), SizeBytes: len(v), Local: true})
 		}
 	}
-	return out, nil
+	return out, "", nil
 }
 
 func call(t *testing.T, h *Host, sessionID, token, body string) map[string]any {
