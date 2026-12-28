@@ -15,8 +15,9 @@ type Reader interface {
 	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool, error)
 }
 
-// Catalog lists artifacts across sessions and summarizes the catalog.
+// Catalog checks artifact access and lists artifacts across sessions.
 type Catalog interface {
+	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef) error
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	Owned(ctx context.Context, id, userID string) (bool, error)
@@ -37,15 +38,14 @@ type Files interface {
 	OpenFile(ctx context.Context, ref FileRef) (File, error)
 }
 
-// Listing exposes the per-session metadata needed by the MCP store adapter.
+// Listing supplies session listings and pinned metadata without file bodies.
 type Listing interface {
+	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
 	List(ctx context.Context, sessionID string) ([]Info, error)
 }
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
-	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef) error
-	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
 	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	Reader

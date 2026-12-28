@@ -117,7 +117,7 @@ func TestRunnerTurnIsolation(t *testing.T) {
 func TestRunnerPinnedReference(t *testing.T) {
 	plugintest.Requires(t, "reference/artifact")
 	core, project, n, starts := runnerTurnFixture(t)
-	ids := seedPlatformChats(t, core, project, []string{"read_reference", "list_artifacts"}, "source", "destination")
+	ids := seedPlatformChats(t, core, project, []string{"read_reference", "list_artifacts", "get_artifact"}, "source", "destination")
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	file, err := store.SaveFile(t.Context(), ids[0], "note.txt", strings.NewReader("pinned"))
 	if err != nil {
@@ -153,6 +153,7 @@ func TestRunnerPinnedReference(t *testing.T) {
 	if n.request(t, "GET", ref, item.token, "", 200) != "pinned" {
 		t.Fatal("download did not use the attached revision")
 	}
+	checkPinnedRetrieval(t, n, item, path, rows[0].References[0].ID, file)
 	list := n.request(t, "POST", path, item.token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_artifacts","arguments":{}}}`, 200)
 	if !strings.Contains(list, `"isError":false`) || strings.Contains(list, "note.txt") {
 		t.Fatal("unexpected artifact catalog for the destination")

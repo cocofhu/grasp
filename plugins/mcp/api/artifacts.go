@@ -13,10 +13,9 @@ type ArtifactRef = attachments.FileRef
 type ArtifactStore interface {
 	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
 	CanGetArtifact(context.Context, string, ArtifactRef) error
-	DescribeFile(context.Context, ArtifactRef) (attachments.Artifact, error)
+	attachments.Listing
 	attachments.Files
 	ArtifactSession(context.Context, string) (string, bool, error)
-	List(context.Context, string) ([]attachments.Info, error)
 }
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.
