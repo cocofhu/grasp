@@ -7,11 +7,13 @@ import { vHoverInk } from '@/plugins/api/shared/hoverInkDirective'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
+import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 import { api as projectsApi } from '@plugins/projects/web/contracts/client'
 import type { Project, Space } from '../../api/projectsClient'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { resetProjects, useProjects } from '../../contracts/useProjects'
 import ProjectManager from '../../contracts/ProjectManager.vue'
+import TaskRow from './TaskRow.vue'
 import RepoReview from './RepoReview.vue'
 import SpaceRetry from './SpaceRetry.vue'
 
@@ -102,6 +104,60 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('renaming tasks and workspaces', () => {
+  it('cancels with Escape and saves a trimmed task name on blur', async () => {
+    const rename = vi.spyOn(projectsApi, 'renameSpace').mockResolvedValue({ ...root, name: '收银台', revision: 2 })
+    const row = tree.projects.value[0]!
+    const space = row.spaces[0]!
+    const w = mount(TaskRow, { global, props: { project: row, space, current: false } })
+    const edit = () => w.get('[data-testid=space-toggle-root]').trigger('keydown', { key: 'F2' })
+    await edit()
+    const input = w.get('[data-testid=space-name-root]')
+    await input.setValue('discard')
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(rename).not.toHaveBeenCalled()
+    await edit()
+    const field = w.get('[data-testid=space-name-root]')
+    await field.setValue('  收银台  ')
+    await field.trigger('blur')
+    await flushPromises()
+    expect(rename).toHaveBeenCalledWith(space, { name: '收银台', revision: 1 })
+    expect(w.get('[data-testid=space-toggle-root]').text()).toContain('收银台')
+    expect(row.name).toBe('Shop')
+    expect(space.revision).toBe(2)
+    w.unmount()
+  })
+
+  it('keeps a failed edit open and updates the isolated workspace in the tree on save', async () => {
+    const copy = { ...child, kind: 'isolated' as const, taskId: root.taskId }
+    tree.save(structuredClone({ ...project, spaces: [root, copy] }))
+    const rename = vi.spyOn(projectsApi, 'renameSpace').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ...copy, name: 'Checkout', revision: 2 })
+    tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: child.id }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=rename-space-child]').trigger('click')
+    const input = w.get('[data-testid=space-name-child]')
+    const submit = () => w.get('form').trigger('submit')
+    await input.setValue('  ')
+    await submit()
+    expect(rename).not.toHaveBeenCalled()
+    await input.setValue('Checkout')
+    await submit()
+    await flushPromises()
+    expect(w.text()).toContain(t('renameSpaceFailed'))
+    expect(tree.projects.value[0]!.spaces[1]!.name).toBe('Cart')
+    await submit()
+    await flushPromises()
+    expect(rename).toHaveBeenCalledTimes(2)
+    expect(w.find('[data-testid=space-name-child]').exists()).toBe(false)
+    expect(w.find('[data-testid=rename-space-child]').exists()).toBe(true)
+    expect(w.text()).toContain('Checkout')
+    expect(tree.projects.value[0]!.spaces[1]).toMatchObject({ name: 'Checkout', revision: 2 })
+    w.unmount()
+  })
 })
 
 describe('default workspace checkout', () => {
@@ -613,5 +669,54 @@ describe('child workspaces', () => {
     expect(w.get('[role=alert]').text()).toContain(t('deleteBlocked'))
     expect(tree.projects.value[0]?.spaces).toHaveLength(2)
     w.unmount()
+  })
+})
+
+describe('rename regression checks', () => {
+  it('applies a successful commit even if the second editor hits 409', async () => {
+    const row = tree.projects.value[0]!.spaces[1]!
+    const first = deferred<Space>()
+    vi.spyOn(projectsApi, 'renameSpace').mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('409'))
+    const pending = tree.renameSpace(row, { name: 'Saved', revision: 1 })
+    await expect(tree.renameSpace(row, { name: 'too late', revision: 1 })).rejects.toThrow()
+    first.resolve({ ...child, name: 'Saved', revision: 2 })
+    await pending
+    expect(tree.projects.value[0]!.spaces[1]!.name).toBe('Saved')
+  })
+
+  it('reflects a rename committed before retry checkout', async () => {
+    tree.save(structuredClone(partial))
+    const row = tree.projects.value[0]!.spaces[2]!
+    const first = deferred<Space>()
+    vi.spyOn(projectsApi, 'renameSpace').mockReturnValueOnce(first.promise)
+    const pending = tree.renameSpace(row, { name: 'Saved', revision: 1 })
+    vi.spyOn(projectsApi, 'retrySpace').mockResolvedValueOnce({
+      ...partial, ready: true, repos: child.repos, name: 'Saved', revision: 5,
+    })
+    await tree.retrySpace(row, [{ repositoryId: 'web' }])
+    first.resolve({ ...partial, name: 'Saved', revision: 2 })
+    await pending
+    expect(tree.projects.value[0]!.spaces[2]!.name).toBe('Saved')
+  })
+
+  it('retains the visible chat title when a task gets the same name', async () => {
+    const project = tree.projects.value[0]!
+    const space = project.spaces[1]!
+    const store = useConversations()
+    const previous = store.sessions.value
+    store.sessions.value = [{ ...session, title: 'Debug', taskId: space.taskId }]
+    const w = mount(TaskRow, { global, props: { project, space, current: false } })
+    try {
+      const title = () => w.get('[data-testid=project-chat-source] .chat-title').text()
+      expect(title()).toBe('Debug')
+      vi.spyOn(projectsApi, 'renameSpace').mockResolvedValueOnce({ ...child, name: 'Debug', revision: 2 })
+      await tree.renameSpace(space, { name: 'Debug', revision: 1 })
+      await flushPromises()
+      expect(store.sessions.value[0]!.title).toBe('Debug')
+      expect(title()).toBe('Debug')
+    } finally {
+      w.unmount()
+      store.sessions.value = previous
+    }
   })
 })

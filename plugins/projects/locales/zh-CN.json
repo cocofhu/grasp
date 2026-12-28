@@ -114,7 +114,6 @@
       "slate": "灰色"
     },
     "title": "项目",
-    "chatWithAgent": "与 {name} 对话",
     "toggleWorkspace": "展开或收起「{name}」",
     "firstProject": "新建一个项目就能开始对话，仓库可以稍后添加。",
     "new": "新建",
@@ -125,6 +124,10 @@
     "missingSpace": "找不到原工作区，请重新选择。",
     "backIndependent": "返回新需求",
     "more": "更多操作",
+    "renameTask": "重命名",
+    "renameSpace": "重命名工作区",
+    "invalidSpaceName": "名称须为 1 至 160 个字符，不能包含换行或空字符。",
+    "renameSpaceFailed": "重命名失败，请重新打开并重试。",
     "inspect": "查看工作区",
     "inspectProject": "查看项目",
     "pick": "选择项目",

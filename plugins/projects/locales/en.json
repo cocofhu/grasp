@@ -114,7 +114,6 @@
       "slate": "Slate"
     },
     "title": "Projects",
-    "chatWithAgent": "Chat with {name}",
     "toggleWorkspace": "Expand or collapse {name}",
     "firstProject": "Create a project to start chatting. A Git repository is optional.",
     "new": "New",
@@ -125,6 +124,10 @@
     "missingSpace": "Workspace not found. Please choose another.",
     "backIndependent": "Back to new request",
     "more": "More actions",
+    "renameTask": "Rename",
+    "renameSpace": "Rename workspace",
+    "invalidSpaceName": "Enter 1 to 160 characters without line breaks or null characters.",
+    "renameSpaceFailed": "Could not rename this workspace. Reopen the editor and try again.",
     "inspect": "View workspace",
     "inspectProject": "View project",
     "pick": "Choose project",

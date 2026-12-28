@@ -50,6 +50,7 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.POST(spaces, auth(post(func(ctx context.Context, user, projectID, _ string, in api.SpaceInput) (api.Space, error) {
 		return s.CreateSpace(ctx, user, projectID, in)
 	})))
+	routes.PATCH(spaces+"/:spaceId", auth(post(s.RenameSpace)))
 	routes.POST(spaces+"/:spaceId/retry", auth(post(s.Retry)))
 	routes.POST(spaces+"/:spaceId/setup", auth(post(s.RetrySetup)))
 	routes.GET(spaces+"/:spaceId/removal-preview", auth(func(c *gin.Context, user string) (any, error) {

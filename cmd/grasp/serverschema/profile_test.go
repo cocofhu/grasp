@@ -91,3 +91,33 @@ func rejectOtherProduct(t *testing.T, cfg config.DatabaseConfig, dir string) {
 		t.Fatal("another schema accepted this installation")
 	}
 }
+
+func TestReopenRC1AfterRenameRoute(t *testing.T) {
+	const rc1 = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"
+	if serverschema.ProductID != "8729584a7e3fdebb7207ceb9f74ad3a49d95bda4d6b2fc6a6670d36410851526" {
+		t.Skip("only the full product with the rename route succeeds RC1")
+	}
+	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "rc1.sqlite"))
+	old := database.NewSchema(rc1, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	db, err := old.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := database.TenantID(db)
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	current := serverschema.New()
+	for _, schema := range []*database.Schema{current, old} {
+		db, err := schema.OpenExisting(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if database.TenantID(db) != id || id == "" {
+			t.Fatal("installation changed")
+		}
+		if err := database.Close(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
