@@ -127,7 +127,7 @@ async function openPanel(wrapper: Awaited<ReturnType<typeof render>>) {
 describe('SandboxInfoButton with the SSH gateway', () => {
   it('offers wake for a paused sandbox and wakes it when an IDE link is used', async () => {
     gatewayInfo = { enabled: true, host: 'ssh.example.com', port: 2222, allowed: true, hasKey: true, hostKeyFingerprint: 'SHA256:abc' }
-    const wrapper = await render({ paused: true })
+    const wrapper = await render({ paused: true, session: session({ workDir: '/root/workspace/task' }) })
     const panel = await openPanel(wrapper)
     expect(q('sandbox-info-dot')?.dataset.tone).toBe('idle')
     expect(q('sandbox-info-state')!.textContent).toBe('已暂停')
@@ -137,7 +137,7 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     trigger.click()
     await flushPromises()
     const vscode = q('sandbox-ide-vscode')!
-    expect(vscode.getAttribute('href')).toBe('vscode://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
+    expect(vscode.getAttribute('href')).toBe('vscode://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace/task')
     vscode.addEventListener('click', (e) => e.preventDefault())
     vscode.click()
     expect(wrapper.emitted('action')).toEqual([['wake']])
@@ -147,15 +147,15 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     q('sandbox-ide-picker-trigger')!.click()
     await flushPromises()
     expect(q('sandbox-ide-picker-search')).toBeNull()
-    expect(q('sandbox-ide-cursor')!.getAttribute('href')).toBe('cursor://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
+    expect(q('sandbox-ide-cursor')!.getAttribute('href')).toBe('cursor://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace/task')
     expect(q('sandbox-ide-trae-cn')!.getAttribute('href')).toMatch(/^trae-cn:\/\/vscode-remote\/ssh-remote\+sbx-12@/)
     expect(q('sandbox-ide-trae-cn')!.textContent).toContain('Trae 中国版')
     expect(q('sandbox-ide-codebuddy-cn')!.getAttribute('href')).toMatch(/^codebuddycn:\/\//)
     expect(q('sandbox-ide-codebuddy-cn')!.textContent).toContain('CodeBuddy 中国版')
     expect(q('sandbox-ide-picker-panel')!.querySelector('.ide-menu-cn')).toBeNull()
-    expect(q('sandbox-ide-antigravity')!.getAttribute('href')).toBe('antigravity://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
+    expect(q('sandbox-ide-antigravity')!.getAttribute('href')).toBe('antigravity://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace/task')
     expect(q('sandbox-ide-antigravity')!.textContent).toContain('Antigravity')
-    expect(q('sandbox-ide-codex')!.getAttribute('href')).toBe('codex://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
+    expect(q('sandbox-ide-codex')!.getAttribute('href')).toBe('codex://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace/task')
     expect(q('sandbox-ide-codex')!.textContent).toContain('Codex')
     expect(q('sandbox-ide-jetbrains')).toBeNull()
     expect(document.querySelectorAll('[data-ide-logo]').length).toBeGreaterThanOrEqual(9)

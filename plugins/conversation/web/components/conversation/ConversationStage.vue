@@ -6,6 +6,7 @@ import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 
 const props = defineProps<{
   sessionId: string
+  workDir?: string
   artifacts: Artifact[]
   previewArtifact?: ArtifactPin | null
   registeredPreview?: PreviewPort | null

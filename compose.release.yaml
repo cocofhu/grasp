@@ -81,8 +81,15 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  server-redis:
+    extends:
+      file: ./deploy/server-redis/compose.yaml
+      service: server-redis
+
   grasp:
     depends_on:
+      server-redis:
+        condition: service_healthy
       gateway:
         condition: service_healthy
       postgres:
@@ -94,6 +101,7 @@ services:
     network_mode: host
     environment:
       GRASP_SANDBOX_POOLS: '[{"id":"${SBGW_POOL_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'
+      GRASP_REDIS_URL: ${GRASP_REDIS_URL:-unix:///run/server-redis/redis.sock}
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       GRASP_MCP_LISTEN: ${GRASP_MCP_LISTEN:-:8094}
@@ -127,6 +135,7 @@ services:
       GRASP_SSH_GATEWAY_MAX_CONNS: ${GRASP_SSH_GATEWAY_MAX_CONNS:-}
       GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX: ${GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX:-}
     volumes:
+      - server-redis:/run/server-redis:ro
       - "${GRASP_LOCALDATA_DIR:-./.localdata}/secrets:/run/grasp-keys:ro"
     healthcheck:
       test:
@@ -144,4 +153,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  server-redis:
   gateway-redis:

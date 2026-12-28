@@ -4,7 +4,7 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
 
 export function spacePath(project: Project, space: Space) {
-  return space.id === project.defaultSpaceId ? project.name : [project.name, space.name].join(' / ')
+  return space.id === project.defaultSpaceId && space.name === project.name ? project.name : [project.name, space.name].join(' / ')
 }
 
 type Manager =
@@ -24,11 +24,13 @@ const loaded = ref(false)
 const empty = computed(() => loaded.value && !projects.value.length && !error.value)
 const spaces = computed(() => projects.value.flatMap((project) => project.spaces.map((space) => ({ project, space }))))
 let version = 0
+let accountGeneration = 0
 let request: Promise<void> | undefined
 const lastProjectRoute = new Map<string, string>()
 const mutations = new Map<string, Promise<unknown>>()
 
 export function resetProjects() {
+  accountGeneration++
   version++
   request = undefined
   mutations.clear()
@@ -147,8 +149,23 @@ async function retrySetup(space: Space, repo: SpaceRepo) {
   const current = latest.repos.find((row) => row.repositoryId === repositoryId)
   if (!updated || current?.setup?.state !== 'failed' || current.setup.startedAt !== setup?.startedAt) return
   invalidateRefresh()
+  latest.name = result.name
   latest.revision = result.revision
   current.setup = updated.setup
+}
+
+async function renameSpace(...args: Parameters<typeof api.renameSpace>) {
+  const [space] = args
+  // A later edit can conflict. Apply successful writes in server revision
+  // order even if the competing editor received its error first.
+  const account = accountGeneration
+  const result = await api.renameSpace(...args)
+  if (account !== accountGeneration) return
+  const current = findSpace(space)
+  if (!current || current.removalPending || current.revision > result.revision) return
+  invalidateRefresh()
+  current.name = result.name
+  current.revision = result.revision
 }
 
 async function retrySpace(...args: Parameters<typeof api.retrySpace>) {
@@ -164,7 +181,7 @@ async function retrySpace(...args: Parameters<typeof api.retrySpace>) {
     if (!member || (member.ready && !repo.ready)) return
     repos.push(member.ready ? member : repo)
   }
-  save({ ...current, ready: result.ready, revision: result.revision, repos })
+  save({ ...current, name: result.name, ready: result.ready, revision: result.revision, repos })
 }
 
 async function setProjectIcon(id: string, icon: NonNullable<Project['icon']>) {
@@ -201,6 +218,7 @@ export function useProjects() {
     save,
     configureSetup,
     retrySetup,
+    renameSpace,
     retrySpace,
     setProjectIcon,
     reveal,

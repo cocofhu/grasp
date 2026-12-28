@@ -337,20 +337,20 @@ describe('useAgentStudio', () => {
     await flushPromises()
     expect(studio.dirty.value).toBe(false)
     studio.requestStudioTab('capabilities')
-    studio.draft.value!.capabilities!.tools = ['agent_handoff']
+    studio.draft.value!.capabilities!.tools = ['send_message']
     expect(studio.dirty.value).toBe(true)
     const saved = await studio.save()
     expect(saved).toBe(true)
     expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({
-      capabilities: { tools: ['agent_handoff'] },
+      capabilities: { tools: ['send_message'] },
     })
     expect(studio.dirty.value).toBe(false)
 
-    studio.draft.value!.capabilities!.tools = ['workspace_create']
+    studio.draft.value!.capabilities!.tools = ['create_session']
     expect(studio.dirty.value).toBe(true)
     studio.discardUnsavedChanges()
     await nextTick()
-    expect(studio.draft.value!.capabilities!.tools).toEqual(['agent_handoff'])
+    expect(studio.draft.value!.capabilities!.tools).toEqual(['send_message'])
     expect(studio.dirty.value).toBe(false)
     app.unmount()
   })

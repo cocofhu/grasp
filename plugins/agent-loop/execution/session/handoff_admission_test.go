@@ -21,7 +21,7 @@ import (
 
 func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	s, source := readySource(t)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	agent := newRestoreChat(false)
 	s.SetChatterForTest(agent)
 	ctx := t.Context()
@@ -38,9 +38,9 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	if err := leases.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
 		t.Fatal(err)
 	}
-	target := runWorkspaceTool(t, s.AgentHandoff, source, args)
+	target := runWorkspaceTool(t, s.firstTurnFixture, source, args)
 	waitFor(t, "handoff after save", s.findQueue(target.TargetSessionID).Idle)
-	if retry := runWorkspaceTool(t, s.AgentHandoff, source, args); retry != target {
+	if retry := runWorkspaceTool(t, s.firstTurnFixture, source, args); retry != target {
 		t.Fatalf("retry changed target: %+v / %+v", retry, target)
 	}
 	assertCompletedHandoff(t, s, target.TargetSessionID, source.UserID, "review", agent.seen())
@@ -60,7 +60,7 @@ func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) 
 func checkHandoffInsertFailure(t *testing.T, reject string) {
 	t.Helper()
 	s, source := readySource(t)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	chat := newRestoreChat(false)
 	s.SetChatterForTest(chat)
 	// Exercise SQLite itself, including a skipped insert that returns no error.
@@ -91,13 +91,13 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)
 	restarted.RestoreQueuedTurns()
-	result := runWorkspaceTool(t, restarted.AgentHandoff, source, args)
+	result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args)
 	queue := restarted.findQueue(result.TargetSessionID)
 	if !result.Ready || result.TargetSessionID == source.ID || queue == nil {
 		t.Fatalf("retry did not start a new target: %+v", result)
 	}
 	waitFor(t, "retried handoff idle", queue.Idle)
-	if replay := runWorkspaceTool(t, restarted.AgentHandoff, source, args); replay != result {
+	if replay := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); replay != result {
 		t.Fatalf("replay returned %+v, want %+v", replay, result)
 	}
 	waitFor(t, "replayed handoff idle", queue.Idle)
@@ -115,7 +115,7 @@ func checkCommittedHandoff(t *testing.T, when string) {
 	root := t.TempDir()
 	t.Setenv("GRASP_TEST_S3", "") // The corruption case truncates a real local payload.
 	s, source := readySourceOn(t, turnFixture(t, 1, root))
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	chat := newRestoreChat(false)
 	successor := func() *Service {
 		next := New(s.db, s.sbx, s.agents, s.repositories)
@@ -149,7 +149,7 @@ func checkCommittedHandoff(t *testing.T, when string) {
 				t.Fatalf("expected exit before dispatch, got %v", got)
 			}
 		}()
-		runWorkspaceTool(t, publisher.AgentHandoff, source, args)
+		runWorkspaceTool(t, publisher.firstTurnFixture, source, args)
 	}()
 	var user conversationschema.ConversationMessage
 	if err := s.db.Where("role = ?", messageapi.ConversationMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
@@ -164,13 +164,13 @@ func checkCommittedHandoff(t *testing.T, when string) {
 	}
 	if when == "truncated prompt" {
 		checkTruncatedHandoff(t, restarted, user, source.UserID, root)
-		if result := runWorkspaceTool(t, restarted.AgentHandoff, source, args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
+		if result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
 			t.Fatalf("retry changed target or executed a damaged prompt: %+v", result)
 		}
 	}
 	restarted.RecoverSessions(t.Context())
 	restarted.RecoverSessions(t.Context())
-	result := runWorkspaceTool(t, restarted.AgentHandoff, source, args)
+	result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args)
 	queue := restarted.findQueue(user.SessionID)
 	if !result.Ready || result.TargetSessionID != user.SessionID || queue == nil {
 		t.Fatalf("replay lost committed target: %+v", result)
@@ -188,7 +188,7 @@ func checkCommittedHandoff(t *testing.T, when string) {
 
 func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 	s, source := readySource(t)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	chat := newRestoreChat(false)
 	s.SetChatterForTest(chat)
 	var injected atomic.Bool
@@ -206,7 +206,7 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	target := runWorkspaceTool(t, s.AgentHandoff, source, args)
+	target := runWorkspaceTool(t, s.firstTurnFixture, source, args)
 	waitFor(t, "failed checkpoint settled", s.findQueue(target.TargetSessionID).Idle)
 	if !injected.Load() || len(chat.seen()) != 0 {
 		t.Fatalf("checkpoint failure injected=%v, agent calls=%v", injected.Load(), chat.seen())

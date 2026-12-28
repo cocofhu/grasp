@@ -125,7 +125,8 @@ describe('project dashboard', () => {
     expect(tree.findAll('.space-name')).toHaveLength(2)
     expect(tree.find('[data-testid=space-toggle-root]').exists()).toBe(false)
     expect(tree.findAll('.workspace-run:first-child .chat-row')).toHaveLength(2)
-    expect(tree.get('[data-testid=ws-tree-second]').text()).toBe('独立')
+    expect(tree.get('[data-testid=project-chat-second]').text()).toContain('Audit')
+    expect(tree.text()).not.toContain('独立')
     expect(tree.html()).not.toContain('secret-branch')
     expect(tree.find('[data-testid=ws-tree-chat]').exists()).toBe(false)
     wrapper.unmount()
@@ -147,6 +148,20 @@ describe('project dashboard', () => {
     expect(wrapper.get('[data-testid="home-project-trigger"]').text()).toContain('Shop')
     expect(wrapper.get('[data-testid="home-input"]').attributes('disabled')).toBeUndefined()
     expect(conversationApi.createConversation).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each(['mobile', 'checkout'])('uses the original checkout once, then requests a copy for %s', async id => {
+    const { wrapper, router } = await render()
+    await router.push('/dashboard?space=' + id)
+    await flushPromises()
+    await wrapper.get('[data-testid="home-input"]').setValue('Start on this task')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    const input = vi.mocked(conversationApi.createConversation).mock.calls[0]?.[0]
+    expect(input?.spaceId).toBe(id)
+    expect(input?.workspaceMode).toBe(id === 'mobile' ? 'isolated' : undefined)
+    expect(projectsApi.createSpace).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

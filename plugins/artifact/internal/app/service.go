@@ -43,7 +43,8 @@ func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string
 	if err != nil {
 		return errors.New("artifact storage unavailable")
 	}
-	if !found || owner != sessionID {
+	local, scopeErr := s.store.sameGroup(ctx, sessionID, owner)
+	if !found || scopeErr != nil || !local {
 		return attachments.ErrNotFound
 	}
 	file, err := s.OpenFile(ctx, ref)
@@ -51,7 +52,7 @@ func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string
 		return err
 	}
 	defer func() { _ = file.Reader.Close() }()
-	if file.Artifact.ID != ref.ID || file.Artifact.SessionID != sessionID {
+	if file.Artifact.ID != ref.ID || file.Artifact.SessionID != owner {
 		return attachments.ErrNotFound
 	}
 	if err := s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolPinArtifact); err != nil {

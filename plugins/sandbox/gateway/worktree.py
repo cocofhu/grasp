@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(request["root"])
+SOURCE = ROOT.with_name("source")
 SPACES = ".grasp-spaces"
 GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
 for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"):
@@ -99,7 +100,7 @@ def directory(path, create=False):
 
 def space(space_id, create=False):
     if not space_id:
-        return ROOT
+        return SOURCE
     require(UUID.fullmatch(space_id))
     return directory(directory(ROOT / SPACES, create) / space_id, create)
 
@@ -107,7 +108,7 @@ def space(space_id, create=False):
 def repo_path(row):
     name = row["repo"]
     require(re.fullmatch(r"[A-Za-z0-9._-]+", name) and name not in (".", "..", ".git", SPACES))
-    return ROOT / name
+    return SOURCE / name
 
 
 def clone_base(row, repo):
@@ -174,7 +175,8 @@ def link_metadata(base, tree):
         relative = link.relative_to(ROOT)
         require(relative.parts[0] == SPACES and ".." not in admin.parts and ".." not in old.parts)
         if admin != meta:
-            require(old == admin.parents[3] / relative)
+            require(admin.parents[3].name == SOURCE.name)
+            require(old == admin.parents[4] / ROOT.name / relative)
         else:
             # A previous repair can stop after replacing the forward link.
             require(old.parts[-len(relative.parts):] == relative.parts)
@@ -285,7 +287,7 @@ def validate_retained(row, repair):
 
 def validate_space(row):
     parent = space(row["space"])
-    if parent == ROOT:
+    if parent == SOURCE:
         require(not row.get("isolated"))
         return parent
     receipts = parent.parent / ".snapshots"
@@ -540,13 +542,13 @@ def publish_first_worktree(base, repo, tree, target):
     # our own inode out of the way and keep it outside automatic cleanup.
     with reserve_directory(target), reserve_directory(repo):
         identity = base.lstat()
-        require(identity.st_dev == target.lstat().st_dev)
+        require(identity.st_dev == repo.lstat().st_dev and tree.lstat().st_dev == target.lstat().st_dev)
         base.rename(repo)
         try:
             tree.rename(target)
         except OSError:
             if os.path.samestat(repo.lstat(), identity):
-                parked = Path(tempfile.mkdtemp(prefix=".grasp-checkout-", dir=ROOT))
+                parked = Path(tempfile.mkdtemp(prefix=".grasp-checkout-", dir=SOURCE))
                 repo.rename(parked / repo.name)
             raise
 
@@ -555,7 +557,7 @@ def first_checkout(repo, target, row):
     # Keep both checkouts private until Git has resolved the start, created
     # the branch and recorded its receipt. An excluded failure must not pin
     # a directory, URL or resolved commit for the next selection.
-    with tempfile.TemporaryDirectory(dir=ROOT) as staging:
+    with tempfile.TemporaryDirectory(dir=SOURCE) as staging, tempfile.TemporaryDirectory(dir=ROOT) as work:
         base = clone_base(row, Path(staging) / "checkout")
         if target is None:
             result = root_receipt(base, row["branch"])
@@ -564,7 +566,7 @@ def first_checkout(repo, target, row):
             return result
 
         result = {}
-        tree = directory(Path(staging) / "workspace", create=True) / target.name
+        tree = Path(work) / target.name
         meta = checkout_worktree(base, tree, row, result)
         # Both Git links are still private. Point them at the final paths
         # before moving either directory, under the checkout/receipt lock.
@@ -986,7 +988,8 @@ def publish_merge(base, source, target, snapshot):
 
 def run():
     directory(ROOT)
-    require(ROOT.is_absolute() and ROOT != Path("/"))
+    require(ROOT.is_absolute() and ROOT != Path("/") and ROOT != SOURCE)
+    directory(SOURCE)
     data = request["data"]
     operations = {"prepare": prepare, "checkoutReceipt": checkout_receipt,
                   "validate": lambda trees: validate(trees, repair=True),

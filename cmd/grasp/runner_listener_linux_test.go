@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
@@ -120,6 +121,10 @@ func TestRunnerPinnedReference(t *testing.T) {
 	plugintest.Requires(t, "reference/artifact")
 	core, project, n, starts := runnerTurnFixture(t)
 	ids := seedPlatformChats(t, core, project, []string{"read_reference", "list_artifacts", "get_artifact"}, "source", "destination")
+	// A reference grant is relevant only outside the shared checkout.
+	if err := core.Storage.DB.Model(&conversationschema.Conversation{}).Where("id = ?", ids[0]).Update("space_id", "reference-source").Error; err != nil {
+		t.Fatal(err)
+	}
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	file, err := store.SaveFile(t.Context(), ids[0], "note.txt", strings.NewReader("pinned"))
 	if err != nil {

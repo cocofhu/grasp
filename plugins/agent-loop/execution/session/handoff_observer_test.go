@@ -88,14 +88,14 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	var observing atomic.Bool
 	port := handoffBridge(t, &sends, &observers, &observing)
 	s, src := readySourceAt(t, port)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	env := s.env.(*SandboxService)
 	delay := &delayedDispatchAgent{env, make(chan struct{}), make(chan struct{})}
 	release := sync.OnceFunc(func() { close(delay.release) })
 	defer release()
 	s.SetProjects(s.projects, delay)
 	args := map[string]any{"requestId": "startup", "agentName": src.AgentName, "prompt": "review task"}
-	target := runWorkspaceTool(t, s.AgentHandoff, src, args)
+	target := runWorkspaceTool(t, s.firstTurnFixture, src, args)
 	id := target.TargetSessionID
 	waitFor(t, "paused at send", func() bool {
 		select {
@@ -123,7 +123,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 		if c := env.SessionClient(id); c != nil {
 			c.Close()
 		}
-		retry := runWorkspaceTool(t, other.AgentHandoff, src, args)
+		retry := runWorkspaceTool(t, other.firstTurnFixture, src, args)
 		rows, err := other.Messages(id, src.UserID)
 		if err != nil || len(rows) != 2 || sends.Load() != 1 || rows[1].Content != "completed" ||
 			rows[1].Status != messageapi.ConversationMessageStatusOK || retry.TargetSessionID != id {

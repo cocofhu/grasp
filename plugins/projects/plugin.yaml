@@ -7,6 +7,7 @@ routes:
   - GET /api/projects
   - POST /api/projects
   - POST /api/projects/:projectId/spaces
+  - PATCH /api/projects/:projectId/spaces/:spaceId
   - POST /api/projects/:projectId/spaces/:spaceId/retry
   - POST /api/projects/:projectId/spaces/:spaceId/review
   - POST /api/projects/:projectId/spaces/:spaceId/merge
@@ -25,8 +26,6 @@ exports: [projects]
 imports: [code-hosting]
 requires: [storage, agent]
 service: true
-tools:
-  - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
 tables:
   - projects

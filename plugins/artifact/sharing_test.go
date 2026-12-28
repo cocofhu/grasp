@@ -373,25 +373,15 @@ func TestArtifactShareTools(t *testing.T) {
 		return result
 	}
 	access := map[string]any{"artifact_id": s.ref.ID, "revision": json.Number("2")}
-	grant := map[string]any{"artifact_id": s.ref.ID, "revision": json.Number("2"), "target_session_id": "B"}
-	for _, args := range []map[string]any{
-		access, {"artifact_id": s.ref.ID, "target_session_id": "B"},
-		{"artifact_id": s.ref.ID, "revision": json.Number("2.5"), "target_session_id": "B"},
-		{"artifact_id": s.ref.ID, "revision": 2, "target_session_id": "B", "revoke": "false"},
-		{"artifact_id": s.ref.ID, "revision": 2, "target_session_id": "B", "session_id": "A"},
-	} {
-		call("share_artifact", "A", args, true)
-	}
-	if _, failed := handlers["share_artifact"](t.Context(), toolapi.Invocation{SessionID: "A", Token: "test-A", Arguments: grant, Restricted: true}); !failed {
-		t.Fatal("restricted scope shared a file")
+	if _, ok := handlers["share_artifact"]; ok {
+		t.Fatal("removed agent sharing tool is still bound")
 	}
 	if _, err := s.put(t.Context(), 3); err != nil {
 		t.Fatal(err)
 	}
 	call("get_artifact", "B", access, true)
-	result := call("share_artifact", "A", grant, false)
-	if !strings.Contains(result, `"shared":true`) {
-		t.Fatal(result)
+	if err := s.service.SetShare(t.Context(), "alice", "A", "B", s.ref, false); err != nil {
+		t.Fatal(err)
 	}
 	assertSharedManifest(t, s.ref.ID, call("get_artifact", "B", access, false))
 	restricted := toolapi.Invocation{SessionID: "B", Token: "test-B", Restricted: true, Arguments: access}
@@ -405,7 +395,9 @@ func TestArtifactShareTools(t *testing.T) {
 	call("get_artifact", "B", map[string]any{"name": "page.html"}, true)
 	call("get_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 3}, true)
 	call("get_artifact", "C", access, true)
-	call("share_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 2, "target_session_id": "C"}, true)
+	if err := s.service.SetShare(t.Context(), "alice", "B", "C", s.ref, false); err == nil {
+		t.Fatal("forwarded a received grant")
+	}
 	call("pin_artifact", "B", access, true)
 	forward := map[string]any{"artifact_id": s.ref.ID, "revision": 2, "operation_id": "forward"}
 	if result := call("send_artifact", "B", forward, true); !strings.Contains(result, "not readable in current scope") {
@@ -414,8 +406,9 @@ func TestArtifactShareTools(t *testing.T) {
 	if body := call("list_artifacts", "B", nil, false); !strings.Contains(body, `"revision":2`) {
 		t.Fatal(body)
 	}
-	grant["revoke"] = true
-	call("share_artifact", "A", grant, false)
+	if err := s.service.SetShare(t.Context(), "alice", "A", "B", s.ref, true); err != nil {
+		t.Fatal(err)
+	}
 	call("get_artifact", "B", access, true)
 	if body := call("list_artifacts", "B", nil, false); body != `{"items":[]}` {
 		t.Fatal(body)
@@ -423,8 +416,9 @@ func TestArtifactShareTools(t *testing.T) {
 	if err := s.db.Model(&artifactschema.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", s.ref.ID, 2).Update("creator_chat_id", "another-chat").Error; err != nil {
 		t.Fatal(err)
 	}
-	grant["revoke"] = false
-	call("share_artifact", "A", grant, true)
+	if err := s.service.ShareArtifact(t.Context(), "A", "test-A", "B", s.ref, false); err == nil {
+		t.Fatal("foreign incarnation shared")
+	}
 }
 
 func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
@@ -474,5 +468,73 @@ func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
 			t.Fatalf("stale grant visible for changed %s: %v %v", change.field, targets, err)
 		}
 		update(change.field, change.back)
+	}
+}
+
+func TestSideChatArtifactCollection(t *testing.T) {
+	withArtifactDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, _ *fileSaveTrace) {
+		s := newSharing(t, db)
+		ctx := t.Context()
+		for _, id := range []string{"A-side", "A-sibling", "B-side"} {
+			main := id[:1]
+			row := conversationschema.Conversation{ID: id, ChatID: "chat-" + id, Status: sessionstate.Running, UserID: "alice", ProjectID: "p", SpaceID: "space-" + main, SourceSessionID: main, ContextID: "ctx"}
+			if err := db.Create(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Two chats can publish the same name without overwriting each other.
+		child, err := s.service.SaveFile(ctx, "A-side", "page.html", strings.NewReader("side version"))
+		if err != nil || child.ID == s.ref.ID {
+			t.Fatalf("separate versions: %+v %v", child, err)
+		}
+		ref := attachments.FileRef{ID: child.ID, Revision: child.Revision}
+		s.checkGroupAccess(t, ref)
+		s.checkGroupShare(t)
+		if _, err := s.put(ctx, 3); err != nil {
+			t.Fatal(err)
+		}
+		s.assertRead(t, "B-side", 2, true, false)
+		if err := s.service.SetShare(ctx, "alice", "A", "B", s.ref, true); err != nil {
+			t.Fatal(err)
+		}
+		s.assertRead(t, "B-side", 0, false, false)
+	})
+}
+
+func (s *sharing) checkGroupAccess(t *testing.T, ref attachments.FileRef) {
+	t.Helper()
+	ctx := t.Context()
+	for _, id := range []string{"A", "A-side", "A-sibling"} {
+		items, err := s.service.List(ctx, id)
+		if err != nil || len(items) != 2 || !items[0].Local || !items[1].Local {
+			t.Fatalf("group of %s: %v %v", id, items, err)
+		}
+		for _, version := range []attachments.FileRef{ref, s.ref, {ID: s.ref.ID, Revision: 1}} {
+			if err := s.service.CanGetArtifact(ctx, id, version, false); err != nil {
+				t.Fatalf("group read %s: %v", id, err)
+			}
+		}
+	}
+	for _, id := range []string{"B", "B-side", "user", "project", "deleted"} {
+		if err := s.service.CanGetArtifact(ctx, id, ref, false); !errors.Is(err, attachments.ErrNotFound) {
+			t.Fatalf("outside read %s: %v", id, err)
+		}
+	}
+}
+
+func (s *sharing) checkGroupShare(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
+	if err := s.service.SetShare(ctx, "alice", "A", "A-side", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
+		t.Fatalf("redundant share: %v", err)
+	}
+	for _, id := range []string{"B-side", "B"} {
+		if err := s.service.SetShare(ctx, "alice", "A", id, s.ref, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := s.service.ShareTargets(ctx, "alice", "A", s.ref)
+	if err != nil || len(ids) != 1 || ids[0] != "B" {
+		t.Fatalf("unexpected share targets: %v, %v", ids, err)
 	}
 }

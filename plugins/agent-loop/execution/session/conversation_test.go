@@ -171,8 +171,10 @@ func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation
 		return fixtureBearer(chat.ChatID), live, err == nil
 	})
 	tools := host.ToolInputs()
-	tools.Projects.WorkspaceCreate = workspaceCreate(conversation)
-	tools.AgentLoop.AgentHandoff = conversation.AgentHandoff
+	tools.AgentLoop.CreateSession = conversation.CreateSessionTool
+	tools.AgentLoop.ListSessions = conversation.ListSessionsTool
+	tools.AgentLoop.SendMessage = conversation.SendMessageTool
+	tools.AgentLoop.GetMessages = conversation.GetMessagesTool
 	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}

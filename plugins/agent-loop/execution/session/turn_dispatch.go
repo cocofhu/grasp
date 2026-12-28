@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"slices"
 
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -25,6 +24,12 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 			return ctx, err
 		}
 		caps = agent.Capabilities
+		if !q.Embedded {
+			caps, err = c.svc.chatCapabilities(ctx, prep.row, caps)
+			if err != nil {
+				return ctx, err
+			}
+		}
 	}
 	caps = dispatchCapabilities(q, caps)
 	dispatch := q.Dispatched()
@@ -57,12 +62,8 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 // Keep the checkpoint used for steering in sync with the issued tool scope.
 func dispatchCapabilities(q *conversationTurn, caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapabilities {
 	if q.Embedded {
-		caps = caps.WithoutHandoffTargets()
-		if caps.HasTool(grantsapi.ToolAgentHandoff) {
-			caps = caps.Clone()
-			caps.Tools = slices.DeleteFunc(caps.Tools, func(name string) bool { return name == grantsapi.ToolAgentHandoff })
-		}
+		caps = caps.SessionTools(false, false)
 	}
-	q.HandoffDiscovery = caps.HasTool(grantsapi.ToolListHandoffTargets) || caps.HasTool(grantsapi.ToolAgentHandoff)
+	q.HandoffDiscovery = caps.HasSessionTools()
 	return caps
 }

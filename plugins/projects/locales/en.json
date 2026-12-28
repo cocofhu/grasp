@@ -50,7 +50,7 @@
         "defaultBranchPlaceholder": "Empty uses the remote default",
         "repoDir": "Directory",
         "repoDirPlaceholder": "Defaults to the repository name",
-        "repoDirHint": "Cloned to /root/workspace/{dir} in the sandbox",
+        "repoDirHint": "Cloned to /root/source/{dir} in the sandbox",
         "save": "Save",
         "sectionAccess": "Access and commits",
         "commitName": "Commit name",
@@ -114,7 +114,6 @@
       "slate": "Slate"
     },
     "title": "Projects",
-    "chatWithAgent": "Chat with {name}",
     "toggleWorkspace": "Expand or collapse {name}",
     "firstProject": "Create a project to start chatting. A Git repository is optional.",
     "new": "New",
@@ -125,6 +124,10 @@
     "missingSpace": "Workspace not found. Please choose another.",
     "backIndependent": "Back to new request",
     "more": "More actions",
+    "renameTask": "Rename",
+    "renameSpace": "Rename workspace",
+    "invalidSpaceName": "Enter 1 to 160 characters without line breaks or null characters.",
+    "renameSpaceFailed": "Could not rename this workspace. Reopen the editor and try again.",
     "inspect": "View workspace",
     "inspectProject": "View project",
     "pick": "Choose project",
@@ -182,9 +185,6 @@
     "prompt": "Tell your agent what to do…",
     "draft": "Draft",
     "rename": "Rename chat",
-    "started": "{agent} started a new conversation",
-    "openTarget": "Open conversation",
-    "handoffChat": "Handoff chat",
     "mergeChecking": "Checking…",
     "mergeReady": "Ready to merge",
     "mergeSparse": "Sparse checkout enabled",
@@ -283,33 +283,6 @@
       "hint": "PNG, JPG or WebP up to 5 MB.",
       "local": "Local image",
       "apply": "Apply"
-    },
-    "isolation": {
-      "badge": "Isolated",
-      "heading": "Isolated workspace",
-      "chats": "Chats",
-      "count": "{n} chat",
-      "shared": "{n} chats share files"
-    },
-    "workspaceMode": {
-      "inherit": {
-        "short": "Shared",
-        "title": "Shared workspace",
-        "help": "Edit the task’s shared files."
-      },
-      "isolated": {
-        "short": "Isolated",
-        "title": "Isolated workspace",
-        "help": "Work on a separate copy of the files."
-      }
-    }
-  },
-  "agentCapabilities": {
-    "tools": {
-      "workspace_create": {
-        "label": "Create a workspace",
-        "desc": "Prepare code and branches without starting a chat."
-      }
     }
   }
 }

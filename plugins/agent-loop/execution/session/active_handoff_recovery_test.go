@@ -34,7 +34,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 	args := map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "handoff-crash"}
 	if file := os.Getenv("GRASP_TEST_EXIT_HANDOFF_DB"); file != "" {
 		stub, _ := readySource(t)
-		setGrants(t, stub, "agent_handoff")
+		setGrants(t, stub, "send_message")
 		db, err := databasetest.OpenSQLite(file)
 		if err != nil {
 			t.Fatal(err)
@@ -51,12 +51,12 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runWorkspaceTool(t, old.AgentHandoff, src, args)
+		runWorkspaceTool(t, old.firstTurnFixture, src, args)
 		time.Sleep(4 * time.Second)
 		t.Fatal("worker did not start")
 	}
 	seed, src := readySource(t)
-	setGrants(t, seed, "agent_handoff")
+	setGrants(t, seed, "send_message")
 	b, _ := newSiblingController(t, seed)
 	agent := newRestoreChat(false)
 	b.SetChatterForTest(agent)
@@ -101,7 +101,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		t.Fatal("no takeover after publisher exit")
 	}
 	waitFor(t, "successor drained the queue", queue.Idle)
-	retry := runWorkspaceTool(t, b.AgentHandoff, src, args)
+	retry := runWorkspaceTool(t, b.firstTurnFixture, src, args)
 	if retry.TargetSessionID != id || !retry.Ready {
 		t.Fatalf("retry lost committed session: %+v", retry)
 	}
@@ -117,7 +117,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 
 func TestPeriodicRecoveryLeavesLiveHandoffAtWake(t *testing.T) {
 	seed, src := readySource(t)
-	setGrants(t, seed, "agent_handoff")
+	setGrants(t, seed, "send_message")
 	peer, _ := newSiblingController(t, seed)
 	observer := newRestoreChat(false)
 	peer.SetChatterForTest(observer)
@@ -127,7 +127,7 @@ func TestPeriodicRecoveryLeavesLiveHandoffAtWake(t *testing.T) {
 	owner.SetProjects(seed.projects, seed.env)
 	agent := newRestoreChat(false)
 	owner.SetChatterForTest(agent)
-	target := runWorkspaceTool(t, owner.AgentHandoff, src, map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "live"})
+	target := runWorkspaceTool(t, owner.firstTurnFixture, src, map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "live"})
 	select {
 	case <-gate.entered:
 	case <-time.After(5 * time.Second):

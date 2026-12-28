@@ -14,7 +14,7 @@ import (
 )
 
 // ErrWorkspaceDir rejects ambiguous paths before a workload is persisted.
-var ErrWorkspaceDir = errors.New("workspaceDir must be an absolute path below / without . or .. components")
+var ErrWorkspaceDir = errors.New("workspaceDir must be an absolute path below / without . or .. components and distinct from the source directory")
 
 var errInvalidSpec = errors.New("missing or invalid saved sandbox specification")
 
@@ -28,7 +28,7 @@ func cleanWorkspaceDir(dir string) (string, error) {
 		}
 	}
 	dir = path.Clean(dir)
-	if dir == "/" {
+	if dir == "/" || dir == driver.SourceDir(dir) {
 		return "", ErrWorkspaceDir
 	}
 	return dir, nil

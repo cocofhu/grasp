@@ -45,7 +45,7 @@ const box = vi.hoisted(() => ({
   close: vi.fn(async () => true),
   send: vi.fn(async (..._args: unknown[]) => true),
   restartConversation: vi.fn(),
-  deleteConversation: vi.fn(),
+  requestDelete: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -74,11 +74,10 @@ vi.mock('@plugins/agent/web/contracts/client', () => ({
 vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
     getConversationResources: box.getResources,
-    deleteConversation: box.deleteConversation,
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
@@ -1081,8 +1080,7 @@ describe('ConversationPane', () => {
       expect(remove).toBeTruthy()
       ;(remove as HTMLButtonElement).click()
       await flushPromises()
-      await wrapper.get('[data-testid="conversation-delete-confirm"]').trigger('click')
-      expect(box.deleteConversation).toHaveBeenCalledWith('s1')
+      expect(box.requestDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', workspaceDeleted: true }), false)
     } finally {
       wrapper.unmount()
       sessionState.value = initial

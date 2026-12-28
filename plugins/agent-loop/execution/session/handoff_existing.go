@@ -25,6 +25,7 @@ func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Ses
 	}
 	original, release, err := s.runtime.BeginSubmission(id, turn.ClientMessageID, turn.RequestDigest)
 	if err != nil || original != "" {
+		turn.ID = original
 		return target, err
 	}
 	defer release()
@@ -50,7 +51,7 @@ func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Ses
 func handoffPeers(source, target *conversationapi.Session, id string) bool {
 	return source.ID != id && target.ID == id && source.UserID != "" && source.UserID == target.UserID &&
 		source.TenantID == target.TenantID && source.ProjectID != "" && source.ProjectID == target.ProjectID &&
-		source.SandboxID != 0 && source.SandboxID == target.SandboxID && source.SpaceID != "" && target.SpaceID != "" &&
+		source.SandboxID != 0 && source.SandboxID == target.SandboxID && source.SpaceID != "" && source.SpaceID == target.SpaceID &&
 		source.ChatID != "" && target.ChatID != "" && source.ChatID != target.ChatID &&
 		!source.WorkspaceDeleted && !target.WorkspaceDeleted && source.ClosedAt == nil && target.ClosedAt == nil &&
 		source.Status == sessionstate.Running && target.Status == sessionstate.Running
@@ -68,7 +69,7 @@ func (s *Service) checkForwardedHandoff(id string, h *conversationops.HandoffAdm
 		return errHandoffTarget
 	}
 	a, ok := s.agents.Get(source.AgentName)
-	if !ok || !a.Capabilities.HasTool(grantsapi.ToolAgentHandoff) || len(h.Artifacts) > 0 && !a.Capabilities.HasTool(grantsapi.ToolShareArtifact) {
+	if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) || len(h.Artifacts) > 0 {
 		return turnqueue.ErrPlatformAccess
 	}
 	return nil
@@ -123,6 +124,10 @@ func (s *Service) commitHandoff(ctx context.Context, id string, b conversationop
 	if err != nil || route != h.Route || s.authorize(ctx, source.UserID) != nil {
 		return errHandoffTarget
 	}
+	group, err := s.chatGroup(ctx, source)
+	if err != nil || group[0].ID != source.ID || len(h.Artifacts) > 0 {
+		return errHandoffTarget
+	}
 	if err := s.lockHandoff(ctx, source, target); err != nil {
 		return err
 	}
@@ -134,14 +139,5 @@ func (s *Service) commitHandoff(ctx context.Context, id string, b conversationop
 	if err != nil {
 		return err
 	}
-	if err := s.ReserveCreation(ctx, key, q.RequestDigest); err != nil {
-		return err
-	}
-	if len(h.Artifacts) == 0 {
-		return nil
-	}
-	if s.shareHandoff == nil {
-		return attachments.ErrNotFound
-	}
-	return s.shareHandoff(ctx, source.ID, source.ChatID, id, h.Artifacts)
+	return s.ReserveCreation(ctx, key, q.RequestDigest)
 }

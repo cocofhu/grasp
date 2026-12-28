@@ -5,6 +5,7 @@ import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import type { Artifact } from '@/plugins/api/shared/types'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
+import { workspaceChats } from '@plugins/conversation/web/contracts/sideChatTree'
 import { codedErrorMessage } from '@/plugins/api/transport/apiErrors'
 import { api } from '../../lib/api/api'
 
@@ -15,10 +16,14 @@ const busy = ref(false)
 const error = ref('')
 const shared = ref<string[]>([])
 const owner = computed(() => props.sessions.find(s => s.id === props.file.sessionId))
-const targets = computed(() => props.sessions.filter(s =>
-  s.id !== owner.value?.id && !s.workspaceDeleted && s.projectId === owner.value?.projectId &&
-  s.userId === owner.value?.userId,
-))
+const targets = computed(() => {
+  const source = owner.value
+  if (!source) return []
+  const peers = props.sessions.filter(row => !row.workspaceDeleted && row.projectId === source.projectId && row.userId === source.userId)
+  return workspaceChats(peers)
+    .filter(group => group.main.id !== source.id && !group.sides.some(side => side.id === source.id))
+    .map(group => group.main)
+})
 
 async function load() {
   if (busy.value) return

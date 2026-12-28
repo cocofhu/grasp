@@ -79,18 +79,20 @@ func TestStartupConsumesRepositoryEnvironment(t *testing.T) {
 		{Name: "api", URL: repo},
 	})
 	cmd := exec.CommandContext(t.Context(), "bash", "-eu", "-c", functions.String()+`
+SOURCE_DIR="$HOME/source"
 git init -q -b main "$REPO"
 git -C "$REPO" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init
 git -C "$REPO" branch dev
 configure_repositories "$HOME/manifest"
-test "$(git -C "$WORKSPACE_DIR/web" branch --show-current)" = dev
-test "$(git -C "$WORKSPACE_DIR/api" branch --show-current)" = main
-test "$(git -C "$WORKSPACE_DIR/web" config --local user.name)" = Bot
-test "$(git -C "$WORKSPACE_DIR/web" config --local user.email)" = bot@example.com
-! git -C "$WORKSPACE_DIR/api" config --local user.name
+test ! -e "$WORKSPACE_DIR/web"
+test "$(git -C "$SOURCE_DIR/web" branch --show-current)" = dev
+test "$(git -C "$SOURCE_DIR/api" branch --show-current)" = main
+test "$(git -C "$SOURCE_DIR/web" config --local user.name)" = Bot
+test "$(git -C "$SOURCE_DIR/web" config --local user.email)" = bot@example.com
+! git -C "$SOURCE_DIR/api" config --local user.name
 GIT_REPOS="|$REPO|main,invalid"
 configure_repositories "$HOME/manifest"
-test "$(git -C "$WORKSPACE_DIR/demo" branch --show-current)" = main
+test "$(git -C "$SOURCE_DIR/demo" branch --show-current)" = main
 GIT_REPOS=""
 configure_repositories "$HOME/manifest"
 `)

@@ -1,0 +1,61 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref } from 'vue'
+import type { Conversation } from '@/plugins/api/transport/apiTypes'
+import { sideParent, workspaceChats } from '../../contracts/sideChatTree'
+import { draftTab, useSideChats } from './useSideChats'
+
+const main = {
+  id: 'main', projectId: 'project', taskId: 'task', spaceId: 'default', status: 'running',
+  createdAt: '2026-01-01T00:00:00Z',
+} as Conversation
+const review = { ...main, id: 'review', sourceSessionId: main.id }
+const sibling = { ...main, id: 'legacy', createdAt: '2026-01-02T00:00:00Z' }
+const copy: Conversation = { ...review, id: 'copy', workspaceKind: 'isolated', spaceId: 'other' }
+
+describe('shared chats', () => {
+  it('groups each checkout independently of task, lifecycle and list order', () => {
+    const handoff = { ...copy, id: 'child', sourceSessionId: copy.id }
+    const rows = [handoff, sibling, review, { ...main, status: 'closed' as const }, copy]
+    expect(sideParent(handoff, rows)?.id).toBe(copy.id)
+    expect(sideParent(copy, rows)).toBeUndefined()
+    expect(sideParent(review, rows)?.id).toBe(main.id)
+    expect(sideParent(sibling, rows.reverse())?.id).toBe(main.id)
+    expect(workspaceChats(rows)).toHaveLength(2)
+  })
+
+  it('never groups unrelated projects, retained history or unassigned sessions', () => {
+    const rows = [main, { ...review, projectId: 'other' }, { ...sibling, workspaceDeleted: true },
+      { ...main, id: 'x', spaceId: undefined }, { ...main, id: 'y', spaceId: undefined }]
+    expect(workspaceChats(rows).every(group => group.sides.length === 0)).toBe(true)
+  })
+
+  it('ignores foreign IDs, switches tabs on removal and marks background replies', async () => {
+    const scope = effectScope()
+    const rows = ref([main, review, { ...sibling, busy: true }, copy])
+    const requested = ref(copy.id)
+    const select = vi.fn((id: string) => { requested.value = id })
+    const chats = scope.run(() => useSideChats(ref(main), rows, () => requested.value, select))!
+    try {
+      expect(chats.active.value).toBe('')
+      chats.open(review.id)
+      await nextTick()
+      rows.value[2]!.busy = false
+      await nextTick()
+      expect(chats.unread.value.has(sibling.id)).toBe(true)
+      chats.open(sibling.id)
+      await nextTick()
+      expect(chats.unread.value.size).toBe(0)
+      rows.value.splice(2, 1)
+      await nextTick()
+      expect(chats.active.value).toBe(review.id)
+      chats.open()
+      expect(chats.active.value).toBe(draftTab)
+      chats.home()
+      expect(chats.active.value).toBe('')
+      expect(chats.tabs.value).toEqual([review.id, draftTab])
+    } finally {
+      scope.stop()
+    }
+  })
+})

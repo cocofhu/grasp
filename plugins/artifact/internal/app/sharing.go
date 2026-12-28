@@ -109,7 +109,16 @@ func grantVersion(tx *gorm.DB, source conversationapi.Session, target string, a 
 
 // SetShare takes the authenticated account from the page, never from the body.
 func (s serviceAdapter) SetShare(ctx context.Context, user, sessionID, target string, ref attachments.FileRef, revoke bool) error {
-	return s.changeShare(ctx, sessionID, target, ref, revoke, func(_ context.Context, source conversationapi.Session, _ artifactschema.Artifact) bool {
+	// A share belongs to the receiving group. Granting through any side
+	// chat and revoking through its parent must refer to a single row.
+	ids, err := s.store.groupIDs(ctx, target)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(ids, sessionID) {
+		return attachments.ErrNotFound
+	}
+	return s.changeShare(ctx, sessionID, ids[0], ref, revoke, func(_ context.Context, source conversationapi.Session, _ artifactschema.Artifact) bool {
 		return user != "" && source.UserID == user
 	})
 }

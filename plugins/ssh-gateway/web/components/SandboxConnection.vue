@@ -6,7 +6,7 @@ import type { SandboxDisplayKind } from '@plugins/sandbox/web/contracts/sandboxD
 import { useSSHGateway } from '../composables/useSSHGateway'
 import SandboxIdeMenu from './SandboxIdeMenu.vue'
 
-const props = defineProps<{ sandboxId: number; state: SandboxDisplayKind }>()
+const props = defineProps<{ sandboxId: number; workDir?: string; state: SandboxDisplayKind }>()
 defineEmits<{ launch: []; dismiss: [] }>()
 const { t } = useI18n()
 const { info, load } = useSSHGateway()
@@ -33,7 +33,7 @@ const blocked = computed(() => {
         <span>{{ t('pages.conversation.sandboxInfo.ide.noKey') }}</span>
         <RouterLink to="/settings/ssh-keys" class="text-xs text-accent-2 hover:underline" @click="$emit('dismiss')">{{ t('pages.conversation.sandboxInfo.ide.addKey') }}</RouterLink>
       </div>
-      <SandboxIdeMenu v-else :sandbox-id="sandboxId" :info="info" :blocked="blocked" @launch="$emit('launch')" />
+      <SandboxIdeMenu v-else :work-dir="workDir" :sandbox-id="sandboxId" :info="info" :blocked="blocked" @launch="$emit('launch')" />
     </div>
     <template v-if="info.allowed && info.hasKey">
       <p v-if="blocked" class="connection-note order-last basis-full" data-testid="sandbox-info-ide-blocked">{{ blocked }}</p>

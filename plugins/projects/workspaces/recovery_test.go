@@ -50,12 +50,12 @@ func TestColdRestoreWorkspaceModes(t *testing.T) {
 		if err != nil || !loc.Ready {
 			t.Fatalf("resolve %s: %+v %v", want, loc, err)
 		}
-		marker := filepath.Join(loc.Dir, "web", "marker")
-		if read(t, filepath.Join(f.workspace, marker)) != want {
+		marker := filepath.Join("web", "marker")
+		if read(t, filepath.Join(workspaceapi.GuestDir(f.workspace, loc.Dir), marker)) != want {
 			t.Fatalf("wrong restored directory for %s", want)
 		}
-		write(t, filepath.Join(f.workspace, marker), "continued "+want)
-		if read(t, f.path(id, "web", "marker")) != "continued "+want || read(t, filepath.Join(original, marker)) != want {
+		write(t, filepath.Join(workspaceapi.GuestDir(f.workspace, loc.Dir), marker), "continued "+want)
+		if read(t, f.path(id, "web", "marker")) != "continued "+want || read(t, filepath.Join(workspaceapi.GuestDir(original, loc.Dir), marker)) != want {
 			t.Fatalf("lost peer edit or changed original %s", want)
 		}
 	}
@@ -87,7 +87,7 @@ func restoreWithLateWriter(t *testing.T, f *fixture, peer *projects.Service, iso
 		BaseSHA: member.BaseSHA, URL: f.repositories[member.RepositoryID].RepoURL}
 	targets := map[string]string{
 		"shared":   `"$GRASP_REPO_ROOT/marker"`,
-		"copy":     `"$GRASP_REPO_ROOT/../.grasp-spaces/` + isolated.ID + `/web/marker"`,
+		"copy":     `"` + f.path(isolated.ID, "web", "marker") + `"`,
 		"worktree": "marker",
 	}
 	attempt := func(prefix string, want error) {
@@ -177,7 +177,7 @@ func restoreFromS3(t *testing.T, f *fixture, spaces []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.workspace = t.TempDir()
+	f.workspace = filepath.Join(t.TempDir(), "workspace")
 	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: f.workspace}
 	restore := func(limit int64) error {
 		t.Helper()

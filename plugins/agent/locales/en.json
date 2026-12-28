@@ -50,7 +50,7 @@
     "credential_token_invalid": "The repository credential cannot be used: the token contains line breaks or other invalid characters.",
     "credential_type_required": "Select a credential type.",
     "credential_unavailable": "The credential service is unavailable.",
-    "device_login_session_not_found": "The sign-in session ended (the server may have restarted). Get a new code.",
+    "device_login_session_not_found": "The sign-in session ended. Get a new code.",
     "github_device_invalid_target": "Only a github.com GitHub credential can sign in again with GitHub.",
     "github_device_login_disabled": "GitHub sign-in is not enabled on this deployment.",
     "import_mode_invalid": "Choose a supported import mode.",
@@ -489,7 +489,7 @@
         "declare": "Select tools",
         "invalid": "Invalid capabilities: {reason}",
         "toolsTitle": "Tool permissions",
-        "toolsDesc": "Enabled tools run without confirmation. Workspace creation and handoff require separate permissions.",
+        "toolsDesc": "Enabled tools can run without confirmation. Chat collaboration is limited to the main chat and its side chats.",
         "all": "All",
         "enabled": "Enabled",
         "empty": "No tools enabled",
@@ -670,7 +670,7 @@
             "incorrect_client_credentials": "The GitHub OAuth App client ID is invalid. Ask an admin to check GRASP_GITHUB_OAUTH_CLIENT_ID.",
             "alias_taken": "The alias “{alias}” is already used. Nothing was saved; pick another alias and try again.",
             "credential_unavailable": "The target credential was deleted or revoked. Nothing was saved.",
-            "session_not_found": "The sign-in session ended (the server may have restarted). Get a new code.",
+            "session_not_found": "The sign-in session ended. Get a new code.",
             "unknown": "GitHub sign-in did not finish. Try again."
           }
         },
@@ -716,7 +716,7 @@
           "errors": {
             "alias_taken": "The alias \"{alias}\" is taken; no credential was saved. Choose another alias and try again.",
             "credential_unavailable": "The target credential was deleted or revoked; nothing was saved.",
-            "session_not_found": "The sign-in session ended (the server may have restarted). Get a new code.",
+            "session_not_found": "The sign-in session ended. Get a new code.",
             "exchange_failed": "Exchanging the sign-in for tokens failed. Try again.",
             "invalid_response": "OpenAI returned incomplete sign-in data. Try again.",
             "unknown": "Codex sign-in did not finish. Try again."

@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"sync"
 	"time"
 
@@ -15,11 +14,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
-	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -228,26 +225,6 @@ func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.Projec
 	if s.backend == nil && env != nil {
 		s.backend = projectBackend{s}
 	}
-}
-
-// Delete removes a closed or failed session and its history.
-func (s *Service) Delete(ctx context.Context, id, user string) error {
-	row, err := s.Require(id, user)
-	if err != nil {
-		return err
-	}
-	if row.Status == sessionstate.Starting || row.Status == sessionstate.Running || row.Status == sessionstate.Closing {
-		return conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close the session before deleting it")
-	}
-	if err := s.checkSessionsIdle(ctx, []string{id}); err != nil {
-		return err
-	}
-	if err := s.deleteSessionRows(ctx, row); err != nil {
-		return err
-	}
-	s.runtime.Forget(id)
-	s.collectAttachments()
-	return nil
 }
 
 // ActiveCount reports sessions with a running or queued turn (maintenance).

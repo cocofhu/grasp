@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -64,6 +65,9 @@ func (s *Service) resolveSessionLocation(ctx context.Context, user string, in co
 // Creation is idempotent even when the response is lost before the first
 // message is sent. The key is scoped to the authenticated account.
 func (s *Service) Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*ConversationView, error) {
+	if in.ParentSessionID != "" {
+		in.SourceSessionID = in.ParentSessionID
+	}
 	digest, err := conversationops.ContentDigest(in)
 	if err != nil {
 		return nil, err
@@ -124,10 +128,10 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	}
 	if first == nil {
 		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
-			return s.CreateSessionWithKey(txCtx, key, row)
+			return s.createEmptySession(txCtx, key, in.ParentSessionID, row)
 		})
 	} else {
-		err = s.handoff().Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
+		err = (handoff.Executor{Records: s, Share: s.shareHandoff}).Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
 	}
 	if err != nil {
 		if in.RequestID != "" {
@@ -150,9 +154,50 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	return row, nil
 }
 
-// Manual chats may only select the task default. Handoffs have already
-// resolved their source or reserved their own copy before reaching this point.
+// Validate the group while holding the workspace and parent records in
+// the same transaction as insertion. A manual creation has no turn token.
+func (s *Service) createEmptySession(ctx context.Context, key, parentID string, row *conversationapi.Session) error {
+	if parentID == "" {
+		return s.CreateSessionWithKey(ctx, key, row)
+	}
+	parent, err := s.LoadContext(ctx, parentID)
+	if err != nil || parent.UserID != row.UserID || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
+		return errHandoffTarget
+	}
+	if err := s.LockHandoffSource(ctx, parent); err != nil {
+		return err
+	}
+	group, err := s.chatGroup(ctx, parent)
+	if err != nil || group[0].ID != parent.ID {
+		return errHandoffTarget
+	}
+	if err := turnqueue.CheckPlatformCall(ctx, parent.ID, ""); err != nil {
+		return err
+	}
+	return s.CreateSessionWithKey(ctx, key, row)
+}
+
+// A user can start a side chat in a copy only through an existing conversation.
+// Unlike a handoff, this does not transfer a task, messages or tool permissions.
+func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
+	if len(in.WorkspaceMode) != 0 && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "side chat must share its parent's workspace")
+	}
+	parent, err := s.requireWritable(in.ParentSessionID, user)
+	if err != nil {
+		return projectapi.Location{}, err
+	}
+	if parent.ProjectID != loc.ProjectID || parent.SpaceID != loc.SpaceID || parent.Status != sessionstate.Running {
+		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "parent is not running in this workspace")
+	}
+	return loc, nil
+}
+
+// Handoffs resolve their source or reserve their own copy before reaching this point.
 func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
+	if in.ParentSessionID != "" {
+		return s.sideWorkspace(user, in, loc)
+	}
 	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
 	}

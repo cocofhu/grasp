@@ -13,11 +13,11 @@ const baseAgent: Agent = {
 
 describe('capabilities draft round-trip', () => {
   it('toDraft deep-clones capabilities and keeps null when undeclared', () => {
-    const caps = { tools: ['agent_handoff'] }
+    const caps = { tools: ['send_message'] }
     const d = toDraft({ ...baseAgent, capabilities: caps })
     expect(d.capabilities).toEqual(caps)
-    d.capabilities!.tools!.push('workspace_create')
-    expect(caps.tools).toEqual(['agent_handoff'])
+    d.capabilities!.tools!.push('create_session')
+    expect(caps.tools).toEqual(['send_message'])
     expect(toDraft({ ...baseAgent }).capabilities).toBeNull()
   })
 

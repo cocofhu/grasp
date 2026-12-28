@@ -57,10 +57,7 @@ func (a Inputs) upload(ctx context.Context, c toolapi.Invocation, send bool) (st
 	if err != nil {
 		return tool + " failed: check the file, original operation ID and current turn", true
 	}
-	body, err := json.Marshal(struct {
-		toolregistry.DeliveredFile
-		SHA256 string `json:"sha256"`
-	}{file, digest})
+	body, err := json.Marshal(receipt(file, digest))
 	if err != nil {
 		return tool + " failed: invalid receipt", true
 	}

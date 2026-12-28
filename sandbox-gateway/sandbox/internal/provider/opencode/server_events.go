@@ -257,9 +257,9 @@ func (s *session) partUpdated(p part) {
 
 	switch p.Type {
 	case "text":
-		s.streamText(st, "agent_message_chunk", p.Text)
+		s.streamText(st, p.MessageID, "agent_message_chunk", p.Text)
 	case "reasoning":
-		s.streamText(st, "agent_thought_chunk", p.Text)
+		s.streamText(st, p.MessageID, "agent_thought_chunk", p.Text)
 	case "tool":
 		s.toolUpdated(st, p)
 	}
@@ -273,12 +273,13 @@ func (s *session) partDelta(messageID, partID, delta string) {
 		return
 	}
 	st.emitted += delta
+	kind := st.kind
 	s.mu.Unlock()
-	s.emitChunk(st.kind, delta)
+	s.emitChunk(messageID, kind, delta)
 }
 
 // streamText forwards the part's text not yet sent as deltas.
-func (s *session) streamText(st *partState, kind, text string) {
+func (s *session) streamText(st *partState, messageID, kind, text string) {
 	s.mu.Lock()
 	st.kind = kind
 	var suffix string
@@ -288,7 +289,7 @@ func (s *session) streamText(st *partState, kind, text string) {
 	}
 	s.mu.Unlock()
 	if suffix != "" {
-		s.emitChunk(kind, suffix)
+		s.emitChunk(messageID, kind, suffix)
 	}
 }
 
@@ -401,7 +402,13 @@ func (s *session) answer(props json.RawMessage, pathFormat string, body any) {
 	}()
 }
 
-func (s *session) emitChunk(kind, text string) { s.emitUpdate(provider.ChunkUpdate(kind, text)) }
+func (s *session) emitChunk(messageID, kind, text string) {
+	if kind == "agent_message_chunk" {
+		s.emitUpdate(provider.MessageChunk(messageID, text))
+		return
+	}
+	s.emitUpdate(provider.ChunkUpdate(kind, text))
+}
 
 func (s *session) emitUpdate(update map[string]any) { s.emit(provider.UpdateFrame(s.id, update)) }
 

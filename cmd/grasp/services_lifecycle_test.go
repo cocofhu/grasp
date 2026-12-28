@@ -12,6 +12,7 @@ import (
 )
 
 func TestCompiledServiceShutdownClosesDatabase(t *testing.T) {
+	useTestRedis(t)
 	root := t.TempDir()
 	cfg := &config.Config{}
 	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))

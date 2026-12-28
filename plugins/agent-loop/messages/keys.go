@@ -14,9 +14,10 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
-	ToolSpecListHandoffTargets         = catalog.Key("tool_spec.list_handoff_targets")
-	ToolSpecAgentHandoff               = catalog.Key("tool_spec.agent_handoff")
-	ToolSpecAgentHandoffTaskOnly       = catalog.Key("tool_spec.agent_handoff_task_only")
+	ToolSpecCreateSession              = catalog.Key("tool_spec.create_session")
+	ToolSpecListSessions               = catalog.Key("tool_spec.list_sessions")
+	ToolSpecSendMessage                = catalog.Key("tool_spec.send_message")
+	ToolSpecGetMessages                = catalog.Key("tool_spec.get_messages")
 	CommandAttachments                 = catalog.Key("command.attachments").WithCode(string(agentloopcodes.CommandHasAttachments))
 	CommandSkill                       = catalog.Key("command.skill")
 	CommandSkillRequired               = catalog.Key("command.skill_required").WithCode(string(agentloopcodes.SkillRequired))

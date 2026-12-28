@@ -23,15 +23,15 @@ const GRASP_KIND: Record<string, ToolKind> = {
   list_artifacts: 'artifact',
   send_artifact: 'artifact',
   pin_artifact: 'artifact',
-  share_artifact: 'artifact',
   set_preview: 'preview',
   ask_question: 'ask',
   ask_form: 'ask',
   get_history: 'read',
   read_reference: 'read',
-  workspace_create: 'mcp',
-  agent_handoff: 'mcp',
-  list_handoff_targets: 'mcp',
+  create_session: 'mcp',
+  list_sessions: 'mcp',
+  send_message: 'mcp',
+  get_messages: 'read',
 }
 const GRASP_NAMES = [...GRANTABLE_TOOLS].sort((a, b) => b.length - a.length)
 

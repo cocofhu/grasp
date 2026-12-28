@@ -327,16 +327,16 @@
           "get_artifact": "获取产物",
           "list_artifacts": "列出产物",
           "send_artifact": "发送产物",
-          "share_artifact": "分享产物",
           "pin_artifact": "固定产物",
           "set_preview": "登记预览",
           "ask_question": "向你提问",
           "ask_form": "请你填写表单",
           "get_history": "读取历史",
           "read_reference": "读取引用",
-          "workspace_create": "创建工作区",
-          "list_handoff_targets": "查找交接会话",
-          "agent_handoff": "交接任务"
+          "create_session": "创建侧边会话",
+          "list_sessions": "查看会话列表",
+          "send_message": "发送侧边会话消息",
+          "get_messages": "读取会话消息"
         }
       },
       "turnElapsed": "用时 {time}",
@@ -492,6 +492,17 @@
       "close": "关闭"
     },
     "conversation": {
+      "sideChat": {
+        "title": "侧边聊天",
+        "draftTitle": "新建聊天",
+        "draftHint": "与主聊天共享工作区，聊天记录相互独立。",
+        "draftPlaceholder": "询问当前任务，或交给另一位助手…",
+        "backMain": "返回主聊天",
+        "expand": "放大侧边聊天",
+        "restore": "恢复分栏",
+        "unread": "有新回复",
+        "closeTab": "关闭标签页 {title}"
+      },
       "emptyActive": "没有运行中的会话",
       "untitled": "未命名会话",
       "limitTitle": "沙箱已达上限",
@@ -570,7 +581,7 @@
         "title": "外部操作结果待核对",
         "send": "发送",
         "publish": "发布",
-        "handoff": "任务交接",
+        "handoff": "会话协作",
         "write": "外部写入",
         "reason": "操作已发出，未查到成功或失败回执。请先到对应服务核对结果。",
         "effect": "已保留 {n} 条消息。继续会按原顺序执行，取消仅移除这些消息。两种选择都不会重发或撤销原操作。",
@@ -612,8 +623,10 @@
       },
       "delete": {
         "title": "删除会话",
-        "body": "会删除这个会话和全部消息记录，此操作不可撤销。",
-        "bodyActive": "将关闭并永久删除这个会话及其消息。项目中的文件会保留。",
+        "body": "将永久删除这条侧聊及其消息。主会话、其他侧聊和项目文件会保留。",
+        "sideWarning": "将永久删除主会话、全部侧聊及其消息。",
+        "sideEffects": "正在运行和排队的任务会取消，项目文件会保留。",
+        "bodyActive": "将停止任务并永久删除这条侧聊及其消息。主会话、其他侧聊和项目文件会保留。",
         "confirm": "删除"
       },
       "env": {

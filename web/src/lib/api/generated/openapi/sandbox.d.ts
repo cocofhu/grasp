@@ -624,7 +624,10 @@ export interface operations {
     };
     connectSandboxTerminal: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Start in the saved working directory of this owned conversation on the requested sandbox. Omit for a standalone login shell. */
+                sessionId?: string;
+            };
             header?: never;
             path: {
                 /** @description Sandbox record ID. */
@@ -651,6 +654,7 @@ export interface operations {
             400: components["responses"]["SandboxTransportTextFailure"];
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
         };
     };
     wakeSandbox: {

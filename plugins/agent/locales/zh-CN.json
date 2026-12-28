@@ -50,7 +50,7 @@
     "credential_token_invalid": "仓库凭据不可用：token 含有换行等非法字符",
     "credential_type_required": "请选择凭据类型。",
     "credential_unavailable": "凭据服务不可用",
-    "device_login_session_not_found": "登录会话已失效（服务可能已重启），请重新获取验证码。",
+    "device_login_session_not_found": "登录会话已失效，请重新获取验证码。",
     "github_device_invalid_target": "只有 github.com 的 GitHub 凭据可以用 GitHub 重新登录。",
     "github_device_login_disabled": "当前部署未开启 GitHub 登录。",
     "import_mode_invalid": "请选择支持的导入模式。",
@@ -489,7 +489,7 @@
         "declare": "选择工具",
         "invalid": "能力配置有误:{reason}",
         "toolsTitle": "工具权限",
-        "toolsDesc": "开启后，助手可直接使用工具，无需逐次确认。创建工作区和交接任务需分别授权。",
+        "toolsDesc": "开启后，助手可直接使用工具，无需逐次确认。会话协作仅限当前主会话和它的侧聊。",
         "all": "全部",
         "enabled": "已开启",
         "empty": "还没有开启任何工具",
@@ -670,7 +670,7 @@
             "incorrect_client_credentials": "GitHub OAuth App 的 Client ID 无效。请管理员检查 GRASP_GITHUB_OAUTH_CLIENT_ID。",
             "alias_taken": "别名「{alias}」已被占用，未保存凭据。请换个别名后重试。",
             "credential_unavailable": "目标凭据已被删除或吊销，未保存。",
-            "session_not_found": "登录会话已失效（服务可能已重启），请重新获取验证码。",
+            "session_not_found": "登录会话已失效，请重新获取验证码。",
             "unknown": "GitHub 登录未完成，请重试。"
           }
         },
@@ -716,7 +716,7 @@
           "errors": {
             "alias_taken": "别名「{alias}」已被占用，未保存凭据。请换个别名后重试。",
             "credential_unavailable": "目标凭据已被删除或吊销，未保存。",
-            "session_not_found": "登录会话已失效（服务可能已重启），请重新获取验证码。",
+            "session_not_found": "登录会话已失效，请重新获取验证码。",
             "exchange_failed": "换取登录令牌失败，请重试。",
             "invalid_response": "OpenAI 返回的登录信息不完整，请重试。",
             "unknown": "Codex 登录未完成，请重试。"

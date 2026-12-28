@@ -77,7 +77,7 @@ async function show() {
   query.value = ''
   await nextTick()
   place()
-  if (coarsePointer()) return
+  if (coarsePointer() && (search.value || props.contentRole !== 'group')) return
   if (search.value) search.value.focus()
   else focusOpt(0)
 }

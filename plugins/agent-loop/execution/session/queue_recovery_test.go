@@ -22,12 +22,12 @@ import (
 // controller cancels it, then let B attempt to claim the stale snapshot.
 func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	s, src := readySource(t)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	gate := &handoffPreparationGate{ConversationResidents: s.sbx, release: make(chan struct{})}
 	a := New(s.db, gate, s.agents, s.repositories)
 	a.SetProjects(s.projects, s.env)
 	a.SetChatterForTest(newRestoreChat(false))
-	id := runWorkspaceTool(t, a.AgentHandoff, src, map[string]any{"agentName": src.AgentName, "prompt": "do not run after cancelling"}).TargetSessionID
+	id := runWorkspaceTool(t, a.firstTurnFixture, src, map[string]any{"agentName": src.AgentName, "prompt": "do not run after cancelling"}).TargetSessionID
 	waitFor(t, "preparing", gate.entered.Load)
 	defer func() {
 		close(gate.release)
@@ -85,7 +85,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 		map[string]any{"type": "prompt_done", "stopReason": "end_turn"})
 	defer agent.Close()
 	s, src := readySourceAt(t, port)
-	setGrants(t, s, "agent_handoff")
+	setGrants(t, s, "send_message")
 	var attempts atomic.Int32
 	if err := s.db.Callback().Create().Before("gorm:create").Register("test:recovery-reply", func(tx *gorm.DB) {
 		if msg, ok := tx.Statement.Dest.(*conversationschema.ConversationMessage); ok && msg.Role == messageapi.ConversationMessageRoleAssistant && attempts.Add(1) == 1 {
@@ -95,7 +95,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := map[string]any{"requestId": "reply", "agentName": src.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s.AgentHandoff, src, args).TargetSessionID
+	id := runWorkspaceTool(t, s.firstTurnFixture, src, args).TargetSessionID
 	defer func() {
 		if c := s.env.SessionClient(id); c != nil {
 			c.Close()
@@ -105,7 +105,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 	b := New(s.db, s.sbx, s.agents, s.repositories)
 	b.SetProjects(s.projects, s.env)
 	b.RestoreQueuedTurns()
-	retry := runWorkspaceTool(t, b.AgentHandoff, src, args)
+	retry := runWorkspaceTool(t, b.firstTurnFixture, src, args)
 	if retry.TargetSessionID != id {
 		t.Fatal("wrong session")
 	}

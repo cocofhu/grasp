@@ -2,16 +2,13 @@
 
 [Redis](plugin.yaml) 缩短其他节点得知会话有新事件的等待时间。请求、回执和执行租约仍由 [Conversation 队列](../conversation/queue/MODULE.md) 维护。通知可能丢失或重复，读取方始终根据游标回数据库确认进度。
 
-[Register](plugin.go) 读取插件专用的环境变量 `GRASP_REDIS_URL`，从 `Inputs` 取得上下文和 `identity` 能力。`Outputs.Wakeups` 提供通知接口，`Outputs.Deltas` 提供临时增量读写接口。插件用 `env.OnStop` 登记连接和订阅的清理动作。
+[Register](plugin.go) 读取与 Agent 共用的环境变量 `GRASP_REDIS_URL`，从 `Inputs` 取得上下文和 `identity` 能力。`Outputs.Wakeups` 提供通知接口，`Outputs.Deltas` 提供临时增量读写接口。插件用 `env.OnStop` 登记连接和订阅的清理动作。
 
-## 哪些部署会连 Redis
+## 连接要求
 
-| 构建配置 | `GRASP_REDIS_URL` 未设置 | 已设置 |
-| --- | --- | --- |
-| `full`、`headless` | 跳过 Redis 连接，队列继续轮询 | 按安装 ID 区分通知与增量 |
-| `development`、`minimal` | 生成器向队列传入 `nil`，使用轮询 | [Conversation 启动检查](../conversation/service.go) 报错，提示需要包含 Redis 的构建 |
+单机和集群启动时都必须通过 `GRASP_REDIS_URL` 连接 Redis。所有构建均由 [Agent](../agent/plugin.go) 打开设备登录连接并检查可用性。所有副本共享同一 Redis 库和凭据密钥。Gateway 单独配置 `SBGW_REDIS_URL`。
 
-地址只从环境变量读取。排查通知延迟时，先确认构建配置和环境变量，再核对各节点的安装 ID。
+`full`、`headless` 还包含本插件，使用同一地址提供队列通知和增量。`development`、`minimal` 的队列通过数据库轮询，设备登录仍使用 Redis。
 
 ## 接入与释放
 
@@ -21,7 +18,7 @@
 
 [queue.deltas](deltas.go) 按安装、会话和用户消息 ID 划分 Redis 哈希。字段为原 Worker 的 `turnSeq`。每次写入续期 24 小时，按已知键和连续区间读取，无需扫描。这里有临时文本和工具事件，应限制 Redis 访问。通知只携带会话 ID。
 
-[队列](../conversation/queue/deltas.go) 持有执行权时先写增量，再提交 SQL 游标和引用。事务回滚留下的暂存字段不会被读取方当作已确认进度。Redis 故障或缺少前缀时暂停推进。未启用 Redis 的单进程部署仅在本地保留活动输出。
+[队列](../conversation/queue/deltas.go) 持有执行权时先写增量，再提交 SQL 游标和引用。事务回滚留下的暂存字段不会被读取方当作已确认进度。Redis 故障或缺少前缀时暂停推进。未编入本插件的构建仅在本地保留活动输出。
 
 ## 通知接口的使用范围
 
@@ -33,7 +30,7 @@
 
 ## 验证
 
-在仓库根目录验证未配置地址时的停用行为和无效配置报错。此测试无需运行 Redis 实例。
+在仓库根目录验证独立通知组件的空实现和无效配置报错。此测试无需运行 Redis 实例。
 
 ```bash
 go test ./plugins/redis -run '^TestOptionalNotifications$' -count=1

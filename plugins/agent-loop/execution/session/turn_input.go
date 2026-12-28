@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"path"
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -16,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -124,7 +124,7 @@ func (s *Service) workspaceCapture(ctx context.Context, prep conversationTurnPre
 		return func(bool) {}
 	}
 	copy := *sb
-	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, prep.row.WorkDir)
+	copy.WorkspaceDir = workspaceapi.GuestDir(copy.WorkspaceDir, prep.row.WorkDir)
 	sb = &copy
 	capture := s.sbx.WorkspaceCaptureBinder()(sb)
 	if initialize {

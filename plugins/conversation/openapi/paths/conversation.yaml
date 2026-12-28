@@ -100,7 +100,8 @@
               title:
                 type: string
               projectId: {type: string}
-              spaceId: {type: string, description: The default workspace of the task.}
+              spaceId: {type: string, description: The task default workspace or the workspace of parentSessionId.}
+              parentSessionId: {type: string, description: Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed.}
               workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
               requestId:
                 type: string
@@ -258,23 +259,29 @@
     operationId: deleteConversation
     tags:
     - conversation
-    summary: Delete a Conversation and its saved history
+    summary: Delete a closed or failed conversation and its side chats
+    description: Deleting a main chat stops its side chats, cancels their pending turns and removes all their histories together. Deleting a side chat affects only that chat. Project files are retained.
     security:
     - InstallationSession: []
     responses:
       '200':
-        description: The session was deleted.
+        description: The requested chat and all its side chats were deleted.
         content:
           application/json:
             schema:
               type: object
               required:
               - ok
+              - deletedSessionIds
               properties:
                 ok:
                   type: boolean
+                deletedSessionIds:
+                  type: array
+                  items:
+                    type: string
       '409':
-        description: Only a closed or failed conversation can be deleted.
+        description: The selected conversation is active, a worker is still closing, or the group changed during deletion.
         content:
           application/json:
             schema:

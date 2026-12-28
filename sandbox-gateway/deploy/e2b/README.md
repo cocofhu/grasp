@@ -288,6 +288,7 @@ GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
 SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+GRASP_REDIS_URL=redis://server-redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
 SBGW_RUNNER_URL=wss://pool.example.com/runner
@@ -334,7 +335,7 @@ SBGW_REPLICA_ID=a
 SBGW_REPLICA_ORIGINS=a=https://gw-a.internal.example.com,b=https://gw-b.internal.example.com
 ```
 
-第二个服务 `gateway-b` 固定使用 `b`。两个 HTTPS 源必须分别指向 127.0.0.1 的 8090、8190，证书由两副本信任。私有负载均衡器（例如 `127.0.0.1:8290`）将 Server 控制请求转到这两个端口，修改 `grasp.yaml` 中同一池的 `control_url: http://127.0.0.1:8290`。控制和转发必须保留鉴权头、Grasp 请求头及 HTTP/1.1 Upgrade，禁用自动重试。沙箱入口只将 `/bootstrap/` 转给 8091、8191，将 `/runner` 的 WSS 升级转给 8093、8193。两副本共用原有的 8092 包源、PostgreSQL、Redis 和状态密钥。可选的 `GRASP_REDIS_URL` 用于 Server 会话通知，与 Gateway 的 `SBGW_REDIS_URL` 分开配置。
+第二个服务 `gateway-b` 固定使用 `b`。两个 HTTPS 源必须分别指向 127.0.0.1 的 8090、8190，证书由两副本信任。私有负载均衡器（例如 `127.0.0.1:8290`）将 Server 控制请求转到这两个端口，修改 `grasp.yaml` 中同一池的 `control_url: http://127.0.0.1:8290`。控制和转发必须保留鉴权头、Grasp 请求头及 HTTP/1.1 Upgrade，禁用自动重试。沙箱入口只将 `/bootstrap/` 转给 8091、8191，将 `/runner` 的 WSS 升级转给 8093、8193。两副本共用原有的 8092 包源、PostgreSQL、Redis 和状态密钥。必需的 `GRASP_REDIS_URL` 用于 Server 设备登录、会话通知和临时增量，与 Gateway 的 `SBGW_REDIS_URL` 分开配置。
 
 ```bash
 pool=(docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml --profile replicas)

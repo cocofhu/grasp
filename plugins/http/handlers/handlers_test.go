@@ -184,10 +184,10 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 	features := plugintest.WithHistory(t, db, inputs, history.New(sessionRecords, bindings.History), stores.References)
 	var artifactStore attachments.Service
 	var h *handlers.Handlers
-	tools.Projects.WorkspaceCreate = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-		return projects.WorkspaceCreate(ctx, call, conversationSvc)
-	}
-	tools.AgentLoop.AgentHandoff = conversationSvc.AgentHandoff
+	tools.AgentLoop.CreateSession = conversationSvc.CreateSessionTool
+	tools.AgentLoop.SendMessage = conversationSvc.SendMessageTool
+	tools.AgentLoop.ListSessions = conversationSvc.ListSessionsTool
+	tools.AgentLoop.GetMessages = conversationSvc.GetMessagesTool
 	tools.Preview.SetPreview = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 		svc, _ := h.Preview.(*preview.Service)
 		return svc.SetPreview(ctx, call)

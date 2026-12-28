@@ -482,6 +482,10 @@ func (s projectBackend) Bind(ctx context.Context, row *conversationapi.Session, 
 	if execution == nil {
 		return errors.New("no selected session model")
 	}
+	a.Capabilities, err = s.chatCapabilities(ctx, row, a.Capabilities)
+	if err != nil {
+		return err
+	}
 	effort := execution.ReasoningEffort
 	sources, err := s.env.BindChat(ctx, conversationrecords.BindingFor(row), a, effort)
 	if err != nil {

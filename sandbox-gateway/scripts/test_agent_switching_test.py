@@ -15,6 +15,27 @@ spec.loader.exec_module(runner)
 
 
 class MatrixContracts(unittest.TestCase):
+    def test_matrix_uses_private_server_redis_for_server_and_setup(self):
+        test = runner.E2E.__new__(runner.E2E)
+        test.base, test.pool_key, test.tools = 'http://127.0.0.1:1234', 'test', []
+        test.args = SimpleNamespace(server='server', gateway='gateway', runtime_bundle='bundle', sandbox_image='image', tools='')
+        test.launch, test.wait, test.request = Mock(), Mock(), Mock(return_value={'items': []})
+        db = SimpleNamespace(server_redis='redis://server/0', gateway={'SBGW_REDIS_URL': 'redis://gateway/0'})
+        pool = {'SBGW_POOL_ID': 'ci', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(runner, 'gateway_environment', return_value=pool), \
+                patch.object(runner, 'wait_gateway'), patch.object(runner, 'validate_inventory'), \
+                patch.object(runner, 'provision_postgres', return_value=db), \
+                patch.object(runner, 'provision_storage'), \
+                patch.object(runner.subprocess, 'check_output', return_value='code') as setup:
+            test.data = test.output = Path(directory)
+            test.start()
+        envs = {call.args[2]: call.args[1] for call in test.launch.call_args_list}
+        self.assertEqual(envs['server']['GRASP_REDIS_URL'], db.server_redis)
+        self.assertEqual(setup.call_args.kwargs['env']['GRASP_REDIS_URL'], db.server_redis)
+        self.assertNotIn('GRASP_REDIS_URL', envs['gateway'])
+        self.assertEqual(envs['gateway']['SBGW_REDIS_URL'], 'redis://gateway/0')
+
     def test_matrix_follows_message_pages_in_chronological_order(self):
         test = runner.E2E.__new__(runner.E2E)
         test.request = Mock(side_effect=[
@@ -274,7 +295,7 @@ class BilingualRegressionTests(unittest.TestCase):
         run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
         run.base = 'http://127.0.0.1:1234'
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
-        databases = [SimpleNamespace(gateway={'SBGW_DB_DSN': f'postgresql://db/gateway_{n}'}) for n in range(2)]
+        databases = [SimpleNamespace(server_redis=f'redis://server-{n}/0', gateway={'SBGW_DB_DSN': f'postgresql://db/gateway_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(bilingual, 'gateway_environment', return_value={'SBGW_POOL_ID': 'ci-test', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}), \
                 patch.object(bilingual, 'wait_gateway') as ready, \
@@ -285,6 +306,8 @@ class BilingualRegressionTests(unittest.TestCase):
             run.start_platform()
             run.start_platform()
             self.assertEqual([call.args[2] for call in provision.call_args_list], databases)
+            self.assertEqual([call.args[1]['GRASP_REDIS_URL'] for call in run.launch.call_args_list if call.args[2] == 'server'],
+                             [db.server_redis for db in databases])
             gateway_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
             self.assertEqual([call.args[0]["SBGW_DB_DSN"] for call in ready.call_args_list], gateway_dsns)
             self.assertEqual(gateway_dsns, [db.gateway['SBGW_DB_DSN'] for db in databases])

@@ -125,7 +125,7 @@ const repoText = computed(() => {
 const actionLabel = computed(() => display.value.action ? t(`pages.conversation.sandboxInfo.action.${display.value.action}`) : '')
 const actionIcon = computed(() => display.value.action === 'wake' ? 'play' : 'refresh')
 const webIdeUrl = computed(() => environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
-  ? sandboxApi.sandboxIdeUrl(sandboxId.value)
+  ? sandboxApi.sandboxIdeUrl(sandboxId.value, props.session.workDir)
   : '')
 
 watch(
@@ -327,6 +327,7 @@ function onIDELaunch() {
                 :is="item.component"
                 :key="item.id"
                 :sandbox-id="sandboxId"
+                :work-dir="session.workDir"
                 :state="display.kind"
                 @launch="onIDELaunch"
                 @dismiss="hide()"

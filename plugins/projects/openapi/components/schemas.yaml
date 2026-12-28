@@ -142,6 +142,18 @@ TaskSpaceInput:
       type: array
       description: Omit to use the project's default repository selection. An explicit empty list prepares an empty directory.
       items: {$ref: '#/components/schemas/SpaceRepositoryInput'}
+TaskSpaceRenameInput:
+  type: object
+  additionalProperties: false
+  required: [name, revision]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 160
+      pattern: '^[^\r\n\u0000]+$'
+      description: Single-line display name. Whitespace is trimmed and the result must be nonempty.
+    revision: {type: integer, format: int64, minimum: 0, description: Workspace revision seen at the start of editing.}
 TaskSpaceRetryInput:
   type: object
   additionalProperties: false

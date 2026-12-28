@@ -26,7 +26,9 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 			Status: sessionstate.Error, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp,
 			EnvSources: map[string]string{"REPOSITORY_Z": "repository", "CREDENTIAL": "credential", "REPOSITORY_A": "repository", "PLATFORM": "platform", "SYSTEM": "system", "AGENT": "agent"}},
 		&conversationschema.Conversation{ID: "records-closed", UserID: "admin", Title: "Closed", AgentName: "records-agent",
-			Status: sessionstate.Closed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
+			ProjectID: "records", SpaceID: "space", Status: sessionstate.Closed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
+		&conversationschema.Conversation{ID: "records-side", UserID: "admin", SourceSessionID: "records-closed", AgentName: "records-agent",
+			ProjectID: "records", SpaceID: "space", Status: sessionstate.Closed, CreatedAt: stamp, UpdatedAt: stamp, ClosedAt: &stamp},
 		&conversationschema.Conversation{ID: "records-running", UserID: "admin", Title: "Running", AgentName: "records-agent",
 			Status: sessionstate.Running, CreatedAt: stamp, UpdatedAt: stamp, LastActiveAt: &stamp},
 		&conversationschema.Conversation{ID: "records-foreign", UserID: "another", Title: "Foreign", AgentName: "records-agent", Status: sessionstate.Error,
@@ -68,6 +70,9 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 	c.request("delete_foreign", http.MethodDelete, sessions+"/records-foreign", nil, http.StatusNotFound)
 	c.request("delete_closed", http.MethodDelete, closed, nil, http.StatusOK)
 	c.request("delete_again", http.MethodDelete, closed, nil, http.StatusNotFound)
+	if res := hn.do(http.MethodGet, sessions+"/records-side", nil); res.Code != http.StatusNotFound {
+		t.Fatalf("expected the side chat to be gone, got %d", res.Code)
+	}
 	var oldMessage conversationschema.ConversationMessage
 	if err := hn.db.First(&oldMessage, "id = ?", "records-closed-message").Error; !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("deleted session retained its old message: %v", err)

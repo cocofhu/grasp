@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -230,19 +231,19 @@ func TestConversationStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 
 func TestConversationSteerByAssignedMessageID(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
+	defer chat.release()
 	conversation, id := startSteerConversation(t, chat)
 	if _, err := conversation.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "first turn running", func() bool { return chat.started() })
-	steer := func(text string) (turnqueue.SteerOutcome, error) {
-		queued, err := conversation.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Steer: true})
-		if err != nil || queued.UserMsgID == "" {
-			t.Fatalf("queue %q = %+v %v", text, queued, err)
-		}
-		return conversation.SteerQueued(t.Context(), id, "alice", queued.UserMsgID)
+	// A standalone edit targets a waiter by the ID returned at admission.
+	input := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "now"}
+	queued, err := conversation.QueueTurn(id, "alice", input)
+	if err != nil || queued.UserMsgID == "" || queued.UserMsgID == input.ClientMessageID {
+		t.Fatalf("queue = %+v %v", queued, err)
 	}
-	if out, err := steer("now"); err != nil || out != turnqueue.SteerOutcomeJoined {
+	if out, err := conversation.SteerQueued(t.Context(), id, "alice", queued.UserMsgID); err != nil || out != turnqueue.SteerOutcomeJoined {
 		t.Fatalf("send and steer = %q %v", out, err)
 	}
 	if _, err := conversation.QueueTurn(id, "bob", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "x", Steer: true}); err == nil {
@@ -252,9 +253,21 @@ func TestConversationSteerByAssignedMessageID(t *testing.T) {
 		t.Fatal("unknown turn")
 	}
 	waitFor(t, "session idle", func() bool { return conversation.lookup(id).sess.Ready() })
-	// An idle session has nothing to join: the message simply runs.
-	if out, err := steer("later"); err != nil || out == "" {
-		t.Fatalf("idle send and steer = %q %v", out, err)
+
+	// An idle turn may finish before a separate queue edit can find it.
+	// Use the inline submission receipt, including on retry after the drain.
+	later := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "later", Steer: true}
+	if out, err := conversation.SubmitSteer(t.Context(), id, "alice", later); err != nil || out != turnqueue.SteerOutcomeNext {
+		t.Fatalf("idle inline steer = %q %v", out, err)
 	}
 	waitFor(t, "idle turn ran", func() bool { return chat.count() == 2 && conversation.lookup(id).sess.Ready() })
+	if out, err := conversation.SubmitSteer(t.Context(), id, "alice", later); err != nil || out != turnqueue.SteerOutcomeNext {
+		t.Fatalf("replay after drain = %q %v", out, err)
+	}
+	if got := chat.snapshot(); !slices.Equal(got, []string{"one", "later"}) {
+		t.Fatalf("unexpected turns: %v", got)
+	}
+	if got := chat.steered(); !slices.Equal(got, []string{"now"}) {
+		t.Fatalf("unexpected steers: %v", got)
+	}
 }

@@ -60,11 +60,10 @@ func installTestTools(store toolregistry.ArtifactStore, files toolregistry.Artif
 		saved.questions, saved.forms = questions, forms
 		return saved.err
 	}
-	inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
-	inputs.AgentLoop.ListHandoffTargets = func(context.Context, toolapi.Invocation) (string, bool) {
-		return grantsapi.ToolListHandoffTargets, false
-	}
-	inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
+	inputs.AgentLoop.CreateSession = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolCreateSession, false }
+	inputs.AgentLoop.ListSessions = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolListSessions, false }
+	inputs.AgentLoop.SendMessage = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolSendMessage, false }
+	inputs.AgentLoop.GetMessages = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolGetMessages, false }
 	if refs != nil {
 		toolregtest.SetReferences(&inputs, refs)
 	}

@@ -98,7 +98,7 @@ type deliveryFixture struct {
 
 // Delivery tests also save independent file namespaces without a persisted session.
 func deliveryArtifacts(db *gorm.DB) *ArtifactService {
-	return NewArtifactService(db, 0, func(context.Context, string) error { return nil }, conversationrecords.NewRecords(db).ArtifactSessions)
+	return NewArtifactService(db, 0, func(context.Context, string) error { return nil }, conversationrecords.NewRecords(db).ArtifactSessions, conversationrecords.NewRecords(db))
 }
 
 func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {

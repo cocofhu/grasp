@@ -11,13 +11,21 @@
   },
   "agentCapabilities": {
     "tools": {
-      "list_handoff_targets": {
-        "label": "Find handoff targets",
-        "desc": "List titles, session IDs and availability of your other eligible chats in this project."
+      "create_session": {
+        "label": "Create side chat",
+        "desc": "The main chat can start a side chat with a chosen agent and model in this workspace."
       },
-      "agent_handoff": {
-        "label": "Hand off a task",
-        "desc": "Queue a task in one of your other chats in this project or start a new chat by agent name. Sharing versions also requires Share artifacts."
+      "list_sessions": {
+        "label": "List chats",
+        "desc": "The main chat can list its side chats and their status. A side chat only sees itself and its parent."
+      },
+      "send_message": {
+        "label": "Message a side chat",
+        "desc": "The main chat can message its side chats. Messages queue while the recipient is busy."
+      },
+      "get_messages": {
+        "label": "Read chat messages",
+        "desc": "The main chat can read its side chats and each side chat can read its parent. Only text and execution status are returned."
       }
     }
   }

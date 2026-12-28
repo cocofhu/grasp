@@ -13,11 +13,11 @@ import (
 func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	h := NewTransport()
 	inputs := h.ToolInputs()
-	token := grantScope(h, "child")
-	other := grantScope(h, "other")
+	token := grantSessionScope(t, h, "child")
+	other := NewToken()
 	args := map[string]any{"prompt": "private task"}
 	calls := 0
-	inputs.AgentLoop.AgentHandoff = func(_ context.Context, call toolapi.Invocation) (string, bool) {
+	inputs.AgentLoop.SendMessage = func(_ context.Context, call toolapi.Invocation) (string, bool) {
 		calls++
 		if call.SessionID != "child" || call.Token != token || call.Arguments["prompt"] != "private task" {
 			t.Error("incorrect workspace tool scope")
@@ -30,9 +30,9 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	if err := h.InstallTools(inputs); err != nil {
 		t.Fatal(err)
 	}
-	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolAgentHandoff}})
+	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolSendMessage}})
 
-	for _, deny := range []struct{ auth, name string }{{other, "agent_handoff"}, {token, "workspace_create"}} {
+	for _, deny := range []struct{ auth, name string }{{other, "send_message"}, {token, "create_session"}} {
 		if _, failed := h.runTool(t.Context(), "child", deny.auth, deny.name, args); !failed {
 			t.Fatal("missing grant bypassed")
 		}
@@ -40,20 +40,20 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("unauthorized workspace tool calls: %d", calls)
 	}
-	if msg, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed || msg != "expired" {
+	if msg, failed := h.runTool(t.Context(), "child", token, "send_message", args); !failed || msg != "expired" {
 		t.Fatalf("expected workspace tool error, got %q", msg)
 	}
-	if msg, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); failed || msg != "started" || calls != 2 {
+	if msg, failed := h.runTool(t.Context(), "child", token, "send_message", args); failed || msg != "started" || calls != 2 {
 		t.Fatalf("started handoff: %q, calls %d", msg, calls)
 	}
 	h.SetActiveSession("child", &grantsapi.AgentCapabilities{})
-	if _, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed || calls != 2 {
+	if _, failed := h.runTool(t.Context(), "child", token, "send_message", args); !failed || calls != 2 {
 		t.Fatal("revoked grant reused")
 	}
 }
 
 func TestToolAuditDoesNotExposeTaskOrConversation(t *testing.T) {
-	for _, name := range []string{"workspace_create", "agent_handoff", "list_artifacts", "read_reference", grantsapi.ToolAskQuestion, grantsapi.ToolAskForm, grantsapi.ToolSetPreview, ""} {
+	for _, name := range []string{"create_session", "send_message", "list_artifacts", "read_reference", grantsapi.ToolAskQuestion, grantsapi.ToolAskForm, grantsapi.ToolSetPreview, ""} {
 		for _, args := range []map[string]any{{"prompt": "private task", "message": "private message"}, {"port": 8000}, {"label": "docs"}} {
 			audit := DescribeMCPAudit(name, args, "private result", false)
 			if audit.Action == "" || strings.Contains(audit.Text+audit.Detail+audit.Reason, "private") {
@@ -65,17 +65,17 @@ func TestToolAuditDoesNotExposeTaskOrConversation(t *testing.T) {
 
 func TestWorkspaceToolsAreIndependentlyAvailable(t *testing.T) {
 	const id = "session"
-	both := []string{grantsapi.ToolWorkspaceCreate, grantsapi.ToolAgentHandoff}
+	both := []string{grantsapi.ToolCreateSession, grantsapi.ToolSendMessage}
 	for _, available := range [][]string{nil, both[:1], both[1:], both} {
 		h := NewTransport()
-		token := grantScope(h, id)
+		token := grantSessionScope(t, h, id)
 		h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: both})
 		inputs := h.ToolInputs()
-		if slices.Contains(available, grantsapi.ToolWorkspaceCreate) {
-			inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
+		if slices.Contains(available, grantsapi.ToolCreateSession) {
+			inputs.AgentLoop.CreateSession = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolCreateSession, false }
 		}
-		if slices.Contains(available, grantsapi.ToolAgentHandoff) {
-			inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
+		if slices.Contains(available, grantsapi.ToolSendMessage) {
+			inputs.AgentLoop.SendMessage = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolSendMessage, false }
 		}
 		if err := h.InstallTools(inputs); err != nil {
 			t.Fatal(err)

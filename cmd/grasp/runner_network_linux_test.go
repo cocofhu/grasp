@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/link/linktest"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
@@ -64,6 +65,11 @@ func (p *runnerPool) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	linktest.Register(&p.registry, w, r, a.Binding())
+}
+
+// Mirror the two sibling mounts that the production binding uses.
+func runnerGuestDir(root, location string) string {
+	return workspaceapi.GuestDir(filepath.Join(root, "workspace"), location)
 }
 
 func prepareRunnerPool(t *testing.T, root string) (*gateway.GatewayClient, func(string, string)) {

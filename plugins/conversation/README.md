@@ -20,7 +20,7 @@
 
 ## 可选依赖与工具
 
-队列通过 [Wakeups](queue/wake.go) 接收通知，通过 [DeltaStore](queue/deltas.go) 的 `queue.deltas` 能力按会话、轮次和原序号读取或暂存增量。SQL 事件日志仅记录这些增量的引用。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
+队列通过 [Wakeups](queue/wake.go) 接收通知，通过 [DeltaStore](queue/deltas.go) 的 `queue.deltas` 能力按会话、轮次和原序号读取或暂存增量。SQL 事件日志仅记录这些增量的引用。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。所有构建都必须设置 `GRASP_REDIS_URL` 以供设备登录使用。
 
 [tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。[提问与表单](tools/interaction.go) 校验字段、分配缺失的 ID，再通过 `Inputs.StoreInteraction` 将整批内容交给 [Agent Loop](../agent-loop/execution/session/turn_events.go)。写入前复核平台凭据、当前轮次和执行权。同一轮的问题与表单保存在同一条助手回复中。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享数据类型。
 
@@ -38,7 +38,7 @@
 
 [记录层](records/internal/store/session_access.go)维护会话归属、消息、回执和读写条件。`Conversation.UserID` 保存会话所有者的稳定账户标识，当前使用 Identity 不可变的用户名。空值只用于内部会话，不向个人产物目录公开。工作区删除后保留的只读历史仍按会话所有者读取。会话列表、引用和收件箱在分页前限定归属，写操作保留各自的状态和版本判断。执行时机由 Agent Loop 决定，写入时仍需在事务内核对当前轮次的执行权。修改归属规则时，同时检查列表、详情、引用和[工作区删除后的只读历史](../agent-loop/execution/session/workspace_removal_test.go)。
 
-站内收件箱按当前会话的关闭与异常状态查询。单轮回复完成不等于会话关闭。[交接提示](web/contracts/useHandoffNotifications.ts)跟随新子会话，Redis 唤醒只通知服务节点。评审收件箱时用真实响应对照页面状态、筛选与未读数，并检查长历史下的小页查询。
+站内收件箱按当前会话的关闭与异常状态查询。单轮回复完成不等于会话关闭。新增侧聊通过[会话列表](web/contracts/useConversations.ts)刷新到右上角卡片，Redis 唤醒只通知服务节点。评审收件箱时用真实响应对照页面状态、筛选与未读数，并检查长历史下的小页查询。
 
 ## 验证
 

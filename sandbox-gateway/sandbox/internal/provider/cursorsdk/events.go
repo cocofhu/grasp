@@ -3,6 +3,7 @@ package cursorsdk
 import (
 	"encoding/json"
 	"log"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -73,13 +74,14 @@ func (s *session) onUpdate(u update) {
 	switch u.Type {
 	case "text-delta":
 		if u.Text != "" {
-			out = provider.ChunkUpdate("agent_message_chunk", u.Text)
+			out = provider.MessageChunk("cursor-"+strconv.Itoa(t.messageSeq), u.Text)
 		}
 	case "thinking-delta":
 		if u.Text != "" {
 			out = provider.ChunkUpdate("agent_thought_chunk", u.Text)
 		}
 	case "model-call-completed":
+		t.messageSeq++
 		if u.Usage != nil {
 			t.calls = t.calls.Plus(u.Usage.tokens())
 		}

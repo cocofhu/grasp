@@ -64,7 +64,7 @@ func (f *fixture) awaitSetup(id string) api.Setup {
 
 func TestWorktreeSetupIsIndependentAndRetryable(t *testing.T) {
 	f := newFixture(t, "web")
-	base := filepath.Join(f.workspace, "web")
+	base := filepath.Join(f.source(), "web")
 	write(t, filepath.Join(base, ".env"), "base")
 	write(t, filepath.Join(base, ".worktreeinclude"), "# local overrides\n.env\nprice.txt\nmissing\n")
 	write(t, filepath.Join(base, "price.txt"), "uncommitted")
@@ -108,7 +108,7 @@ func TestSetupScopeAndIncludePaths(t *testing.T) {
 		request(t, f.router, "alice", "PATCH", url, in, 400, nil)
 	}
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+f.root.DefaultSpaceID+"/setup", api.SetupInput{RepositoryID: "web"}, 400, nil)
-	base := filepath.Join(f.workspace, "web")
+	base := filepath.Join(f.source(), "web")
 	if err := os.Symlink(filepath.Join(base, "price.txt"), filepath.Join(base, ".env")); err != nil {
 		t.Fatal(err)
 	}

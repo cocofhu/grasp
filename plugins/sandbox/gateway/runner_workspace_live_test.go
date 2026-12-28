@@ -52,7 +52,7 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	store.bindLive(t, name, name, sb.ID, password)
 	t.Logf("created %s test sandbox %s", driver, sb.ID)
 	marker := rand.Text()
-	if _, err := sb.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s "+marker+" > /root/workspace/.grasp-resume-probe\n"); err != nil {
+	if _, err := sb.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s "+marker+" > /root/workspace/.grasp-resume-probe\ncp /root/workspace/.grasp-resume-probe /root/source/.grasp-resume-probe\n"); err != nil {
 		t.Fatalf("write workspace: %v", err)
 	}
 	metadata := workspaceMetadata(t, ctx, sb)
@@ -153,11 +153,13 @@ func checkResumedWorkspace(t *testing.T, ctx context.Context, resumed *Sandbox, 
 	if workspaceMetadata(t, ctx, resumed) != metadata {
 		t.Fatal("workspace permissions or ownership changed")
 	}
-	got, err := resumed.Exec(ctx, time.Minute, "cat", "/root/workspace/.grasp-resume-probe")
-	if err != nil || strings.TrimSpace(got) != marker {
-		t.Fatalf("probe did not survive stop and resume: %v", err)
+	for _, dir := range []string{"/root/workspace", "/root/source"} {
+		got, err := resumed.Exec(ctx, time.Minute, "cat", dir+"/.grasp-resume-probe")
+		if err != nil || strings.TrimSpace(got) != marker {
+			t.Fatalf("probe in %s did not survive stop and resume: %v", dir, err)
+		}
 	}
-	if _, err := resumed.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s ok > /root/workspace/.grasp-after-resume\n"); err != nil {
+	if _, err := resumed.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s ok > /root/workspace/.grasp-after-resume\nprintf %s ok > /root/source/.grasp-after-resume\n"); err != nil {
 		t.Fatalf("normal writer after confirmation: %v", err)
 	}
 	if replicas {

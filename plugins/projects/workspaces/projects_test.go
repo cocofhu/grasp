@@ -28,6 +28,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	projectschema "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -288,7 +289,12 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 
 func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
 	t.Helper()
-	f := &fixture{t: t, db: db, workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
+	f := &fixture{t: t, db: db, workspace: filepath.Join(t.TempDir(), "workspace"), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
+	for _, dir := range []string{f.workspace, f.source()} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: f.workspace}
 	write(t, f.config, "[user]\n\tname = test\n\temail = test@example.invalid\n")
 	// Use actual git and the embedded transport script, with all network and
@@ -331,13 +337,14 @@ func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
 }
 
 func (f *fixture) spaces() string { return "/projects/" + f.root.ID + "/spaces" }
+func (f *fixture) source() string { return filepath.Join(filepath.Dir(f.workspace), "source") }
 func (f *fixture) path(spaceID string, names ...string) string {
 	f.t.Helper()
 	loc, err := f.service.Resolve(f.t.Context(), "alice", f.root.ID, spaceID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return filepath.Join(f.workspace, loc.Dir, filepath.Join(names...))
+	return filepath.Join(workspaceapi.GuestDir(f.workspace, loc.Dir), filepath.Join(names...))
 }
 
 func (f *fixture) create(in api.SpaceInput) api.Space {
@@ -364,14 +371,14 @@ func (f *fixture) create(in api.SpaceInput) api.Space {
 func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	f := newFixture(t, "web", "api")
 	ctx := t.Context()
-	web := filepath.Join(f.workspace, "web")
+	web := filepath.Join(f.source(), "web")
 	f.git(web, "switch", "-c", "feature")
 	write(t, filepath.Join(web, "price.txt"), "101\n")
 	f.git(web, "commit", "-am", "feature")
 	write(t, filepath.Join(web, "price.txt"), "102\n")
 	write(t, filepath.Join(web, "untracked"), "local")
 	write(t, filepath.Join(web, ".env"), "local")
-	f.git(filepath.Join(f.workspace, "api"), "branch", "test/coupon")
+	f.git(filepath.Join(f.source(), "api"), "branch", "test/coupon")
 	in := api.SpaceInput{Name: "QA", RequestID: uuid.NewString(), Branch: "test/coupon",
 		Repos: []api.Pick{{RepositoryID: "web", BaseRef: "feature"}, {RepositoryID: "api", BaseRef: "release"}}}
 	child := f.create(in)
@@ -424,7 +431,10 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	if err := svc.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
-	moved := filepath.Join(t.TempDir(), "recovered")
+	moved := filepath.Join(t.TempDir(), "workspace")
+	if err := os.Rename(f.source(), filepath.Join(filepath.Dir(moved), "source")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(f.workspace, moved); err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +632,7 @@ func TestWorktreeGuardrails(t *testing.T) {
 	if !recovered.Ready {
 		t.Fatalf("corrected base failed %+v", recovered)
 	}
-	bad := filepath.Join(f.workspace, "api")
+	bad := filepath.Join(f.source(), "api")
 	if err := os.Mkdir(bad, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -632,7 +642,7 @@ func TestWorktreeGuardrails(t *testing.T) {
 		t.Fatalf("occupied directory %+v", child)
 	}
 	escape := t.TempDir()
-	if err := os.Symlink(escape, filepath.Join(f.workspace, "extra")); err != nil {
+	if err := os.Symlink(escape, filepath.Join(f.source(), "extra")); err != nil {
 		t.Fatal(err)
 	}
 	child = f.create(api.SpaceInput{Name: "escape", Branch: "unsafe", Repos: []api.Pick{{RepositoryID: "extra"}}})
@@ -718,7 +728,10 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 	original := f.path(work.ID, "web")
 	originalMeta := f.git(original, "rev-parse", "--absolute-git-dir")
 	before := read(t, filepath.Join(originalMeta, "gitdir"))
-	restored := filepath.Join(t.TempDir(), "restored")
+	restored := filepath.Join(t.TempDir(), "workspace")
+	if err := os.CopyFS(filepath.Join(filepath.Dir(restored), "source"), os.DirFS(f.source())); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.CopyFS(restored, os.DirFS(f.workspace)); err != nil {
 		t.Fatal(err)
 	}

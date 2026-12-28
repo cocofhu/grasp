@@ -223,7 +223,7 @@ func TestLostCheckoutReceiptAfterMovedRestore(t *testing.T) {
 	if err := f.service.Validate(ctx, "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
 		t.Fatal(err)
 	}
-	coldRestoreProjectTo(t, f, t.TempDir())
+	coldRestoreProjectTo(t, f, filepath.Join(t.TempDir(), "workspace"))
 	if err := f.service.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
 	// new checkouts would now use a different default branch.
 	f.repositories["web"].DefaultBranch = "release"
 	if coldMove {
-		coldRestoreProjectTo(t, f, t.TempDir())
+		coldRestoreProjectTo(t, f, filepath.Join(t.TempDir(), "workspace"))
 		if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 			t.Fatal(err)
 		}

@@ -8,7 +8,9 @@ const shop = { id: 'shop', name: 'Shop',revision:1, defaultSpaceId: root.id, spa
 
 async function openSidebar(page: Page) {
   if (page.viewportSize()!.width > 940) return page.getByTestId('app-shell-sidebar-slot')
-  await page.getByTestId('floating-nav-ball').click()
+  const inline = page.getByTestId('conversation-mobile-nav')
+  if (await inline.isVisible()) await inline.click()
+  else await page.getByTestId('floating-nav-ball').click()
   return page.getByTestId('mobile-nav-drawer')
 }
 
@@ -249,19 +251,19 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(page.getByTestId('home-input')).toHaveValue('Unsent draft')
 })
 
-test('task rows group shared and isolated chats without branches or roles', async ({ page }) => {
+test('task rows show only the main chat of each checkout without workspace badges', async ({ page }) => {
   await mockInstallationApi(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
   const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
   const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }, child] }
   const chat = {
-    id: 'intro', projectId: shop.id, spaceId: mobile.id,taskId:mobile.taskId,workspaceKind:'default', title: '从这里开始 · 网页和菜单', agentName: 'Builder',
+    id: 'intro', avatar: { shape: 'spark', color: 'clay' }, projectId: shop.id, spaceId: mobile.id,taskId:mobile.taskId,workspaceKind:'default', title: '从这里开始 · 网页和菜单', agentName: 'Builder',
     status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
   }
   const isolated={...child,id:'review',kind:'isolated',sourceSpaceId:child.id}
   project.spaces.push(isolated)
   const reviewer={...chat,id:'reviewer',title:'审查',spaceId:isolated.id,workspaceKind:'isolated',busy:true}
-  const qa={...reviewer,id:'qa',title:'测试',busy:false}
+  const qa={...reviewer,id:'qa',title:'测试',busy:false,sourceSessionId:reviewer.id}
   await routeApi(page,'**/api/projects',route=>route.fulfill({json:{projects:[project]}}))
   await routeApi(page,'**/api/conversations',route=>route.fulfill({json:{sessions:[chat,reviewer,qa]}}))
   await page.goto('/installation-config.html?view=/dashboard')
@@ -274,35 +276,22 @@ test('task rows group shared and isolated chats without branches or roles', asyn
   const link=sidebar.getByTestId('project-chat-intro')
   await expect(link).toHaveAttribute('title', chat.title+' · Builder · OpenCode')
   await expect(link.locator('time,.vendor-mark')).toHaveCount(0)
+  await expect(link.locator('[data-avatar="spark-clay"]')).toBeVisible()
   await expect(sidebar.getByTestId('ws-tree-intro')).toHaveCount(0)
-  const tag=sidebar.getByTestId('ws-tree-reviewer')
-  await expect(tag).toHaveText('独立')
+  await expect(sidebar.getByTestId('project-chat-qa')).toHaveCount(0)
+  await expect(sidebar).not.toContainText('独立')
   await expect(sidebar.getByTestId('project-chat-reviewer').locator('.conversation-dot--busy')).toBeVisible()
   expect((await link.locator('.chat-title').boundingBox())!.x).toBeGreaterThan((await heading.locator('.space-title').boundingBox())!.x+16)
-  if (page.viewportSize()!.width > 940) {
-    await tag.hover()
-    const detail=page.getByTestId('workspace-detail')
-    await expect(detail).toContainText('2 个会话共享文件')
-    await expect(detail).not.toContainText('menu-v2')
-    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(2)
-    await tag.click()
-    await heading.hover()
-    await expect(detail).toHaveCount(0)
-    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(0)
-    await expect(page.getByTestId('dashboard')).toBeVisible()
-  }
   await sidebar.getByTestId('space-expand-mobile').click()
   await expect(link).toHaveCount(0)
   await expect(heading).toBeVisible()
   await heading.click()
-  await expect(page.getByTestId('workspace-conversations').locator('.ws-continue')).toHaveCount(3)
-  await expect(page.getByTestId('workspace-mode-trigger')).toContainText('共享')
-  await page.getByTestId('workspace-mode-trigger').click()
-  await page.getByTestId('workspace-mode-isolated').click()
-  await expect(page.getByTestId('workspace-mode-trigger')).toContainText('独立')
+  await expect(page.getByTestId('workspace-conversations').locator('.ws-continue')).toHaveCount(2)
+  await expect(page.getByTestId('workspace-mode-trigger')).toHaveCount(0)
+  await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
-test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
+test('project expansion preserves the draft and another workspace opens normally without resending', async ({ page }) => {
   await mockInstallationApi(page)
   const source = {
     id: 'source',
@@ -320,7 +309,6 @@ test('project expansion preserves the draft and an agent-created conversation op
     ...source,
     id: 'target',
     spaceId:'review-copy',workspaceKind:'isolated',
-    sourceSessionId: source.id,
     agentName: 'Reviewer',
     title: 'Review',
   }
@@ -360,7 +348,7 @@ test('project expansion preserves the draft and an agent-created conversation op
   await routeApi(page, '**/api/agents', (route) =>
     route.fulfill({
       json: [
-        { name: 'Assistant', modelBinding, capabilities: { tools: ['agent_handoff'] } },
+        { name: 'Assistant', modelBinding, capabilities: { tools: ['send_message'] } },
         { name: 'Reviewer', modelBinding },
       ],
     }),
@@ -420,7 +408,7 @@ test('project expansion preserves the draft and an agent-created conversation op
     const workspace = page.getByTestId('space-toggle-independent')
     const chat = page.getByTestId('project-chat-source')
     await expect(workspace).toHaveText('Inspect totals')
-    await expect(chat.locator('.chat-title')).toHaveText('与 Assistant 对话')
+    await expect(chat.locator('.chat-title')).toHaveText('Inspect totals')
     await expect(chat).toHaveAttribute('title', /Inspect totals/)
     const label = await workspace.locator('.space-title').boundingBox()
     const title = await chat.locator('.chat-title').boundingBox()
@@ -451,12 +439,14 @@ test('project expansion preserves the draft and an agent-created conversation op
   await expect(page.getByTestId('conversation-close-modal')).toHaveCount(0)
   await toggle.click()
   const link = info.getByTestId('handoff-conversation')
-  await expect(link).toContainText('Review')
+  await expect(link).toHaveCount(0)
   await expect(page.getByTestId('handoff-target')).toHaveCount(0)
   await expect(composer).toHaveValue('Keep this source note')
   await expect(page.getByTestId('manual-handoff')).toHaveCount(0)
-  await link.click()
+  await page.keyboard.press('Escape')
   await expect(info).toHaveCount(0)
+  if (page.viewportSize()!.width <= 940) await page.getByRole('button', { name: '打开导航菜单', exact: true }).click()
+  await page.getByTestId('project-chat-target').click()
   await expect(page.getByTestId('conversation-transcript').getByText('Review totals')).toBeVisible()
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)
@@ -748,4 +738,272 @@ test('a conversation avatar can be previewed, cancelled, saved and opened again'
   await expect(page.getByTestId('conversation-title')).toHaveText('Tasks')
   expect(patches.at(-1)).toEqual({ title: 'Tasks' })
   await expect(edit.locator('[data-avatar]')).toHaveAttribute('data-avatar', 'clover-teal')
+})
+
+test('shared chats open from a card beside their main chat and keep independent drafts', async ({ page }) => {
+  await mockInstallationApi(page)
+  const small = page.viewportSize()!.width < 800
+  if (!small) await page.setViewportSize({ width: 1440, height: 900 })
+  const task = { ...mobile, name: '支付功能' }
+  const copy = { ...task, kind: 'isolated', id: 'copy', sourceSpaceId: task.id }
+  const project = { ...shop, name: '商城应用', spaces: [root, task, copy] }
+  const main = {
+    id: 'main', projectId: shop.id, taskId: task.taskId, spaceId: task.id, workspaceKind: 'default',
+    title: '订单支付流程', agentName: 'Codex', backend: 'codex', currentConfigurationId: 'codex', currentModelId: 'gpt-5.4', status: 'running', busy: false,
+    userId: 'installation-config-test', createdAt: '2026-01-01T09:00:00Z',
+  }
+  const other = { ...main, id: 'web', title: '收银台界面', workspaceKind: 'isolated', spaceId: copy.id }
+  const review = { ...main, id: 'review', avatar: { shape: 'bloom', color: 'green' }, title: '代码审查', agentName: 'Claude', backend: 'claude_code', currentConfigurationId: 'claude', currentModelId: 'sonnet', sourceSessionId: main.id }
+  const qa = { ...main, id: 'qa', title: '回归测试', createdAt: '2026-01-01T10:00:00Z' }
+  const rows = [review, qa, main, other]
+  const posts: Array<Record<string, unknown>> = []
+  const destinations: string[] = []
+  const resourceReads = new Set<string>()
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
+  const agents = ['Codex', 'Claude'].map(name => ({ name, modelBinding: { kind: 'configuration', configurationId: name.toLowerCase() } }))
+  await routeApi(page, '**/api/agents', route => route.fulfill({ json: agents }))
+  await routeApi(page, '**/api/installation/credentials', route => route.fulfill({ json: { items: [{ id: 'key', configured: true }] } }))
+  await routeApi(page, '**/api/installation/model-configurations', route => route.fulfill({ json: { items: [
+    { id: 'codex', name: 'Codex', state: 'active', backend: 'codex', binding: { kind: 'platform', credentialId: 'key', modelId: 'gpt-5.4' } },
+    { id: 'claude', name: 'Claude', state: 'active', backend: 'claude_code', binding: { kind: 'platform', credentialId: 'key', modelId: 'sonnet' } },
+  ] } }))
+  await routeApi(page, '**/api/acp-backends/*/models*', route => route.fulfill({ json: { models: [
+    { id: 'gpt-5.4', name: 'GPT-5.4' }, { id: 'sonnet', name: 'Claude Sonnet' },
+  ] } }))
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'POST') {
+      posts.push(route.request().postDataJSON())
+      destinations.push(path)
+    }
+    if (path === '/api/conversations') {
+      if (route.request().method() === 'POST') {
+        const created = { ...main, id: 'new', title: '补充测试', createdAt: new Date().toISOString() }
+        rows.push(created)
+        return route.fulfill({ json: created })
+      }
+      return route.fulfill({ json: { sessions: rows, maxSandboxes: 5, usedSandboxes: 1 } })
+    }
+    const id = path.split('/')[3]
+    if (path.endsWith('/messages')) {
+      const messages = [{ id: 'm1', role: 'user', content: 'History of ' + id }]
+      return route.fulfill({ json: { messages, hasMore: false } })
+    }
+    if (path.endsWith('/resources')) {
+      resourceReads.add(id!)
+      return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    }
+    if (path.endsWith('/turns')) return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
+    return route.fulfill({ json: rows.find(row => row.id === id) })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: ws.url(), sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await page.goto('/installation-config.html?view=/conversations/main&theme=dark')
+  const mainInput = page.getByTestId('conversation-input').first()
+  await expect(mainInput).toBeEditable({ timeout: 15000 })
+  if (!small) {
+    await expect(page.getByTestId('project-chat-main')).toBeVisible()
+    await expect(page.getByTestId('project-chat-web')).toBeVisible()
+    await expect(page.getByTestId('project-chat-review')).toHaveCount(0)
+    await expect(page.getByTestId('project-chat-qa')).toHaveCount(0)
+  }
+  await mainInput.fill('继续检查退款流程')
+  const trigger = page.getByTestId('side-chat-trigger')
+  const panel = page.getByTestId('side-chat-drawer')
+  const card = page.getByTestId('side-chat-card')
+  const sideInput = panel.getByTestId('conversation-input')
+  const before = await mainInput.boundingBox()
+  await trigger.click()
+  await expect(card).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await expect(card.getByRole('button')).toHaveCount(5)
+  await expect(card.getByTestId('side-chat-delete-review')).toBeVisible()
+  await expect(card.getByTestId('side-chat-delete-qa')).toBeVisible()
+  await expect(card).not.toContainText(other.title)
+  await expect(card).not.toContainText(/Claude|Codex/)
+  await expect(card.getByTestId('side-chat-row-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
+  expect(await mainInput.boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await trigger.click()
+  await page.getByTestId('side-chat-row-review').click()
+  await expect(card).toHaveCount(0)
+  await expect(sideInput).toBeEditable()
+  await expect(panel.getByText('History of review')).toBeVisible()
+  await expect(panel.getByTestId('side-chat-tab-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
+  await expect(page.locator('.conversation-toolbar')).toHaveCount(1)
+  await expect(panel.getByTestId('conversation-artifact-panel')).toHaveCount(0)
+  await sideInput.fill('补一个并发回调的测试')
+  if (!small) {
+    await expect(mainInput).toBeInViewport()
+    await expect(sideInput).toBeInViewport()
+    const sash = page.getByTestId('conversation-panel-sash')
+    const width = Number(await sash.getAttribute('aria-valuenow'))
+    await sash.press('ArrowLeft')
+    await expect.poll(async () => Number(await sash.getAttribute('aria-valuenow'))).toBeGreaterThan(width)
+    await mainInput.fill('检查退款流程')
+    await page.getByTestId('side-chat-expand').click()
+    await expect(mainInput).not.toBeInViewport()
+    await page.getByTestId('side-chat-expand').click()
+  }
+  await page.getByTestId('side-chat-back').click()
+  await expect(panel).toHaveCount(0)
+  await expect(mainInput).toHaveValue(small ? '继续检查退款流程' : '检查退款流程')
+  await trigger.click()
+  await page.getByTestId('side-chat-row-qa').click()
+  await expect(sideInput).toHaveValue('')
+  await page.getByTestId('side-chat-tab-review').click()
+  await expect(sideInput).toHaveValue('补一个并发回调的测试')
+  await page.getByTestId('side-chat-close-review').click()
+  await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('side-chat-back').click()
+  await trigger.click()
+  await page.getByTestId('side-chat-new').click()
+  await page.getByTestId('side-chat-input').fill('补充测试')
+  expect(posts).toEqual([])
+  await page.getByTestId('side-chat-send').click()
+  await expect(page.getByTestId('side-chat-tab-new')).toBeVisible()
+  expect(posts).toHaveLength(2)
+  expect(posts[0]).toMatchObject({ projectId: shop.id, spaceId: task.id, workspaceMode: 'inherit', parentSessionId: main.id })
+  expect(posts[1]).toMatchObject({ text: '补充测试' })
+  expect(destinations).toEqual(['/api/conversations', '/api/conversations/new/turns'])
+  if (!small) {
+    await page.getByTestId('side-chat-tab-qa').click()
+    await sideInput.fill('检查支付')
+    // Dispatch both sends in one turn without racing the browser's single pointer.
+    await page.getByTestId('conversation-send').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click()
+    })
+    await expect.poll(() => posts.length).toBe(4)
+    expect(posts[destinations.indexOf('/api/conversations/qa/turns')]?.text).toBe('检查支付')
+    expect(posts[destinations.indexOf('/api/conversations/main/turns')]?.text).toBe('检查退款流程')
+  }
+  expect([...resourceReads]).toEqual([main.id])
+  if (!small) {
+    await page.getByTestId('conversation-resource-toggle').click()
+    await expect(panel).toHaveCount(0)
+    const shared = page.getByTestId('conversation-artifact-panel')
+    await expect(shared).toHaveAttribute('data-drawer-mode', 'resources')
+    await page.getByTestId('conversation-panel-toggle').click()
+    await expect(shared).toHaveAttribute('data-drawer-mode', 'artifacts')
+  }
+  await page.goto('/installation-config.html?view=/conversations/review')
+  await expect(panel.getByText('History of review')).toBeVisible()
+  await page.getByTestId('side-chat-back').click()
+  await expect(page.getByText('History of main')).toBeVisible()
+})
+
+async function openDeletionFixture(page: Page, status = 'running') {
+  await mockInstallationApi(page)
+  const task = { ...mobile, name: '支付功能' }
+  const copy = { ...task, kind: 'isolated', id: 'copy', sourceSpaceId: mobile.id }
+  const main = {
+    id: 'primary', projectId: shop.id, taskId: mobile.taskId, spaceId: mobile.id, workspaceKind: 'default',
+    title: '支付接口', agentName: 'Assistant', userId: 'installation-config-test', status,
+    avatar: { shape: 'heart', color: 'blue' },
+    createdAt: '2026-01-01T09:00:00Z', sandboxId: 7, busy: false,
+  }
+  const review = { ...main, id: 'review', title: '代码审查', avatar: { shape: 'bloom', color: 'green' }, sourceSessionId: main.id, status: 'running' }
+  const tests = { ...main, id: 'tests', title: '测试记录', status: 'closed', avatar: { shape: 'drop', color: 'orange' }, sourceSessionId: main.id }
+  const other = { ...main, id: 'separate', title: '收银台界面', avatar: { shape: 'bloom', color: 'violet' }, status: 'running', spaceId: copy.id, workspaceKind: 'isolated' }
+  const requests: string[] = []
+  let rows = [main, review, tests, other]
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [{ ...shop, name: '商城应用', spaces: [root, task, copy] }] } }))
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: rows, maxSandboxes: 5, usedSandboxes: 1 } })
+    const id = path.split('/')[3]
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    if (path.endsWith('/close') && route.request().method() === 'POST') {
+      requests.push(path)
+      rows = rows.map(row => row.id === id ? { ...row, status: 'closed' } : row)
+    }
+    if (route.request().method() === 'DELETE') {
+      requests.push(path)
+      const deletedSessionIds = id === main.id ? [main.id, review.id, tests.id] : [id]
+      rows = rows.filter(row => !deletedSessionIds.includes(row.id))
+      return route.fulfill({ json: { ok: true, deletedSessionIds } })
+    }
+    return route.fulfill({ json: rows.find(row => row.id === id) })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: ws.url(), sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await page.goto('/installation-config.html?view=/conversations/primary&lang=zh-CN')
+  await expect(page.getByTestId('side-chat-trigger')).toBeVisible()
+  return { main, review, tests, requests }
+}
+
+test('deleting a main chat confirms and removes its side chats but keeps the other checkout', async ({ page }) => {
+  const { main, review, tests, requests } = await openDeletionFixture(page, 'closed')
+  await page.getByTestId('side-chat-trigger').click()
+  await expect(page.getByTestId('side-chat-row-review')).toBeVisible()
+  await expect(page.getByTestId('side-chat-row-tests')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('sandbox-info-toggle').click()
+  await page.getByTestId('conversation-delete').click()
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('全部侧聊')
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('排队的任务会取消')
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('项目文件会保留')
+  expect(requests).toEqual([])
+  await page.getByTestId('conversation-delete-confirm').click()
+  await expect(page.getByTestId('home-input')).toBeVisible()
+  expect(requests).toEqual(['/api/conversations/primary'])
+  const sidebar = await openSidebar(page)
+  await expect(sidebar.getByTestId('project-chat-separate')).toBeVisible()
+  for (const row of [main, review, tests]) await expect(sidebar.getByTestId('project-chat-' + row.id)).toHaveCount(0)
+})
+
+test('deleting a running chat from its own row leaves the workspace intact', async ({ page }) => {
+  const { requests } = await openDeletionFixture(page)
+  await page.getByTestId('sandbox-info-toggle').click()
+  await expect(page.getByTestId('conversation-close')).toBeVisible()
+  await page.getByTestId('conversation-delete').click()
+  await expect(page.getByTestId('conversation-delete-name')).toHaveText('支付接口')
+  await page.getByTestId('conversation-delete-cancel').click()
+  expect(requests).toEqual([])
+
+  const sidebar = await openSidebar(page)
+  const chat = sidebar.getByTestId('project-chat-primary')
+  if (page.viewportSize()!.width > 940) await chat.hover()
+  await sidebar.getByTestId('chat-actions-primary-trigger').click()
+  const remove = page.getByTestId('chat-delete-primary')
+  await expect(remove).toContainText('删除会话')
+  await expect(page.getByTestId('delete-space-mobile')).toHaveCount(0)
+  await remove.click()
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('全部侧聊')
+  expect(requests).toEqual([])
+  await page.getByTestId('conversation-delete-confirm').click()
+  await expect(page.getByTestId('home-input')).toBeVisible()
+  expect(requests).toEqual(['/api/conversations/primary/close', '/api/conversations/primary'])
+  const remaining = await openSidebar(page)
+  await expect(remaining.getByTestId('project-chat-primary')).toHaveCount(0)
+  await expect(remaining.getByTestId('space-toggle-mobile')).toBeVisible()
+  await expect(remaining.getByTestId('project-chat-separate')).toBeVisible()
+})
+
+test('deleting a side chat from the card preserves the parent and sibling', async ({ page }) => {
+  const { requests } = await openDeletionFixture(page)
+  const trigger = page.getByTestId('side-chat-trigger')
+  await trigger.click()
+  await page.getByTestId('side-chat-row-review').click()
+  const drawer = page.getByTestId('side-chat-drawer')
+  await expect(drawer).toBeVisible()
+  if (page.viewportSize()!.width <= 940) await page.getByTestId('side-chat-back').click()
+  await trigger.click()
+  await page.getByTestId('side-chat-delete-review').click()
+  await expect(page.getByTestId('conversation-delete-name')).toHaveText('代码审查')
+  await expect(page.getByTestId('conversation-delete-side-only')).toContainText('主会话、其他侧聊和项目文件会保留')
+  await expect(page.getByTestId('conversation-delete-sides')).toHaveCount(0)
+  expect(requests).toEqual([])
+  await page.getByTestId('conversation-delete-confirm').click()
+  await expect(page.getByTestId('conversation-delete-name')).toHaveCount(0)
+  expect(requests).toEqual(['/api/conversations/review/close', '/api/conversations/review'])
+  await expect(drawer).toHaveCount(0)
+  await trigger.click()
+  await expect(page.getByTestId('side-chat-row-review')).toHaveCount(0)
+  await expect(page.getByTestId('side-chat-row-tests')).toBeVisible()
+  await expect(page.getByTestId('side-chat-new')).toBeVisible()
 })

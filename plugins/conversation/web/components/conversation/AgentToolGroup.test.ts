@@ -218,10 +218,10 @@ describe('AgentToolGroup details', () => {
 
 describe('AgentToolGroup Grasp-aware rows', () => {
   it('names Grasp MCP tools whatever prefix the agent adds, keeping the raw name in the tooltip', () => {
-    const w = mountGroup([{ title: 'mcp__grasp__workspace_create', status: 'completed' }, { title: 'grasp-register_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
+    const w = mountGroup([{ title: 'mcp__grasp__create_session', status: 'completed' }, { title: 'grasp-register_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
     const labels = w.findAll('[data-testid="agent-tool-label"]')
-    expect(labels.map((l) => l.text())).toEqual(['创建工作区', '登记产物', 'custom_tool'])
-    expect(labels[0]!.attributes('title')).toBe('mcp__grasp__workspace_create')
+    expect(labels.map((l) => l.text())).toEqual(['创建侧边会话', '登记产物', 'custom_tool'])
+    expect(labels[0]!.attributes('title')).toBe('mcp__grasp__create_session')
     expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['connector', 'artifact', 'sparkles'])
   })
 
@@ -249,8 +249,8 @@ describe('AgentToolGroup Grasp-aware rows', () => {
     expect(w.findAll('[data-testid="agent-tool-detail"]')).toHaveLength(1)
   })
   it('keeps the raw name of a failed Grasp tool in its detail', () => {
-    const w = mountGroup([{ title: 'mcp__grasp__workspace_create', status: 'failed', output: 'bad json' }])
-    expect(w.get('[data-testid="agent-tool-raw-name"]').text()).toBe('mcp__grasp__workspace_create')
+    const w = mountGroup([{ title: 'mcp__grasp__create_session', status: 'failed', output: 'bad json' }])
+    expect(w.get('[data-testid="agent-tool-raw-name"]').text()).toBe('mcp__grasp__create_session')
   })
 })
 

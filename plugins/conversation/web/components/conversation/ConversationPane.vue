@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import WorkspaceTag from '@plugins/projects/web/contracts/WorkspaceTag.vue'
-import { isIsolated } from '@plugins/projects/web/contracts/workspaceChoice'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
@@ -11,7 +9,7 @@ import ChatFileAttachment from '@/components/ui/ChatFileAttachment.vue'
 import { sandboxInfoToolbarEntry } from '@plugins/sandbox/web/contracts/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
@@ -28,6 +26,10 @@ import ClarifyFormCard from './ClarifyFormCard.vue'
 import ClarifyDemoWindow from './ClarifyDemoWindow.vue'
 import type { conversationEmbedClient } from '../../lib/conversation/conversationEmbedClient'
 import { appendPreviewPick, type AppPreviewPickPayload } from '../../contracts/previewPickUrl'
+import SideChatCard from './SideChatCard.vue'
+import SideChatTabs from './SideChatTabs.vue'
+import SideChatDraft from './SideChatDraft.vue'
+import { draftTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
 import { resolveComposerWidgets, type ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
@@ -65,15 +67,20 @@ import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 
 
-const props = defineProps<{ sessionId: string; embedded?: ReturnType<typeof conversationEmbedClient> }>()
-const emit = defineEmits<{ back: []; ready: [] }>()
+const props = defineProps<{ sessionId: string; side?: boolean; sideId?: string; embedded?: ReturnType<typeof conversationEmbedClient> }>()
+const emit = defineEmits<{ back: []; ready: []; selectSide: [id: string] }>()
 const { t, te, locale } = useI18n()
-const router = useRouter()
 const store = useConversations()
 const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const sides = useSideChats(
+  computed(() => props.side || props.embedded ? null : session.value),
+  store.sessions,
+  () => props.sideId,
+  id => emit('selectSide', id),
+)
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)
 const concurrentEdits = computed(() => {
   const current = session.value
@@ -242,10 +249,9 @@ function onTranscriptScroll() {
 }
 
 const confirmClose = ref(false)
-const confirmDelete = ref(false)
 const conversationActions = {
   close: () => { confirmClose.value = true },
-  remove: () => { confirmDelete.value = true },
+  remove: () => { if (session.value) store.requestDelete(session.value, !!props.side) },
 }
 const moreOpen = ref(false)
 const limitOpen = ref(false)
@@ -323,7 +329,7 @@ watch(
   [() => props.sessionId, () => session.value?.id, status],
   ([id, loadedId, currentStatus], _, onCleanup) => {
     if (resources.value?.sessionId !== id) resources.value = undefined
-    if (!id || loadedId !== id || props.embedded) return
+    if (!id || loadedId !== id || props.embedded || props.side) return
     const controller = new AbortController()
     let loading = false
     async function refresh() {
@@ -566,17 +572,6 @@ function onLimitFreed() {
   else void doRestart()
 }
 
-async function doDelete() {
-  confirmDelete.value = false
-  try {
-    await conversationApi.deleteConversation(props.sessionId)
-    store.remove(props.sessionId)
-    void router.push('/dashboard')
-  } catch (e) {
-    actionError.value = conversationErrorText(e, t, te, locale.value)
-  }
-}
-
 function onDocPointer(e: Event) {
   const el = e.target as HTMLElement
   if (moreOpen.value && !el.closest?.('[data-conversation-more]')) moreOpen.value = false
@@ -609,16 +604,16 @@ const featurePlugins = getFeatures()
       :session-name="title"
       :artifacts="resources?.artifacts"
       :toolbar="toolbar"
-      :chat-only="!!embedded || historyOnly"
+      :chat-only="!!embedded || historyOnly || side"
+      :nested="side"
+      :side-chat="!!sides.active.value"
+      @leave-side="sides.home"
       split-drawer
       remember-artifact-panel
       :panel-memory-key="`conversation:${props.sessionId}`"
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="isIsolated(session)" #workspace-label>
-        <WorkspaceTag :row="session" location="heading" />
-      </template>
-      <template v-if="session.avatar" #session-icon>
+      <template v-if="session.avatar && !side" #session-icon>
         <SessionAvatarIcon v-if="embedded || historyOnly" :avatar="session.avatar" :size="22" />
         <button
           v-else type="button" data-testid="edit-session-avatar"
@@ -629,15 +624,34 @@ const featurePlugins = getFeatures()
           <SessionAvatarIcon :avatar="session.avatar" :size="23" />
         </button>
       </template>
-      <template v-if="!embedded" #actions>
+      <template v-if="!embedded && !side" #actions>
+        <SideChatCard :chats="sides" @remove="store.requestDelete($event, true)" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>
       </template>
+      <template #side-chat="{ compact, expanded, expand, openLink }">
+        <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer" @click="openLink">
+          <SideChatTabs :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
+          <SideChatDraft
+            v-if="sides.active.value === draftTab"
+            :parent="session"
+            @created="sides.created"
+          />
+          <ConversationPane
+            v-else-if="sides.active.value"
+            :key="sides.active.value"
+            :session-id="sides.active.value"
+            side
+            @back="sides.close(sides.active.value)"
+          />
+        </section>
+      </template>
       <template #stage>
         <ConversationStage
+          :work-dir="session.workDir"
           :artifacts="resources?.artifacts || []"
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
@@ -992,14 +1006,6 @@ const featurePlugins = getFeatures()
         <template #footer>
           <AppButton variant="ghost" @click="confirmClose = false">{{ t('common.buttons.cancel') }}</AppButton>
           <AppButton variant="danger" icon="stop" :loading="closePending" data-testid="conversation-close-confirm" @click="doClose">{{ t('pages.conversation.close.confirm') }}</AppButton>
-        </template>
-      </AppModal>
-
-      <AppModal :open="confirmDelete" :title="t('pages.conversation.delete.title')" :width="420" close-on-esc @close="confirmDelete = false">
-        <p class="text-[13px] text-txt2">{{ closed ? t('pages.conversation.delete.body') : t('pages.conversation.delete.bodyActive') }}</p>
-        <template #footer>
-          <AppButton variant="ghost" @click="confirmDelete = false">{{ t('common.buttons.cancel') }}</AppButton>
-          <AppButton variant="danger" icon="trash" data-testid="conversation-delete-confirm" @click="doDelete">{{ t('pages.conversation.delete.confirm') }}</AppButton>
         </template>
       </AppModal>
 

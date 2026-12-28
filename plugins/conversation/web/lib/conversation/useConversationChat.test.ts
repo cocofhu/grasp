@@ -1126,13 +1126,13 @@ describe('useConversationChat', () => {
         const thoughts = Array.from({ length: 4000 }, (_, i) => `t${i} `)
         for (let round = 0; round < 3; round++) {
           for (const content of thoughts) update('agent_thought_chunk', { content })
-          for (const content of ['Step ', '<', String(round), '> & ', 'done.']) update('agent_message_chunk', { content })
+          for (const content of ['Step ', '<', String(round), '> & ', 'done.']) update('agent_message_chunk', { content, messageId: 'step' + round })
           const toolCallId = 'c' + round
           update('tool_call', { toolCallId, title: 'Shell', status: 'in_progress' })
           update('tool_call_update', { toolCallId, status: 'completed', rawOutput: 'ok' })
           if (round === 1) emit({ type: 'user_steer', text: 'also check the docs' })
         }
-        update('agent_message_chunk', { content: 'Final answer.' })
+        update('agent_message_chunk', { content: 'Final answer.', messageId: 'final' })
         emit({ type: 'prompt_done', stopReason: 'end_turn' })
         expect(seq).toBe(12025)
         const reply = chat.turns.value.at(-1)!

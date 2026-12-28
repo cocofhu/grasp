@@ -34,7 +34,7 @@ func activeJobs(proc, workspace string, workers map[int]bool) (bool, error) {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return false, err
 		}
-		if err != nil || !inside(workspace, cwd) {
+		if err != nil || (!inside(workspace, cwd) && !inside(sourceDir(workspace), cwd)) {
 			continue
 		}
 		job, err := workspaceProcess(dir, workers)

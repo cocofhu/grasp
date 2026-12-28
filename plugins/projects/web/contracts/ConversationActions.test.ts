@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,10 +8,7 @@ import { api as conversationApi } from '@plugins/conversation/web/contracts/clie
 import { api as projectsApi } from '@plugins/projects/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { useAuth } from '@/plugins/api/composables/useAuth'
-import { useToast } from '@/plugins/api/composables/useToast'
-import { drafts } from '@plugins/conversation/web/contracts/sessionDrafts'
 import { useProjects } from './useProjects'
-import { useHandoffNotifications } from '@plugins/conversation/web/contracts/useHandoffNotifications'
 import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 import { sandboxInfoToolbarEntry } from '@plugins/sandbox/web/contracts/sandboxInfoToolbar'
 
@@ -27,7 +23,6 @@ const source: Conversation = {
 }
 const target = { ...source, id: 'target', title: 'Code review', agentName: 'Reviewer', sourceSessionId: source.id }
 const store = useConversations()
-const toast = useToast()
 const auth = useAuth()
 const tree = useProjects()
 
@@ -57,95 +52,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('one-way agent handoffs', () => {
-  it('baselines the first successful response and ignores returning or older history', async () => {
-    const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
-    const old = { ...target, id: 'old', createdAt: '2025-01-01T00:00:00Z' }
-    const recent = { ...target, id: 'recent', createdAt: '2025-01-02T00:00:00Z' }
-    vi.spyOn(conversationApi, 'listConversations').mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ sessions: [old, recent], maxSandboxes: 1 })
-    await store.refresh()
-    expect(store.loaded.value).toBe(false)
-    await store.refresh()
-    await nextTick()
-    expect(toast.toasts.value).toEqual([])
-    store.remove(old.id)
-    await nextTick()
-    store.upsert(old)
-    store.upsert({ ...old, id: 'archived' })
-    store.upsert({ ...recent, id: 'closed', status: 'closed' })
-    await nextTick()
-    expect(toast.toasts.value).toEqual([])
-    const fresh = { ...target, createdAt: '2025-01-03T00:00:00Z' }
-    store.upsert(fresh)
-    await nextTick()
-    expect(toast.toasts.value).toHaveLength(1)
-    store.remove(fresh.id)
-    await nextTick()
-    store.upsert(fresh)
-    await nextTick()
-    expect(toast.toasts.value).toEqual([])
-    wrapper.unmount()
-  })
-
-  it('announces a new destination once, without navigation, sending or modifying a draft', async () => {
-    const wrapper = mount(defineComponent({ setup() { useHandoffNotifications(); return () => null } }), { global })
-    const previous = { ...target, id: 'old' }
-    vi.spyOn(conversationApi, 'listConversations').mockResolvedValueOnce({ sessions: [source, previous], maxSandboxes: 1 })
-    await store.refresh()
-    expect(toast.toasts.value).toEqual([])
-    drafts.set(source.id, { text: 'my draft', tokens: [], images: [], picks: [] })
+describe('side chat discovery', () => {
+  it('keeps side chats in the chat picker without handoff actions or messages', async () => {
+    const { wrapper, open } = renderSandbox()
     store.upsert(target)
-    await nextTick()
-    store.upsert({ ...target, busy: false })
-    store.upsert({ ...target, sourceSessionId: undefined, id: 'manual' })
-    await nextTick()
-    expect(router.currentRoute.value.params.id).toBe(source.id)
-    expect(toast.toasts.value).toHaveLength(1)
-    const notice = toast.toasts.value[0]!
-    expect(notice.message).toContain(target.agentName)
-    toast.runAction(notice.id)
-    await flushPromises()
-    expect(router.currentRoute.value.params.id).toBe(target.id)
-    expect(drafts.get(source.id)?.text).toBe('my draft')
-    expect(drafts.has(target.id)).toBe(false)
-    expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
-    store.upsert({ ...target, id: 'another' })
-    await nextTick()
-    expect(toast.toasts.value).toHaveLength(1)
-    auth.clearUser()
-    expect(toast.toasts.value).toEqual([])
-    wrapper.unmount()
-  })
-
-  it('opens handoff destinations from sandbox info and dismisses the panel without resending', async () => {
-    const { wrapper, open, visible } = renderSandbox()
-    expect(wrapper.find('[data-testid="handoff-target"]').exists()).toBe(false)
-    store.upsert({ ...target, id: 'earlier' })
-    store.upsert(target)
-    store.upsert({ ...target, id: 'other', sourceSessionId: 'other-source' })
-    await nextTick()
-    expect(wrapper.findAll('button')).toHaveLength(1)
-    expect(wrapper.find('[data-testid="handoff-target"]').exists()).toBe(false)
-    await open()
-    expect(wrapper.find('[data-testid="manual-handoff"]').exists()).toBe(false)
-    const targets = wrapper.findAll('[data-testid="handoff-conversation"]')
-    expect(targets).toHaveLength(2)
-    await targets[0]!.trigger('click')
-    await flushPromises()
-    expect(visible()).toBe(false)
-    expect(router.currentRoute.value.params.id).toBe(target.id)
-    await open()
-    await wrapper.findAll('[data-testid="handoff-conversation"]')[1]!.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.params.id).toBe('earlier')
-    await wrapper.setProps({ session: target })
     await open()
     expect(wrapper.find('[data-testid="handoff-conversation"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="handoff-return"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="handoff-recover"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="handoff-target"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="manual-handoff"]').exists()).toBe(false)
     expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.params.id).toBe(source.id)
     wrapper.unmount()
   })
 })
@@ -178,17 +93,22 @@ describe('conversation actions in sandbox info', () => {
   it('requests confirmation for close or delete independently of sandbox actions', async () => {
     const { wrapper, open, visible, conversationActions } = renderSandbox()
     await open()
-    expect(wrapper.find('[data-testid="conversation-delete"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="conversation-delete"]').exists()).toBe(true)
     await wrapper.get('[data-testid="conversation-close"]').trigger('click')
     expect(visible()).toBe(false)
     expect(conversationActions.close).toHaveBeenCalledOnce()
     expect(conversationActions.remove).not.toHaveBeenCalled()
+    await open()
+    await wrapper.get('[data-testid="conversation-delete"]').trigger('click')
+    expect(visible()).toBe(false)
+    expect(conversationActions.remove).toHaveBeenCalledOnce()
+    expect(conversationActions.close).toHaveBeenCalledOnce()
     await wrapper.setProps({ session: { ...source, status: 'closed' } })
     await open()
     expect(wrapper.find('[data-testid="conversation-close"]').exists()).toBe(false)
     await wrapper.get('[data-testid="conversation-delete"]').trigger('click')
     expect(visible()).toBe(false)
-    expect(conversationActions.remove).toHaveBeenCalledOnce()
+    expect(conversationActions.remove).toHaveBeenCalledTimes(2)
     expect(wrapper.emitted('action')).toBeUndefined()
     wrapper.unmount()
   })

@@ -12,8 +12,8 @@ const written = vi.hoisted(() => ({ lines: [] as string[] }))
 
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
-    sandboxIdeUrl: (id: number) => `about:blank#ide-${id}`,
-    sandboxTerminalWsUrl: (id: number) => `ws://test.local/sandboxes/${id}/terminal`,
+    sandboxIdeUrl: (id: number, dir?: string) => `about:blank#ide-${id}${dir ?? ""}`,
+    sandboxTerminalWsUrl: (id: number, sessionId: string) => `ws://test.local/sandboxes/${id}/terminal?sessionId=${sessionId}`,
     sandboxLog: vi.fn(async () => ({ content: '', live: true, found: true })),
   },
 }))
@@ -138,6 +138,27 @@ describe('SandboxStageSurface', () => {
     wrapper.unmount()
   })
 
+  it('reconnects in the same chat and never reuses a PTY across checkouts in one sandbox', async () => {
+    const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 }, sessionId: 'first' })
+    await flushPromises()
+    expect(FakeSocket.all[0]!.url).toContain('sessionId=first')
+    FakeSocket.all[0]!.drop()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(FakeSocket.all[1]!.url).toBe(FakeSocket.all[0]!.url)
+    await wrapper.setProps({ active: false, sessionId: 'second' })
+    expect(FakeSocket.all[1]!.readyState).toBe(3)
+    await wrapper.setProps({ active: true })
+    await flushPromises()
+    expect(FakeSocket.all[2]!.url).toContain('sessionId=second')
+    FakeSocket.all[2]!.drop()
+    await wrapper.setProps({ sessionId: 'third' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(FakeSocket.all).toHaveLength(4)
+    expect(FakeSocket.all[3]!.url).toContain('sessionId=third')
+    wrapper.unmount()
+  })
+
   it('connects to a new sandbox id at once and drops the pending retry', async () => {
     const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 } })
     await flushPromises()
@@ -184,12 +205,12 @@ describe('SandboxStageSurface', () => {
   })
 
   it('points the IDE frame at a rebuilt sandbox', async () => {
-    const wrapper = mountSurface({ kind: 'ide', sandbox: { id: 4, hasCodeServer: true } })
+    const wrapper = mountSurface({ kind: 'ide', workDir: '/root/workspace/task', sandbox: { id: 4, hasCodeServer: true } })
     await flushPromises()
-    expect(wrapper.get('iframe').attributes('src')).toContain('ide-4')
+    expect(wrapper.get('iframe').attributes('src')).toContain('ide-4/root/workspace/task')
     const first = wrapper.get('iframe').element
     await wrapper.setProps({ sandbox: { id: 6, hasCodeServer: true } })
-    expect(wrapper.get('iframe').attributes('src')).toContain('ide-6')
+    expect(wrapper.get('iframe').attributes('src')).toContain('ide-6/root/workspace/task')
     expect(wrapper.get('iframe').element).not.toBe(first)
     wrapper.unmount()
   })

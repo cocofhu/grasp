@@ -12,7 +12,7 @@ import (
 
 func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	s, source := readySource(t)
-	setGrants(t, s, "workspace_create", "agent_handoff")
+	setGrants(t, s, "create_session", "send_message")
 	receiver := newGateChat(false)
 	s.SetChatterForTest(receiver)
 	// Persist the workspace normally. The sandbox is unavailable on first use.

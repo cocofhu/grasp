@@ -16,7 +16,7 @@ func TestWorkspaceToolGrants(t *testing.T) {
 	h := NewTransport()
 	inputs := h.ToolInputs()
 	const id = "child-of-child"
-	token := grantScope(h, id)
+	token := grantSessionScope(t, h, id)
 	calls := 0
 	handler := func(name string) toolapi.Handler {
 		return func(_ context.Context, call toolapi.Invocation) (string, bool) {
@@ -27,8 +27,8 @@ func TestWorkspaceToolGrants(t *testing.T) {
 			return name, false
 		}
 	}
-	inputs.Projects.WorkspaceCreate = handler(grantsapi.ToolWorkspaceCreate)
-	inputs.AgentLoop.AgentHandoff = handler(grantsapi.ToolAgentHandoff)
+	inputs.AgentLoop.CreateSession = handler(grantsapi.ToolCreateSession)
+	inputs.AgentLoop.SendMessage = handler(grantsapi.ToolSendMessage)
 	if err := h.InstallTools(inputs); err != nil {
 		t.Fatal(err)
 	}
@@ -45,8 +45,8 @@ func TestWorkspaceToolGrants(t *testing.T) {
 		}
 	}
 
-	const create = string(grantsapi.WorkspaceToolCreate)
-	const handoff = string(grantsapi.WorkspaceToolHandoff)
+	const create = string(grantsapi.WorkspaceToolCreateSession)
+	const handoff = string(grantsapi.WorkspaceToolSendMessage)
 	for _, grants := range [][]string{nil, {create}, {handoff}, {create, handoff}} {
 		h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: grants})
 		checkWorkspaceToolsListed(t, h.listedTools(id), grants)
@@ -80,12 +80,12 @@ func TestHTTPWorkspaceCancellationAndMalformedArguments(t *testing.T) {
 	const id = "workspace"
 	h := NewTransport()
 	inputs := h.ToolInputs()
-	token := grantScope(h, id)
-	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"workspace_create"}})
+	token := grantSessionScope(t, h, id)
+	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"create_session"}})
 	parent, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	calls := 0
-	inputs.Projects.WorkspaceCreate = func(ctx context.Context, _ toolapi.Invocation) (string, bool) {
+	inputs.AgentLoop.CreateSession = func(ctx context.Context, _ toolapi.Invocation) (string, bool) {
 		calls++
 		cancel()
 		if ctx.Err() != context.Canceled {
@@ -98,7 +98,7 @@ func TestHTTPWorkspaceCancellationAndMalformedArguments(t *testing.T) {
 	}
 	post := func(args string) string {
 		t.Helper()
-		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"workspace_create","arguments":` + args + `}}`
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_session","arguments":` + args + `}}`
 		req := httptest.NewRequestWithContext(parent, http.MethodPost, "/mcp/sessions/"+id, strings.NewReader(body))
 		w := httptest.NewRecorder()
 		h.ServeSessionHTTP(w, req, id, token)
@@ -116,4 +116,18 @@ func TestHTTPWorkspaceCancellationAndMalformedArguments(t *testing.T) {
 	if got := post(`{"name":"draft"}`); !strings.Contains(got, `"isError":true`) || calls != 1 {
 		t.Fatalf("cancelled before dispatch: %s, calls=%d", got, calls)
 	}
+}
+
+func grantSessionScope(t *testing.T, h *Host, id string) string {
+	t.Helper()
+	token := NewToken()
+	if err := h.BindPlatform(func(ctx context.Context, session, bearer string) (context.Context, *grantsapi.AgentCapabilities, error) {
+		if session != id || bearer != token {
+			return ctx, nil, ErrUnauthorized
+		}
+		return ctx, h.ActiveCaps(id), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return token
 }

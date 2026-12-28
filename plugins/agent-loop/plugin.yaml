@@ -38,8 +38,10 @@ routes:
 exports: [agent-loop]
 requires: [storage, identity, usage, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
-  - {name: agent_handoff, group: collaboration}
-  - {name: list_handoff_targets, group: collaboration}
+  - {name: create_session, group: collaboration}
+  - {name: list_sessions, group: collaboration}
+  - {name: send_message, group: collaboration}
+  - {name: get_messages, group: collaboration}
 public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, settings]
 shared:
   - kernel/config

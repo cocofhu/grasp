@@ -8,18 +8,21 @@ import (
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 type Inputs struct {
-	ListHandoffTargets toolapi.Handler `cap:"agent-loop.list-handoff-targets"`
-	AgentHandoff       toolapi.Handler `cap:"agent-loop.agent-handoff"`
+	CreateSession toolapi.Handler `cap:"agent-loop.create-session"`
+	ListSessions  toolapi.Handler `cap:"agent-loop.list-sessions"`
+	SendMessage   toolapi.Handler `cap:"agent-loop.send-message"`
+	GetMessages   toolapi.Handler `cap:"agent-loop.get-messages"`
 }
 
 func Bind(in Inputs) []toolapi.Tool {
 	return []toolapi.Tool{
-		bind(toolapi.Tool{Name: grants.ToolAgentHandoff, Group: toolapi.Base, Call: in.AgentHandoff, Metadata: handoffSpec}),
-		bind(toolapi.Tool{Name: grants.ToolListHandoffTargets, Group: toolapi.Base, Call: in.ListHandoffTargets, Metadata: targetsSpec, OmitBody: "handoff targets"}),
+		bind(toolapi.Tool{Name: grants.ToolCreateSession, Group: toolapi.Base, Call: in.CreateSession, Metadata: sessionSpec(agentloopmsg.ToolSpecCreateSession), OmitBody: "session"}),
+		bind(toolapi.Tool{Name: grants.ToolListSessions, Group: toolapi.Base, Call: in.ListSessions, Metadata: sessionSpec(agentloopmsg.ToolSpecListSessions), OmitBody: "session"}),
+		bind(toolapi.Tool{Name: grants.ToolSendMessage, Group: toolapi.Base, Call: in.SendMessage, Metadata: sessionSpec(agentloopmsg.ToolSpecSendMessage), OmitBody: "session"}),
+		bind(toolapi.Tool{Name: grants.ToolGetMessages, Group: toolapi.Base, Call: in.GetMessages, Metadata: sessionSpec(agentloopmsg.ToolSpecGetMessages), OmitBody: "session"}),
 	}
 }
 
@@ -33,44 +36,24 @@ func bind(tool toolapi.Tool) toolapi.Tool {
 	return tool
 }
 
-func targetsSpec(l i18n.Tag) map[string]any {
-	return map[string]any{
-		"description": i18n.Text(l, agentloopmsg.ToolSpecListHandoffTargets, nil),
-		"inputSchema": map[string]any{
-			"type": "object", "additionalProperties": false,
-			"properties": map[string]any{
-				"query": map[string]any{"type": "string", "maxLength": 128},
-				"after": map[string]any{"type": "string", "maxLength": 64},
-				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
-			},
-		},
-	}
-}
-
-func handoffSpec(l i18n.Tag) map[string]any {
-	props := map[string]any{
-		"requestId":       map[string]any{"type": "string", "maxLength": 128},
-		"agentName":       map[string]any{"type": "string", "minLength": 1},
-		"targetSessionId": map[string]any{"type": "string", "minLength": 1, "maxLength": 64},
-		"workspaceMode":   map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}},
-		"prompt":          map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
-	}
-	description := agentloopmsg.ToolSpecAgentHandoffTaskOnly
-	if grants.IsGrantable(grants.ToolShareArtifact) {
-		description = agentloopmsg.ToolSpecAgentHandoff
-		props["artifacts"] = map[string]any{
-			"type": "array", "minItems": 1, "maxItems": grants.HandoffArtifactLimit, "uniqueItems": true,
-			"items": workspaceapi.WorkspaceObject(map[string]any{
-				"artifactId": map[string]any{"type": "string", "minLength": 1, "maxLength": 191},
-				"revision":   map[string]any{"type": "integer", "minimum": 1},
-			}, "artifactId", "revision"),
+func sessionSpec(key i18n.Key) toolapi.Metadata {
+	return func(l i18n.Tag) map[string]any {
+		str := func(n int) map[string]any { return map[string]any{"type": "string", "minLength": 1, "maxLength": n} }
+		props := map[string]any{}
+		schema := map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+		switch key {
+		case agentloopmsg.ToolSpecCreateSession:
+			props["requestId"], props["agentName"], props["title"] = str(128), str(128), str(120)
+			props["modelId"], props["configurationId"] = str(191), str(191)
+			schema["required"] = []string{"agentName", "requestId"}
+		case agentloopmsg.ToolSpecSendMessage:
+			props["sessionId"], props["message"], props["requestId"] = str(64), str(grants.HandoffPromptLimit), str(128)
+			schema["required"] = []string{"sessionId", "message", "requestId"}
+		case agentloopmsg.ToolSpecGetMessages:
+			props["sessionId"], props["after"] = str(64), str(191)
+			props["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20}
+			schema["required"] = []string{"sessionId"}
 		}
+		return map[string]any{"description": i18n.Text(l, key, nil), "inputSchema": schema}
 	}
-	schema := workspaceapi.WorkspaceObject(props, "prompt")
-	schema["oneOf"] = []map[string]any{
-		{"required": []string{"agentName"}},
-		{"required": []string{"targetSessionId"}},
-	}
-	schema["not"] = map[string]any{"required": []string{"targetSessionId", "workspaceMode"}}
-	return map[string]any{"description": i18n.Text(l, description, nil), "inputSchema": schema}
 }

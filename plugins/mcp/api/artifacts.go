@@ -24,6 +24,7 @@ type ArtifactStore interface {
 	DescribeFile(context.Context, ArtifactRef) (attachments.Artifact, error)
 	attachments.Files
 	ArtifactSession(context.Context, string) (string, bool, error)
+	LocalArtifact(context.Context, string, string) (bool, error)
 }
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.

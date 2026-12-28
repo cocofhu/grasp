@@ -1,20 +1,17 @@
 {
-  "list_artifacts": "列出本会话的可读版本。列出引用来源和句柄需要 read_reference 授权。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
-  "get_artifact": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
+  "list_artifacts": "列出主会话和侧边会话共享的产物。q 搜索文件名或 ID，source 筛选本组最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。将 versionId 传给 artifact_id。仅有引用时使用 ref，需要 read_reference 权限。",
+  "get_artifact": "获取校验过的本地文件路径。把 versionId 作为 artifact_id 传入，或只传入本会话的产物引用 ref。",
   "get_artifact_ref": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
   "get_artifact_revision": "指定版本号，必须为正整数。",
-  "send_artifact": "把文件作为附件发送到当前会话。传工作区路径（可指定文件名），或传已登记的 artifact_id 和 revision，两种方式互斥。消息始终引用发送时的版本。",
-  "artifact_id": "从 list_artifacts 或写入结果取得的产物 ID",
+  "send_artifact": "把文件作为附件发送到当前会话。传工作区路径（可指定文件名），或将本组产物的 versionId 传给 artifact_id，消息保留该版本。",
+  "artifact_id": "传入列表或写入结果中的 versionId。使用普通 artifactId 时可另传 revision 指定版本。",
   "send_artifact_caption": "可选说明",
-  "send_artifact_revision": "使用 artifact_id 时必填的正整数版本。",
+  "send_artifact_revision": "使用普通 artifactId 时必填正整数版本，传 versionId 时省略。",
   "pin_artifact": "按 ID 在预览面板固定本会话中的已有产物。此操作不会添加消息附件或更改应用预览。",
   "pin_artifact_revision": "指定正整数版本后，产物更新时仍展示该版本。省略时跟随最新版。",
-  "register_artifact": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
+  "register_artifact": "将工作区文件登记到主会话和侧边会话共享的集合，返回 versionId、artifactId、revision、sizeBytes 和 sha256，不发送消息。",
   "register_artifact_path": "当前聊天工作区内的相对路径或绝对路径。",
   "register_artifact_name": "可选文件名，默认取路径中的文件名。",
   "register_artifact_operation": "本轮唯一操作号。仅在重试相同名称和内容时复用。",
-  "send_artifact_operation": "本轮内唯一的操作号。重试时沿用原操作号和原文件或版本。",
-  "share_artifact": "把本 Chat 创建的指定版本只读分享给同一用户、业务域和项目的指定会话，或撤回分享。无需逐次确认，不发送消息或触发执行。接收方不能转授。",
-  "share_target": "接收会话的稳定 ID",
-  "share_revoke": "传 true 只撤回该版本的主动分享，保留显式引用。"
+  "send_artifact_operation": "本轮内唯一的操作号。重试时沿用原操作号和原文件或版本。"
 }

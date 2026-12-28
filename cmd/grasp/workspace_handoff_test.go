@@ -79,7 +79,7 @@ func seedHandoffAgents(t *testing.T, core *installationServices) {
 		t.Fatal(err)
 	}
 	agent.Name = "author"
-	agent.Capabilities = &grants.AgentCapabilities{Tools: []string{grants.ToolWorkspaceCreate, grants.ToolAgentHandoff}}
+	agent.Capabilities = &grants.AgentCapabilities{Tools: []string{grants.ToolCreateSession, grants.ToolSendMessage}}
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -121,10 +121,7 @@ func openHandoffProject(t *testing.T, core *installationServices, chat *sandboxt
 	return &projectServices{service: workspaces, sessions: sessions}, source
 }
 
-type workspaceReceipt struct {
-	TaskID, WorkspaceKind, SpaceID, TargetSessionID string
-	Ready                                           bool
-}
+type workspaceReceipt struct{ SessionID, MessageID, ClientMessageID, Status string }
 
 func checkHandoffCounts(t *testing.T, core *installationServices, project *projectServices, spaces int, sessions int64) {
 	t.Helper()
@@ -163,43 +160,14 @@ func TestCompiledWorkspaceAndHandoff(t *testing.T) {
 		}
 		return result
 	}
-	const create, handoff = grants.ToolWorkspaceCreate, grants.ToolAgentHandoff
 	token := mcptest.Grant(core.Mcp.Host, source.ID)
-	workspace := map[string]any{"requestId": "job", "name": "clean", "repos": []any{}}
-	task := map[string]any{"requestId": "job", "agentName": "reviewer", "prompt": "review"}
-	call("wrong", create, workspace, true)
-	call("wrong", handoff, task, true)
-	for _, name := range []string{"missing", "unconfigured", "other/reviewer"} {
-		call(token, handoff, map[string]any{"agentName": name, "workspaceMode": "isolated", "prompt": "review"}, true)
+	// A local diagnostic grant cannot act as the author of a Runner turn.
+	for _, name := range []string{"workspace_create", "agent_handoff", "list_handoff_targets", "share_artifact", grants.ToolCreateSession, grants.ToolSendMessage, grants.ToolListSessions, grants.ToolGetMessages} {
+		call("wrong", name, nil, true)
+		call(token, name, map[string]any{"requestId": "job", "agentName": "reviewer"}, true)
 	}
-	call(token, handoff, map[string]any{"agentName": "reviewer", "targetSessionId": source.ID, "prompt": "review"}, true)
 	checkHandoffCounts(t, core, project, 1, 1)
-	space := call(token, create, workspace, false)
-	if !space.Ready || space.TaskID == "" || space.WorkspaceKind != "default" || space.SpaceID == "" || space.SpaceID == source.SpaceID || space.TargetSessionID != "" || space != call(token, create, workspace, false) {
-		t.Fatalf("workspace receipt: %+v", space)
+	if len(chat.Seen()) != 0 {
+		t.Fatal("diagnostics created work")
 	}
-	workspace["name"] = "changed"
-	call(token, create, workspace, true)
-	checkHandoffCounts(t, core, project, 2, 1)
-	target := call(token, handoff, task, false)
-	if !target.Ready || target.TaskID != source.TaskID || target.SpaceID != source.SpaceID || target.TargetSessionID == "" || target != call(token, handoff, task, false) {
-		t.Fatalf("handoff receipt: %+v", target)
-	}
-	task["prompt"] = "different"
-	call(token, handoff, task, true)
-	sandboxtest.WaitFor(t, "handoff settled", func() bool { return project.sessions.ActiveCount() == 0 })
-	row, err := project.sessions.Load(target.TargetSessionID)
-	if err != nil || row.AgentName != "reviewer" || row.SourceSessionID != source.ID {
-		t.Fatalf("wrong target: %+v, %v", target, err)
-	}
-	if seen := chat.Seen(); len(seen) != 1 || seen[0] != "review" {
-		t.Fatalf("delivered prompts: %v", seen)
-	}
-	// The receiving Agent did not inherit either of the sender's grants.
-	for name, args := range map[string]map[string]any{create: {"name": "denied"}, handoff: task} {
-		if text, failed := mcptest.Call(t, core.Mcp.Host, name, toolapi.Invocation{SessionID: row.ID, Token: mcptest.Grant(core.Mcp.Host, row.ID), Arguments: args}); !failed {
-			t.Fatalf("ungranted %s succeeded: %s", name, text)
-		}
-	}
-	checkHandoffCounts(t, core, project, 2, 2)
 }

@@ -68,6 +68,33 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}/spaces/{spaceId}:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: spaceId, in: path, required: true, schema: {type: string, format: uuid}}
+  patch:
+    operationId: renameSpace
+    tags: [projects]
+    summary: Rename a task or isolated workspace without changing branches or chat titles
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TaskSpaceRenameInput'}
+    responses:
+      '200':
+        description: The updated workspace. Only the project owner may rename it.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TaskSpace'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '403': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
 /projects/{projectId}/spaces/{spaceId}/retry:
   parameters:
     - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}

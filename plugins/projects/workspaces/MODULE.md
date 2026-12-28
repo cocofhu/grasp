@@ -48,7 +48,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   isolated copy without waking a sandbox. DeleteSpace asks the conversation
   owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
-  resuming agents. The project root resolves to `.`. Each other workspace
+  resuming agents. The logical project root `.` maps to the sibling source mount. Each task
   resolves to `.grasp-spaces/<id>`. An isolated copy must have its publication
   receipt at `.grasp-spaces/.snapshots/<id>`. Recovery accepts later edits
   without recopying the source. A regular worktree rejects a copy receipt.

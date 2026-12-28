@@ -58,7 +58,7 @@ func checkRegisteredFiles(t *testing.T, root string, core *installationServices,
 	if err := core.Storage.DB.Where("id = ?", id).Take(&row).Error; err != nil || !filepath.IsLocal(row.WorkDir) {
 		t.Fatal("missing workspace", err)
 	}
-	dir := filepath.Join(root, "workspace", row.WorkDir)
+	dir := runnerGuestDir(root, row.WorkDir)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

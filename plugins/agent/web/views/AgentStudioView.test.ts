@@ -839,7 +839,7 @@ describe('AgentStudio mobile core path', () => {
   })
 
   it('deep-links to editable tool permissions on mobile and retains changes across tabs', async () => {
-    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha', capabilities: { tools: ['agent_handoff'] } }])
+    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha', capabilities: { tools: ['send_message'] } }])
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
@@ -866,7 +866,7 @@ describe('AgentStudio mobile core path', () => {
     )
     await flushPromises()
     expect(wrapper.text()).not.toContain('建议在桌面使用')
-    const handoff = '[data-testid="caps-tool-agent_handoff"]'
+    const handoff = '[data-testid="caps-tool-send_message"]'
     expect(wrapper.get(handoff).attributes('aria-checked')).toBe('true')
     await wrapper.get(handoff).trigger('click')
     expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(true)

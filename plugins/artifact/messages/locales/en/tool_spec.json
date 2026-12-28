@@ -1,20 +1,17 @@
 {
-  "list_artifacts": "List readable versions in this chat. Reference sources and handles require read_reference. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
-  "get_artifact": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
+  "list_artifacts": "List artifacts in this main chat and its side chats. Search by name or ID with q. Filter by source (local heads, shared or referenced). Pass nextCursor as cursor with the same filters. Use versionId in artifact_id, or ref for references requiring read_reference.",
+  "get_artifact": "Get a verified local file path. Pass versionId as artifact_id, or just ref for an attached artifact.",
   "get_artifact_ref": "Artifact reference ID attached to this chat. Requires read_reference.",
   "get_artifact_revision": "Exact positive revision number.",
-  "send_artifact": "Attach a file to this conversation. Supply either a workspace path (optional name) or an existing artifact_id and revision. The message keeps that revision.",
-  "artifact_id": "Artifact ID from list_artifacts or a previous write",
+  "send_artifact": "Attach a workspace path (optional name) or a local versionId in artifact_id to this chat. The message keeps that revision.",
+  "artifact_id": "Use versionId from list_artifacts or a write receipt. For a bare artifactId, supply revision separately to select a version.",
   "send_artifact_caption": "Optional caption",
-  "send_artifact_revision": "Required positive revision when using artifact_id.",
+  "send_artifact_revision": "Positive revision for a bare artifactId. Omit for versionId.",
   "pin_artifact": "Pin an existing artifact from this conversation in the preview pane by ID. This does not attach a file to a message or change the app preview.",
   "pin_artifact_revision": "Positive revision to keep displaying even after edits. Omit to follow the latest revision.",
-  "register_artifact": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
+  "register_artifact": "Register a workspace file in the artifact collection shared with this main chat and its side chats. Returns versionId, artifactId, revision, sizeBytes and sha256 without sending a message.",
   "register_artifact_path": "Path relative to this Chat workspace, or an absolute path inside it.",
   "register_artifact_name": "Optional file name. Defaults to the last path component.",
   "register_artifact_operation": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes.",
-  "send_artifact_operation": "Unique operation ID within this turn. Retry with the same ID and the same file or revision.",
-  "share_artifact": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
-  "share_target": "Stable ID of the receiving conversation",
-  "share_revoke": "Set true to withdraw only this version’s direct share. Explicit references remain valid."
+  "send_artifact_operation": "Unique operation ID within this turn. Retry with the same ID and the same file or revision."
 }

@@ -109,7 +109,7 @@ def send_artifact(client):
     assert receipt["sha256"] == hashlib.sha256(b"first").hexdigest()
     # This call can only succeed by using the exact stored revision.
     Path("report.md").unlink()
-    submit(12, artifact_id=receipt["artifactId"], revision=1,
+    submit(12, artifact_id=receipt["versionId"],
            operation_id="send", caption="retry")
     reply = receive()
     assert file(reply) == {k: v for k, v in receipt.items() if k != "sha256"}

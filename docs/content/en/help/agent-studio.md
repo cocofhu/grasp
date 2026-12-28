@@ -38,7 +38,7 @@ Keep only ordinary values in the agent environment. Manage API keys, Git tokens 
 After adding `grasp-tool`, select only the tools the agent needs. An empty grant list gives no platform tools.
 
 - An artifact reviewer might use `list_artifacts` and `get_artifact`. Granting `send_artifact` also lets the assistant attach a workspace file or a specific saved revision to this conversation.
-- Grant [`agent_handoff`](/en/help/grasp-tool/#handoff) to let an agent queue tasks in existing chats or start new ones by agent name without further confirmation. Sharing artifact versions also requires `share_artifact`. For new chats the default `inherit` mode uses the initiating chat’s current directory. The `isolated` mode copies this directory and also requires `workspace_create`. A handoff cannot select an arbitrary existing workspace.
+- Grant the [side chat tools](/en/help/grasp-tool/#handoff) separately. A main chat can create and list side chats, send messages and poll for results. Side chats can only discover themselves and their parent and read the parent’s messages.
 - Review other MCP servers and coding tool permissions too. A shell in the shared sandbox can still read and write files. Platform tool grants do not isolate the filesystem.
 
 ## Import and export {#import-export}

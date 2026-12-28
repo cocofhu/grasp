@@ -180,7 +180,7 @@ class E2E:
         gateway_env = {**env, **pool_config, **postgres.gateway, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
         gateway = self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
         wait_gateway(gateway_env, gateway, 60)
-        env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
+        env.update({'GRASP_REDIS_URL': postgres.server_redis, 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
         mcp_port = free_port()
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_listen': f':{mcp_port}', 'mcp_advertise': f'http://host.docker.internal:{mcp_port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}

@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alicebob/miniredis/v2"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
@@ -14,9 +15,14 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
+func useTestRedis(t *testing.T) {
+	t.Helper()
+	t.Setenv("GRASP_REDIS_URL", "redis://"+miniredis.RunT(t).Addr())
+}
+
 func TestCompiledQueueWakeups(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("GRASP_REDIS_URL", "invalid")
+
 	cfg := &config.Config{}
 	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
 	cfg.Storage.S3 = databasetest.S3Server(t)
@@ -25,18 +31,21 @@ func TestCompiledQueueWakeups(t *testing.T) {
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()
 	selected := plugintest.Selected("redis")
-	want := "GRASP_REDIS_URL requires the redis plugin"
-	if selected {
-		want = "invalid GRASP_REDIS_URL"
+	for _, bad := range []struct{ url, want string }{
+		{"", "GRASP_REDIS_URL is required"},
+		{"invalid", "invalid GRASP_REDIS_URL"},
+		{"redis://127.0.0.1:1", "cannot connect to Redis"},
+	} {
+		t.Setenv("GRASP_REDIS_URL", bad.url)
+		if _, release, err := openServices(t.Context(), cfg, options); err == nil || release != nil || !strings.Contains(err.Error(), bad.want) {
+			t.Fatalf("expected %s, selected=%v: %v", bad.want, selected, err)
+		}
 	}
-	if _, release, err := openServices(t.Context(), cfg, options); err == nil || release != nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("configured Redis in selected product (selected=%v): %v", selected, err)
+	if url := databasetest.RedisURL(); url != "" {
+		t.Setenv("GRASP_REDIS_URL", url)
+	} else {
+		useTestRedis(t)
 	}
-	addr := os.Getenv("TEST_REDIS_ADDR")
-	if addr == "" || !selected {
-		return
-	}
-	t.Setenv("GRASP_REDIS_URL", "redis://"+addr)
 	services, release, err := openServices(t.Context(), cfg, options)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +57,7 @@ func TestCompiledQueueWakeups(t *testing.T) {
 	})
 	events, unsubscribe := services.Conversation.Queues.Watch("compiled-queue")
 	defer unsubscribe()
-	if events == nil {
+	if (events != nil) != selected {
 		t.Fatal("queue did not receive Redis notifications")
 	}
 }

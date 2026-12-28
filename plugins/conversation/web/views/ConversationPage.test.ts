@@ -87,6 +87,31 @@ describe('ConversationPage', () => {
     wrapper.unmount()
   })
 
+  it('resolves a cold shared-chat link before mounting either pane', async () => {
+    const saved = store.sessions.value
+    store.sessions.value = []
+    store.loaded.value = false
+    let ready!: () => void
+    store.refresh.mockImplementationOnce(() => new Promise<void>(resolve => { ready = resolve }))
+    const { wrapper, router } = await mountAt('/conversations/review')
+    try {
+      expect(wrapper.find('[data-testid="pane"]').exists()).toBe(false)
+      const main = { ...saved[0]!, spaceId: 'one' }
+      const side = { ...main, id: 'review', sourceSessionId: main.id }
+      store.sessions.value = [side, main]
+      ready()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/conversations/s-run?side=review')
+      const pane = wrapper.get('[data-testid="pane"]')
+      expect(pane.attributes('session-id')).toBe('s-run')
+      expect(pane.attributes('side-id')).toBe('review')
+    } finally {
+      wrapper.unmount()
+      store.loaded.value = true
+      store.sessions.value = saved
+    }
+  })
+
   it('opens the conversation for /conversations/:id', async () => {
     const { wrapper } = await mountAt('/conversations/s-run')
     expect(wrapper.find('[data-testid="pane"]').exists()).toBe(true)

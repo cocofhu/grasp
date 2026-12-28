@@ -63,13 +63,19 @@ echo "root:${PASSWORD}" | chpasswd
 
 # 默认工作目录 / code-server 端口
 WORKSPACE_DIR=${WORKSPACE_DIR:-/root/workspace}
-# Give the workspace its own mount before any checkout, worker or shell can
-# keep a writable handle into the underlying directory. Kubernetes usually
-# already supplies one. Snapshot guests need no mount capability.
-mkdir -p -- "$WORKSPACE_DIR"
-if [[ "$WORKSPACE_DIR" != / ]] && ! mountpoint -q -- "$WORKSPACE_DIR"; then
-    mount --bind -- "$WORKSPACE_DIR" "$WORKSPACE_DIR" 2>/dev/null || echo "Dedicated workspace mount unavailable" >&2
+# Keep both sides of Git worktree links on dedicated mounts. File-backed
+# sandboxes seal both mounts together before releasing their volume.
+SOURCE_DIR="$(dirname -- "$WORKSPACE_DIR")/source"
+if [[ "$WORKSPACE_DIR" == / || "$WORKSPACE_DIR" -ef "$SOURCE_DIR" || "$WORKSPACE_DIR" == "$SOURCE_DIR" ]]; then
+    echo "Invalid workspace directory" >&2
+    exit 1
 fi
+for dir in "$WORKSPACE_DIR" "$SOURCE_DIR"; do
+    mkdir -p -- "$dir"
+    if ! mountpoint -q -- "$dir"; then
+        mount --bind -- "$dir" "$dir" 2>/dev/null || echo "Dedicated mount unavailable: $dir" >&2
+    fi
+done
 
 # 提前解析 agent provider 与配置根：契约注入（默认落到 CONFIG_ROOT）与 backend 都要用。
 # 未设置时回落 cursor。运行时 AGENT_PROVIDER 单活。
@@ -444,9 +450,9 @@ echo "Git user configured: ${GIT_USER_NAME} <${GIT_USER_EMAIL}>"
 configure_repositories() {
     local manifest_dir="$1" _entries _entry _manifest _name _url _branch _dest _entry_json
     if [ -n "$GIT_REPOS" ]; then
-        # 多仓平级布局：每个仓库（即使只有一个）clone 到 $WORKSPACE_DIR/<name>/，
+        # 多仓平级布局：每个仓库（即使只有一个）clone 到 $SOURCE_DIR/<name>/，
         # 并写 "$manifest_dir/repos.json" 记录已克隆仓库清单（name+path，供业务方/工具发现）。
-        mkdir -p "$WORKSPACE_DIR" "$manifest_dir"
+        mkdir -p "$SOURCE_DIR" "$manifest_dir"
         _manifest=""
         IFS=',' read -ra _entries <<< "$GIT_REPOS"
         for _entry in "${_entries[@]}"; do
@@ -455,11 +461,11 @@ configure_repositories() {
             [ -n "$_url" ] || continue
             [ -n "$_name" ] || _name=$(repo_name_from_url "$_url")
             [ -n "$_name" ] || continue
-            # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 WORKSPACE_DIR
+            # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 SOURCE_DIR
             case "$_name" in
                 */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
             esac
-            _dest="$WORKSPACE_DIR/$_name"
+            _dest="$SOURCE_DIR/$_name"
             if ! prepare_repo_checkout "$_dest" "$_url" "$_branch"; then
                 echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
                 exit 1

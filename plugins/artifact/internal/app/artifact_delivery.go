@@ -94,7 +94,7 @@ func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID st
 		return attachments.ArtifactAttachment{}, err
 	}
 	defer func() { _ = file.Reader.Close() }()
-	if file.Artifact.SessionID != sessionID {
+	if local, err := s.Arts.sameGroup(ctx, sessionID, file.Artifact.SessionID); err != nil || !local {
 		return attachments.ArtifactAttachment{}, errors.New("artifact not found in current scope")
 	}
 	a := attachmentOf(file.Artifact)
