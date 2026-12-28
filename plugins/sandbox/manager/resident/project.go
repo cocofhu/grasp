@@ -50,6 +50,12 @@ func (s *Service) projectSandbox(ctx context.Context, projectOwner, projectID st
 	if s.blockedProject(ctx, projectOwner, projectID) {
 		return nil, errSandboxNotReady
 	}
+	return s.allocateResident(ctx, projectOwner, projectID, repos, pool)
+}
+
+// allocateResident runs shared quota, pool and placement checks. Callers must
+// either validate a user project or supply a newly generated diagnostic ID.
+func (s *Service) allocateResident(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo, pool string) (*sandboxrecord.Resident, error) {
 	if projectID == "" || projectOwner == "" {
 		return nil, errors.New("missing project ownership")
 	}

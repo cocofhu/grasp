@@ -26,7 +26,7 @@ func (s *Service) CreateDoctorSandbox(ctx context.Context) (string, error) {
 
 func (s *Service) createDoctorSandbox(ctx context.Context, timeout time.Duration) (string, error) {
 	project := doctorPrefix + uuid.NewString()
-	row, err := s.ProjectSandbox(ctx, project, project, nil)
+	row, err := s.allocateResident(ctx, project, project, nil, "")
 	if err != nil {
 		return "", err
 	}

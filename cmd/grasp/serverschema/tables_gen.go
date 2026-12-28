@@ -3,6 +3,8 @@
 package serverschema
 
 import (
+	"gorm.io/gorm"
+
 	schema4 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
 	schema5 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
 	schema6 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
@@ -20,7 +22,6 @@ import (
 	schema12 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	schema0 "github.com/cocofhu/grasp/plugins/usage/schema"
 	schema15 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
-	"gorm.io/gorm"
 )
 
 func Tables() []any {
