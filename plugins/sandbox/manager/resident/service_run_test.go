@@ -39,7 +39,11 @@ func runServiceFixture(t *testing.T, f *stopFixture) <-chan link.ManagedRequest 
 				_ = conn.Close()
 				return
 			}
-			requests <- q
+			select {
+			case requests <- q:
+			default:
+				t.Error("unexpected number of Runner requests")
+			}
 			switch {
 			case q.Start:
 				state.RunID, state.Running, state.Ready = q.RunID, true, true
@@ -103,21 +107,27 @@ func TestProjectServiceRunnerReceipts(t *testing.T) {
 	if err := s.CheckServiceDependencies(ctx, "project", []string{"root"}); err != nil {
 		t.Fatal(err)
 	}
+	assertServiceDispatch(t, requests, first.Service)
+}
+
+func assertServiceDispatch(t *testing.T, requests <-chan link.ManagedRequest, service sandboxapi.ProjectService) {
+	t.Helper()
 	var starts, stops int
 	for len(requests) > 0 {
 		q := <-requests
-		if q.Start || q.Stop {
-			if q.RunID != id || q.Epoch != "epoch" || q.Revision != first.Service.RunVersion {
-				t.Fatalf("incorrect process receipt: %+v", q)
-			}
-			if q.Start {
-				starts++
-				if q.Repository != "web" || q.Command != "serve" || q.HealthPath != "/ready" {
-					t.Fatal(q)
-				}
-			} else {
-				stops++
-			}
+		if !q.Start && !q.Stop {
+			continue
+		}
+		if q.RunID != service.RunID || q.Epoch != "epoch" || q.Revision != service.RunVersion {
+			t.Fatalf("incorrect process receipt: %+v", q)
+		}
+		if q.Stop {
+			stops++
+			continue
+		}
+		starts++
+		if q.Repository != "web" || q.Command != "serve" || q.HealthPath != "/ready" {
+			t.Fatal(q)
 		}
 	}
 	if starts != 1 || stops != 1 {
