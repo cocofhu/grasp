@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 从侧栏打开项目主页，查看仓库、工作区并编辑图标。项目页签支持插件扩展。
+
 - `./start.sh` 默认使用配套的 `6.0.0-rc.1` 预发布镜像。需要从当前代码构建并启动时，请运行 `GRASP_BUILD_LOCAL=1 ./start.sh -d`。
 
 - 在左侧会话行的「⋯」中选择「删除会话」，可连同全部侧聊和消息一起删除，工作区文件会保留。侧聊卡片支持单独删除某条侧聊。仅关闭主会话时，侧聊可继续运行。

@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { getFeatures } from '@/plugins/api/features'
+import AppSkeleton from '@/components/ui/AppSkeleton.vue'
+import { projectTabs, projectTabsTarget } from '../contracts/projectTabs'
+import Icon from '@/components/ui/Icon.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppSelect from '@/components/ui/AppSelect.vue'
+import { useProjects } from '../contracts/useProjects'
+import ProjectIcon, { projectColor } from '../contracts/ProjectIcon.vue'
+import ProjectTabPanel from './ProjectTabPanel.vue'
+
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const { projects, home, selection, manager, editingIcon, refresh, error, loading } = useProjects()
+const initialized = ref(false)
+const requested = computed(() => route.query.project)
+const project = computed(() => requested.value == null ? home.value : projects.value.find(p => p.id === requested.value))
+const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
+const widgets = getFeatures().widgets(projectTabsTarget)
+const extensions = computed(() => projectTabs(widgets, { projectId: project.value?.id ?? '' }))
+const tabs = computed(() => [
+  { key: 'overview', title: t('projects.hub.overview'), icon: 'dashboard', order: 10 },
+  ...extensions.value.map(item => ({ key: item.id, title: t(item.titleKey), icon: item.icon, order: item.order })),
+].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key)))
+const tab = computed(() => tabs.value.find(row => row.key === route.query.tab)?.key ?? 'overview')
+const viewport = ref<HTMLElement>()
+onMounted(async () => {
+  await refresh()
+  initialized.value = true
+})
+watch([initialized, requested, project], () => {
+  if (!initialized.value || route.path !== '/project' || !project.value) return
+  selection.value = project.value.id
+  if (requested.value == null) {
+    void router.replace({ path: '/project', query: { ...route.query, project: project.value.id } })
+  }
+}, { immediate: true })
+watch([requested, tab], () => viewport.value?.scrollTo(0, 0), { flush: 'post' })
+
+function navigate(key: string) {
+  if (project.value) void router.push({ path: '/project', query: { project: project.value.id, tab: key } })
+}
+
+const tabList = ref<HTMLElement>()
+const overflow = ref(false)
+const tabOptions = computed(() => tabs.value.map(({ key, title }) => ({ value: key, label: title })))
+const pluginTab = computed(() => extensions.value.find(item => item.id === tab.value))
+function updateTabEdges() {
+  const list = tabList.value
+  if (!list) return
+  const hidden = list.scrollWidth - list.clientWidth
+  list.style.setProperty('--fade-left', list.scrollLeft > 1 ? '18px' : '0px')
+  list.style.setProperty('--fade-right', hidden - list.scrollLeft > 1 ? '18px' : '0px')
+}
+function alignTabs() {
+  const list = tabList.value
+  if (!list?.parentElement) return
+  // Compare with the full strip so the overflow picker never hides tabs by itself.
+  overflow.value = list.scrollWidth > list.parentElement.clientWidth + 1
+  const active = list.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+  if (!active) return
+  const box = list.getBoundingClientRect()
+  if (active.left < box.left + 18 || active.right > box.right - 18) {
+    list.scrollLeft += (active.left + active.right - box.left - box.right) / 2
+  }
+  updateTabEdges()
+}
+watch(tabList, (list, _, cleanup) => {
+  if (!list) return
+  const resize = new ResizeObserver(alignTabs)
+  resize.observe(list)
+  cleanup(() => resize.disconnect())
+})
+watch([tab, tabs], alignTabs, { flush: 'post' })
+</script>
+
+<template>
+  <div class="project-hub">
+    <div v-if="!initialized || (loading && !project)" class="sheet" role="status"><AppSkeleton /></div>
+    <div v-else-if="error || !project" class="empty">
+      <p role="status">{{ error || t(requested ? 'projects.hub.missing' : 'projects.firstProject') }}</p>
+      <AppButton v-if="error" @click="refresh()">{{ t('projects.hub.retry') }}</AppButton>
+      <AppButton v-else-if="home" @click="router.replace('/project')">{{ t('projects.inspectProject') }}</AppButton>
+      <AppButton v-else icon="plus" @click="manager = { kind: 'project' }">{{ t('projects.newProject') }}</AppButton>
+    </div>
+    <div v-else :key="project.id" class="sheet" :style="{ '--project-color': projectColor(project.id, project.icon) }">
+      <header class="identity">
+        <button class="mark" data-testid="edit-mark" :aria-label="t('projects.editIcon')" :title="t('projects.editIcon')" @click="editingIcon = project">
+          <ProjectIcon :project-id="project.id" :draft="project.icon" :size="31" />
+          <span><Icon name="edit" :size="15" /></span>
+        </button>
+        <div class="title-block">
+          <div class="project-name"><h1 class="truncate" :title="project.name">{{ project.name }}</h1></div>
+          <div class="status">{{ t('projects.hub.totals', { spaces: project.spaces.length, repos: repos.length }) }}</div>
+        </div>
+      </header>
+        <div class="toolbar">
+          <div class="tab-strip">
+            <nav ref="tabList" class="tabs" :class="{ scrollable: overflow }" :aria-label="t('projects.title')" @scroll.passive="updateTabEdges">
+              <button v-for="item in tabs" :key="item.key" :aria-pressed="tab === item.key" @click="navigate(item.key)">
+                <Icon :name="item.icon" :size="16" />{{ item.title }}
+              </button>
+            </nav>
+            <AppSelect v-if="overflow" class="tab-picker" :aria-label="t('projects.hub.tabs')" :title="t('projects.hub.tabs')"
+              variant="ghost" :model-value="tab" :options="tabOptions" @update:model-value="navigate" />
+          </div>
+        </div>
+        <div class="columns single">
+          <div ref="viewport" class="viewport scroll-area">
+            <div class="content" :class="{ overview: tab === 'overview' }">
+              <template v-if="tab === 'overview'">
+                <section>
+                  <div class="section-heading">
+                    <h2>{{ t('projects.repositories') }} <span class="total">{{ repos.length }}</span></h2>
+                  </div>
+                  <div class="panel">
+                    <div v-if="!repos.length" class="empty-row">{{ t('projects.hub.empty') }}</div>
+                    <button v-for="r in repos" :key="r.repositoryId" class="repo list-row"
+                      @click="manager = { kind: 'inspect', projectId: project.id, spaceId: project.defaultSpaceId }">
+                      <span class="repo-icon"><Icon name="git" :size="18" /></span>
+                      <strong class="truncate" :title="r.name">{{ r.name }}</strong>
+                      <code :title="r.branch"><Icon name="branch" :size="14" /><span class="truncate">{{ r.branch || '—' }}</span></code>
+                      <span class="ready" :class="{ pending: !r.ready }">{{ t(r.ready ? 'projects.hub.ready' : 'projects.notReady') }}</span>
+                    </button>
+                  </div>
+                </section>
+                <section>
+                  <div class="section-heading">
+                    <h2>{{ t('projects.hub.spaces') }} <span class="total">{{ project.spaces.length }}</span></h2>
+                    <AppButton class="compact-button" icon="plus" @click="manager = { kind: 'workspace', projectId: project.id }">{{ t('projects.newWorkspace') }}</AppButton>
+                  </div>
+                  <div class="panel workspaces">
+                    <div class="space-grid column-labels">
+                      <span>{{ t('projects.spaceName') }}</span><span class="branch">{{ t('projects.hub.branch') }}</span><span class="repo-count">{{ t('projects.repositories') }}</span>
+                    </div>
+                    <button v-for="s in project.spaces" :key="s.id" class="space-grid space-row"
+                      @click="manager = { kind: 'inspect', projectId: s.projectId, spaceId: s.id }">
+                      <span class="workspace-name">
+                        <Icon name="folder" :size="17" />
+                        <span class="truncate" :title="s.name">{{ s.name }}</span>
+                        <span v-if="s.id === project.defaultSpaceId" class="default-label">{{ t('projects.hub.root') }}</span>
+                      </span>
+                      <code class="branch">
+                        <Icon name="branch" :size="14" />
+                        <span class="truncate">{{ s.repos[0]?.branch || '—' }}</span>
+                      </code>
+                      <span class="repo-count">{{ s.repos.length }}</span>
+                      <Icon name="chevron-right" :size="15" />
+                    </button>
+                  </div>
+                </section>
+
+              </template>
+              <ProjectTabPanel v-else-if="pluginTab" :key="pluginTab.id" :tab="pluginTab" :project-id="project.id" @home="navigate('overview')" />
+            </div>
+          </div>
+        </div>
+    </div>
+  </div>
+</template>
+<style scoped src="./project.css"></style>

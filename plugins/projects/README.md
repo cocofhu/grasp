@@ -41,3 +41,9 @@
 go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
 (cd web && npm test -- ../plugins/projects/web/lib/projects/repositoryForm.test.ts ../plugins/projects/web/components/projects/workspaces.test.ts)
 ```
+
+## 项目主页
+
+左侧「项目」打开当前项目。用 `/project?project=<id>&tab=<id>` 定位项目页签。不可见的项目不会回退到另一个项目执行操作。仓库和工作区使用同一份项目列表，点击工作区即可查看详情。点击项目图标编辑图标，搜索会话的入口在任务树上方。
+
+插件可从 `@plugins/projects/web/contracts/projectTabs` 导入 `defineProjectTab`，向 Web 插件的 `widgets` 贡献稳定的插件限定 ID、`order`、`icon`、`titleKey`、懒加载的 `component` 和可选的 `visible`。组件接收 `projectId`，卸载时应取消请求与订阅。可见条件只负责显示，服务端应重新鉴权。停用插件或失效的页签链接将返回概览。

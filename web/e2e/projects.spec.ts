@@ -224,8 +224,7 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(home).not.toContainText(chat.title)
   await expect(page.getByTestId('conversation-list')).toHaveCount(0)
   await expect(page.locator('a[href="/conversations"]')).toHaveCount(0)
-  await sidebar.getByTestId('task-project-trigger').click()
-  await page.getByTestId('project-chats').click()
+  await sidebar.getByTestId('project-search').click()
   const search = sidebar.getByRole('searchbox')
   await expect(search).toBeFocused()
   await expect(sidebar.getByTestId('chat-result-old')).toHaveAttribute('href', '/conversations/old')
@@ -461,7 +460,7 @@ test('project expansion preserves the draft and another workspace opens normally
   expect(requests[2]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
 })
 
-test('project icons persist after reload and can be reset in the project picker', async ({page}) => {
+test('project icons persist after reload and can be reset on the project page', async ({page}) => {
   await mockInstallationApi(page)
   const project={...shop,icon:{type:'preset',name:'leaf',color:1}}
   await routeApi(page,'**/api/projects',route=>route.fulfill({json:{projects:[project]}}))
@@ -473,8 +472,10 @@ test('project icons persist after reload and can be reset in the project picker'
   })
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
   async function editIcon(){
-    const sidebar=await openSidebar(page)
-    await sidebar.getByTestId('task-project-trigger').click()
+    if (!await page.getByTestId('edit-mark').isVisible()) {
+      await openSidebar(page)
+      await page.locator('a[href="/project"]:visible').first().click()
+    }
     await page.getByTestId('edit-mark').click()
     return page.getByRole('dialog')
   }

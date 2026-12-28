@@ -81,6 +81,19 @@
     "repositories": "仓库"
   },
   "projects": {
+    "hub": {
+      "overview": "概览",
+      "tabs": "全部项目页签",
+      "branch": "分支",
+      "ready": "已就绪",
+      "root": "默认",
+      "spaces": "工作区",
+      "failed": "此区域加载失败",
+      "retry": "重试",
+      "missing": "项目不可用",
+      "empty": "尚未添加仓库",
+      "totals": "{spaces} 个工作区 · {repos} 个仓库"
+    },
     "avatar": {
       "edit": "更换对话头像",
       "title": "对话名称",

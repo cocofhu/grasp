@@ -6,9 +6,9 @@ import ProjectIcon from './ProjectIcon.vue'
 import { useProjects } from './useProjects'
 
 defineProps<{ occupied: (id: string) => boolean }>()
-const emit = defineEmits<{ select: [id: string]; search: [] }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const { t } = useI18n()
-const { projects, home, manager, editingIcon: editing } = useProjects()
+const { projects, home, manager } = useProjects()
 </script>
 <template>
   <div class="project-slot">
@@ -52,33 +52,6 @@ const { projects, home, manager, editingIcon: editing } = useProjects()
             @click="close(); manager = { kind: 'project' }"
           >
             <Icon name="plus" :size="16" />{{ t('projects.newProject') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="edit-mark"
-            @click="close(); editing = home"
-          >
-            <Icon name="edit" :size="16" />{{ t('projects.editIcon') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="project-chats"
-            @click="close(); emit('search')"
-          >
-            <Icon name="history" :size="16" />{{ t('projects.allChats') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="project-inspect"
-            @click="close(); manager = { kind: 'inspect', projectId: home.id, spaceId: home.defaultSpaceId }"
-          >
-            <Icon name="settings" :size="16" />{{ t('projects.inspectProject') }}
           </button>
         </div>
       </template>
@@ -201,7 +174,7 @@ const { projects, home, manager, editingIcon: editing } = useProjects()
 }
 [data-testid='task-project-panel'] .project-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
 }
 [data-testid='task-project-panel'] .project-actions button[data-picker-opt] {
   width: auto;

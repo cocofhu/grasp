@@ -81,6 +81,19 @@
     "repositories": "Repositories"
   },
   "projects": {
+    "hub": {
+      "overview": "Overview",
+      "tabs": "All project tabs",
+      "branch": "Branch",
+      "ready": "Ready",
+      "root": "Default",
+      "spaces": "Workspaces",
+      "failed": "This section could not be loaded.",
+      "retry": "Retry",
+      "missing": "Project unavailable",
+      "empty": "No repositories yet",
+      "totals": "{spaces} workspaces · {repos} repositories"
+    },
     "avatar": {
       "edit": "Change chat avatar",
       "title": "Chat name",
