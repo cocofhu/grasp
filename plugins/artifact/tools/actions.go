@@ -9,22 +9,28 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-func listQuery(c toolapi.Invocation) (attachments.SessionQuery, bool) {
-	q := attachments.SessionQuery{Restricted: c.Restricted}
+const (
+	searchProperty = "q"
+	sourceProperty = "source"
+	cursorProperty = "cursor"
+	limitProperty  = "limit"
+)
+
+func listQuery(c toolapi.Invocation) (toolregistry.ArtifactQuery, bool) {
+	q := toolregistry.ArtifactQuery{Restricted: c.Restricted}
 	for key, raw := range c.Arguments {
 		value, ok := raw.(string)
 		switch key {
-		case "cursor":
+		case cursorProperty:
 			q.Cursor = value
-		case "q":
+		case searchProperty:
 			q.Q = value
-		case "source":
-			q.Source = attachments.ArtifactSourceFilter(value)
-		case "limit":
+		case sourceProperty:
+			q.Source = toolregistry.ArtifactSourceFilter(value)
+		case limitProperty:
 			switch n := raw.(type) {
 			case int:
 				q.Limit = n
@@ -56,19 +62,19 @@ func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string
 		return invalid, true
 	}
 	rows, next, err := a.Store.ReadablePage(ctx, c.SessionID, query)
-	if errors.Is(err, attachments.ErrInvalidQuery) {
+	if errors.Is(err, toolregistry.ErrInvalidArtifactQuery) {
 		return invalid, true
 	}
 	if err != nil {
 		return "list_artifacts failed: artifact storage unavailable", true
 	}
-	items := make([]attachments.Info, len(rows))
+	items := make([]toolregistry.ArtifactInfo, len(rows))
 	for i, row := range rows {
 		items[i] = row.Info()
 	}
 	data, err := json.Marshal(struct {
-		Items []attachments.Info `json:"items"`
-		Next  string             `json:"nextCursor,omitempty"`
+		Items []toolregistry.ArtifactInfo `json:"items"`
+		Next  string                      `json:"nextCursor,omitempty"`
 	}{items, next})
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true

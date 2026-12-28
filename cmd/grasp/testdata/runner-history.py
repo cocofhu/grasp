@@ -66,7 +66,21 @@ def get_files():
 
     def catalog(idx):
         reply = call("list_artifacts", {}, idx)
-        return json.loads(reply["result"]["content"][0]["text"])
+        assert not reply["result"]["isError"]
+        page = json.loads(reply["result"]["content"][0]["text"])
+        assert isinstance(page["items"], list) and "nextCursor" not in page
+        return page["items"]
+
+    def check_catalog(rows, handle, shared):
+        if handle == "-" and not shared:
+            assert rows == []
+            return
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["id"] == artifact and row["revision"] == 2 and not row.get("local")
+        assert row.get("shared", False) is shared
+        assert row.get("referenced", False) is (handle != "-")
+        assert row.get("ref") == (None if handle == "-" else handle)
 
     def sync(signal, ready):
         (exchange / signal).touch()
@@ -75,15 +89,21 @@ def get_files():
             assert time.monotonic() < deadline
             time.sleep(0.025)
 
-    if role == "recipient":
+    if role == "owner":
+        rows = catalog(3)
+        assert len(rows) == 1 and rows[0]["id"] == artifact and rows[0]["revision"] == 3
+        assert rows[0]["local"] and not any(rows[0].get(k) for k in ("shared", "referenced", "ref"))
+    elif role == "recipient":
         rejected(2, 3)
-        assert not catalog(4)
+        before = catalog(4)
         sync("denied", "shared")
-        rows = catalog(5)
-        assert len(rows) == 1 and rows[0]["id"] == artifact and rows[0]["revision"] == 2
+        # The test publishes the original message handle at this barrier.
+        handle = (exchange / "handle").read_text()
+        check_catalog(before, handle, False)
+        check_catalog(catalog(5), handle, True)
         rejected(3, 6)
-    if role == "denied":
-        assert not catalog(7)
+    else:
+        assert role == "denied" and catalog(7) == []
     count = 8 if role == "owner" else 1
     for i in range(count):
         request = dict(jsonrpc="2.0", id=i+10, method="tools/call", params=params)
@@ -111,9 +131,8 @@ def get_files():
         sync("warm", "next")
         rejected(2, 20)  # Withdrawn between the first metadata check and the cache hit.
         rejected(2, 21)
-        assert not catalog(22)
+        check_catalog(catalog(22), handle, False)
         assert path.read_bytes() == b"fixed\x00bytes"
-        handle = (exchange / "handle").read_text()
         if handle != "-":
             reply = call("get_artifact", dict(ref=handle), 23)
             pinned = json.loads(reply["result"]["content"][0]["text"])

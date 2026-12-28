@@ -53,7 +53,7 @@ func (s serviceAdapter) ReadablePage(ctx context.Context, id string, query attac
 		limit = 24
 	}
 	q := strings.ToLower(strings.TrimSpace(query.Q))
-	items := make([]attachments.Artifact, 0, min(limit, len(rows)))
+	items := []attachments.Artifact{}
 	for _, a := range rows {
 		if compareVersions(a, start) <= 0 || !matchesSource(a, query.Source) ||
 			q != "" && !strings.Contains(strings.ToLower(a.Name), q) && !strings.Contains(strings.ToLower(a.ID), q) {

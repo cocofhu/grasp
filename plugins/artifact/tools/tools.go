@@ -73,10 +73,10 @@ func declarePinArtifact(l i18n.Tag) map[string]any {
 
 func declareListArtifacts(l i18n.Tag) map[string]any {
 	return description(i18n.Text(l, artifactmsg.ToolSpecListArtifacts, nil), map[string]any{
-		"q":      map[string]any{"type": "string"},
-		"source": map[string]any{"type": "string", "enum": []string{"local", "shared", "referenced"}},
-		"cursor": map[string]any{"type": "string"},
-		"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 24},
+		searchProperty: map[string]any{"type": "string"},
+		sourceProperty: map[string]any{"type": "string", "enum": []string{"local", "shared", "referenced"}},
+		cursorProperty: map[string]any{"type": "string"},
+		limitProperty:  map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 24},
 	})
 }
 
