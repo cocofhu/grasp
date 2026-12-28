@@ -103,7 +103,7 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	if err != nil || !ok || file.Revision != 1 {
 		t.Fatalf("saved file: %+v, %v", file, err)
 	}
-	send := map[string]any{"artifact_id": file.ID, "revision": 1, "caption": "original"}
+	send := map[string]any{"artifact_id": file.ID, "revision": 1, "operation_id": "send", "caption": "original"}
 	first := call("send_artifact", send, false)
 	send["caption"] = "retry"
 	var delivered attachments.ArtifactAttachment

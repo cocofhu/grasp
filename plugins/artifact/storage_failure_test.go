@@ -199,7 +199,7 @@ func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 		t.Fatal("send_artifact missing")
 	}
 	invoke := func(sessionID string, revision int) (string, bool) {
-		return send(t.Context(), toolapi.Invocation{SessionID: sessionID, Arguments: map[string]any{"artifact_id": id, "revision": revision}})
+		return send(t.Context(), toolapi.Invocation{SessionID: sessionID, Arguments: map[string]any{"artifact_id": id, "revision": revision, "operation_id": "archive"}})
 	}
 	if msg, bad := invoke("other", 1); !bad || !strings.Contains(msg, "scope") {
 		t.Errorf("wrong session: %q", msg)

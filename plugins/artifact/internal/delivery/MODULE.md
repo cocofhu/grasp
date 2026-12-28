@@ -27,7 +27,7 @@ The [plugin entry point](../../plugin.go) binds a [delivery service](../app/arti
 
 ## Invariants
 
-[Publication](file_delivery.go) locks the receiving reply and verifies the current queue claim before inserting the receipt. A duplicate returns the existing attachment. A failed write rolls back all changes.
+[Publication](file_delivery.go) locks the receiving reply and verifies the current queue claim before inserting the receipt. Both workspace uploads and explicit revisions use the same operation receipt. A duplicate returns the original attachment without another reply or queue event. A failed write rolls back all changes.
 
 ## In-process state
 

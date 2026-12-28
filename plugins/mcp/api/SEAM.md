@@ -19,7 +19,7 @@ The [Agent tool API](../../agent/api/tool/tool.go) defines the invocation and ha
 
 The Runner exposes `get_history`, artifact tools and `read_reference` where installed. The [host](../host/platform.go) intersects this list with live turn grants for discovery and invocation. The Server resolves the conversation from the stored grant and requires the session path to match. Questions and forms stay on the Gateway path. Local diagnostic scopes cannot authorize a Runner request.
 
-For `register_artifact`, the Runner resolves the local path and POSTs the raw file with `Content-Type: application/octet-stream` and a known length. `X-Grasp-Artifact` contains the base64url JSON-RPC envelope with only the operation ID, file name and SHA-256 arguments. The host binds the stream exclusively to this tool on the restricted listener. The provider checks length, digest, grants and the original turn before committing a receipt.
+For `register_artifact` and the path form of `send_artifact`, the Runner opens a workspace file and sends its length and raw bytes as `application/octet-stream` on the restricted listener. The base64url JSON-RPC envelope in `X-Grasp-Artifact` carries the authorized tool name, operation ID, file name, SHA-256 and an optional send caption. The host checks the named tool's grant. Only these two tools accept streams. The ID form of `send_artifact` uses JSON, requires an exact revision and never uploads a file. Both forms bind delivery to the original turn and operation.
 
 ## Contract tests
 

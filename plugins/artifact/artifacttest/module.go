@@ -29,9 +29,6 @@ func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 // Project provides a single turn without a live sandbox for catalog tests.
 type Project struct{}
 
-func (Project) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
-	return attachments.Workspace{}, false
-}
 func (Project) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
 }

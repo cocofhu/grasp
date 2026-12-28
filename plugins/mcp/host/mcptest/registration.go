@@ -15,8 +15,13 @@ import (
 // Use a real Runner for path resolution, stream failures and provider round trips.
 func RegistrationRequest(t testing.TB, session, token string, name, operation any, data []byte) *http.Request {
 	t.Helper()
+	return UploadRequest(t, session, token, "register_artifact", name, operation, data)
+}
+
+func UploadRequest(t testing.TB, session, token, tool string, name, operation any, data []byte) *http.Request {
+	t.Helper()
 	meta, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{
-		"name": "register_artifact", "arguments": map[string]any{"name": name, "operation_id": operation, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))},
+		"name": tool, "arguments": map[string]any{"name": name, "operation_id": operation, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))},
 	}})
 	if err != nil {
 		t.Fatal(err)

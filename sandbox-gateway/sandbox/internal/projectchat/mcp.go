@@ -10,9 +10,11 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 type toolCatalog struct {
+	uploads  sync.Map
 	root     *os.Root
 	cwd      string
 	maxBytes int64
@@ -34,8 +36,8 @@ func parseCatalog(data json.RawMessage) (*toolCatalog, error) {
 		if json.Unmarshal(schema, &tool) != nil || tool.Name == "" || tools.names[tool.Name] {
 			return nil, errConfig
 		}
-		if tool.Name == registerArtifact {
-			if tool.MaxBytes <= 0 {
+		if tool.Name == registerArtifact || tool.Name == sendArtifact {
+			if tool.MaxBytes <= 0 || tools.maxBytes != 0 && tools.maxBytes != tool.MaxBytes {
 				return nil, errConfig
 			}
 			tools.maxBytes = tool.MaxBytes
@@ -83,7 +85,7 @@ func (tools *toolCatalog) local(req mcpRequest) any {
 
 // No proxy environment, redirects, cookies, caller headers or retries. The
 // endpoint and bearer come exclusively from the private start envelope.
-var platformTransport = &http.Transport{DisableKeepAlives: true}
+var platformTransport = &http.Transport{DisableKeepAlives: true, ExpectContinueTimeout: 5 * time.Minute}
 
 func (turn *platformTurn) invoke(ctx context.Context, req mcpRequest) any {
 	if turn == nil || turn.ctx.Err() != nil {
@@ -137,12 +139,15 @@ func (turn *platformTurn) roundTrip(post *http.Request, id json.RawMessage) json
 func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req mcpRequest) any {
 	switch req.Method {
 	case "tools/call":
-		var call struct{ Name string }
+		var call struct {
+			Name      string
+			Arguments map[string]json.RawMessage
+		}
 		if json.Unmarshal(req.Params, &call) != nil || !tools.names[call.Name] {
 			return nil
 		}
-		if call.Name == registerArtifact {
-			return tools.register(ctx, turn, req)
+		if _, path := call.Arguments["path"]; call.Name == registerArtifact || call.Name == sendArtifact && path {
+			return tools.upload(ctx, turn, req, call.Name, call.Arguments)
 		}
 		return turn.invoke(ctx, req)
 	case "tools/list":

@@ -75,3 +75,41 @@ def register_files(client):
         reply = receive()
         assert receipt(reply, name, payload)["revision"] == 1
     return reply["result"]
+
+
+def send_artifact(client):
+    """Lose two successive responses and race retries with distinct RPC IDs."""
+    def submit(i, **args):
+        request = dict(jsonrpc="2.0", id=i, method="tools/call",
+                       params=dict(name="send_artifact", arguments=args))
+        print(json.dumps(request), file=client.stdin, flush=True)
+
+    def receive():
+        return json.loads(client.stdout.readline())
+
+    def file(response):
+        result = response["result"]
+        assert not result["isError"], result
+        return json.loads(result["content"][0]["text"])
+
+    args = dict(path="report.md", operation_id="send", caption="original")
+    submit(1, **args, artifact_id="unrelated", revision=1)
+    assert receive()["result"]["isError"]
+    for i in (2, 3):
+        submit(i, **args)
+        assert "error" in receive()
+    for i in range(4, 12):
+        submit(i, **args)
+    replies = [receive() for _ in range(8)]
+    assert sorted(r["id"] for r in replies) == list(range(4, 12))
+    receipt = file(replies[0])
+    assert all(file(r) == receipt for r in replies)
+    assert receipt["revision"] == 1 and receipt["caption"] == "original"
+    assert receipt["sha256"] == hashlib.sha256(b"first").hexdigest()
+    # This call can only succeed by using the exact stored revision.
+    Path("report.md").unlink()
+    submit(12, artifact_id=receipt["artifactId"], revision=1,
+           operation_id="send", caption="retry")
+    reply = receive()
+    assert file(reply) == {k: v for k, v in receipt.items() if k != "sha256"}
+    return reply["result"]

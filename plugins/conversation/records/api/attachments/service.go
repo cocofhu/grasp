@@ -65,6 +65,6 @@ type Registration struct {
 type Delivery interface {
 	MaxFileBytes() int64
 	Register(context.Context, string, Registration) (ArtifactAttachment, error)
-	SendFile(ctx context.Context, sessionID, path, name, caption string) (ArtifactAttachment, error)
-	SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (ArtifactAttachment, error)
+	SendUpload(ctx context.Context, sessionID string, in Registration, caption string) (ArtifactAttachment, error)
+	SendExisting(ctx context.Context, sessionID string, ref FileRef, operation, caption string) (ArtifactAttachment, error)
 }

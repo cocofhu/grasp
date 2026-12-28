@@ -103,9 +103,6 @@ func (n *NodeInputs) UseProject(project any) {
 	n.applyDefaults("agent-loop.project", project)
 }
 
-func (testProject) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
-	return attachments.Workspace{}, false
-}
 func (testProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return attachments.Turn{}, errors.New("conversation turn is not part of this test")
 }

@@ -174,7 +174,7 @@ func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
 	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
-	case string(toolNameRegisterArtifact):
+	case string(toolNameRegisterArtifact), string(toolNameSendArtifact):
 		return map[string]any{"name": whitelistArg(args, "name")}
 	default:
 		if strings.HasPrefix(name, "page_") {

@@ -9,11 +9,8 @@
   "tool_spec.register_artifact_name": "4e7c764ba2a954ea",
   "tool_spec.register_artifact_operation": "15c2d59205d9c074",
   "tool_spec.register_artifact_path": "2d8daf512c0edd64",
-  "tool_spec.send_artifact": "e8d47c172ee88abe",
+  "tool_spec.send_artifact": "37301b8711206a01",
   "tool_spec.send_artifact_caption": "9ad5244a4b672e33",
-  "tool_spec.send_artifact_revision": "26b342b7370c93c9",
-  "tool_spec.send_file": "c42340f2397e3be9",
-  "tool_spec.send_file_caption": "df95b1b27ea42cf5",
-  "tool_spec.send_file_name": "53e0e32b572edb45",
-  "tool_spec.send_file_path": "bc0609792652c992"
+  "tool_spec.send_artifact_operation": "a0b33e5c01c769ef",
+  "tool_spec.send_artifact_revision": "d0ac8c9d9772813e"
 }

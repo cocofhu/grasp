@@ -6,10 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -34,23 +32,6 @@ type fileProject struct {
 	body []byte
 }
 
-func (p *fileProject) ActiveWorkspace(_ context.Context, id string) (attachments.Workspace, bool) {
-	if id != p.turn.SessionID {
-		return attachments.Workspace{}, false
-	}
-	return attachments.Workspace{
-		SessionID: id, WorkDir: "/workspace",
-		Reader: func(context.Context) (func(context.Context, string) (io.ReadCloser, error), error) {
-			return func(_ context.Context, path string) (io.ReadCloser, error) {
-				if path != "/workspace/output/report.pdf" {
-					return nil, os.ErrNotExist
-				}
-				return io.NopCloser(bytes.NewReader(p.body)), nil
-			}, nil
-		},
-	}, true
-}
-
 func (p *fileProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return p.turn, nil
 }
@@ -62,7 +43,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	var inputs plugintest.NodeInputs
 	inputs.UseProject(files)
 	h := newHarnessWithInputs(t, inputs)
-	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact", "register_artifact"}}
+	caps := &grants.AgentCapabilities{Tools: []string{"send_artifact", "register_artifact"}}
 	if err := h.agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
@@ -82,22 +63,22 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if err := h.db.Model(&conversationschema.ConversationMessage{}).Where("turn_id = ?", files.turn.TurnID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("upload alone created a reply: %d, %v", count, err)
 	}
-	args := map[string]any{"path": "output/report.pdf", "name": "报告.pdf", "caption": "报告"}
-	file, failure, status := h.callFileTool(t, "send_file", args, token)
+	args := map[string]any{"artifact_id": imported.ArtifactID, "revision": 1, "operation_id": "send-first", "caption": "报告"}
+	file, failure, status := h.callFileTool(t, "send_artifact", args, token)
 	if status != 200 || failure != "" || file.ArtifactID != imported.ArtifactID || file.Kind != "pdf" || file.Revision != 1 {
 		t.Fatalf("send=%+v error=%v status=%d", file, failure, status)
 	}
-	if _, _, status = h.callFileTool(t, "send_file", args, "wrong"); status != http.StatusUnauthorized {
+	if _, _, status = h.callFileTool(t, "send_artifact", args, "wrong"); status != http.StatusUnauthorized {
 		t.Fatalf("wrong credential status=%d", status)
 	}
-	duplicate, failure, status := h.callFileTool(t, "send_file", args, token)
+	duplicate, failure, status := h.callFileTool(t, "send_artifact", args, token)
 	if status != http.StatusOK || failure != "" || duplicate != file {
 		t.Fatalf("duplicate=%+v error=%v", duplicate, failure)
 	}
 	requireArtifactRanges(t, h, file, files.body)
 	first := append([]byte(nil), files.body...)
 	files.body = []byte("%PDF-1.7\nupdated report bytes\n")
-	updated, failure, status := h.callFileTool(t, "send_file", args, token)
+	updated, failure, status := h.uploadFile(t, "conversation-files", token, "报告.pdf", files.body, "send_artifact")
 	if status != http.StatusOK || failure != "" || updated.ArtifactID != file.ArtifactID || updated.Revision != 2 {
 		t.Fatalf("updated=%+v error=%v", updated, failure)
 	}
@@ -108,17 +89,17 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("disposition=%s", w.Header().Get("Content-Disposition"))
 	}
-	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"artifact_id": "missing"}, token); status != http.StatusOK || failure != "artifact not found or not readable in current scope" {
+	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"artifact_id": "missing", "revision": 1, "operation_id": "unknown"}, token); status != http.StatusOK || failure != "artifact not found or not readable in current scope" {
 		t.Fatalf("unknown artifact: %d %q", status, failure)
 	}
-	for _, tool := range []string{"send_file"} {
-		_, failure, status := h.callFileTool(t, tool, map[string]any{"path": "missing.pdf"}, token)
-		if status != http.StatusOK || failure != tool+" failed: "+os.ErrNotExist.Error() {
-			t.Errorf("missing file (%s): %d %q", tool, status, failure)
-		}
+	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"path": "missing.pdf", "operation_id": "path"}, token); status != http.StatusOK || failure == "" {
+		t.Fatalf("public path send: %d %q", status, failure)
+	}
+	if replay, failure, status := h.callFileTool(t, "send_artifact", args, token); status != http.StatusOK || failure != "" || replay != file {
+		t.Fatalf("replay: %+v %d %q", replay, status, failure)
 	}
 	var reply conversationschema.ConversationMessage
-	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 {
+	if err := h.db.First(&reply, "id = ?", "reply:user-1").Error; err != nil || len(reply.Files) != 2 || reply.Files[0] != file || reply.Files[1] != updated {
 		t.Fatalf("reply=%+v err=%v", reply, err)
 	}
 }
@@ -139,6 +120,11 @@ func (h *harness) callFileTool(t *testing.T, tool string, args map[string]any, c
 
 func (h *harness) registerFile(t *testing.T, session, token, name string, data []byte) (attachments.ArtifactAttachment, string, int) {
 	t.Helper()
+	return h.uploadFile(t, session, token, name, data, "register_artifact")
+}
+
+func (h *harness) uploadFile(t *testing.T, session, token, name string, data []byte, tool string) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
 	host := mcp.NewTransport()
 	defer host.Stop()
 	tools := host.ToolInputs()
@@ -154,7 +140,7 @@ func (h *harness) registerFile(t *testing.T, session, token, name string, data [
 	}); err != nil {
 		t.Fatal(err)
 	}
-	r := mcptest.RegistrationRequest(t, session, token, name, fmt.Sprintf("%x", sha256.Sum256(data)), data)
+	r := mcptest.UploadRequest(t, session, token, tool, name, fmt.Sprintf("%x", sha256.Sum256(data)), data)
 	w := httptest.NewRecorder()
 	h.routes.Runner(&handlers.Handlers{MCP: host}).ServeHTTP(w, r)
 	return fileResult(t, w)

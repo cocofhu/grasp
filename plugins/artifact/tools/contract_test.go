@@ -15,7 +15,6 @@ func TestProviderContract(t *testing.T) {
 			ReadArtifact:     toolregtest.Action(t, "read_artifact"),
 			RegisterArtifact: toolregtest.Action(t, "register_artifact"),
 			SendArtifact:     toolregtest.Action(t, "send_artifact"),
-			SendFile:         toolregtest.Action(t, "send_file"),
 		})
 	})
 }

@@ -1,0 +1,7 @@
+# 2026-12-28 在当前会话发送工作区文件或指定版本
+
+- 日期为 2026-12-28。
+- 范围为 `plugins/artifact`、MCP 宿主、Agent 与会话工具清单、`sandbox-gateway/sandbox/internal/projectchat`、`cmd/grasp` 和帮助文档。
+- `send_artifact` 接收工作区路径或已登记的 ID 与版本。两者都要求原操作号，使用同一条交付事务。移除独立文件发送入口及其服务端 SFTP 导入链路。
+- 为避免登记成功后重试再次上传，Runner 对同号请求排队并等待 HTTP 100 Continue。服务端先检查登记回执，再决定是否读取文件流。交付按会话、轮次和操作号去重，重试保留原版本和说明。后续改动同名文件不会替换消息中的附件。
+- 在 SQLite、MySQL 8.4 和 PostgreSQL 16 上运行 `TestSendArtifactResumesAfterRegistrationAndDelivery` 和 `TestSendArtifactConcurrentExisting`。登记后中断交付，更新到 v2 后重试，再丢弃交付响应并重试。5 字节的文件只读取一次，更新到 v3 后历史消息仍引用 v1。16 个同时发送指定版本的请求只产生一条回执和一个附件。Runner 的路径隔离、工具权限、HTTP Range 与队列推送回归通过。

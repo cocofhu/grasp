@@ -6,7 +6,7 @@
 
 ## 注册时有哪些输入和输出
 
-[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁、归属查询、固定能力和回复写入接口。[注册时](plugin.go)还通过 `agent-loop.project` 接收[当前轮次、工作区和通知接口](../agent-loop/files.go)。项目打开会话后即可交付，预览服务独立启动。
+[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁、归属查询、固定能力和回复写入接口。[注册时](plugin.go)还通过 `agent-loop.project` 接收[当前轮次和通知接口](../agent-loop/files.go)。项目打开会话后即可交付，预览服务独立启动。
 
 [目录查询](internal/app/artifact.go)在当前事务中联接 Conversation 提供的 ID 和标题。会话归属、内部会话排除及只读历史由 Conversation 决定。Artifact 负责文件条件、版本、计数和分页。列表、按会话分组、按 ID 核对归属和引用检索都沿用该查询。写入锁用于序列化文件更新，调用者仍须校验具体操作的权限。
 
@@ -15,7 +15,7 @@
 | 输出 | 谁使用 |
 | --- | --- |
 | `Outputs.Service` | MCP 与 HTTP 共用同一服务。产物路由直接接收服务实例，重复挂载时沿用同一 MCP 宿主的诊断会话。 |
-| [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。导入时按调用解析[工作区文件](workspace.go)，发送前再次核对轮次。诊断会话只能读取固定的探针文件。 |
+| [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。Runner 提供工作区文件流，发送前再次核对轮次。诊断会话只能读取固定的探针文件。 |
 | [Outputs.Downloads](httpapi/file.go) | [引用下载路由](../reference/routes/routes.go)校验目标会话和令牌后，按引用固定的版本读取文件。请求中的 `revision` 无法覆盖该版本。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
 | [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并由 Runner 读取当前聊天工作区内的文件 |
@@ -26,12 +26,18 @@
 
 [登记服务](internal/app/file_revisions.go)写入有大小上限的对象，核对长度和摘要后，锁住会话并复核原轮次授权。在同一事务中保存版本和 `artifact_registrations` 回执。相同会话、轮次和操作号只能对应同一个文件名和内容。重试原操作可以取回原版本，文件列表仍指向最新版本。登记不会改动预览或消息。
 
+## 在当前会话发送
+
+`send_artifact` 需要本轮唯一的 `operation_id`，可选 `caption`。传 `path` 和可选的 `name` 时，Runner 复用工作区文件检查和登记传输，服务端按发送权限登记后交付。传 `artifact_id` 时必填 `revision`，禁止混入路径或文件名。此时只打开当前会话的指定版本。
+
+同一操作的并发上传在原 Runner 排队。Server 先核对登记回执，只有缺少回执时才读取请求体。登记成功后交付失败，原操作重试沿用登记版本。交付成功后丢失响应，重试返回原附件和说明。两条路径都不会授权其他会话。
+
 ## 追踪文件版本
 
 - 同一产物在不同版本间保留 ID。HTTP 查询历史版本先核对用户归属，MCP 投递先按 ID 查会话。两者都只打开目标版本，当前文件缺失时仍可访问完好的历史版本。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
 - `list_artifacts` 返回 ID 和当前版本。`pin_artifact` 按 `artifact_id` 核对会话后打开文件，指定 `revision` 时只打开该版本，省略时跟随最新版本。Conversation 在写入时复核会话归属、沙箱、聊天代次和令牌。固定操作独立于消息交付和应用预览。
 - 写入和读取按完整名称匹配，保留首尾空格，拒绝全空白名称。[会话 ZIP 导出](httpapi/artifact_pack.go)在整理路径后分配唯一文件名，避免目录被移除或使用默认文件名时发生覆盖。
-- [交付事务](internal/delivery/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、版本和回执。
+- [交付事务](internal/delivery/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、轮次和操作号。
 - 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [存储约束](internal/MODULE.md)和[投递事务](internal/delivery/MODULE.md)。
 
 ## 产物页和会话面板

@@ -36,7 +36,7 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 2 {
-			file, err := provider.Delivery.SendExisting(t.Context(), id, fileID, i+1, "report")
+			file, err := provider.Delivery.SendExisting(t.Context(), id, attachments.FileRef{ID: fileID, Revision: i + 1}, fmt.Sprint(i), "report")
 			if err != nil || file.Revision != i+1 {
 				t.Fatalf("file=%+v err=%v", file, err)
 			}

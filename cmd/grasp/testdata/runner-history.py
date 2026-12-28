@@ -63,10 +63,10 @@ for idx, method in enumerate(("initialize", "tools/list"), 1):
     response = json.loads(client.stdout.readline())
     assert response["id"] == idx
 names = [tool["name"] for tool in response["result"]["tools"]]
-assert names in (["get_history"], ["register_artifact"])
+assert names in (["get_history"], ["register_artifact"], ["send_artifact"])
 tool = names[0]
-if tool == "register_artifact":
-    from registration import register_files
+if tool != "get_history":
+    from registration import register_files, send_artifact
 thread = "local-" + str(os.getpid())
 for line in sys.stdin:
     req = json.loads(line)
@@ -84,6 +84,9 @@ for line in sys.stdin:
         if tool == "get_history":
             result = read_pages()
             answer = "history verified"
+        elif tool == "send_artifact":
+            result = send_artifact(client)
+            answer = "delivery verified"
         else:
             result = register_files(client)
             answer = "artifacts verified"
