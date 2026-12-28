@@ -127,6 +127,8 @@ class IsolationTests(unittest.TestCase):
         responses = {"/api/projects": {"projects": [{"id": a.project, "name": "Twin"}]},
                      "/api/conversations/alpha": {"id": a.session, "projectId": a.project},
                      "/api/conversations/alpha-target": {"id": a.target, "projectId": a.project},
+                     "/api/conversations/alpha-sibling": {"id": a.sibling, "projectId": a.project},
+                     "/api/conversations/alpha-sibling/messages": {"messages": [{"content": a.marker}]},
                      "/api/conversations/alpha-target/messages": {"messages": [{"content": a.marker}]},
                      "/api/conversations/alpha/artifacts": [{"id": a.artifact, "name": "twin.txt"}],
                      "/api/artifacts/alpha-artifact/raw?revision=1": a.marker.encode()}
@@ -142,6 +144,8 @@ class IsolationTests(unittest.TestCase):
         check_http(a, b)
         for route, value in (("/api/conversations/alpha/artifacts", []),
                              ("/api/conversations/alpha-target/messages", {"messages": []}),
+                             ("/api/conversations/alpha-sibling/messages", {"messages": [{"content": b.marker}]}),
+                             ("/api/conversations/alpha-sibling/messages", {"messages": [{"content": a.marker}] * 2}),
                              ("/api/artifacts/alpha-artifact/raw?revision=1", b.marker.encode())):
             with patch.dict(responses, {route: value}), self.assertRaises(RuntimeError):
                 check_http(a, b)
