@@ -113,7 +113,7 @@ func (s *Service) ReadShot(ctx context.Context, session string, id uint, version
 		if err != nil {
 			return nil, err
 		}
-		defer reader.Close()
+		defer func() { _ = reader.Close() }()
 		return io.ReadAll(io.LimitReader(reader, 3<<20))
 	}
 	return nil, errShot
