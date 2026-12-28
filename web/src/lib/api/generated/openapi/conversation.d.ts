@@ -37,7 +37,10 @@ export interface paths {
         get: operations["getConversation"];
         put?: never;
         post?: never;
-        /** Delete a Conversation and its saved history */
+        /**
+         * Delete a closed or failed conversation and its side chats
+         * @description Deleting a main chat stops its side chats, cancels their pending turns and removes all their histories together. Deleting a side chat affects only that chat. Project files are retained.
+         */
         delete: operations["deleteConversation"];
         options?: never;
         head?: never;
@@ -382,13 +385,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The session was deleted. */
+            /** @description The requested chat and all its side chats were deleted. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
+                        deletedSessionIds: string[];
                         ok: boolean;
                     };
                 };
@@ -403,7 +407,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Only a closed or failed conversation can be deleted. */
+            /** @description The selected conversation is active, a worker is still closing, or the group changed during deletion. */
             409: {
                 headers: {
                     [name: string]: unknown;

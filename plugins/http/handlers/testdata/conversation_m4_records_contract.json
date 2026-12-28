@@ -40,6 +40,10 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
+      "deletedSessionIds": [
+        "records-closed",
+        "records-side"
+      ],
       "ok": true
     }
   },

@@ -125,9 +125,10 @@ export function useConversations() {
     }
   }
 
-  function remove(id: string) {
-    sessions.value = sessions.value.filter((x) => x.id !== id)
-    flightEdits?.set(id, null)
+  function remove(ids: string | string[]) {
+    const removed = new Set(typeof ids === 'string' ? [ids] : ids)
+    sessions.value = sessions.value.filter(row => !removed.has(row.id))
+    for (const id of removed) flightEdits?.set(id, null)
   }
 
   const active = computed(() => sessions.value.filter(isConversationActive))

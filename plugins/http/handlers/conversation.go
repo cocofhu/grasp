@@ -211,11 +211,12 @@ func (h *Handlers) DeleteConversation(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Conversation.Delete(c.Request.Context(), c.Param("id"), user); err != nil {
+	ids, err := h.Conversation.DeleteChats(c.Request.Context(), c.Param("id"), user)
+	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": true})
+	c.JSON(http.StatusOK, gin.H{"ok": true, "deletedSessionIds": ids})
 }
 
 // CloseConversation handles POST /api/conversations/:id/close.

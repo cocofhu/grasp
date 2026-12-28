@@ -624,6 +624,8 @@
       "delete": {
         "title": "Delete session",
         "body": "This deletes the session and all its messages. It cannot be undone.",
+        "sideWarning": "This permanently deletes the main chat, all its side chats and their messages.",
+        "sideEffects": "Running and queued side chat tasks will be canceled. Project files will be kept.",
         "bodyActive": "Permanently remove this chat and its messages. Files in the project are retained.",
         "confirm": "Delete"
       },

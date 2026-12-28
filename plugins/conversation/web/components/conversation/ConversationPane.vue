@@ -29,6 +29,7 @@ import { appendPreviewPick, type AppPreviewPickPayload } from '../../contracts/p
 import SideChatCard from './SideChatCard.vue'
 import SideChatTabs from './SideChatTabs.vue'
 import SideChatDraft from './SideChatDraft.vue'
+import { discardChatDrafts } from '../../contracts/sessionDrafts'
 import { draftTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
@@ -251,6 +252,7 @@ function onTranscriptScroll() {
 
 const confirmClose = ref(false)
 const confirmDelete = ref(false)
+const deleting = ref(false)
 const conversationActions = {
   close: () => { confirmClose.value = true },
   remove: () => { confirmDelete.value = true },
@@ -575,14 +577,23 @@ function onLimitFreed() {
 }
 
 async function doDelete() {
-  confirmDelete.value = false
+  if (deleting.value) return
+  deleting.value = true
+  const id = props.sessionId
+  const route = router.currentRoute.value
   try {
-    await conversationApi.deleteConversation(props.sessionId)
-    store.remove(props.sessionId)
+    const { deletedSessionIds } = await conversationApi.deleteConversation(id)
     if (props.side) emit('back')
-    else void router.push('/dashboard')
+    else if (router.currentRoute.value === route) await router.replace('/dashboard')
+    store.remove(deletedSessionIds)
+    await nextTick()
+    discardChatDrafts(deletedSessionIds)
   } catch (e) {
     actionError.value = conversationErrorText(e, t, te, locale.value)
+    void store.refresh()
+  } finally {
+    confirmDelete.value = false
+    deleting.value = false
   }
 }
 
@@ -1023,11 +1034,15 @@ const featurePlugins = getFeatures()
         </template>
       </AppModal>
 
-      <AppModal :open="confirmDelete" :title="t('pages.conversation.delete.title')" :width="420" close-on-esc @close="confirmDelete = false">
-        <p class="text-[13px] text-txt2">{{ closed ? t('pages.conversation.delete.body') : t('pages.conversation.delete.bodyActive') }}</p>
+      <AppModal :open="confirmDelete" :title="t('pages.conversation.delete.title')" :width="420" :close-on-esc="!deleting" @close="!deleting && (confirmDelete = false)">
+        <div v-if="!side" class="text-[13px]" data-testid="conversation-delete-sides">
+          <p class="text-err">{{ t('pages.conversation.delete.sideWarning') }}</p>
+          <p class="mt-2 text-txt2">{{ t('pages.conversation.delete.sideEffects') }}</p>
+        </div>
+        <p v-else class="text-[13px] text-txt2">{{ closed ? t('pages.conversation.delete.body') : t('pages.conversation.delete.bodyActive') }}</p>
         <template #footer>
-          <AppButton variant="ghost" @click="confirmDelete = false">{{ t('common.buttons.cancel') }}</AppButton>
-          <AppButton variant="danger" icon="trash" data-testid="conversation-delete-confirm" @click="doDelete">{{ t('pages.conversation.delete.confirm') }}</AppButton>
+          <AppButton variant="ghost" :disabled="deleting" @click="confirmDelete = false">{{ t('common.buttons.cancel') }}</AppButton>
+          <AppButton variant="danger" icon="trash" :loading="deleting" data-testid="conversation-delete-confirm" @click="doDelete">{{ t('pages.conversation.delete.confirm') }}</AppButton>
         </template>
       </AppModal>
 

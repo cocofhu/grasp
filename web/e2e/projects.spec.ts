@@ -889,3 +889,49 @@ test('shared chats open from a card beside their main chat and keep independent 
   await page.getByTestId('side-chat-back').click()
   await expect(page.getByText('History of main')).toBeVisible()
 })
+
+test('deleting a main chat confirms and removes its side chats but keeps the other checkout', async ({ page }) => {
+  await mockInstallationApi(page)
+  const copy = { ...mobile, kind: 'isolated', id: 'copy', sourceSpaceId: mobile.id }
+  const main = {
+    id: 'primary', projectId: shop.id, taskId: mobile.taskId, spaceId: mobile.id, workspaceKind: 'default',
+    title: '支付接口', agentName: 'Assistant', userId: 'installation-config-test', status: 'closed',
+    createdAt: '2026-01-01T09:00:00Z', sandboxId: 7, busy: false,
+  }
+  const review = { ...main, id: 'review', title: '代码审查', sourceSessionId: main.id, status: 'running' }
+  const tests = { ...main, id: 'tests', title: '测试记录', sourceSessionId: main.id }
+  const other = { ...main, id: 'separate', title: '独立实现', status: 'running', spaceId: copy.id, workspaceKind: 'isolated' }
+  const requests: string[] = []
+  let rows = [main, review, tests, other]
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [{ ...shop, spaces: [root, mobile, copy] }] } }))
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: rows, maxSandboxes: 5, usedSandboxes: 1 } })
+    const id = path.split('/')[3]
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    if (route.request().method() === 'DELETE') {
+      requests.push(path)
+      rows = [other]
+      return route.fulfill({ json: { ok: true, deletedSessionIds: [main.id, review.id, tests.id] } })
+    }
+    return route.fulfill({ json: rows.find(row => row.id === id) })
+  })
+  await page.goto('/installation-config.html?view=/conversations/primary&lang=zh-CN')
+  await page.getByTestId('side-chat-trigger').click()
+  await expect(page.getByTestId('side-chat-row-review')).toBeVisible()
+  await expect(page.getByTestId('side-chat-row-tests')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('sandbox-info-toggle').click()
+  await page.getByTestId('conversation-delete').click()
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('全部侧聊')
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('排队的侧聊任务会取消')
+  await expect(page.getByTestId('conversation-delete-sides')).toContainText('项目文件会保留')
+  expect(requests).toEqual([])
+  await page.getByTestId('conversation-delete-confirm').click()
+  await expect(page.getByTestId('home-input')).toBeVisible()
+  expect(requests).toEqual(['/api/conversations/primary'])
+  const sidebar = await openSidebar(page)
+  await expect(sidebar.getByTestId('project-chat-separate')).toBeVisible()
+  for (const row of [main, review, tests]) await expect(sidebar.getByTestId('project-chat-' + row.id)).toHaveCount(0)
+})

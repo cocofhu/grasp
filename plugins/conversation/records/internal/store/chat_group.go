@@ -2,13 +2,17 @@ package store
 
 import (
 	"context"
+	"net/http"
 	"slices"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // ChatGroup returns a main chat followed by its side chats. Use the same
@@ -21,11 +25,45 @@ func (s *Records) ChatGroup(ctx context.Context, id string) ([]api.Session, erro
 	if err != nil || source.UserID == "" || source.ProjectID == "" || source.SpaceID == "" || source.WorkspaceDeleted {
 		return nil, err
 	}
+	q := db.Select("id", "source_session_id", "title", "agent_name", "status", "created_at", "sandbox_id", "chat_id")
+	return workspaceChatGroup(q, (*api.Session)(&source), false)
+}
+
+// DeletionGroup also covers retained histories, which must stay unavailable
+// to the collaboration tools. A side chat can only remove itself.
+func (s *Records) DeletionGroup(ctx context.Context, source *api.Session) ([]api.Session, error) {
+	if source.UserID == "" || source.ProjectID == "" || source.SpaceID == "" {
+		return []api.Session{*source}, nil
+	}
+	q := s.db.For(ctx).WithContext(ctx).
+		Select("id", "user_id", "project_id", "space_id", "tenant_id", "workspace_deleted",
+			"source_session_id", "status", "created_at", "sandbox_id", "chat_id", "chat_version", "restarts")
+	rows, err := workspaceChatGroup(q, source, database.InTransaction(ctx))
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(rows, func(r api.Session) bool { return r.ID == source.ID })
+	if i < 0 || rows[i].ChatVersion != source.ChatVersion || rows[i].Status != source.Status {
+		return nil, apperr.New(http.StatusConflict, apperr.RequestConflict, "conversation changed during deletion", nil)
+	}
+	if i != 0 {
+		return rows[i : i+1], nil
+	}
+	return rows, nil
+}
+
+func workspaceChatGroup(db *gorm.DB, source *api.Session, lock bool) ([]api.Session, error) {
+	q := ownedSessions(db, source.UserID).
+		Where("tenant_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", source.TenantID, source.ProjectID, source.SpaceID, source.WorkspaceDeleted)
+	// Lock in the same order as sharing and retirement. Choose the main
+	// by creation time below, independently of the database lock order.
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"}).Order("id")
+	} else {
+		q = q.Order("created_at, id")
+	}
 	var rows []conversationschema.Conversation
-	err = ownedSessions(db, source.UserID).
-		Select("id", "source_session_id", "title", "agent_name", "status", "created_at", "sandbox_id", "chat_id").
-		Where("tenant_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", source.TenantID, source.ProjectID, source.SpaceID, false).
-		Order("created_at, id").Find(&rows).Error
+	err := q.Find(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -33,8 +71,13 @@ func (s *Records) ChatGroup(ctx context.Context, id string) ([]api.Session, erro
 	for _, r := range rows {
 		ids[r.ID] = true
 	}
-	if !ids[id] {
+	if !ids[source.ID] {
 		return nil, nil
+	}
+	if lock {
+		slices.SortStableFunc(rows, func(a, b conversationschema.Conversation) int {
+			return a.CreatedAt.Compare(b.CreatedAt)
+		})
 	}
 	root := slices.IndexFunc(rows, func(r conversationschema.Conversation) bool { return !ids[r.SourceSessionID] })
 	if root > 0 {

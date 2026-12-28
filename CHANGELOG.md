@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 删除主会话会停止并删除它的全部侧聊和消息，保留工作区文件。仅关闭主会话时，侧聊可继续运行。
 - 主会话可用 `create_session` 创建空侧聊，用 `list_sessions` 查状态，用 `send_message` 发消息，再用 `get_messages` 轮询结果。侧聊可读取父会话文字。请在 Agent Studio 分别授权。原工作区创建、交接、查找交接目标和跨工作区产物分享工具已下线。
 - 主会话和侧聊共用产物。将 `versionId` 作为 `artifact_id` 传给文件工具即可指定版本。用户仍可在页面向其他工作区分享固定版本。
 

@@ -103,6 +103,7 @@ type AttachmentLifecycle interface {
 }
 
 type SessionLifecycle interface {
+	DeletionGroup(ctx context.Context, source *api.Session) ([]api.Session, error)
 	LockChatAdmission(ctx context.Context, id, chatID string, version uint64, sandboxID uint) (bool, error)
 	LockSession(ctx context.Context, id string) error
 	PendingChatCloses(ctx context.Context) ([]api.Session, error)
