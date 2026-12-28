@@ -458,8 +458,14 @@ func (s *stack) onboard(model restartModel) {
 	}
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
-	if len(tools) != 11 || tools[0] != "ask_question" || tools[3] != "set_preview" || !slices.Contains(tools, "register_artifact") {
-		s.t.Fatalf("unexpected Assistant grants: %v", tools)
+	// Check the entire ordered preset, excluding send_file and list_handoff_targets.
+	wantTools := []any{
+		"ask_question", "ask_form", "get_history", "set_preview",
+		"pin_artifact", "list_artifacts", "read_artifact",
+		"register_artifact", "send_artifact", "read_reference",
+	}
+	if !slices.Equal(tools, wantTools) {
+		s.t.Fatalf("unexpected Assistant grants: got %v, want %v", tools, wantTools)
 	}
 }
 
