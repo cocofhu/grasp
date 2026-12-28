@@ -65,3 +65,14 @@ func (s Services) Save(ctx context.Context, user, id string, d *ServiceRecord, r
 	}
 	return nil
 }
+
+// RemoveProjectData is called only after the resident and its saved points
+// have been released. Other projects and installation usage are retained.
+func (s Services) RemoveProjectData(ctx context.Context, id string) error {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("project_id = ?", id).Delete(&schema.SandboxMetricBucket{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("project_id = ?", id).Delete(&schema.SandboxProjectService{}).Error
+	})
+}

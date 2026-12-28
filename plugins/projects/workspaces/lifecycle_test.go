@@ -24,6 +24,7 @@ import (
 )
 
 type sessionRemoval struct {
+	foreign          int
 	user, project    string
 	checked, retired []string
 	remove, fail     bool

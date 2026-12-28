@@ -34,6 +34,7 @@ type sessionScope interface {
 // Service owns admission, activity, recovery and cleanup for project environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
+	projectActive           func(context.Context, string, string) bool
 	metrics                 *monitor.Monitor
 	chatLogins              *sandboxops.CodexResidents
 	projectStarts           sync.Map

@@ -239,3 +239,39 @@ func shotImage(b []byte, width int) bool {
 	}
 	return false
 }
+
+// RetireProject invalidates the old public addresses on archive. Delete
+// referenced files before their durable pointers so retries remain possible.
+func (s *Service) RetireProject(ctx context.Context, project string, sessions []string, purge bool) error {
+	db := s.db.WithContext(ctx)
+	if len(sessions) > 0 {
+		q := db.Model(&previewschema.SessionPreviewPort{}).Where("session_id IN ?", sessions)
+		if !purge {
+			return q.Updates(map[string]any{"expose_key": nil, "healthy": false}).Error
+		}
+		if err := q.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
+			return err
+		}
+	}
+	if !purge {
+		return nil
+	}
+	var rows []previewschema.PreviewShot
+	if err := db.Where("project_id = ?", project).Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		for _, ref := range row.Files {
+			if s.blobs == nil {
+				return errShot
+			}
+			if err := s.blobs.Delete(ctx, ref); err != nil {
+				return err
+			}
+		}
+		if err := db.Where("registration_id = ? AND project_id = ?", row.RegistrationID, project).Delete(&previewschema.PreviewShot{}).Error; err != nil {
+			return err
+		}
+	}
+	return db.Where("project_id = ?", project).Delete(&previewschema.PreviewPolicy{}).Error
+}

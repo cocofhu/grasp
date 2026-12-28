@@ -530,3 +530,48 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/archives:
+  get:
+    operationId: projectArchives
+    tags: [projects]
+    summary: Archived projects and operations requiring attention
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: '#/components/schemas/ProjectLifecycleView'}}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/{projectId}/lifecycle:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: projectLifecycle
+    tags: [projects]
+    summary: Preview, confirm or resume a project operation
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectLifecycleRequest'}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectLifecycleView'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}

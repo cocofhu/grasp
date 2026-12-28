@@ -6,6 +6,8 @@ mount: true
 routes:
   - GET /api/projects
   - GET /api/projects/shared
+  - GET /api/projects/archives
+  - POST /api/projects/:projectId/lifecycle
   - GET /api/projects/:projectId/previews
   - GET /api/projects/:projectId/services
   - POST /api/projects/:projectId/services
@@ -40,6 +42,7 @@ schemas: [plugins/projects/repositories, plugins/projects/workspaces]
 tables:
   - projects
   - project_members
+  - project_lifecycles
   - repositories
   - task_spaces
-public: [repositories/httpapi, api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/membership, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]
+public: [repositories/httpapi, api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/membership, workspaces/api/projectstate, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]

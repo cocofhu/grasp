@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 项目设置支持归档、按需恢复和输入完整名称后永久删除。操作中断后可从归档列表继续。
+
 - 项目所有者可在项目页管理前台服务、查看本次运行的日志，并在页签间保留 Shell。
 
 - 项目主页可查看沙箱负载，并按时间范围查看 CPU、内存、工作区磁盘和网络统计。

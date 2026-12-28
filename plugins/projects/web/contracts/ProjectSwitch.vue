@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -8,6 +9,7 @@ import { useProjects } from './useProjects'
 defineProps<{ occupied: (id: string) => boolean }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const { t } = useI18n()
+const router = useRouter()
 const { projects, home, manager } = useProjects()
 </script>
 <template>
@@ -45,6 +47,9 @@ const { projects, home, manager } = useProjects()
       </template>
       <template #footer="{ close }">
         <div class="project-actions">
+          <button type="button" data-picker-opt data-testid="project-archives" @click="close(); router.push({ path: '/project', query: { tab: 'archives' } })">
+            <Icon name="folder" :size="16" />{{ t('projects.life.archives') }}
+          </button>
           <button
             type="button"
             data-picker-opt

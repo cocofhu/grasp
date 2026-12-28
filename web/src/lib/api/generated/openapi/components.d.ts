@@ -1467,6 +1467,37 @@ export interface components {
             /** Format: uuid */
             requestId: string;
         };
+        ProjectLifecycleRequest: {
+            /** @enum {string} */
+            action: "archive" | "restore" | "delete";
+            confirmation?: string;
+            /** Format: int64 */
+            expires?: number;
+            name?: string;
+            resume?: string;
+        };
+        ProjectLifecycleView: {
+            /** @enum {string} */
+            action: "archive" | "restore" | "delete";
+            blockers: string[];
+            complete: boolean;
+            confirmation: string;
+            /** Format: int64 */
+            expires: number;
+            failed: boolean;
+            id: string;
+            members: number;
+            name: string;
+            operation: string;
+            otherSessions: number;
+            pending: boolean;
+            points: number;
+            repositories: number;
+            running: boolean;
+            services: number;
+            sessions: number;
+            spaces: number;
+        };
         ProjectMemberChange: {
             remove?: boolean;
             /** Format: int64 */

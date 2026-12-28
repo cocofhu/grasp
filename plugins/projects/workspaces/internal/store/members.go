@@ -23,7 +23,7 @@ func (s *Store) Shared(ctx context.Context, actor string) ([]Project, error) {
 	db := s.dbFor(ctx)
 	ids := db.Model(&ProjectMember{}).Select("project_id").Where("username = ?", actor)
 	var rows []Project
-	err := db.Model(&Project{}).Omit("SetupScripts", "Repos").Where("id IN (?)", ids).Order("name, id").Find(&rows).Error
+	err := activeProjects(db.Model(&Project{})).Omit("SetupScripts", "Repos").Where("id IN (?)", ids).Order("name, id").Find(&rows).Error
 	return rows, err
 }
 
@@ -32,7 +32,7 @@ func (s *Store) Roster(ctx context.Context, actor, id string, edit func(context.
 	var out membership.Roster
 	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		var p Project
-		if err := tx.Select("id", "owner", "revision", "created_at").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&p, "id = ?", id).Error; err != nil {
+		if err := activeProjects(tx.Model(&Project{})).Select("id", "owner", "revision", "created_at").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&p, "id = ?", id).Error; err != nil {
 			return err
 		}
 		var rows []ProjectMember

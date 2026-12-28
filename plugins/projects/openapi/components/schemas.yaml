@@ -412,3 +412,34 @@ ProjectServiceReply:
     log: {type: string}
     next: {type: integer}
     gap: {type: boolean}
+ProjectLifecycleRequest:
+  type: object
+  required: [action]
+  properties:
+    action: {type: string, enum: [archive, restore, delete]}
+    confirmation: {type: string}
+    expires: {type: integer, format: int64}
+    name: {type: string}
+    resume: {type: string}
+ProjectLifecycleView:
+  type: object
+  required: [id, name, action, operation, confirmation, expires, members, spaces, repositories, sessions, otherSessions, services, points, running, pending, failed, complete, blockers]
+  properties:
+    id: {type: string}
+    name: {type: string}
+    action: {type: string, enum: [archive, restore, delete]}
+    operation: {type: string}
+    confirmation: {type: string}
+    expires: {type: integer, format: int64}
+    members: {type: integer}
+    spaces: {type: integer}
+    repositories: {type: integer}
+    sessions: {type: integer}
+    otherSessions: {type: integer}
+    services: {type: integer}
+    points: {type: integer}
+    running: {type: boolean}
+    pending: {type: boolean}
+    failed: {type: boolean}
+    complete: {type: boolean}
+    blockers: {type: array, items: {type: string}}

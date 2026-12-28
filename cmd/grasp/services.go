@@ -80,6 +80,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	})
 	project.sandboxes.SetProjectValidator(project.service.Validate)
 	project.service.SetServiceCheck(project.sandboxes.CheckServiceDependencies)
+	project.sandboxes.SetProjectActive(project.service.ProjectActive)
 
 	defer func() {
 		if result != nil {
@@ -108,10 +109,12 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()
-	project.preview, project.stopPreview, err = core.Preview.Open(manager)
+	preview, stopPreview, err := core.Preview.Open(manager)
+	project.preview, project.stopPreview = preview, stopPreview
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
+	project.service.SetLifecycle(project.sandboxes.InspectProject, project.sandboxes.ApplyProject, preview.RetireProject)
 	return project, nil
 }
 

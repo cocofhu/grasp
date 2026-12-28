@@ -476,6 +476,26 @@ table "preview_shots"
   primary key ("registration_id")
   index "idx_preview_shots_project_id" ("project_id") unique=false
 
+table "project_lifecycles"
+  column "action" type="TEXT" nullable=true default=none
+  column "blocked" type="numeric" nullable=true default=none
+  column "confirmation" type="TEXT" nullable=true default=none
+  column "deleted" type="numeric" nullable=true default=none
+  column "failed" type="numeric" nullable=true default=none
+  column "had_guest" type="numeric" nullable=true default=none
+  column "lease" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=true default=none
+  column "operation" type="TEXT" nullable=true default=none
+  column "owner" type="TEXT" nullable=true default=none
+  column "pending" type="numeric" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  column "request_id" type="TEXT" nullable=true default=none
+  column "until" type="INTEGER" nullable=true default=none
+  column "updated_at" type="datetime" nullable=true default=none
+  primary key ("project_id")
+  index "project_lifecycle_requests" ("owner", "request_id") unique=false
+  index "sqlite_autoindex_project_lifecycles_1" ("project_id") unique=true
+
 table "project_members"
   column "created_at" type="datetime" nullable=true default=none
   column "project_id" type="TEXT" nullable=true default=none

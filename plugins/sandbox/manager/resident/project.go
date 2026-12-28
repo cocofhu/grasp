@@ -47,6 +47,9 @@ func (s *Service) ProjectSandboxInPool(ctx context.Context, projectOwner, projec
 }
 
 func (s *Service) projectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo, pool string) (*sandboxrecord.Resident, error) {
+	if s.blockedProject(ctx, projectOwner, projectID) {
+		return nil, errSandboxNotReady
+	}
 	if projectID == "" || projectOwner == "" {
 		return nil, errors.New("missing project ownership")
 	}
@@ -315,7 +318,7 @@ func (s *Service) acquireProjectReader(ctx context.Context, id uint, name string
 		release()
 		return nil, err
 	}
-	if !canAttachProject(row) || row.Name != name || row.WorkspaceLeases.Users[owner].IsZero() {
+	if s.blockedProject(ctx, row.ProjectOwner, row.ProjectID) || !canAttachProject(row) || row.Name != name || row.WorkspaceLeases.Users[owner].IsZero() {
 		release()
 		return nil, sandboxapi.ErrWorkspaceBusy
 	}

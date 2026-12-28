@@ -484,6 +484,26 @@ table "preview_shots"
   index "PRIMARY" ("registration_id") unique=true
   index "idx_preview_shots_project_id" ("project_id") unique=false
 
+table "project_lifecycles"
+  column "action" type="varchar(12)" nullable=true default=none
+  column "blocked" type="tinyint(1)" nullable=true default=none
+  column "confirmation" type="varchar(64)" nullable=true default=none
+  column "deleted" type="tinyint(1)" nullable=true default=none
+  column "failed" type="tinyint(1)" nullable=true default=none
+  column "had_guest" type="tinyint(1)" nullable=true default=none
+  column "lease" type="varchar(36)" nullable=true default=none
+  column "name" type="varchar(160)" nullable=true default=none
+  column "operation" type="varchar(36)" nullable=true default=none
+  column "owner" type="varchar(191)" nullable=true default=none
+  column "pending" type="tinyint(1)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  column "request_id" type="varchar(36)" nullable=true default=none
+  column "until" type="bigint" nullable=true default=none
+  column "updated_at" type="datetime(3)" nullable=true default=none
+  primary key ("project_id")
+  index "PRIMARY" ("project_id") unique=true
+  index "project_lifecycle_requests" ("owner", "request_id") unique=false
+
 table "project_members"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "project_id" type="varchar(36)" nullable=false default=none

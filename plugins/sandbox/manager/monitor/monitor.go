@@ -198,3 +198,11 @@ func (m *Monitor) Read(ctx context.Context, id string, from, to int64) (api.Metr
 	}
 	return result, nil
 }
+
+func (m *Monitor) Forget(ctx context.Context, id string) error {
+	if m == nil {
+		return nil
+	}
+	key := m.prefix + id
+	return m.cache.Del(ctx, key, key+":lease").Err()
+}

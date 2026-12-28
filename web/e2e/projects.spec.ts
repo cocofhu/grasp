@@ -1091,3 +1091,47 @@ test('project services keep the shell between tabs and distinguish health from p
   await expect(shell).toBeFocused()
   await expect(shell).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('project lifecycle requires the exact name and restores the last archived project', async ({ page }) => {
+  await mockInstallationApi(page)
+  let active = true
+  let removed = false
+  let action = ''
+  const info = () => ({ id: 'shop', name: 'Shop', action, members: 1, spaces: 2, repositories: 0, sessions: 1, otherSessions: 0, services: 0, points: 1,
+    running: false, blockers: [], pending: false, failed: false, operation: 'op-1' })
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: active ? [shop] : [] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: active || removed ? [] : [{ ...info(), complete: true }] }))
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    action = input.action
+    if (!input.confirmation) return route.fulfill({ json: { ...info(), confirmation: 'check-' + action, expires: 123 } })
+    expect(input.confirmation).toBe('check-' + action)
+    expect(input.expires).toBe(123)
+    if (action === 'delete') expect(input.name).toBe('Shop')
+    active = action === 'restore'
+    removed = action === 'delete'
+    return route.fulfill({ json: { ...info(), complete: true } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  const click = (name: string) => panel.getByRole('button', { name, exact: true }).first().click()
+  const confirmation = page.getByTestId('project-confirm')
+  await click('Settings')
+  await click('Archive project')
+  await confirmation.getByRole('button', { name: 'Archive project' }).click()
+  await expect(panel.getByText('Archived projects', { exact: true }).first()).toBeVisible()
+  if (!(await panel.getByRole('button', { name: 'Restore project' }).count())) await click('Archived projects')
+  await click('Restore project')
+  await confirmation.getByRole('button', { name: 'Restore project' }).click()
+  await expect(panel.locator('h1')).toHaveText('Shop')
+  await click('Settings')
+  await click('Delete permanently')
+  const submit = confirmation.getByRole('button', { name: 'Delete permanently' })
+  await confirmation.locator('input').fill('shop')
+  await expect(submit).toBeDisabled()
+  await confirmation.locator('input').fill('Shop')
+  await submit.click()
+  await expect(panel.locator('h1')).toHaveCount(0)
+  expect(removed).toBe(true)
+})

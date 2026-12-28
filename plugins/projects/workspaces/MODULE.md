@@ -15,6 +15,7 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 <!-- BEGIN GENERATED: owned tables -->
 - `Project`
+- `ProjectLifecycle`
 - `ProjectMember`
 - `TaskSpace`
 <!-- END GENERATED: owned tables -->

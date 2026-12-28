@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -190,7 +191,12 @@ func desktopReplica(t *testing.T, cfg *config.Config, name string, client *gatew
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	sb := sandboxschema.Sandbox{Name: name, ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
+	// Both replicas publish the same project and attach the same resident.
+	owned, err := project.service.CreateProject(t.Context(), "alice", projectapi.ProjectInput{Name: "Desktop", RequestID: "14eb8bda-c188-4632-a152-02fd5ce8f985"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := sandboxschema.Sandbox{Name: name, ProjectID: owned.ID, ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := core.Storage.DB.Where("name = ?", name).FirstOrCreate(&sb).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -53,6 +53,7 @@ watch([() => project.value?.id, isOwner], () => {
   shellOpen.value = false
   expanded.value = false
 })
+const ProjectSettings = defineAsyncComponent(() => import('./ProjectSettings.vue'))
 const summaries = getFeatures().widgets('projects.summary')
 const widgets = [
   defineProjectTab({
@@ -64,6 +65,10 @@ const widgets = [
       id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
       component: defineAsyncComponent(() => import('./ProjectMembers.vue')),
     }),
+  defineProjectTab({
+    id: 'projects.settings', titleKey: 'projects.life.title', order: 100, icon: 'settings',
+    component: ProjectSettings, visible: () => isOwner.value,
+  }),
   ...getFeatures().widgets(projectTabsTarget),
 ]
 const extensions = computed(() => projectTabs(widgets, { owner: isOwner.value, projectId: project.value?.id ?? '' }))
@@ -128,9 +133,13 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
 <template>
   <div class="project-hub">
     <div v-if="!initialized || (loading && !project)" class="sheet" role="status"><AppSkeleton /></div>
+    <div v-else-if="route.query.tab === 'archives'" class="sheet scroll-area overflow-auto">
+      <ProjectSettings />
+    </div>
     <div v-else-if="error || !project" class="empty">
       <AppButton v-for="row in shared" :key="row.id" @click="router.push({ path: '/project', query: { project: row.id } })">{{ row.name }} · {{ t('projects.members.shared') }}</AppButton>
       <p role="status">{{ error || t(requested ? 'projects.hub.missing' : 'projects.firstProject') }}</p>
+      <AppButton @click="router.push({ path: '/project', query: { tab: 'archives' } })">{{ t('projects.life.archives') }}</AppButton>
       <AppButton v-if="error" @click="refresh()">{{ t('projects.hub.retry') }}</AppButton>
       <AppButton v-else-if="home" @click="router.replace('/project')">{{ t('projects.inspectProject') }}</AppButton>
       <AppButton v-else icon="plus" @click="manager = { kind: 'project' }">{{ t('projects.newProject') }}</AppButton>
