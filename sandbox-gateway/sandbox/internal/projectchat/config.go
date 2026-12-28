@@ -48,9 +48,20 @@ func validName(name string) bool {
 	return filepath.IsLocal(name) && name != "." && filepath.Clean(name) == name && !strings.ContainsRune(name, 0)
 }
 
+func sourceDir(workspace string) string { return filepath.Join(filepath.Dir(workspace), "source") }
+
 // openDirectory pins the working directory until the worker starts. A
 // concurrent checkout must not be able to swap a validated path for a link.
 func (spec launchConfig) openDirectory(workspace string) (*os.File, error) {
+	// The project baseline occupies exactly the sibling source mount.
+	// Pin it directly without granting access to any other sibling.
+	if spec.CWD == sourceDir(workspace) {
+		dir, err := os.OpenFile(spec.CWD, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+		if err != nil {
+			return nil, errConfig
+		}
+		return dir, nil
+	}
 	rel, err := filepath.Rel(workspace, spec.CWD)
 	if err != nil || !filepath.IsLocal(rel) || filepath.Clean(spec.CWD) != spec.CWD {
 		return nil, errConfig
