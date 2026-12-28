@@ -84,8 +84,16 @@ func (*fakeSandbox) SessionHost(context.Context, string) (string, error) {
 	return "10.0.0.9", nil
 }
 
-func (*fakeSandbox) Desktop(context.Context, string) (string, string, error) {
-	return "127.0.0.1:19222", "launch-a", nil
+func testViewer(name string) Viewer { return Viewer{SandboxID: 11, Name: name, User: "alice"} }
+
+func allowViewer(context.Context, Viewer) bool { return true }
+
+func (*fakeSandbox) Desktop(context.Context, string) (string, error) {
+	return "launch-a", nil
+}
+
+func (*fakeSandbox) OpenBrowser(context.Context, string, string) (net.Conn, error) {
+	return nil, ErrInternalEndpointMissing
 }
 
 func (*fakeSandbox) OpenDesktop(context.Context, string, string) (net.Conn, error) {
@@ -107,7 +115,7 @@ func newFakeService(cfg Config) (*Service, *fakeSandbox, *clock) {
 	c := &clock{t: time.Unix(1_700_000_000, 0)}
 	s.reg.now = c.now
 	s.readyProbe = func(context.Context, desktopLaunch) bool { return true }
-	s.dial = func(_ context.Context, _ string) (Engine, error) {
+	s.dial = func(context.Context, browserDialer) (Engine, error) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
 	return s, d, c
@@ -116,7 +124,7 @@ func newFakeService(cfg Config) (*Service, *fakeSandbox, *clock) {
 func TestOpenInSandboxAttachesWithoutPool(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	ctx := context.Background()
-	sess, err := s.OpenInSandbox(ctx, "grasp-sb-preview", "10.0.0.9", "http://127.0.0.1:3000/")
+	sess, err := s.OpenInSandbox(ctx, testViewer("grasp-sb-preview"), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatalf("OpenInSandbox: %v", err)
 	}
@@ -124,7 +132,7 @@ func TestOpenInSandboxAttachesWithoutPool(t *testing.T) {
 	if sess.container != "grasp-sb-preview" {
 		t.Fatalf("container = %q", sess.container)
 	}
-	if sess.launch != (desktopLaunch{name: "grasp-sb-preview", cdp: "127.0.0.1:19222", binding: "launch-a"}) {
+	if sess.launch != (desktopLaunch{name: "grasp-sb-preview", binding: "launch-a"}) {
 		t.Fatalf("unexpected desktop %+v", sess.launch)
 	}
 	// Stop only disconnects; the sandbox lifecycle is not our concern.
@@ -135,11 +143,11 @@ func TestOpenInSandboxSupersedesExistingSession(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	ctx := context.Background()
 	sandbox := "grasp-sb-preview"
-	s1, err := s.OpenInSandbox(ctx, sandbox, "10.0.0.9", "http://127.0.0.1:3000/")
+	s1, err := s.OpenInSandbox(ctx, testViewer(sandbox), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatalf("first OpenInSandbox: %v", err)
 	}
-	s2, err := s.OpenInSandbox(ctx, sandbox, "10.0.0.9", "http://127.0.0.1:3000/")
+	s2, err := s.OpenInSandbox(ctx, testViewer(sandbox), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatalf("second OpenInSandbox: %v", err)
 	}
@@ -165,12 +173,12 @@ func TestOpenInSandboxSupersedesExistingSession(t *testing.T) {
 func TestOpenInSandboxRedialsEngineOnNewTabFailure(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	dialCount := 0
-	s.dial = func(_ context.Context, _ string) (Engine, error) {
+	s.dial = func(context.Context, browserDialer) (Engine, error) {
 		dialCount++
 		return &fakeEngine{name: "sandbox", failOnce: dialCount == 1}, nil
 	}
 	ctx := context.Background()
-	sess, err := s.OpenInSandbox(ctx, "grasp-sb-preview", "10.0.0.9", "http://127.0.0.1:3000/")
+	sess, err := s.OpenInSandbox(ctx, testViewer("grasp-sb-preview"), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatalf("OpenInSandbox: %v", err)
 	}
@@ -188,7 +196,7 @@ func TestOpenInSandboxRespectsCanceledContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := s.OpenInSandbox(ctx, "grasp-sb-preview", "10.0.0.9", "http://127.0.0.1:3000/")
+	_, err := s.OpenInSandbox(ctx, testViewer("grasp-sb-preview"), allowViewer, "http://127.0.0.1:3000/")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -198,7 +206,7 @@ func TestOpenInSandboxRespectsCanceledContext(t *testing.T) {
 // external CDP attachment).
 func open(t *testing.T, s *Service, sandbox string) *Session {
 	t.Helper()
-	sess, err := s.OpenInSandbox(context.Background(), sandbox, "10.0.0.9", "http://127.0.0.1:3000/")
+	sess, err := s.OpenInSandbox(context.Background(), testViewer(sandbox), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatalf("OpenInSandbox(%s): %v", sandbox, err)
 	}
@@ -239,7 +247,7 @@ func TestEvictsLRUWhenFull(t *testing.T) {
 
 func TestCapacityWhenMaxZero(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 0, MaxTabsPerContainer: 5})
-	if _, err := s.OpenInSandbox(context.Background(), "sb-a", "10.0.0.9", "http://app/"); !errors.Is(err, ErrCapacity) {
+	if _, err := s.OpenInSandbox(context.Background(), testViewer("sb-a"), allowViewer, "http://app/"); !errors.Is(err, ErrCapacity) {
 		t.Fatalf("err = %v, want ErrCapacity", err)
 	}
 }
@@ -350,7 +358,7 @@ func TestSweepKeepsAttachedDesktopEvenIfProbeWouldFail(t *testing.T) {
 func TestReattachReusesDesktopWithoutNavigating(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	eng := &fakeEngine{name: "sandbox"}
-	s.dial = func(context.Context, string) (Engine, error) { return eng, nil }
+	s.dial = func(context.Context, browserDialer) (Engine, error) { return eng, nil }
 	s1 := open(t, s, "sb-a")
 	page := s1.page.(*fakePage)
 	page.url = "http://127.0.0.1:3000/settings?tab=2"
@@ -371,9 +379,9 @@ func TestReattachReusesDesktopWithoutNavigating(t *testing.T) {
 func TestReattachOtherPortNavigatesSamePage(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	eng := &fakeEngine{name: "sandbox"}
-	s.dial = func(context.Context, string) (Engine, error) { return eng, nil }
+	s.dial = func(context.Context, browserDialer) (Engine, error) { return eng, nil }
 	s1 := open(t, s, "sb-a")
-	s2, err := s.OpenInSandbox(context.Background(), "sb-a", "10.0.0.9", "http://127.0.0.1:5173/")
+	s2, err := s.OpenInSandbox(context.Background(), testViewer("sb-a"), allowViewer, "http://127.0.0.1:5173/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +402,7 @@ func TestReattachAboutBlankKeepsPage(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	s1 := open(t, s, "sb-a")
 	s1.Close()
-	s2, err := s.OpenInSandbox(context.Background(), "sb-a", "10.0.0.9", "about:blank")
+	s2, err := s.OpenInSandbox(context.Background(), testViewer("sb-a"), allowViewer, "about:blank")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +415,7 @@ func TestReattachAboutBlankKeepsPage(t *testing.T) {
 func TestReattachRebuildsDeadDesktop(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	var engines []*fakeEngine
-	s.dial = func(context.Context, string) (Engine, error) {
+	s.dial = func(context.Context, browserDialer) (Engine, error) {
 		e := &fakeEngine{name: "sandbox"}
 		engines = append(engines, e)
 		return e, nil
@@ -554,7 +562,7 @@ func TestStatsSnapshot(t *testing.T) {
 func TestShowURLPutsAppOnDesktopViewersThenWatch(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	eng := &fakeEngine{name: "sandbox"}
-	s.dial = func(context.Context, string) (Engine, error) { return eng, nil }
+	s.dial = func(context.Context, browserDialer) (Engine, error) { return eng, nil }
 	ctx := context.Background()
 
 	if err := s.ShowURL(ctx, "sb", "10.0.0.9", "http://127.0.0.1:3000/"); err != nil {
@@ -573,7 +581,7 @@ func TestShowURLPutsAppOnDesktopViewersThenWatch(t *testing.T) {
 	}
 
 	// A viewer attaches to the same screen and does not navigate it.
-	sess, err := s.OpenInSandbox(ctx, "sb", "10.0.0.9", "about:blank")
+	sess, err := s.OpenInSandbox(ctx, testViewer("sb"), allowViewer, "about:blank")
 	if err != nil {
 		t.Fatalf("OpenInSandbox: %v", err)
 	}
@@ -591,7 +599,7 @@ func TestShowURLErrors(t *testing.T) {
 	if err := s.ShowURL(context.Background(), "", "10.0.0.9", "http://127.0.0.1:3000/"); err == nil {
 		t.Fatal("empty sandbox name")
 	}
-	s.dial = func(context.Context, string) (Engine, error) {
+	s.dial = func(context.Context, browserDialer) (Engine, error) {
 		return &fakeEngine{name: "sandbox", failTab: true}, nil
 	}
 	if err := s.ShowURL(context.Background(), "sb", "10.0.0.9", "http://127.0.0.1:3000/"); err == nil {

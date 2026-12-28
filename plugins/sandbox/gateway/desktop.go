@@ -9,20 +9,26 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-// Desktop returns the CDP adapter and launch from a single observation.
+// Desktop observes the running launch without allocating local endpoints.
 // The pool-qualified ID and binding must travel together for the viewer lifetime.
-func (m *Manager) Desktop(ctx context.Context, id string) (cdp, binding string, err error) {
+func (m *Manager) Desktop(ctx context.Context, id string) (string, error) {
 	if m.gw == nil {
-		return "", "", link.ErrOffline
+		return "", link.ErrOffline
 	}
-	sb, err := m.gw.Get(ctx, id)
+	sb, err := m.gw.Inspect(ctx, id)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	if sb.ID != id || sb.Status != sandboxstate.SandboxGatewayRunning || sb.RuntimeBinding == "" || sb.WorkloadReleased || sb.WorkspaceRevision != "" {
-		return "", "", link.ErrOffline
+	if sb.ID != id || sb.Status != sandboxstate.SandboxGatewayRunning || !sb.RunnerOnline || sb.RuntimeBinding == "" || sb.WorkloadReleased || sb.WorkspaceRevision != "" {
+		return "", link.ErrOffline
 	}
-	return sb.Endpoint("cdp"), sb.RuntimeBinding, nil
+	return sb.RuntimeBinding, nil
+}
+
+// OpenBrowser uses the same observed launch as the display. Discovery and
+// WebSocket upgrade each need a separate stream to this fixed service.
+func (m *Manager) OpenBrowser(ctx context.Context, id, binding string) (net.Conn, error) {
+	return m.gw.openRuntime(ctx, id, binding, link.Target{Service: link.Browser})
 }
 
 // OpenDesktop opens one stream to the Runtime's fixed desktop service.

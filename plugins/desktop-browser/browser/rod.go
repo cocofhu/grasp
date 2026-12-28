@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/cdp"
-	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/rs/zerolog/log"
 
@@ -59,24 +58,24 @@ var (
 // content area is diagnosable even when the outer frame reads 1920x1080.
 var ErrDesktopNotReady = errors.New("desktop window not ready for inspect")
 
-// dialRod connects to a Chromium container's CDP endpoint (http://ip:9222) and
-// returns an Engine. The browser is NOT bound to the caller's request context so
-// it outlives individual requests; its lifetime is the container's.
-func dialRod(_ context.Context, httpBase string) (Engine, error) {
-	wsURL, err := launcher.ResolveURL(httpBase)
+// Bound discovery, upgrade and Rod initialization to the open request.
+// After handoff the engine owns the connection across viewer reconnects.
+func dialRod(ctx context.Context, dial browserDialer) (Engine, error) {
+	conn, err := dial.connect(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("resolve cdp url: %w", err)
-	}
-	// Own the WebSocket so Close can drop the connection: rod's Browser.Close
-	// sends Browser.close, which would kill the sandbox Chromium and its state.
-	ws := &cdp.WebSocket{}
-	if err := ws.Connect(context.Background(), wsURL, nil); err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
+	ws := &cdpSocket{Conn: conn}
+	stop := context.AfterFunc(ctx, func() { _ = ws.Close() })
 	// NoDefaultDevice: rod's laptop preset (1280x800) would override the layout
 	// viewport before we can measure the real content area.
 	b := rod.New().Client(cdp.New().Start(ws)).NoDefaultDevice()
-	if err := b.Connect(); err != nil {
+	err = b.Connect()
+	if !stop() || ctx.Err() != nil {
+		_ = ws.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
 		_ = ws.Close()
 		return nil, fmt.Errorf("connect: %w", err)
 	}
@@ -87,7 +86,7 @@ func dialRod(_ context.Context, httpBase string) (Engine, error) {
 
 type rodEngine struct {
 	browser *rod.Browser
-	ws      *cdp.WebSocket
+	ws      *cdpSocket
 	tickers lifecycle.Tickers
 }
 
@@ -616,6 +615,7 @@ func (rp *rodPage) readContentSize() (int, int, error) {
 }
 
 func (e *rodEngine) Close() error {
+	// Browser.Close would terminate the sandbox's Chromium and its pages.
 	e.tickers.Stop()
 	return e.ws.Close()
 }

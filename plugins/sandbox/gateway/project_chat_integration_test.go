@@ -199,7 +199,7 @@ func LaunchLocalProject(t *testing.T, sandboxRoot, dir, binary string) *Sandbox 
 	control.Config.Handler = http.NotFoundHandler()
 	pool := startTestGateway(t, control, gw.apiKey, func() *link.Agent { return &identity })
 	gw.bridge.observe(gw.bridge.begin(), identity.Instance, binding)
-	addr, err := gw.bridge.listen("native", binding, link.Session)
+	addr, err := gw.bridge.listenSession("native", binding)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/settings"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -59,7 +60,7 @@ func TestDesktopStartAndManualStop(t *testing.T) {
 	if display != nil || out.Browser.Active() {
 		t.Fatal("desktop still bound after stop")
 	}
-	if _, err := service.OpenInSandbox(t.Context(), "sb", "127.0.0.1", "about:blank"); !errors.Is(err, context.Canceled) {
+	if _, err := service.OpenInSandbox(t.Context(), browser.Viewer{SandboxID: 1, Name: "sb", User: "alice"}, func(context.Context, browser.Viewer) bool { return true }, "about:blank"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("stopped desktop accepted work: %v", err)
 	}
 }
