@@ -60,6 +60,8 @@ All notable public-release changes are documented here.
 
 - 浏览器 IDE 和内置终端按项目权限分别连接沙箱。Gateway 切换导致断线时，重新打开原沙箱即可继续使用已保存的文件。内置终端会启动新的 Shell。
 
+- 全新 Docker 安装默认从当前代码构建配套的 Server、Gateway 和沙箱镜像。必需的 Trae 安装或自检失败会阻止出镜像。空闲的内置 MCP 不再阻止暂停项目。启动包条件写丢失回执时，只有原对象的长度和 SHA-256 核验通过，才会继续提交本次下载授权。
+
 - 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。

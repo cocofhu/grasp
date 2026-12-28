@@ -44,6 +44,8 @@ services:
 
   server:
     depends_on:
+      gateway:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       create-bucket:
