@@ -13,7 +13,7 @@ const written = vi.hoisted(() => ({ lines: [] as string[] }))
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
     sandboxIdeUrl: (id: number, dir?: string) => `about:blank#ide-${id}${dir ?? ""}`,
-    sandboxTerminalWsUrl: (id: number) => `ws://test.local/sandboxes/${id}/terminal`,
+    sandboxTerminalWsUrl: (id: number, sessionId: string) => `ws://test.local/sandboxes/${id}/terminal?sessionId=${sessionId}`,
     sandboxLog: vi.fn(async () => ({ content: '', live: true, found: true })),
   },
 }))
@@ -135,6 +135,27 @@ describe('SandboxStageSurface', () => {
     expect(FakeSocket.all).toHaveLength(4)
     expect(written.lines.at(-1)).toContain(catalogText(pages, 'pages.sandboxConsole.disconnected'))
     expect(wrapper.emitted('lost')).toHaveLength(4)
+    wrapper.unmount()
+  })
+
+  it('reconnects in the same chat and never reuses a PTY across checkouts in one sandbox', async () => {
+    const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 }, sessionId: 'first' })
+    await flushPromises()
+    expect(FakeSocket.all[0]!.url).toContain('sessionId=first')
+    FakeSocket.all[0]!.drop()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(FakeSocket.all[1]!.url).toBe(FakeSocket.all[0]!.url)
+    await wrapper.setProps({ active: false, sessionId: 'second' })
+    expect(FakeSocket.all[1]!.readyState).toBe(3)
+    await wrapper.setProps({ active: true })
+    await flushPromises()
+    expect(FakeSocket.all[2]!.url).toContain('sessionId=second')
+    FakeSocket.all[2]!.drop()
+    await wrapper.setProps({ sessionId: 'third' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(FakeSocket.all).toHaveLength(4)
+    expect(FakeSocket.all[3]!.url).toContain('sessionId=third')
     wrapper.unmount()
   })
 

@@ -1415,6 +1415,7 @@ onBeforeUnmount(() => {
       <SandboxStageSurface
         v-else
         kind="terminal"
+        :session-id="sessionId"
         :sandbox="sandboxView"
         :loading="sandboxLoadingState"
         :active="activeTab === 'terminal'"

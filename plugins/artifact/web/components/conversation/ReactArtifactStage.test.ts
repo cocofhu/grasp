@@ -47,7 +47,7 @@ vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
     sandboxLog: vi.fn(async () => ({ content: 'stdout line', live: true, found: true })),
     sandboxIdeUrl: (id: number) => `about:blank#ide-${id}`,
-    sandboxTerminalWsUrl: (id: number) => `ws://test.local/sandboxes/${id}/terminal`,
+    sandboxTerminalWsUrl: (id: number, sessionId: string) => `ws://test.local/sandboxes/${id}/terminal?sessionId=${sessionId}`,
   },
 }))
 
@@ -904,7 +904,7 @@ describe('ReactArtifactStage', () => {
     const close = vi.fn()
     const opened = vi.fn()
     vi.stubGlobal('WebSocket', class {
-      constructor() { opened() }
+      constructor(url: string) { opened(url) }
       close = close
     })
     const wrapper = mount(ReactArtifactStage, {
@@ -923,6 +923,7 @@ describe('ReactArtifactStage', () => {
       await click('tab-terminal')
       expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
       expect(opened).toHaveBeenCalledTimes(1)
+      expect(opened).toHaveBeenCalledWith('ws://test.local/sandboxes/7/terminal?sessionId=run-close-fixed')
       await click('tab-close-ide')
       expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
       expect(close).not.toHaveBeenCalled()

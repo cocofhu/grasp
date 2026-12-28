@@ -19,7 +19,7 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 Chats in a project use one sandbox. Each task has a default workspace. The sidebar lists one main chat per workspace. Open its side chats from the chat bubble at the top right.
 
-The IDE opens the current chat’s directory. A main chat and its side chats open the same worktrees. The original repositories stay in `/root/source`.
+The IDE and new terminals opened from a chat’s Resources panel start in that chat’s workspace. A main chat and its side chats open the same worktrees. The original repositories stay in `/root/source`.
 
 A workspace sets the agent’s starting directory. The agent can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 

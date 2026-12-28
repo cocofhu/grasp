@@ -136,7 +136,7 @@ function disposeTerm() {
 function connectTerminal(id: number) {
   let sock: WebSocket
   try {
-    sock = new WebSocket(api.sandboxTerminalWsUrl(id))
+    sock = new WebSocket(api.sandboxTerminalWsUrl(id, props.sessionId))
   } catch {
     return
   }
@@ -215,6 +215,8 @@ function initTerminal() {
   ro.observe(termHost.value)
 }
 
+// Chats in the same sandbox can belong to different checkouts.
+watch(() => props.sessionId, disposeTerm)
 watch(
   () => [props.kind, props.active, props.sandbox?.id, props.sandboxId, props.sessionId] as const,
   () => {

@@ -2,7 +2,9 @@ package resident
 
 import (
 	"context"
+	"io/fs"
 
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -31,8 +33,12 @@ func (s *Service) IDEUpstream(ctx context.Context, id uint, owner string) (gatew
 	return sb.IDE, sb.Password, nil
 }
 
-// OpenTerminal attaches an interactive PTY shell to a sandbox over SSH.
-func (s *Service) OpenTerminal(ctx context.Context, id uint, owner string) (*gateway.SSHTerminal, error) {
+// OpenTerminal resolves the same project location as the Agent. The standalone
+// sandbox console has no conversation and keeps its normal login shell.
+func (s *Service) OpenTerminal(ctx context.Context, id uint, owner, location string) (*gateway.SSHTerminal, error) {
+	if location != "" && !fs.ValidPath(location) {
+		return nil, errSandboxNotReady
+	}
 	sb, err := s.interactive(ctx, id, owner, false)
 	if err != nil {
 		return nil, err
@@ -40,5 +46,9 @@ func (s *Service) OpenTerminal(ctx context.Context, id uint, owner string) (*gat
 	if status := s.mgr.Status(ctx, sb.ID); status != string(sandboxstate.SandboxObservationRunning) {
 		return nil, errSandboxNotRunning(status)
 	}
-	return sb.OpenTerminal(ctx)
+	var dir string
+	if location != "" {
+		dir = workspaceapi.GuestDir(sb.WorkspaceDir, location)
+	}
+	return sb.OpenTerminal(ctx, dir)
 }
