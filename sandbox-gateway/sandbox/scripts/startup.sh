@@ -4,7 +4,7 @@ set -e
 # Keep the allocation key out of setup subprocesses, child services and saved env.
 : "${GRASP_RUNNER_GENERATION:?}" "${GRASP_RUNNER_INSTANCE:?}" "${GRASP_RUNNER_KEY:?}" "${GRASP_RUNNER_GATEWAY:?}" "${GRASP_RUNNER_POOL:?}"
 export -n GRASP_RUNNER_KEY
-mkdir -p /run/sshd /run/grasp-runtime
+mkdir -p /run/grasp-runtime
 
 # 沙箱启动时配置运行环境和 Git 仓库，然后启动 SSH、code-server 和 ACP 桥接服务。
 #
@@ -563,6 +563,9 @@ if [ -n "$SSH_KEY" ]; then
 fi
 configure_sshd_password_policy
 if service ssh status >/dev/null 2>&1; then service ssh stop; fi
+# A systemd-managed ssh.service removes its RuntimeDirectory on stop.
+# The Runner starts sshd in inetd mode and needs the directory again.
+install -d -m 0755 /run/sshd
 ssh-keygen -A
 /usr/sbin/sshd -t
 

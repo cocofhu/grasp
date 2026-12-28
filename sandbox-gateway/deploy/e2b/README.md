@@ -229,7 +229,7 @@ e2b:
 只使用本目录的 E2B 示例，不复制 Docker 或 Kubernetes 的配置：
 
 - [grasp.example.yaml](grasp.example.yaml) → `/absolute/private/grasp.yaml`：平台服务、网关连接与沙箱保留策略。
-- [gateway.example.yaml](gateway.example.yaml) → `/absolute/private/gateway.e2b.yaml`：E2B 地址、owner、持久化目录和模板。
+- [gateway.example.yaml](gateway.example.yaml) → `/absolute/private/gateway.e2b.yaml`：E2B 控制面、私有流量代理、PostgreSQL 和模板。Gateway 安装 ID 由新库生成。
 
 ### 镜像如何变成模板
 
@@ -325,7 +325,30 @@ Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `
 
 首次部署应在目标 provider 上验证创建、暂停/恢复、SSH、文件、Agent/MCP 往返、IDE、预览及 CDP/noVNC。模板构建探针不替代这些运行验证。
 
+### 同机双 Gateway
+
+单副本保留默认值。双副本在上述 `grasp-e2b.env` 增加以下两行，并为所有 Compose 命令加上 `--profile replicas`。
+
+```dotenv
+SBGW_REPLICA_ID=a
+SBGW_REPLICA_ORIGINS=a=https://gw-a.internal.example.com,b=https://gw-b.internal.example.com
+```
+
+第二个服务 `gateway-b` 固定使用 `b`。两个 HTTPS 源必须分别指向 127.0.0.1 的 8090、8190，证书由两副本信任。私有负载均衡器（例如 `127.0.0.1:8290`）将 Server 控制请求转到这两个端口，修改 `grasp.yaml` 中同一池的 `control_url: http://127.0.0.1:8290`。控制和转发必须保留鉴权头、Grasp 请求头及 HTTP/1.1 Upgrade，禁用自动重试。沙箱入口只将 `/bootstrap/` 转给 8091、8191，将 `/runner` 的 WSS 升级转给 8093、8193。两副本共用原有的 8092 包源、PostgreSQL、Redis 和状态密钥。可选的 `GRASP_REDIS_URL` 用于 Server 会话通知，与 Gateway 的 `SBGW_REDIS_URL` 分开配置。
+
+```bash
+pool=(docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml --profile replicas)
+"${pool[@]}" config --quiet
+"${pool[@]}" up -d --build
+"${pool[@]}" exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
+"${pool[@]}" exec -T gateway-b curl -q -fsS --noproxy '*' http://127.0.0.1:8190/readyz
+```
+
+在全新模板中保留 `/grasp-bootstrap.sh` 和 `/etc/grasp-image-level`，不预装 Runner 或密钥。启动脚本停止已有的系统 SSH 服务后重新创建 `/run/sshd`。不要将 22 端口映射给用户。Gateway 经 `sandboxURL` 私有代理访问 envd 的 49983 端口，校验容量和 Runner 身份。业务 SSH 由 Runner 开流。
+
 ## 状态与生命周期
+
+[双 Gateway 故障演练](recovery.md)提供本地替身和独立 Embed 临时机的命令，覆盖原生暂停丢回执后的自动确认、手动唤醒及 Connect 结果丢失。
 
 E2B 恢复记录和访问凭证保存在 Gateway 的 PostgreSQL 数据库中。创建独立的 32 字节密钥（例如运行 `openssl rand -base64 32`）并通过 `SBGW_STATE_KEY` 注入。用 `SBGW_REDIS_URL` 配置 Redis。请分别备份数据库和该密钥。缺少密钥会导致已有沙箱无法重新连接。
 
@@ -343,11 +366,11 @@ Grasp 的空闲回收与手动「停止环境」使用同一条保存流程，E2
 
 官方暂停的可恢复性和持久化时机由 provider 合同负责；Grasp 不额外承诺对象存储上传或底层进程退出凭证。上传故障、断电保护与物理 GC 应在部署层监控。自建增强版可以在标准接口内部维护这些保障，但不能成为通用客户端的必要条件。
 
-### 存量兼容和部署顺序
+### 全新安装的恢复边界
 
-已有原生暂停 guest 继续按原 ID 恢复；升级不会批量转换、暂停或删除它们。旧 provider 私有账本中的历史恢复点仍由该部署的回收机制管理，不伪装成 gateway 新建的官方独立快照。私有 journal 读取 v1，后续写入 v2；旧 gateway 不理解 v2，回退需保留全部 journal 并使用支持该版本的程序，不能删除新字段规避校验。
+从空库开始，使用本次构建的 Server、Gateway 和 Runner 包。PostgreSQL 保存池身份、加密的 E2B 恢复记录和每次写入的版本。各副本使用同一池密钥、提供方账号、控制面及私有代理地址。没有旧版文件日志、目录锁或就地迁移步骤。
 
-标准 E2B 用户无需私有迁移或定制 Dashboard。自建增强部署应先应用配套 API/migrator，让标准暂停和模板删除进入已有安全 GC，再更新 gateway 和 Grasp；该 API 升级不要求重启已具备存储维护能力的 orchestrator。官方 Dashboard 使用同一官方发布清单中的配套 API/节点版本，不能只升级页面镜像。更换 provider 节点仍须单独安排维护窗口，不得为了更新中断业务沙箱。
+原生暂停收到 204 后若 Gateway 退出，Server 的定时清理或显式唤醒会重新取得工作区写权，按原分配确认保存。状态查询不会替代释放确认。若 Connect 成功但凭据未落库，显式唤醒会在原实例上重新取得私有凭据。独立快照则按源实例、模板 ID、恢复操作号和新 Runner 绑定核对迟到结果。未确认时保留记录。
 
 新建 guest 仍默认 `autoPause=true`，provider 租约是 gateway 不可用时的兜底，不是 Grasp 的空闲计时。运行任务期间 gateway 持续续租，自建部署须另行配置足够的最长运行时长或滚动租约策略。provider 自行暂停的历史 guest 直接走原生恢复，不重复调用暂停制造新恢复点。恢复保留原有端口，现存 TCP 连接会断开后重建。
 

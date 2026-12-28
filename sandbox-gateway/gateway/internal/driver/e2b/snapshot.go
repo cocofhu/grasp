@@ -130,7 +130,9 @@ func (d *Driver) captureRecoveryPoint(ctx context.Context, r *record, allowCreat
 	if err != nil {
 		return err
 	}
-	if !ready && allowCreate {
+	// Once a build is visible, wait for that immutable ID. Another POST
+	// could start a second build or retarget the pending default tag.
+	if !ready && allowCreate && id == "" {
 		// A repeated name reuses the same template. Older official APIs do not
 		// support snapshot Idempotency-Key; discover successful builds first.
 		wasDispatched := point.Dispatched
