@@ -46,6 +46,9 @@ func (b *Bridge) SteerTurn(op Operation, steerID, text string, images []PromptIm
 }
 
 func (b *Bridge) steer(op Operation, steerID, text string, images []PromptImage) (status, message string) {
+	// An agent may wait for a long tool call before accepting the input.
+	// Keep the original arrival time on the event shared by live and replay.
+	createdAt := time.Now().UTC()
 	if !b.controls(op) {
 		return SteerNoTurn, ""
 	}
@@ -99,7 +102,10 @@ func (b *Bridge) steer(op Operation, steerID, text string, images []PromptImage)
 	if err != nil {
 		return SteerFailed, err.Error()
 	}
-	data := map[string]any{"type": "user_steer", "sessionId": sess.SessionID(), "opId": opID, "steerId": steerID, "text": text}
+	data := map[string]any{
+		"type": "user_steer", "sessionId": sess.SessionID(), "opId": opID,
+		"steerId": steerID, "text": text, "createdAt": createdAt,
+	}
 	addAttachmentPreview(data, images)
 	b.Broadcast(eventEnvelope(data, opID))
 	return SteerDelivered, ""

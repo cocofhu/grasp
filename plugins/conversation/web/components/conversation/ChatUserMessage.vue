@@ -12,7 +12,6 @@ import ReferenceChipHost from './ReferenceChipHost.vue'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { inlineReferences, referenceLabel } from '../../contracts/referenceTokens'
 import { renderChatMarkdown } from '@/plugins/api/shared/markdown'
-import { fmtTime } from '@/plugins/api/shared/format'
 import ChatUserTurn from './ChatUserTurn.vue'
 
 const props = withDefaults(defineProps<{
@@ -34,7 +33,6 @@ const prose = ref<HTMLElement | null>(null)
 const context = computed(() => contextSlashCommand(props.text))
 const skill = computed(() => readSkillCommand(props.text))
 const body = computed(() => skill.value?.task ?? props.text)
-const stamp = computed(() => props.createdAt && Number.isFinite(Date.parse(props.createdAt)) ? props.createdAt : '')
 
 const inline = computed(() =>
   props.references?.length ? inlineReferences(body.value, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline : [],
@@ -84,12 +82,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ChatUserTurn :copy-text="copyable ? text : undefined" :tokens="copiedTokens" :stamp="stamp">
+  <ChatUserTurn v-slot="{ timeTitle }" :copy-text="copyable ? text : undefined" :tokens="copiedTokens" :created-at="createdAt">
     <div
       class="chat-user-message break-words [overflow-wrap:anywhere]"
       :class="[bubbleClass, { 'chat-user-command': context }]"
       :data-testid="testId || undefined"
-      :title="stamp ? fmtTime(stamp) : undefined"
+      :title="timeTitle"
     >
       <div v-if="annotations?.length" class="flex flex-wrap gap-1.5" :class="{ 'mb-1.5': text }" data-testid="chat-message-annotations">
         <AnnotationChip v-for="(annotation, index) in annotations" :key="index" :ann="annotation" />

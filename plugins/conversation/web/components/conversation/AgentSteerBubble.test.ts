@@ -41,6 +41,22 @@ describe('AgentSteerBubble', () => {
     w.unmount()
   })
 
+  it('omits an invalid timestamp and keeps text copyable', () => {
+    const w = mountBubble({ text: 'one more thing', createdAt: 'invalid' })
+    expect(w.find('time').exists()).toBe(false)
+    expect(w.get('[data-testid="agent-steer-bubble"]').attributes('title')).toBeUndefined()
+    expect(w.getComponent(ChatCopyButton).props('text')).toBe('one more thing')
+    w.unmount()
+  })
+
+  it('can show the time on an image without offering to copy the thumbnail count', () => {
+    const createdAt = '2026-10-28T08:00:25Z'
+    const w = mountBubble({ text: '[附件] 图片 ×1', imageUrls: ['https://example.com/a.png'], createdAt })
+    expect(w.get('time').attributes('datetime')).toBe(createdAt)
+    expect(w.findComponent(ChatCopyButton).exists()).toBe(false)
+    w.unmount()
+  })
+
   it('shows an image-only steer as badged thumbnails without an empty bubble', () => {
     const w = mountBubble({
       text: '[附件] 图片 ×1',

@@ -59,13 +59,13 @@ async function bootstrap() {
           ...(kind === 'conversation'
             ? { parts: [
               { kind: 'thought', text: 'Private process detail' },
-              { kind: 'steer', text: 'Check **both** versions.' },
+              { kind: 'steer', text: 'Check **both** versions.', createdAt: '2026-10-28T08:01:03.123456789Z' },
               { kind: 'tool', title: 'Read', status: 'completed' },
               { kind: 'message', text: 'Final answer remains visible.' },
-              { kind: 'steer', text: 'Include the tests.' },
+              { kind: 'steer', text: 'Include the tests.', createdAt: '2026-10-28T08:02:20Z' },
             ] }
             : { thought: 'Private process detail', tools: [{ title: 'Read', status: 'completed' }], text: 'Final answer remains visible.' }),
-          streaming: !!active.value[kind], completed: !active.value[kind], startedAt: metadata.startedAt, endedAt: metadata.endedAt,
+          streaming: !!active.value[kind], completed: !active.value[kind], startedAt: metadata.startedAt, endedAt: '2026-10-28T08:02:25Z',
         }),
       ])),
     ])

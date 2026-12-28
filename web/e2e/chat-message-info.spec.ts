@@ -47,7 +47,7 @@ test('Conversation and handoff use the same timestamp and reply information cont
   }
 })
 
-test('each steer copies its own Markdown during streaming and after folding', async ({ page, context }) => {
+test('each steer shows its own time and copies its own Markdown during streaming and after folding', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/chat-message-info.html?theme=light')
   const row = page.getByTestId('fold-conversation')
@@ -59,6 +59,9 @@ test('each steer copies its own Markdown during streaming and after folding', as
   await expect(actions).toHaveCSS('opacity', '0')
   await first.getByTestId('agent-steer-bubble').hover()
   await expect(actions).toHaveCSS('opacity', '1')
+  await expect(actions.locator('time')).toHaveText('16:01')
+  await expect(actions.locator('time')).toHaveAttribute('datetime', '2026-10-28T08:01:03.123456789Z')
+  await expect(first.getByTestId('agent-steer-bubble')).toHaveAttribute('title', '2026-10-28 16:01')
   await expect(steers.last().getByTestId('chat-user-actions')).toHaveCSS('opacity', '0')
   const copy = first.getByTestId('chat-message-copy')
   await expect(copy).toHaveAccessibleName('Copy message')
@@ -71,6 +74,9 @@ test('each steer copies its own Markdown during streaming and after folding', as
   await page.keyboard.press('Tab')
   await expect(copy).toBeFocused()
   await expect(actions).toHaveCSS('opacity', '1')
+  await expect(actions.locator('time')).toHaveText('16:01')
+  await expect(steers.last().locator('time')).toHaveText('16:02')
+  await expect(steers.last().locator('time')).toHaveAttribute('title', '2026-10-28 16:02')
   const late = steers.last().getByTestId('chat-message-copy')
   await late.click()
   await expect(late).toHaveAttribute('data-copy-state', 'copied')
@@ -88,6 +94,7 @@ test.describe('touch steer controls', () => {
     await page.goto('/chat-message-info.html')
     const steer = page.getByTestId('fold-conversation').getByTestId('agent-timeline-steer').first()
     await expect(steer.getByTestId('chat-user-actions')).toHaveCSS('opacity', '1')
+    await expect(steer.locator('time')).toHaveText('16:01')
     const copy = steer.getByTestId('chat-message-copy')
     await copy.tap()
     await expect(copy).toHaveAttribute('data-copy-state', 'copied')

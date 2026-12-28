@@ -72,9 +72,13 @@ func TestUserSteerIsATimelineStep(t *testing.T) {
 func TestLiveTurnRecordsUserSteer(t *testing.T) {
 	c := &ACPClient{}
 	res := &ChatResult{}
-	c.dispatchEventData(json.RawMessage(`{"op":"event","opId":"g-1","data":{"type":"user_steer","text":"live steer"}}`), res)
-	if s := steerTexts(timelineParts(t, res.AcpEvents())); !reflect.DeepEqual(s, []string{"live steer"}) {
-		t.Fatalf("steers = %v", s)
+	raw := json.RawMessage(`{"op":"event","opId":"g-1","data":{"type":"user_steer","text":"live steer","createdAt":"2026-10-28T08:01:09.123456789Z"}}`)
+	c.dispatchEventData(raw, res)
+	want := []messageapi.AcpPart{{Kind: messageapi.AcpPartSteer, Text: "live steer", CreatedAt: "2026-10-28T08:01:09.123456789Z"}}
+	for _, events := range [][]messageapi.AcpEvent{res.AcpEvents(), AggregateFrames([]json.RawMessage{raw})} {
+		if got := timelineParts(t, events); !reflect.DeepEqual(got, want) {
+			t.Fatalf("steers = %+v, want %+v", got, want)
+		}
 	}
 }
 

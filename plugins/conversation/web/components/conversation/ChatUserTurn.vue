@@ -5,17 +5,20 @@ import { i18n } from '@/plugins/api/shared/i18n'
 import type { ReferenceToken } from '../../contracts/referenceTokens'
 import ChatCopyButton from '../chat/ChatCopyButton.vue'
 
-const props = defineProps<{ copyText?: string; tokens?: ReferenceToken[]; stamp?: string }>()
-const clockTime = computed(() => props.stamp ? new Date(props.stamp).toLocaleTimeString(i18n.global.locale.value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '')
+const props = defineProps<{ copyText?: string; tokens?: ReferenceToken[]; createdAt?: string }>()
+const stamp = computed(() => props.createdAt && Number.isFinite(Date.parse(props.createdAt)) ? props.createdAt : '')
+const timeTitle = computed(() => stamp.value ? fmtTime(stamp.value) : undefined)
+const clockTime = computed(() => stamp.value ? new Date(stamp.value).toLocaleTimeString(i18n.global.locale.value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '')
+const textToCopy = computed(() => props.copyText?.trim() ? props.copyText : undefined)
 const copyLabel = computed(() => i18n.global.t('pages.chatMessageInfo.copyMessage', 'Copy message'))
 </script>
 
 <template>
   <div class="chat-user-turn">
-    <slot />
-    <div v-if="copyText?.trim()" class="chat-user-actions" data-testid="chat-user-actions">
-      <time v-if="stamp" :datetime="stamp" :title="fmtTime(stamp)" class="tabular-nums">{{ clockTime }}</time>
-      <ChatCopyButton :text="copyText" :tokens="tokens" :label="copyLabel" tip-align="end" />
+    <slot :timeTitle="timeTitle" />
+    <div v-if="stamp || textToCopy" class="chat-user-actions" data-testid="chat-user-actions">
+      <time v-if="stamp" :datetime="stamp" :title="timeTitle" class="tabular-nums">{{ clockTime }}</time>
+      <ChatCopyButton v-if="textToCopy" :text="textToCopy" :tokens="tokens" :label="copyLabel" tip-align="end" />
     </div>
   </div>
 </template>

@@ -43,6 +43,8 @@ type AcpLiveness struct {
 type AcpPart struct {
 	Kind AcpPartKind `json:"kind"` // thought|message|tool|steer
 	Text string      `json:"text,omitempty"`
+	// CreatedAt is the RFC3339 arrival time of a steer, when recorded.
+	CreatedAt string `json:"createdAt,omitempty"`
 	// ImageURLs carries image attachments on steer steps. Other parts leave it empty.
 	ImageURLs []string `json:"imageURLs,omitempty"`
 	// Tool steps only. Summary is the redacted one-line argument (command,

@@ -10,6 +10,7 @@ import ChatUserTurn from './ChatUserTurn.vue'
 const props = withDefaults(
   defineProps<{
     text: string
+    createdAt?: string
     imageUrls?: string[]
     label: string
   }>(),
@@ -64,7 +65,7 @@ function openPreview(image: { url: string; name: string }) {
 </script>
 
 <template>
-  <ChatUserTurn class="agent-steer-group" data-testid="agent-timeline-steer" :copy-text="bodyText">
+  <ChatUserTurn v-slot="{ timeTitle }" class="agent-steer-group" data-testid="agent-timeline-steer" :copy-text="bodyText" :created-at="createdAt">
     <div v-if="images.length" class="agent-steer-attachments" data-testid="agent-steer-attachments">
       <div
         v-for="(image, index) in images"
@@ -86,7 +87,7 @@ function openPreview(image: { url: string; name: string }) {
         />
       </div>
     </div>
-    <div v-if="hasBody" class="agent-steer" data-testid="agent-steer-bubble">
+    <div v-if="hasBody" class="agent-steer" data-testid="agent-steer-bubble" :title="timeTitle">
       <span class="agent-steer-badge agent-steer-text-badge" data-testid="agent-steer-text-badge">{{ label }}</span>
       <div class="agent-steer-body chat-prose md" :class="{ 'agent-steer-body-block': hasBlockMarkdown }">
         <span class="agent-steer-markdown" v-html="html" />
