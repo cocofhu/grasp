@@ -1,5 +1,5 @@
 {
-  "list_artifacts": "List local artifacts at their current revisions and read-only versions shared or explicitly referenced here.",
+  "list_artifacts": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
   "read_artifact": "Provide name for a local artifact, or both artifact_id and revision to read an accessible version, including a shared file.",
   "read_artifact_name": "Product file name",
   "send_artifact": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",

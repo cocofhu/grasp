@@ -1,5 +1,5 @@
 {
-  "list_artifacts": "列出本会话最新产物和其他会话分享或显式引用的只读版本。",
+  "list_artifacts": "列出本会话的最新产物和其他会话直接分享的只读版本。仅在消息中引用的文件不会加入此列表。",
   "read_artifact": "按名称读取本会话产物，或用 artifact_id 和 revision 读取有权查看的指定版本。",
   "read_artifact_name": "产物文件名",
   "send_artifact": "将当前会话中有权读取的产物发送给用户。消息固定引用该版本，重复调用会去重。",

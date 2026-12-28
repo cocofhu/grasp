@@ -271,7 +271,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "列出本会话最新产物和其他会话分享或显式引用的只读版本。",
+      "description": "列出本会话的最新产物和其他会话直接分享的只读版本。仅在消息中引用的文件不会加入此列表。",
       "inputSchema": {
         "properties": {},
         "type": "object"

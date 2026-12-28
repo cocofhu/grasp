@@ -271,7 +271,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "List local artifacts at their current revisions and read-only versions shared or explicitly referenced here.",
+      "description": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
       "inputSchema": {
         "properties": {},
         "type": "object"
