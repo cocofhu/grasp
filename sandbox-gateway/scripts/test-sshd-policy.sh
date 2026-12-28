@@ -19,6 +19,25 @@ trap cleanup EXIT
 sed -n '/^configure_sshd_password_policy() {/,/^}/p' "$startup" >"$work/policy.sh"
 # shellcheck disable=SC1091
 source "$work/policy.sh"
+# Model a template whose system ssh.service owns /run/sshd. Only the
+# temporary directory and stub service below may be touched by this test.
+(
+  service() {
+    case "$*" in
+      "ssh status") return 0 ;;
+      "ssh stop") rmdir "$work/sshd"; touch "$work/stopped" ;;
+      *) return 1 ;;
+    esac
+  }
+  mkdir "$work/sshd"
+  umask 077
+  sed -n '/^if service ssh status /,/^ssh-keygen -A$/ { /^ssh-keygen -A$/d; s|/run/sshd|"$work/sshd"|g; p; }' "$startup" >"$work/prepare.sh"
+  # shellcheck disable=SC1091
+  source "$work/prepare.sh"
+  test -f "$work/stopped"
+  test "$(stat -c %a "$work/sshd")" = 755
+)
+echo 'OK: Runner sshd directory recreated after system SSH stopped'
 mkdir "$work/includes"
 printf 'PermitEmptyPasswords yes\nPermitRootLogin yes\nPasswordAuthentication yes\n' >"$work/includes/00-e2b.conf"
 cat >"$work/sshd_config" <<EOF

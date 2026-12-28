@@ -128,6 +128,8 @@ All notable public-release changes are documented here.
 
 - Kubernetes 和 E2B 支持多个 Gateway 副本共享资源管理状态。Docker 每个数据库只运行一个 Gateway。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。当前会话传输需要单副本 Gateway。
 
+- E2B 全新安装可用 Compose 的 `replicas` 配置启动两个 Gateway。原生恢复丢失回执后，再次唤醒会核对原实例并取回私有连接凭据。模板的系统 SSH 服务停止后，Runner 会重新准备 SSH 所需目录。
+
 - Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Gateway 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
 
 - 取消任务后立即关闭会话时，如果执行者刚好清空了队列，关闭操作现在可以正常完成。后来提交的任务会保留。
