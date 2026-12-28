@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,26 +51,24 @@ type artifactProbe struct {
 
 // Hold one successful metadata response after platform authorization.
 // The Runner must not trust that response alone when returning a cached path.
-func (p *artifactProbe) intercept(next http.Handler) http.Handler {
+func (probe *artifactProbe) intercept(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") == "application/octet-stream" {
-			p.streams.Add(1)
+			probe.streams.Add(1)
 		}
-		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/mcp/sessions/") || !p.hold.CompareAndSwap(true, false) {
+		if r.Method != http.MethodPost || !strings.HasPrefix(r.URL.Path, "/mcp/sessions/") || !probe.hold.CompareAndSwap(true, false) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		rec := httptest.NewRecorder()
 		next.ServeHTTP(rec, r)
-		p.accepted <- rec.Body.String()
+		probe.accepted <- rec.Body.String()
 		select {
 		case <-r.Context().Done():
 			return
-		case <-p.resume:
+		case <-probe.resume:
 		}
-		for k, v := range rec.Header() {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	})
