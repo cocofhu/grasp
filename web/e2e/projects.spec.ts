@@ -755,7 +755,7 @@ test('shared chats open from a card beside their main chat and keep independent 
   }
   const other = { ...main, id: 'web', title: '收银台界面', workspaceKind: 'isolated', spaceId: copy.id }
   const review = { ...main, id: 'review', avatar: { shape: 'bloom', color: 'green' }, title: '代码审查', agentName: 'Claude', backend: 'claude_code', currentConfigurationId: 'claude', currentModelId: 'sonnet', sourceSessionId: main.id }
-  const qa = { ...main, id: 'qa', title: '回归测试', createdAt: '2026-01-01T10:00:00Z' }
+  const qa = { ...main, id: 'qa', avatar: { shape: 'spark', color: 'blue' }, title: '回归测试', createdAt: '2026-01-01T10:00:00Z' }
   const rows = [review, qa, main, other]
   const posts: Array<Record<string, unknown>> = []
   const destinations: string[] = []
@@ -824,6 +824,7 @@ test('shared chats open from a card beside their main chat and keep independent 
   await expect(card).not.toContainText(other.title)
   await expect(card).not.toContainText(/Claude|Codex/)
   await expect(card.getByTestId('side-chat-row-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
+  await expect(card.getByTestId('side-chat-row-qa').locator('[data-avatar="spark-blue"]')).toBeVisible()
   expect(await mainInput.boundingBox()).toEqual(before)
   await page.keyboard.press('Escape')
   await expect(card).toHaveCount(0)
@@ -832,7 +833,7 @@ test('shared chats open from a card beside their main chat and keep independent 
   await expect(card).toHaveCount(0)
   await expect(sideInput).toBeEditable()
   await expect(panel.getByText('History of review')).toBeVisible()
-  await expect(panel.getByTestId('side-chat-tab-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
+  await expect(page.getByTestId('side-chat-tab-review').locator('[data-avatar="bloom-green"]')).toBeVisible()
   await expect(page.locator('.conversation-toolbar')).toHaveCount(1)
   await expect(panel.getByTestId('conversation-artifact-panel')).toHaveCount(0)
   await sideInput.fill('补一个并发回调的测试')
@@ -844,21 +845,24 @@ test('shared chats open from a card beside their main chat and keep independent 
     await sash.press('ArrowLeft')
     await expect.poll(async () => Number(await sash.getAttribute('aria-valuenow'))).toBeGreaterThan(width)
     await mainInput.fill('检查退款流程')
+    const preferred = await sash.getAttribute('aria-valuenow')
     await page.getByTestId('side-chat-expand').click()
     await expect(mainInput).not.toBeInViewport()
     await page.getByTestId('side-chat-expand').click()
+    await expect(sash).toHaveAttribute('aria-valuenow', preferred!)
   }
-  await page.getByTestId('side-chat-back').click()
+  await page.getByTestId(small ? 'side-chat-back' : 'conversation-panel-toggle').click()
   await expect(panel).toHaveCount(0)
   await expect(mainInput).toHaveValue(small ? '继续检查退款流程' : '检查退款流程')
   await trigger.click()
   await page.getByTestId('side-chat-row-qa').click()
+  await expect(page.getByTestId('side-chat-tab-qa').locator('[data-avatar="spark-blue"]')).toBeVisible()
   await expect(sideInput).toHaveValue('')
   await page.getByTestId('side-chat-tab-review').click()
   await expect(sideInput).toHaveValue('补一个并发回调的测试')
   await page.getByTestId('side-chat-close-review').click()
-  await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-pressed', 'true')
-  await page.getByTestId('side-chat-back').click()
+  await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId(small ? 'side-chat-back' : 'conversation-panel-toggle').click()
   await trigger.click()
   await page.getByTestId('side-chat-new').click()
   await page.getByTestId('side-chat-input').fill('补充测试')
@@ -882,16 +886,39 @@ test('shared chats open from a card beside their main chat and keep independent 
   }
   expect([...resourceReads]).toEqual([main.id])
   if (!small) {
-    await page.getByTestId('conversation-resource-toggle').click()
+    const toggle = page.getByTestId('conversation-panel-toggle')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.click()
     await expect(panel).toHaveCount(0)
-    const shared = page.getByTestId('conversation-artifact-panel')
-    await expect(shared).toHaveAttribute('data-drawer-mode', 'resources')
-    await page.getByTestId('conversation-panel-toggle').click()
-    await expect(shared).toHaveAttribute('data-drawer-mode', 'artifacts')
+    await toggle.click()
+    await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-selected', 'true')
+    await page.getByTestId('react-artifact-tab-new').click()
+    await expect(page.getByTestId('conversation-artifact-panel')).toHaveAttribute('data-drawer-mode', 'artifacts')
+    await expect(panel).toHaveCount(0)
+    await expect(page.getByTestId('react-artifact-card-side')).toHaveCount(0)
+    await trigger.click()
+    await page.getByTestId('side-chat-search').fill('代码')
+    await expect(page.getByTestId('side-chat-row-qa')).toHaveCount(0)
+    await page.getByTestId('side-chat-row-review').click()
+    await expect(sideInput).toHaveValue('补一个并发回调的测试')
+    await expect(page.getByTestId('side-chat-tab-qa')).toHaveCount(1)
+    await page.getByTestId('sidebar-tabs-trigger').click()
+    const qaTab = page.getByTestId('sidebar-tabs-panel').getByRole('button', { name: qa.title })
+    await expect(qaTab.locator('[data-avatar="spark-blue"]')).toBeVisible()
+    await qaTab.click()
+    await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-selected', 'true')
+    // This fixture uses memory history. A cold load needs the selected route
+    // in "view", just as browser history would supply it in the real app.
+    await page.goto('/installation-config.html?view=' + encodeURIComponent('/conversations/main?side=qa'))
+    await page.reload()
+    await expect(page.getByTestId('side-chat-tab-qa')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('side-chat-tab-review')).toHaveCount(1)
+    await page.getByTestId('side-chat-tab-qa').press('ArrowRight')
+    await expect(page.getByTestId('side-chat-tab-new')).toHaveAttribute('aria-selected', 'true')
   }
   await page.goto('/installation-config.html?view=/conversations/review')
   await expect(panel.getByText('History of review')).toBeVisible()
-  await page.getByTestId('side-chat-back').click()
+  await page.getByTestId(small ? 'side-chat-back' : 'conversation-panel-toggle').click()
   await expect(page.getByText('History of main')).toBeVisible()
 })
 

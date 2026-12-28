@@ -86,6 +86,22 @@ describe('ArtifactPreview loading/pending (专项三 g6)', () => {
     wrapper.unmount()
   })
 
+  it('shows a single, labeled download action instead of empty preview controls for archives', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null)))
+    const wrapper = mountPreview({ ...textArtifact, name: 'files.zip', kind: 'file', revision: 8 })
+    try {
+      await wrapper.setProps({ hideFileRow: true, hideDelete: true, readSession: 'run-1' })
+      await flushPromises()
+      expect(wrapper.find('[data-testid="artifact-preview-toolbar"]').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid="artifact-file-download"]')).toHaveLength(1)
+      expect(wrapper.get('[data-testid="artifact-file-download"]').text()).toBe('下载原文件')
+      expect(wrapper.get('[data-testid="artifact-download-only"]').text()).toContain('files.zip')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('aborts a pending media request when its preview unmounts', async () => {
     const fetcher = vi.fn<typeof fetch>(() => new Promise(() => {}))
     vi.stubGlobal('fetch', fetcher)

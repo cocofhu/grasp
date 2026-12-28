@@ -77,7 +77,11 @@ async function show() {
   query.value = ''
   await nextTick()
   place()
-  if (coarsePointer() && (search.value || props.contentRole !== 'group')) return
+  if (coarsePointer()) {
+    // Keep Escape and arrow keys in an action menu without raising the keyboard.
+    if (props.contentRole === 'group') focusOpt(0)
+    return
+  }
   if (search.value) search.value.focus()
   else focusOpt(0)
 }

@@ -236,7 +236,13 @@ describe('ReactArtifactStage', () => {
     page.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
       .mockResolvedValueOnce({ items: [rows[2]!, { ...rows[2]!, revision: 3 }], nextCursor: '' })
     await wrapper.get('[data-testid="artifact-grid-search"]').setValue('2.txt')
-    await wrapper.get('[data-testid="artifact-grid-source"]').setValue('shared')
+    await wrapper.get('[data-testid="artifact-grid-source-trigger"]').trigger('click')
+    const shared = document.querySelector<HTMLButtonElement>('[data-testid="artifact-source-shared"]')!
+    expect(shared.getAttribute('aria-selected')).toBe('false')
+    shared.click()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="artifact-grid-source-panel"]')).toBeNull()
+    expect(wrapper.get('[data-testid="artifact-grid-source-trigger"]').text()).toContain('分享')
     expect(page.mock.calls[2]![2].aborted).toBe(true)
     expect(Object.fromEntries(page.mock.calls[3]![1])).toEqual({ limit: '24', q: '2.txt', source: 'shared' })
     finish({ items: rows, nextCursor: 'obsolete' })
@@ -587,6 +593,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('false')
     expect(wrapper.get('[data-testid="react-artifact-tab-unread-page.html"]').attributes('data-unread')).toBe('new')
+    expect(wrapper.get('[data-testid="react-artifact-tab-unread-page.html"]').text()).toBe('新')
     wrapper.unmount()
   })
 
@@ -1449,7 +1456,7 @@ describe('ReactArtifactStage', () => {
 })
 
 describe('ReactArtifactStage split drawer', () => {
-  function mountSplit(mode: 'resources' | 'artifacts', extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[] } = {}) {
+  function mountSplit(mode: 'resources' | 'artifacts' | null, extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[] } = {}) {
     const entry = ensureConversationDrawer('run-split')
     entry!.split = true
     entry!.mode = mode
@@ -1465,6 +1472,7 @@ describe('ReactArtifactStage split drawer', () => {
     })
   }
   beforeEach(() => {
+    localStorage.removeItem('grasp.conversation.shortcuts')
     resetStageOpenStateForTests(':run-')
     resetConversationDrawers()
   })
@@ -1473,11 +1481,70 @@ describe('ReactArtifactStage split drawer', () => {
     resetStageOpenStateForTests(':run-')
   })
 
+  it('restores both artifact views after remounting the drawer', async () => {
+    const file = '[data-testid="react-artifact-card-notes.md"]'
+    const first = mountSplit('artifacts')
+    expect(first.get(file).classes()).toContain('file-row')
+    await first.get('[data-testid="sidebar-view-cards"]').trigger('click')
+    first.unmount()
+    const cards = mountSplit('artifacts')
+    await flushPromises()
+    expect(cards.get('[data-testid="sidebar-view-cards"]').attributes('aria-pressed')).toBe('true')
+    expect(cards.get(file).classes()).toContain('artifact-file-card')
+    await cards.get('[data-testid="sidebar-view-list"]').trigger('click')
+    cards.unmount()
+    const list = mountSplit('artifacts')
+    await flushPromises()
+    expect(list.get('[data-testid="sidebar-view-list"]').attributes('aria-pressed')).toBe('true')
+    expect(list.get(file).classes()).toContain('file-row')
+    list.unmount()
+  })
+
+  it('filters tools and files, pins the list locally and keeps keyboard shortcut settings', async () => {
+    const wrapper = mountSplit('artifacts')
+    const field = wrapper.get('[data-testid="artifact-grid-search"]')
+    await field.setValue('notes')
+    expect(cardTestIds(wrapper)).toEqual(['react-artifact-card-notes.md'])
+    await field.setValue('log')
+    expect(cardTestIds(wrapper)).toEqual(['react-artifact-card-log'])
+    await field.setValue('')
+    await wrapper.get('[data-testid="react-artifact-card-upstream.json"] .file-pin').trigger('click')
+    expect(cardTestIds(wrapper).slice(-2)).toEqual(['react-artifact-card-upstream.json', 'react-artifact-card-notes.md'])
+    await wrapper.get('[data-testid="sidebar-manage-trigger"]').trigger('click')
+    const customize = document.querySelector<HTMLButtonElement>('[data-testid="sidebar-customize"]')!
+    customize.click()
+    await flushPromises()
+    await wrapper.get('[data-testid="react-artifact-card-terminal"]').trigger('keydown', { key: 'ArrowLeft' })
+    await wrapper.get('[data-testid="react-artifact-card-ide"]').trigger('click')
+    await wrapper.get('[data-testid="sidebar-done"]').trigger('click')
+    wrapper.unmount()
+    const restored = mountSplit('artifacts')
+    expect(cardTestIds(restored)[0]).toBe('react-artifact-card-terminal')
+    expect(cardTestIds(restored)).not.toContain('react-artifact-card-ide')
+    expect(cardTestIds(restored).at(-2)).toBe('react-artifact-card-upstream.json')
+    await restored.get('[data-testid="artifact-grid-search"]').setValue('IDE')
+    expect(cardTestIds(restored)).toEqual(['react-artifact-card-ide'])
+    restored.unmount()
+  })
+
+  it.runIf(hasDesktop)('opens HTTP URLs in the sandbox without submitting them as artifact searches', async () => {
+    const page = vi.mocked(api.sessionArtifactPage).mockClear()
+    const wrapper = mountSplit('artifacts', { artifacts: [art({ id: 'own', name: 'report.md', local: true })] })
+    await wrapper.setProps({ sandbox: { id: 42 } })
+    const field = wrapper.get('[data-testid="artifact-grid-search"]')
+    await field.setValue('https://example.com/test?q=demo')
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(page).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('defers card previews and version lists until the artifact drawer opens', async () => {
     const entry = ensureConversationDrawer('run-split')!
     vi.mocked(api.artifactContent).mockClear()
     vi.mocked(api.artifactVersions).mockClear()
-    const wrapper = mountSplit('resources', {
+    const wrapper = mountSplit(null, {
       artifacts: [art({ id: 'demo', name: 'demo.html', kind: 'html', sessionId: 'run-split' })],
     })
     try {
@@ -1485,6 +1552,9 @@ describe('ReactArtifactStage split drawer', () => {
       expect(api.artifactContent).not.toHaveBeenCalled()
       expect(api.artifactVersions).not.toHaveBeenCalled()
       entry.mode = 'artifacts'
+      await flushPromises()
+      expect(api.artifactContent).not.toHaveBeenCalled()
+      await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
       await flushPromises()
       expect(api.artifactContent).toHaveBeenCalledTimes(1)
       expect(api.artifactVersions).toHaveBeenCalledTimes(1)
@@ -1515,6 +1585,7 @@ describe('ReactArtifactStage split drawer', () => {
     }, async () => {
       const wrapper = mountSplit('artifacts', { artifacts: cards(1) })
       try {
+        await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
         await flushPromises()
         expect(wrapper.text()).toContain('version-A1')
         expect(wrapper.text()).toContain('version-B1')
@@ -1534,7 +1605,26 @@ describe('ReactArtifactStage split drawer', () => {
     })
   })
 
-  it('opens a registered Conversation app and surfaces its explicit artifact pin in the artifact drawer', async () => {
+  it('keeps a dismissed pin closed through a cold snapshot and accepts a different revision', async () => {
+    const sessionId = 'run-split'
+    const a = art({ sessionId, id: 'a', name: 'demo.html', kind: 'html', revision: 1 })
+    const previewArtifact = { artifactId: a.id, revision: 1 }
+    const tab = '[data-testid="react-artifact-tab-demo.html"]'
+    const first = mountSplit('artifacts', { artifacts: [a] })
+    await first.setProps({ registeredPreview: null, previewArtifact })
+    await first.get('[data-testid="react-artifact-tab-close-demo.html"]').trigger('click')
+    expect(first.find(tab).exists()).toBe(false)
+    first.unmount()
+    const next = mountSplit('artifacts', { artifacts: [] })
+    await next.setProps({ registeredPreview: null, resourcesReady: false })
+    await next.setProps({ artifacts: [a], previewArtifact, resourcesReady: true })
+    expect(next.find(tab).exists()).toBe(false)
+    await next.setProps({ artifacts: [{ ...a, revision: 2 }], previewArtifact: { ...previewArtifact, revision: 2 } })
+    expect(next.get(tab).attributes('aria-selected')).toBe('true')
+    next.unmount()
+  })
+
+  it('keeps a running app focused and offers a new pin in a neighboring tab', async () => {
     const sessionId = 'conversation-preview'
     const entry = ensureConversationDrawer(sessionId)!
     entry.split = true
@@ -1558,7 +1648,11 @@ describe('ReactArtifactStage split drawer', () => {
       entry.mode = 'artifacts'
       await flushPromises()
       await wrapper.setProps({ previewArtifact: { artifactId: 'demo' } })
-      expect(wrapper.get('[data-testid="react-artifact-tab-demo.html"]').attributes('aria-selected')).toBe('true')
+      const pinned = wrapper.get('[data-testid="react-artifact-tab-demo.html"]')
+      expect(pinned.attributes('aria-selected')).toBe('false')
+      expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').attributes('aria-selected')).toBe('true')
+      await pinned.trigger('click')
+      expect(pinned.attributes('aria-selected')).toBe('true')
     } finally {
       wrapper.unmount()
       resetStageOpenStateForTests(sessionId)
@@ -1583,7 +1677,7 @@ describe('ReactArtifactStage split drawer', () => {
     wrapper.unmount()
   })
 
-  it('keeps resource cards on their own home and remembers each mode’s preview', async () => {
+  it('keeps tools and artifacts on one home and switches across their tabs', async () => {
     const entry = ensureConversationDrawer('run-split')
     entry!.split = true
     entry!.mode = 'resources'
@@ -1597,9 +1691,9 @@ describe('ReactArtifactStage split drawer', () => {
     })
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="react-artifact-tab-novnc"]').exists()).toBe(false)
-    expect(cardTestIds(wrapper)).toEqual(appCardIds)
+    expect(cardTestIds(wrapper)).toEqual([...appCardIds, 'react-artifact-card-notes.md'])
     await wrapper.get('[data-testid="react-artifact-card-ide"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-ide"]').text()).toContain('IDE')
@@ -1628,8 +1722,7 @@ describe('ReactArtifactStage split drawer', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-ide"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(false)
     expect((wrapper.get('[data-testid="react-artifact-preview-ide"]').element as HTMLElement).style.display).not.toBe('none')
-    entry!.mode = 'artifacts'
-    await flushPromises()
+    await wrapper.get('[data-testid="react-artifact-tab-new"]').trigger('click')
     expect((wrapper.get('[data-testid="react-artifact-preview-ide"]').element as HTMLElement).style.display).toBe('none')
     await wrapper.get('[data-testid="react-artifact-card-notes.md"]').trigger('click')
     await flushPromises()
@@ -1639,11 +1732,12 @@ describe('ReactArtifactStage split drawer', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-notes.md"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-card-notes.md"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="react-artifact-tab-ide"]').attributes('aria-selected')).toBe('true')
+    await wrapper.get('[data-testid="react-artifact-tab-new"]').trigger('click')
     await wrapper.get('[data-testid="react-artifact-card-notes.md"]').trigger('click')
-    entry!.mode = 'resources'
-    await flushPromises()
+    await wrapper.get('[data-testid="react-artifact-tab-ide"]').trigger('click')
     expect((wrapper.get('[data-testid="react-artifact-preview-ide"]').element as HTMLElement).style.display).not.toBe('none')
-    entry!.mode = 'artifacts'
+    await wrapper.get('[data-testid="react-artifact-tab-notes.md"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-notes.md"]').attributes('aria-selected')).toBe('true')
     entry!.resetEpoch += 1

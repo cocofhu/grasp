@@ -8,8 +8,8 @@ import type { ArtifactAttachment } from '@/plugins/api/shared/types'
 import ArtifactFilePreview from './ArtifactFilePreview.vue'
 
 const file: ArtifactAttachment = { artifactId: 'file-id', revision: 2, name: 'report.pdf', kind: 'pdf', sizeBytes: 100 }
-function preview(over: Partial<ArtifactAttachment> = {}) {
-  return mount(ArtifactFilePreview, { props: { file: { ...file, ...over } }, global: {
+function preview(over: Partial<ArtifactAttachment> = {}, readSession?: string) {
+  return mount(ArtifactFilePreview, { props: { file: { ...file, ...over }, readSession }, global: {
     plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })],
     stubs: { HtmlPreview: { props: ['html'], template: '<div data-testid="html">{{ html }}</div>' } },
   } })
@@ -66,8 +66,28 @@ describe('versioned file previews', () => {
     const wrapper = preview({ name: 'archive.zip', kind: undefined, sizeBytes: undefined })
     await flushPromises()
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).toContain('此格式暂不支持预览，请下载原文件查看。')
+    const prompt = wrapper.get('[data-testid="artifact-download-only"]')
+    expect(prompt.text()).toContain('暂不支持在线预览')
+    expect(prompt.text()).toContain('archive.zip')
+    expect(prompt.text()).not.toContain('0 B')
+    expect(prompt.get('a').attributes('download')).toBe('archive.zip')
+    expect(wrapper.findAll('a')).toHaveLength(1)
     expect(wrapper.get('a').attributes('href')).toContain('/file-id/download?revision=2')
+    wrapper.unmount()
+  })
+
+  it('downloads the exact chat revision shown in the prompt', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { headers: { 'Content-Length': '2048' } }))
+    vi.stubGlobal('fetch', fetcher)
+    const wrapper = preview({ name: 'report.zip', kind: 'file', sizeBytes: undefined }, 'project')
+    await flushPromises()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/conversations/project/artifacts/file-id/versions/2/download'), expect.objectContaining({ method: 'HEAD' }))
+    const prompt = wrapper.get('[data-testid="artifact-download-only"]')
+    expect(prompt.text()).toContain('2.0 KB')
+    expect(prompt.text()).toContain('v2')
+    expect(prompt.get('a').attributes('href')).toContain('/conversations/project/artifacts/file-id/versions/2/download')
+    expect(prompt.get('a').attributes('download')).toBe('report.zip')
     wrapper.unmount()
   })
 

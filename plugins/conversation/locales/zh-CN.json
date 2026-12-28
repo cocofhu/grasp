@@ -439,6 +439,12 @@
       "attachmentMessage": "图片或附件消息"
     },
     "conversationWorkspace": {
+      "sidebar": "侧栏",
+      "openSidebar": "打开侧栏",
+      "closeSidebar": "隐藏侧栏",
+      "tabs": "所有标签页",
+      "newTab": "新标签页",
+      "expand": "放大侧栏",
       "conversation": "对话",
       "resources": "资源",
       "resourceTip": "资源",
@@ -493,6 +499,11 @@
     },
     "conversation": {
       "sideChat": {
+        "search": "搜索当前主会话下的侧聊",
+        "noResults": "没有匹配的侧聊",
+        "draft": "草稿",
+        "current": "当前",
+        "opened": "已打开",
         "title": "侧边聊天",
         "draftTitle": "新建聊天",
         "draftHint": "与主聊天共享工作区，聊天记录相互独立。",

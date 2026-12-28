@@ -439,6 +439,12 @@
       "attachmentMessage": "Image or attachment message"
     },
     "conversationWorkspace": {
+      "sidebar": "Sidebar",
+      "openSidebar": "Open sidebar",
+      "closeSidebar": "Hide sidebar",
+      "tabs": "All tabs",
+      "newTab": "New tab",
+      "expand": "Expand sidebar",
       "conversation": "Conversation",
       "resources": "Resources",
       "resourceTip": "Resource",
@@ -493,6 +499,11 @@
     },
     "conversation": {
       "sideChat": {
+        "search": "Search side chats",
+        "noResults": "No matching side chats",
+        "draft": "Draft",
+        "current": "Current",
+        "opened": "Open",
         "title": "Side chats",
         "draftTitle": "New chat",
         "draftHint": "This chat shares the main workspace and has its own message history.",
