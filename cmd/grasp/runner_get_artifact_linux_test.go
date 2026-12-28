@@ -93,7 +93,7 @@ func (probe *artifactProbe) checkRetrievedFiles(t *testing.T, root string, core 
 		if err := core.Storage.DB.Where("id = ?", id).Take(&row).Error; err != nil || !filepath.IsLocal(row.WorkDir) {
 			t.Fatal("missing workspace", err)
 		}
-		if err := os.MkdirAll(filepath.Join(root, "workspace", row.WorkDir), 0700); err != nil {
+		if err := os.MkdirAll(runnerGuestDir(root, row.WorkDir), 0700); err != nil {
 			t.Fatal(err)
 		}
 		role := []string{"owner", "recipient", "denied"}[i]

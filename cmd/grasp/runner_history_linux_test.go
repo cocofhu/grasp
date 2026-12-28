@@ -175,6 +175,9 @@ func seedRunnerAgent(t *testing.T, core *installationServices, tool string) {
 		t.Fatal(err)
 	}
 	selected := []string{tool}
+	if tool == grants.ToolCreateSession {
+		selected = append(selected, grants.ToolListSessions, grants.ToolGetMessages, grants.ToolSendMessage, "register_artifact", "list_artifacts", "get_artifact")
+	}
 	if tool == "get_artifact" {
 		selected = append(selected, "list_artifacts", "read_reference")
 	}
@@ -195,7 +198,7 @@ func seedRunnerHistory(t *testing.T, root string, core *installationServices, id
 	if row.ChatID == "" || row.ChatID == id || !filepath.IsLocal(row.WorkDir) {
 		t.Fatal("invalid Chat fixture")
 	}
-	if err := os.MkdirAll(filepath.Join(root, "workspace", row.WorkDir), 0700); err != nil {
+	if err := os.MkdirAll(runnerGuestDir(root, row.WorkDir), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, item := range []conversationschema.ConversationMessage{

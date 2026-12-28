@@ -74,7 +74,7 @@ func checkRunnerDelivery(t *testing.T, root string, core *installationServices, 
 	if err := db.Take(&chat, "id = ?", id).Error; err != nil || !filepath.IsLocal(chat.WorkDir) {
 		t.Fatal("missing workspace", err)
 	}
-	dir := filepath.Join(root, "workspace", chat.WorkDir)
+	dir := runnerGuestDir(root, chat.WorkDir)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

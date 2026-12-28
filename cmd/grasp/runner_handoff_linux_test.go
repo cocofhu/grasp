@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -20,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 // Use the private listener and a real issued turn for both registration
@@ -130,8 +133,8 @@ func TestRunnerSideChats(t *testing.T) {
 	registerHandoffVersion(t, source, 1)
 	v2 := registerHandoffVersion(t, source, 2)
 	registerHandoffVersion(t, source, 3)
-	body := entryHandoff(id, "review", "one")
-	rejectHandoffReceipts(t, core, func() { call(body, true); call(entryHandoff(id, "review", "two"), true) })
+	body := sideMessageCall(id, "review", "one")
+	rejectHandoffReceipts(t, core, func() { call(body, true); call(sideMessageCall(id, "review", "two"), true) })
 	if rows, err := p.sessions.Messages(id, "alice"); err != nil || len(rows) != 0 {
 		t.Fatal("rejected message published")
 	}
@@ -139,7 +142,7 @@ func TestRunnerSideChats(t *testing.T) {
 	if first != call(body, false) {
 		t.Fatal("duplicate admission")
 	}
-	call(entryHandoff(id, "changed", "one"), true)
+	call(sideMessageCall(id, "changed", "one"), true)
 	receiver := admittedReceiver(t, p, starts, first, id)
 	done := sync.OnceFunc(func() { close(receiver.complete) })
 	defer done()
@@ -150,8 +153,8 @@ func TestRunnerSideChats(t *testing.T) {
 		}
 	}
 	side(create, true)
-	side(entryHandoff(from.ID, "reply", "reverse"), true)
-	side(entryHandoff(ids[1], "sibling", "sibling"), true)
+	side(sideMessageCall(from.ID, "reply", "reverse"), true)
+	side(sideMessageCall(ids[1], "sibling", "sibling"), true)
 	if out := side(sessions, false); strings.Contains(out, ids[1]) || !strings.Contains(out, from.ID) {
 		t.Fatal("side saw a sibling", out)
 	}
@@ -160,8 +163,8 @@ func TestRunnerSideChats(t *testing.T) {
 	}
 	side(read(ids[1], ""), true)
 	call(read(ids[2], ""), true)
-	call(entryHandoff(ids[2], "foreign", "invalid"), true)
-	call(entryHandoff(id, "/new", "slash"), true)
+	call(sideMessageCall(ids[2], "foreign", "invalid"), true)
+	call(sideMessageCall(id, "/new", "slash"), true)
 	call(read(id, sent.UserMsgID), true)
 	if out := side(read(from.ID, ""), false); !strings.Contains(out, "private source task") {
 		t.Fatal("cannot read parent", out)
@@ -178,7 +181,7 @@ func TestRunnerSideChats(t *testing.T) {
 	if out := call(read(id, cursor), false); !strings.Contains(out, `"messages":[]`) {
 		t.Fatal("repeated poll", out)
 	}
-	checkHandoffReceiver(t, n, receiver, source, entryHandoff(ids[1], "forward", "forward"), id, v2)
+	checkHandoffReceiver(t, n, receiver, source, sideMessageCall(ids[1], "forward", "forward"), id, v2)
 	done()
 	waitRunnerSettled(t, id)
 	if first != call(body, false) {
@@ -315,4 +318,46 @@ func checkSideChatCreation(t *testing.T, p *projectServices, from string, cfg mo
 		t.Fatal("new chat should be empty")
 	}
 	return id, create
+}
+
+// The packaged Runner starts both native clients, each with a separate
+// stdio adapter. Only the provider CLI and the infrastructure are fixtures.
+func TestIsolatedRunnerSideChats(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	testRunner(t, grants.ToolCreateSession, nil, func(t *testing.T, root string, core *installationServices, p *projectServices) {
+		id := createPlatformChats(t, core, p, "main")[0]
+		row, err := p.sessions.Load(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(runnerGuestDir(root, row.WorkDir), 0700); err != nil {
+			t.Fatal(err)
+		}
+		_, err = p.sessions.QueueTurn(id, "alice", opsapi.TurnInput{ClientMessageID: "main-input", Text: "review this file"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sandboxtest.WaitForWithin(t, "parent polling the child", 60*time.Second, func() bool {
+			rows, err := p.sessions.Messages(id, "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) < 2 {
+				return false
+			}
+			if rows[1].Error != "" || len(rows) != 2 {
+				t.Fatal("unexpected main transcript", rows[1].Error)
+			}
+			return rows[1].Content == "side chat verified"
+		})
+		group, err := p.sessions.ChatGroup(t.Context(), id)
+		if err != nil || len(group) != 2 || group[0].ID != id {
+			t.Fatal("unexpected chat group", err)
+		}
+		child, err := p.sessions.Messages(group[1].ID, "alice")
+		if err != nil || len(child) != 2 || child[0].Content != "inspect" || child[1].Content != "review complete" {
+			t.Fatal("wrong side chat messages", err)
+		}
+		waitRunnerSettled(t, id, group[1].ID)
+	})
 }

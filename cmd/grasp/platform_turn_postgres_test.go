@@ -37,7 +37,7 @@ import (
 // object bucket are simulated. No provider process or external service is used.
 type platformNodeConfig struct {
 	DSN, Bucket, Gateway, Redis string
-	Seed, Handoff               bool
+	Seed, SideChat              bool
 }
 
 func servePlatformNode(t *testing.T) {
@@ -72,7 +72,7 @@ func servePlatformNode(t *testing.T) {
 	var ids []string
 	if in.Seed {
 		tools := []string{"get_history"}
-		if in.Handoff {
+		if in.SideChat {
 			tools = append(tools, grants.ToolSendMessage)
 		}
 		ids = seedPlatformChats(t, core, &projectServices{service: ws, sessions: sessions}, tools, "one", "two")
@@ -230,7 +230,7 @@ func TestPlatformTurnEntries(t *testing.T) {
 	for i := range entries {
 		dsn := databasetest.PostgresDSN(t)
 		guest, starts, _ := platformGuest(t)
-		node := startPlatformNode(t, platformNodeConfig{DSN: dsn, Bucket: bucket, Gateway: guest, Redis: redis, Seed: true, Handoff: true})
+		node := startPlatformNode(t, platformNodeConfig{DSN: dsn, Bucket: bucket, Gateway: guest, Redis: redis, Seed: true, SideChat: true})
 		var ids []string
 		if json.Unmarshal([]byte(node.request(t, "GET", "/ready", "", "", 200)), &ids) != nil || len(ids) != 2 {
 			t.Fatal("missing local chats")
@@ -246,12 +246,12 @@ func TestPlatformTurnEntries(t *testing.T) {
 		t.Fatal("expected independent chats and grants")
 	}
 	for _, local := range entries {
-		checkEntryHandoff(t, local.node, local.id, local.sibling, local.turn, local.starts, local.conn)
+		checkEntrySideMessage(t, local.node, local.id, local.sibling, local.turn, local.starts, local.conn)
 	}
 	for i, local := range entries {
 		peer := entries[1-i]
 		route := "/mcp/sessions/" + local.id
-		foreign := entryHandoff(peer.sibling, "review", "foreign")
+		foreign := sideMessageCall(peer.sibling, "review", "foreign")
 		entryResult(t, local.node.request(t, "POST", route, local.turn.token, foreign, 200), true)
 		peer.node.request(t, "POST", "/mcp/sessions/"+peer.id, local.turn.token, foreign, 401)
 		checkHistory(t, local.node, local.id, local.turn, true)
@@ -267,15 +267,15 @@ func TestPlatformTurnEntries(t *testing.T) {
 	}
 }
 
-func checkEntryHandoff(t *testing.T, node *nodeProcess, source, sibling string, turn runnerStart, starts <-chan runnerStart, conn *pgx.Conn) {
+func checkEntrySideMessage(t *testing.T, node *nodeProcess, source, sibling string, turn runnerStart, starts <-chan runnerStart, conn *pgx.Conn) {
 	t.Helper()
 	route := "/mcp/sessions/" + source
-	body := entryHandoff(sibling, "review", "local")
+	body := sideMessageCall(sibling, "review", "local")
 	call := func() string { return entryResult(t, node.request(t, "POST", route, turn.token, body, 200), false) }
 	first := call()
 	var receipt workspaceReceipt
 	if json.Unmarshal([]byte(first), &receipt) != nil || receipt.MessageID == "" || receipt.SessionID != sibling {
-		t.Fatal("missing local existing-chat handoff")
+		t.Fatal("missing local side chat message")
 	}
 	select {
 	case receiver := <-starts:
@@ -288,7 +288,7 @@ func checkEntryHandoff(t *testing.T, node *nodeProcess, source, sibling string, 
 	}
 	waitSettled(t, conn, sibling)
 	if call() != first {
-		t.Fatal("lost local handoff receipt")
+		t.Fatal("lost local send receipt")
 	}
 }
 
