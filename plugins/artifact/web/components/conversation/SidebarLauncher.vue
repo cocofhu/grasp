@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/ui/Icon.vue'
+import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+
+type Tool = { id: string; icon: string; title: string }
+const props = defineProps<{ tools: Tool[]; canOpenUrl: boolean; canPickSide: boolean; count: number; hasSources: boolean }>()
+const emit = defineEmits<{ open: [id: string]; url: [url: string]; side: []; first: [] }>()
+const search = defineModel<string>('search', { required: true })
+const source = defineModel<string>('source', { required: true })
+const list = defineModel<boolean>('list', { required: true })
+const { t } = useI18n()
+const field = ref<HTMLInputElement>()
+const editing = ref(false)
+const order = ref<string[]>([])
+const hidden = ref<string[]>([])
+const storageKey = 'grasp.conversation.shortcuts'
+const tools = computed(() => props.canPickSide
+  ? [...props.tools, { id: 'side', icon: 'chat', title: t('pages.conversation.sideChat.title') }]
+  : props.tools)
+function ids(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : []
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || '{}')
+  order.value = ids(saved.order)
+  hidden.value = ids(saved.hidden)
+  list.value = saved.view !== 'cards'
+} catch { /* Storage is optional. */ }
+watch([order, hidden, list], () => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ order: order.value, hidden: hidden.value, view: list.value ? 'list' : 'cards' }))
+  } catch { /* Keep in-memory preferences. */ }
+})
+const sorted = computed(() => {
+  const all = new Map(tools.value.map(tool => [tool.id, tool]))
+  return [...new Set([...order.value, ...all.keys()])].flatMap(id => all.get(id) ?? [])
+})
+const query = computed(() => search.value.trim().toLowerCase())
+const shown = computed(() => sorted.value.filter(tool => editing.value || (query.value
+  ? (tool.id + ' ' + tool.title).toLowerCase().includes(query.value)
+  : !hidden.value.includes(tool.id))))
+const url = computed(() => {
+  const raw = search.value.trim()
+  if (!props.canOpenUrl || !/^https?:\/\/\S+$/i.test(raw)) return ''
+  try {
+    const parsed = new URL(raw)
+    return parsed.username || parsed.password ? '' : parsed.href
+  } catch { return '' }
+})
+function toggle(id: string) {
+  hidden.value = hidden.value.includes(id) ? hidden.value.filter(value => value !== id) : [...hidden.value, id]
+}
+function move(id: string, target: number) {
+  const next = sorted.value.map(tool => tool.id)
+  const from = next.indexOf(id)
+  if (from < 0 || from === target || target < 0 || target >= next.length) return
+  next.splice(from, 1)
+  next.splice(target, 0, id)
+  order.value = [...next, ...order.value.filter(value => !next.includes(value))]
+}
+function onKey(event: KeyboardEvent, id: string, index: number) {
+  if (!editing.value || !['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) return
+  event.preventDefault()
+  move(id, index + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1))
+  const target = event.currentTarget as HTMLElement
+  void nextTick(() => target.focus())
+}
+function launch(id: string) {
+  if (id === 'side') emit('side')
+  else emit('open', id)
+}
+function submit(event: KeyboardEvent) {
+  if (event.isComposing || !query.value || editing.value) return
+  if (url.value) emit('url', url.value)
+  else if (/^https?:\/\//i.test(query.value)) return
+  else if (shown.value.length) launch(shown.value[0]!.id)
+  else emit('first')
+}
+defineExpose({ focus: () => field.value?.focus() })
+</script>
+
+<template>
+  <label class="search">
+    <Icon name="search" :size="16" />
+    <input ref="field" v-model="search" type="search" data-testid="artifact-grid-search" autocomplete="off"
+      class="min-w-0 flex-1 bg-transparent text-[13px] text-txt outline-none"
+      :placeholder="t(canOpenUrl ? 'pages.reactArtifactStage.searchUrl' : 'pages.reactArtifactStage.searchAll')"
+      :aria-label="t('pages.reactArtifactStage.searchAll')" @keydown.enter.prevent="submit" />
+    <kbd class="rounded border border-line px-1.5 text-[11px]">/</kbd>
+  </label>
+  <button v-if="url" type="button" class="mt-3 flex w-full items-center gap-2 rounded-lg bg-elevated p-3 text-xs text-txt" @click="emit('url', url)">
+    <Icon name="globe" :size="15" />{{ t('pages.reactArtifactStage.visit') }}
+  </button>
+  <section v-if="!query || shown.length">
+    <div class="section-title">
+      <h3>{{ t(editing ? 'pages.reactArtifactStage.customize' : query ? 'pages.reactArtifactStage.tools' : 'pages.reactArtifactStage.open') }}</h3>
+      <button v-if="editing" type="button" class="text-xs text-accent" data-testid="sidebar-done" @click="editing = false">{{ t('pages.reactArtifactStage.done') }}</button>
+      <ConversationPickerShell v-else test-id="sidebar-manage" class="manage" :label="t('pages.reactArtifactStage.manage')"
+        :panel-width="224" panel-align="end" content-role="group" compact flat>
+        <template #trigger><Icon name="more-horizontal" :size="17" /></template>
+        <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
+        <template #default="{ close }">
+          <div v-for="tool in sorted" :key="tool.id" class="flex items-center">
+            <button type="button" class="min-w-0 flex-1" data-picker-opt @click="close(); launch(tool.id)">
+              <Icon :name="tool.icon" :size="16" />{{ tool.title }}
+            </button>
+            <button type="button" class="!w-9 justify-center" data-picker-opt :aria-pressed="!hidden.includes(tool.id)"
+              :aria-label="t('pages.reactArtifactStage.shortcut', { name: tool.title })" @click="toggle(tool.id)">
+              <Icon name="pin" :size="14" :class="hidden.includes(tool.id) ? 'opacity-40' : 'text-accent'" />
+            </button>
+          </div>
+          <button type="button" data-picker-opt data-testid="sidebar-customize" @click="close(false); editing = true">
+            <Icon name="grip" :size="16" />{{ t('pages.reactArtifactStage.customize') }}
+          </button>
+        </template>
+      </ConversationPickerShell>
+    </div>
+    <div class="tools">
+      <button v-for="(tool, index) in shown" :key="tool.id" type="button" class="tool"
+        :data-testid="'react-artifact-card-' + tool.id" :draggable="editing"
+        :aria-pressed="editing ? !hidden.includes(tool.id) : undefined"
+        @keydown="onKey($event, tool.id, index)" @click="editing ? toggle(tool.id) : launch(tool.id)"
+        @dragstart="$event.dataTransfer?.setData('application/x-grasp-shortcut', tool.id)"
+        @dragover.prevent @drop.prevent="editing && move($event.dataTransfer?.getData('application/x-grasp-shortcut') || '', index)">
+        <span class="flex w-full items-center justify-between">
+          <Icon :name="editing && !hidden.includes(tool.id) ? 'check' : tool.icon" :size="17" />
+          <Icon v-if="editing" name="grip" :size="14" class="text-txt3" />
+        </span>
+        <span class="max-w-full truncate">{{ tool.title }}</span>
+      </button>
+    </div>
+    <div v-if="editing" class="mt-3 flex items-center justify-between gap-2 text-xs text-txt3">
+      {{ t('pages.reactArtifactStage.reorder') }}
+      <button class="shrink-0 text-accent" type="button" @click="order = []; hidden = []">{{ t('pages.reactArtifactStage.defaults') }}</button>
+    </div>
+    <button v-else-if="!shown.length" type="button" class="text-xs text-txt2" @click="editing = true">{{ t('pages.reactArtifactStage.manage') }}</button>
+  </section>
+  <div class="section-title">
+    <h3>{{ t('pages.reactArtifactStage.libraryTab') }} <span class="ml-1 text-xs font-normal text-txt3">{{ count }}</span></h3>
+    <select v-if="hasSources" v-model="source" :aria-label="t('pages.reactArtifactStage.allSources')" data-testid="artifact-grid-source"
+      class="mr-1 min-w-0 bg-transparent text-xs font-normal text-txt2">
+      <option value="">{{ t('pages.reactArtifactStage.allSources') }}</option>
+      <option value="local">{{ t('pages.reactArtifactStage.local') }}</option>
+      <option value="shared">{{ t('pages.reactArtifactStage.shared') }}</option>
+      <option value="referenced">{{ t('pages.reactArtifactStage.referenced') }}</option>
+    </select>
+    <button v-for="mode in ['list', 'cards']" :key="mode" type="button" :aria-pressed="list === (mode === 'list')"
+      :aria-label="t('pages.reactArtifactStage.' + mode)" class="view" :data-testid="'sidebar-view-' + mode" @click="list = mode === 'list'">
+      <Icon :name="mode === 'list' ? 'menu' : 'dashboard'" :size="15" />
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.search { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 45px; border: 1px solid rgb(var(--c-line)); color: rgb(var(--c-txt3)); border-radius: 28px; box-shadow: 0 2px 12px var(--ra-shadow); }
+.search:focus-within { border-color: rgb(var(--c-accent) / .55); }
+.section-title { display: flex; align-items: center; gap: 5px; margin: 26px 0 9px; min-height: 30px; color: rgb(var(--c-txt2)); font-size: 13px; font-weight: 600; }
+h3 { margin-right: auto; }
+.tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+@container (min-width: 515px) { .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 315px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tool { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 78px; padding: 14px; border-radius: 14px; background: rgb(var(--c-txt) / .045); color: rgb(var(--c-txt)); font-size: 13px; }
+.tool:hover { background: rgb(var(--c-txt) / .08); }
+.tool[aria-pressed="false"] { opacity: .55; }
+.manage :deep(.conversation-picker__chev) { display: none; }
+.manage :deep(.conversation-picker__trigger), .view { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: rgb(var(--c-txt3)); padding: 0; }
+.view:hover, .view[aria-pressed=true] { color: rgb(var(--c-txt)); background: rgb(var(--c-txt) / .07); }
+</style>

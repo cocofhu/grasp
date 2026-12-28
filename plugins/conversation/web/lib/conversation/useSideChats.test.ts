@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
@@ -28,6 +29,26 @@ describe('shared chats', () => {
     const rows = [main, { ...review, projectId: 'other' }, { ...sibling, workspaceDeleted: true },
       { ...main, id: 'x', spaceId: undefined }, { ...main, id: 'y', spaceId: undefined }]
     expect(workspaceChats(rows).every(group => group.sides.length === 0)).toBe(true)
+  })
+
+  it('restores only authorized sibling IDs, deduplicates names and keeps closed tabs closed', async () => {
+    const scope = effectScope()
+    const key = 'grasp.sideTabs:' + main.id
+    sessionStorage.setItem(key, JSON.stringify([copy.id, review.id, review.id, draftTab, sibling.id]))
+    const sessions = ref([main, { ...review, title: 'Check' }, { ...sibling, title: 'Check' }, copy])
+    try {
+      const chats = scope.run(() => useSideChats(ref(main), sessions, () => sibling.id, vi.fn()))!
+      expect(chats.tabs.value).toEqual([review.id, sibling.id])
+      expect(chats.active.value).toBe(sibling.id)
+      expect(chats.titles.value.get(sibling.id)).not.toBe(chats.titles.value.get(review.id))
+      chats.close(review.id)
+      chats.open()
+      await nextTick()
+      expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual([sibling.id])
+    } finally {
+      scope.stop()
+      sessionStorage.removeItem(key)
+    }
   })
 
   it('ignores foreign IDs, switches tabs on removal and marks background replies', async () => {

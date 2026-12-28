@@ -341,6 +341,10 @@ type StageOpenState = {
   novncOpen: boolean
   /** Open IDE / terminal / browser / log tabs. App preview stays on novncOpen. */
   fixedOpen?: string[]
+  /** Closing a tab suppresses only this exact platform pin. */
+  dismissedPin?: ArtifactPin
+  /** Local ordering override, independent of the producer's preview. */
+  listPin?: string
 }
 
 const STAGE_OPEN_PREFIX = 'grasp.reactStageOpen:'
@@ -358,6 +362,11 @@ function copyStageOpenState(state: StageOpenState): StageOpenState {
     novncOpen: !!state.novncOpen,
   }
   if (fixedOpen.length) next.fixedOpen = fixedOpen
+  const pin = state.dismissedPin
+  if (pin && typeof pin.artifactId === 'string' && (pin.revision === undefined || Number.isSafeInteger(pin.revision))) {
+    next.dismissedPin = { artifactId: pin.artifactId, revision: pin.revision }
+  }
+  if (typeof state.listPin === 'string') next.listPin = state.listPin
   return next
 }
 
@@ -394,6 +403,8 @@ export function loadStageOpenState(sessionId?: string | null): StageOpenState | 
       activeTab: parsed.activeTab ?? REACT_STAGE_TAB_GRID,
       novncOpen: !!parsed.novncOpen,
       fixedOpen: parsed.fixedOpen,
+      dismissedPin: parsed.dismissedPin,
+      listPin: parsed.listPin,
     })
     stageOpenMemory.set(key, state)
     return copyStageOpenState(state)
@@ -447,6 +458,7 @@ export function restoreStageOpenState(
   // Artifacts may not be loaded on first paint — keep IDs; gone-filter watch prunes later.
   if (!availableIds.length) {
     return copyStageOpenState({
+      ...saved,
       openIds: [...saved.openIds],
       activeTab: savedTab,
       novncOpen: !!saved.novncOpen,
@@ -468,6 +480,7 @@ export function restoreStageOpenState(
   }
   if (!openIds.length && !saved.novncOpen && !fixedOpen.length && activeTab === REACT_STAGE_TAB_GRID) return null
   return copyStageOpenState({
+    ...saved,
     openIds,
     activeTab,
     novncOpen: !!saved.novncOpen,

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type ComponentPublicInstance } from 'vue'
+import SideChatTabs from '../conversation/SideChatTabs.vue'
+import type { SideChats } from '../../lib/conversation/useSideChats'
+import { sidebarKey, type SidebarStage } from '../../contracts/sidebar'
+import { computed, shallowRef, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPanelExtension from './ConversationPanelExtension.vue'
@@ -28,15 +31,22 @@ const props = withDefaults(defineProps<{
   panelEnabled?: boolean
   nested?: boolean
   sideChat?: boolean
+  chats?: SideChats
   showToolbar?: boolean
   toolbar?: ConversationToolbarContext
-  /** Sandbox stage: icon-only resource and artifact toggles share this drawer. */
+  /** Sandbox stage with an icon-only toolbar. */
   splitModes?: boolean
   /** Keep the open flag across scope changes. The parent owns that session switch. */
   retainOpen?: boolean
 }>(), { title: '', storageKey: 'grasp.conversation.panelWidth', panelWidth: 440, panelEnabled: true, showToolbar: true, splitModes: false, retainOpen: false })
-const emit = defineEmits<{ leaveSide: [] }>()
-// Side chats cover the drawer temporarily. Leave its remembered selection intact.
+const emit = defineEmits<{ leaveSide: []; pickSide: [] }>()
+const stage = shallowRef<SidebarStage>()
+provide(sidebarKey, {
+  stage,
+  get canPickSide() { return !!(props.chats?.creatable.value || props.chats?.rows.value.length) },
+  pickSide: () => emit('pickSide'),
+})
+// A chat-only host can still show the side chat without a stage.
 const drawerOpen = defineModel<boolean>('open', { default: false })
 const open = computed(() => !!props.sideChat || drawerOpen.value)
 const mode = defineModel<ConversationPanelMode | null>('mode', { default: null })
@@ -49,6 +59,7 @@ const root = ref<HTMLElement | null>(null)
 const main = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const panelToggles = new Map<ConversationPanelMode, HTMLButtonElement>()
+let hiddenSide = ''
 const pressedToggle = ref<ConversationPanelMode | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 const SASH_WIDTH = 4
@@ -77,7 +88,7 @@ const sessionNamePending = computed(() => sessionNameProvided.value && !sessionN
 const activePanel = computed(() =>
   (props.splitModes && mode.value && conversationPanels[mode.value]) || conversationPanels.artifacts || conversationPanels.resources,
 )
-const panelTitle = computed(() => props.sideChat ? t('pages.conversation.sideChat.title') : (!props.splitModes && props.title) || t(activePanel.value.titleKey))
+const panelTitle = computed(() => props.sideChat ? t('pages.conversation.sideChat.title') : (!props.splitModes && props.title) || t(props.splitModes && activePanel.value.id === 'artifacts' ? activePanel.value.tipKey : activePanel.value.titleKey))
 const headingIcon = computed(() => props.splitModes ? activePanel.value.icon : 'artifact')
 const artifactPanelOpen = computed(() => !props.sideChat && drawerOpen.value && (!props.splitModes || mode.value === 'artifacts'))
 const unreadCount = ref(0)
@@ -87,7 +98,8 @@ const panelControls = computed(() => resolveConversationToolbar({
   splitModes: props.splitModes,
 }).panels.filter(panel => !panel.extension || props.sessionId).map(panel => {
   const split = props.splitModes
-  const active = !props.sideChat && (split ? mode.value === panel.id : open.value)
+  const combined = split && panel.id === 'artifacts'
+  const active = (!props.sideChat || combined) && (split ? mode.value === panel.id : open.value)
   const panelOpen = open.value && active
   const count = panel.badge?.count({ artifactEdits: unreadCount.value }) ?? 0
   return {
@@ -102,8 +114,8 @@ const panelControls = computed(() => resolveConversationToolbar({
       label: panel.badge?.ariaLabel({
         open: panelOpen,
         count,
-        openLabel: t(panel.openKey),
-        closeLabel: t(panel.closeKey),
+        openLabel: t(combined ? 'pages.conversationWorkspace.openSidebar' : panel.openKey),
+        closeLabel: t(combined ? 'pages.conversationWorkspace.closeSidebar' : panel.closeKey),
         translate: (key, params) => params ? t(key, params) : t(key),
       }) ?? t(active ? panel.closeKey : panel.openKey),
       title: split ? t(panel.tipKey) : undefined,
@@ -139,7 +151,7 @@ function readWidth() {
   }
 }
 function saveWidth() {
-  if (props.sideChat && covered.value) return
+  if (props.sideChat && !props.chats && covered.value) return
   try {
     if (covered.value) {
       localStorage.setItem(props.storageKey, COVER_STORAGE)
@@ -173,10 +185,15 @@ function capturePassage(): (() => void) | undefined {
 }
 function restorePassage(restore?: () => void) { void nextTick(() => restore?.()) }
 function dismiss(forgetWidth: boolean) {
-  if (props.sideChat) return emit('leaveSide')
+  if (props.sideChat && !props.chats) return emit('leaveSide')
+  if (props.chats?.active.value) {
+    // A collapsed sidebar should not leave a deep link that reopens on reload.
+    hiddenSide = props.chats.active.value
+    props.chats.home()
+  }
   if (forgetWidth || covered.value) {
     covered.value = false
-    preferredWidth.value = defaultOpenWidth()
+    if (forgetWidth) preferredWidth.value = defaultOpenWidth()
     saveWidth()
   }
   dragging.value = false
@@ -185,41 +202,37 @@ function dismiss(forgetWidth: boolean) {
 }
 function close() { dismiss(false) }
 function hidePanel() { dismiss(true) }
-function toggleFromArtifactIcon() {
-  if (open.value) hidePanel()
-  else openAtDefault()
-}
-function openAtDefault() {
-  covered.value = false
-  preferredWidth.value = defaultOpenWidth()
-  try {
-    const raw = localStorage.getItem(props.storageKey)
-    if (raw != null && raw !== String(width.value)) saveWidth()
-  } catch { /* private storage */ }
-  drawerOpen.value = true
-}
 function togglePanel() {
   if (open.value) close()
-  else openAtDefault()
+  else drawerOpen.value = true
 }
 function toggleMode(next: ConversationPanelMode) {
   pressedToggle.value = next
-  if (props.sideChat) {
+  if (props.sideChat && !props.chats) {
     emit('leaveSide')
     mode.value = next
     drawerOpen.value = true
   } else if (mode.value === next) close()
-  else if (open.value) {
+  else {
+    if (next === 'artifacts' && hiddenSide && props.chats?.tabs.value.includes(hiddenSide)) {
+      props.chats.open(hiddenSide)
+    }
     mode.value = next
-  } else {
-    mode.value = next
-    openAtDefault()
+    drawerOpen.value = true
   }
 }
 function setPanelToggle(id: ConversationPanelMode, value: Element | ComponentPublicInstance | null) {
   const element = value && '$el' in value ? value.$el : value
   if (element instanceof HTMLButtonElement) panelToggles.set(id, element)
   else panelToggles.delete(id)
+}
+function onSearchKey(event: KeyboardEvent) {
+  if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+  if (!stage.value || !props.chats || !open.value || activePanel.value.extension) return
+  if ((event.target as Element)?.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return
+  event.preventDefault()
+  if (props.sideChat) props.chats.home()
+  stage.value.newTab()
 }
 function onPanelKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented) return
@@ -256,7 +269,6 @@ function commitWidth(next: number) {
   const max = maxWidth.value
   if (max - rounded <= SNAP_DISTANCE) {
     covered.value = true
-    preferredWidth.value = max
     return
   }
   if (rounded <= SNAP_DISTANCE) {
@@ -280,13 +292,12 @@ function endResize() {
 function coverPanel() {
   if (!measured.value) return
   covered.value = true
-  preferredWidth.value = maxWidth.value
 }
 function toggleCoverage() {
   if (!covered.value) coverPanel()
   else {
     covered.value = false
-    preferredWidth.value = defaultOpenWidth()
+    saveWidth()
   }
 }
 function resizeByKey(event: KeyboardEvent) {
@@ -305,21 +316,26 @@ function resizeByKey(event: KeyboardEvent) {
 }
 watch(artifactPanelOpen, value => { if (value) unreadCount.value = 0 }, { flush: 'sync' })
 watch(() => props.sideChat, async active => {
-  readWidth()
+  if (!props.chats) readWidth()
   if (active) {
-    covered.value = false
+    if (!props.chats) covered.value = false
     await nextTick()
     if (compact.value) panel.value?.querySelector('button')?.focus()
   } else if (drawerOpen.value) {
     void nextTick(() => window.dispatchEvent(new CustomEvent(CONVERSATION_PANEL_SHOWN_EVENT)))
   }
 })
+function focusBack() {
+  const target = closeButton.value ?? panel.value?.querySelector('button')
+  target?.focus()
+}
 watch(open, async value => {
   const restore = capturePassage()
+  if (value) hiddenSide = ''
   if (value) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   await nextTick()
   restore?.()
-  if (value && compact.value) closeButton.value?.focus()
+  if (value && compact.value) focusBack()
   if (!value) {
     const fallback = panelToggles.get(props.splitModes ? pressedToggle.value ?? activePanel.value.id : 'artifacts')
     const target = returnFocus?.isConnected ? returnFocus : fallback
@@ -349,15 +365,21 @@ watch(() => props.scopeKey, () => {
   }
   unreadCount.value = 0
   dragging.value = false
+  hiddenSide = ''
   returnFocus = null
 })
 watch(() => props.storageKey, readWidth)
 watch(() => props.panelEnabled, enabled => { if (!enabled) { drawerOpen.value = false; unreadCount.value = 0 } })
-watch(compact, async value => { if (value && open.value) { await nextTick(); closeButton.value?.focus() } })
+watch(compact, async value => {
+  if (value && open.value) {
+    await nextTick()
+    focusBack()
+  }
+})
 onMounted(() => {
   canvasWidth.value = root.value?.clientWidth || window.innerWidth
   readWidth()
-  if (props.sideChat) covered.value = false
+  if (props.sideChat && !props.chats) covered.value = false
   if (covered.value && props.panelEnabled && !open.value) drawerOpen.value = true
   if (typeof ResizeObserver !== 'undefined' && root.value) {
     observer = new ResizeObserver(([entry]) => {
@@ -370,11 +392,11 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => { observer?.disconnect() })
-defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
+defineExpose({ toggleFromArtifactIcon: togglePanel, hidePanel, close })
 </script>
 
 <template>
-  <div ref="root" class="conversation-workspace chat-thread" :class="{ 'is-compact': compact, 'is-resizing': dragging, 'is-covered': chatCovered }" data-testid="conversation-workspace" :data-panel-open="open && panelEnabled ? 'true' : 'false'">
+  <div ref="root" class="conversation-workspace chat-thread" @keydown="onSearchKey" :class="{ 'is-compact': compact, 'is-resizing': dragging, 'is-covered': chatCovered }" data-testid="conversation-workspace" :data-panel-open="open && panelEnabled ? 'true' : 'false'">
     <header v-if="showToolbar" class="conversation-toolbar">
       <button v-if="inlineNav" type="button" class="conversation-nav" data-testid="conversation-mobile-nav" :aria-label="t('shell.aria.openNav')" :title="t('shell.aria.openNav')" @click="openMobileNav"><Icon name="menu" :size="18" aria-hidden="true" /></button>
       <slot name="toolbar">
@@ -404,11 +426,14 @@ defineExpose({ toggleFromArtifactIcon, openAtDefault, hidePanel, close })
       <div v-if="panelEnabled && open && !compact" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="0" :aria-valuemax="ariaMax" :aria-valuenow="width" :aria-label="t('pages.conversationWorkspace.resizePanel')" class="conversation-sash" data-testid="conversation-panel-sash" @pointerdown="startResize" @pointermove="resize" @pointerup="endResize" @pointercancel="endResize" @keydown="resizeByKey" />
       <aside v-if="panelEnabled" v-show="open" ref="panel" class="conversation-panel" :style="compact ? undefined : { width: width + 'px' }" :role="compact ? 'dialog' : 'complementary'" :aria-modal="compact && open ? 'true' : undefined" :aria-label="panelTitle" :data-drawer-mode="sideChat ? 'side-chat' : splitModes ? (mode || 'closed') : undefined" data-testid="conversation-artifact-panel" @keydown="onPanelKeydown">
         <!-- Split drawer: the toolbar toggles already name and close it, so desktop skips this row. -->
-        <header v-if="!sideChat && (!splitModes || compact)" class="conversation-panel-heading">
+        <header v-if="!sideChat && (!splitModes || (compact && (!chats || activePanel.extension)))" class="conversation-panel-heading">
           <Icon v-if="!compact" :name="headingIcon" :size="15" class="shrink-0 text-txt3" />
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-txt2" :title="panelTitle">{{ panelTitle }}</span>
           <button ref="closeButton" type="button" class="conversation-close" data-testid="conversation-panel-close" :aria-label="compact ? t('pages.conversationWorkspace.backToChat') : t(activePanel.closeKey)" @click="close"><Icon :key="compact ? 'back' : 'close'" :name="compact ? 'arrow-left' : 'close'" :size="16" /><span v-if="compact" class="text-xs">{{ t('pages.conversationWorkspace.backToChat') }}</span></button>
         </header>
+        <SideChatTabs v-if="chats && !activePanel.extension"
+          unified :chats="chats" :stage="stage" :expanded="covered" :compact="compact"
+          @back="close" @expand="toggleCoverage" />
         <slot v-if="sideChat" name="side-chat" :compact="compact" :expanded="covered" :expand="toggleCoverage" />
         <component :is="activePanel.component" v-show="!sideChat && !activePanel.extension"><slot name="panel" /></component>
         <ConversationPanelExtension

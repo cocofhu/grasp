@@ -133,17 +133,14 @@ describe('ReviewShell conversation layout', () => {
     } finally { unregister() }
   })
 
-  it.skipIf(!artifactPanel)('opens one sandbox drawer from icon buttons and drops it when the conversation changes', async () => {
+  it.skipIf(!artifactPanel)('opens one sandbox drawer from the four-square icon and drops it when the conversation changes', async () => {
     const entry = ensureConversationDrawer('session-1')
     const host = mountShell({ splitDrawer: true })
-    expect(host.wrapper.find('[data-testid="conversation-resource-toggle"]').exists()).toBe(true)
+    expect(host.wrapper.find('[data-testid="conversation-resource-toggle"]').exists()).toBe(false)
     const artifact = host.wrapper.get('[data-testid="conversation-panel-toggle"]')
     expect(artifact.text()).not.toContain('产物')
-    await host.wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
-    expect(host.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('resources')
     await artifact.trigger('click')
     expect(artifact.attributes('aria-pressed')).toBe('true')
-    expect(host.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('false')
     const epoch = entry!.resetEpoch
     await host.wrapper.setProps({ scopeKey: 'conversation:session-2' })
     await flushPromises()
@@ -155,7 +152,7 @@ describe('ReviewShell conversation layout', () => {
     expect(embedded.wrapper.find('[data-testid="conversation-panel-toggle"]').exists()).toBe(false)
   })
 
-  it.skipIf(!artifactPanel)('opens an artifact reference on the artifact icon and a preview on the resource icon', async () => {
+  it.skipIf(!artifactPanel)('opens artifact references and app previews in the same sidebar', async () => {
     const openArtifact = vi.fn()
     const openPreview = vi.fn()
     const unregister = registerStageLinks('session-1', { hasArtifact: () => true, openArtifact, canOpenPreview: () => true, openPreview })
@@ -166,8 +163,7 @@ describe('ReviewShell conversation layout', () => {
       expect(host.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('artifacts')
       expect(openArtifact).toHaveBeenCalledWith('review.json')
       await host.openArtifact({ preview: true, sessionId: 'session-1' })
-      expect(host.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('true')
-      expect(host.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('false')
+      expect(host.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
       expect(openPreview).toHaveBeenCalledOnce()
     } finally { unregister() }
   })
@@ -199,7 +195,7 @@ describe('ReviewShell chat links', () => {
       await flushPromises()
       expect(local.defaultPrevented).toBe(true)
       expect(openUrl).toHaveBeenCalledWith('http://127.0.0.1:5173/login')
-      expect(wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('resources')
+      expect(wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe(artifactPanel ? 'artifacts' : 'resources')
 
       const remote = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
       wrapper.get('[data-testid="remote"]').element.dispatchEvent(remote)
@@ -313,27 +309,28 @@ describe('ReviewShell artifact panel session', () => {
     }
   })
 
-  it.skipIf(!artifactPanel)('reopens each chat on its own home, also after a reload', async () => {
+  it.skipIf(!artifactPanel)('reopens each chat with its own visibility, also after a reload', async () => {
+    writeArtifactPanelOpen(true, 'resources', 'conversation:a')
     const conversationA = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'conversation:a' }
     const first = mountShell({ ...conversationA, scopeKey: 'conversation:a:pending', sessionId: '' })
-    await first.wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
+    expect(first.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
     expect(readArtifactPanelOpen('conversation:a')).toBe(true)
     expect(readRememberedPanelMode('conversation:a')).toBe('resources')
     await first.wrapper.setProps({ scopeKey: 'conversation:a:session-a', sessionId: 'session-a' })
-    expect(first.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('resources')
+    expect(first.wrapper.get('[data-testid="conversation-artifact-panel"]').attributes('data-drawer-mode')).toBe('artifacts')
     first.wrapper.unmount()
 
     const conversationB = { rememberArtifactPanel: true, splitDrawer: true, panelMemoryKey: 'conversation:b' }
     const other = mountShell({ ...conversationB, scopeKey: 'conversation:b:session-b', sessionId: 'session-b' })
-    expect(other.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('true')
-    await other.wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
+    expect(other.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
+    await other.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
     expect(readArtifactPanelOpen('conversation:b')).toBe(false)
     other.wrapper.unmount()
 
     const back = mountShell({ ...conversationA, scopeKey: 'conversation:a:session-a', sessionId: 'session-a' })
     expect(back.wrapper.get('[data-testid="stage-slot"]').isVisible()).toBe(true)
-    expect(back.wrapper.get('[data-testid="conversation-resource-toggle"]').attributes('aria-pressed')).toBe('true')
-    expect(back.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('false')
+    expect(back.wrapper.get('[data-testid="conversation-panel-toggle"]').attributes('aria-pressed')).toBe('true')
+    await back.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
     await back.wrapper.get('[data-testid="conversation-panel-toggle"]').trigger('click')
     expect(readRememberedPanelMode('conversation:a')).toBe('artifacts')
     back.wrapper.unmount()

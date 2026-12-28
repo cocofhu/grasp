@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { drafts } from '../../contracts/sessionDrafts'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
@@ -9,8 +11,13 @@ import type { SideChats } from '../../lib/conversation/useSideChats'
 
 const emit = defineEmits<{ remove: [row: Conversation] }>()
 const props = defineProps<{ chats: SideChats }>()
-const { rows, creatable, unread, open, active } = props.chats
+const { rows, creatable, unread, open, active, tabs, titles } = props.chats
 const { t } = useI18n()
+const picker = ref<InstanceType<typeof ConversationPickerShell>>()
+defineExpose({ show: () => picker.value?.show() })
+function matching(query: string) {
+  return rows.value.filter(row => !query || (titles.value.get(row.id) || t('pages.conversation.untitled')).toLowerCase().includes(query))
+}
 </script>
 
 <template>
@@ -18,7 +25,8 @@ const { t } = useI18n()
     v-if="creatable || rows.length"
     test-id="side-chat"
     class="side-chat-picker"
-    :class="{ 'has-side': active }"
+    ref="picker"
+    :search-placeholder="t('pages.conversation.sideChat.search')"
     :label="t('pages.conversation.sideChat.title')"
     :panel-width="304"
     panel-align="end"
@@ -33,18 +41,21 @@ const { t } = useI18n()
           :aria-label="t('pages.conversation.sideChat.unread')" />
       </span>
     </template>
-    <template #default="{ close }">
+    <template #default="{ close, query }">
       <section data-testid="side-chat-card">
-        <button v-if="creatable" type="button" data-testid="side-chat-new" data-picker-opt @click="close(); open()">
+        <button v-if="creatable && !query" type="button" data-testid="side-chat-new" data-picker-opt @click="close(); open()">
           <Icon name="plus" :size="16" />
           {{ t('pages.conversation.sideChat.draftTitle') }}
         </button>
-        <div v-for="row in rows" :key="row.id" class="flex items-center gap-1">
+        <div v-if="query && !matching(query).length" class="p-3 text-center text-xs text-txt3">{{ t('pages.conversation.sideChat.noResults') }}</div>
+        <div v-for="row in matching(query)" :key="row.id" class="flex items-center gap-1">
           <button class="min-w-0 flex-1" type="button" :data-testid="'side-chat-row-' + row.id"
             data-picker-opt :aria-pressed="active === row.id" @click="close(); open(row.id)">
             <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" :size="18" />
             <Icon v-else name="chat" :size="16" class="shrink-0" />
-            <span class="flex-1 truncate" :title="row.title">{{ row.title || t('pages.conversation.untitled') }}</span>
+            <span class="flex-1 truncate" :title="row.title">{{ titles.get(row.id) || t('pages.conversation.untitled') }}</span>
+            <span v-if="active !== row.id && drafts.get(row.id)?.text" class="text-[11px] text-txt3">{{ t('pages.conversation.sideChat.draft') }}</span>
+            <span v-else-if="tabs.includes(row.id)" class="text-[11px] text-txt3">{{ t(active === row.id ? 'pages.conversation.sideChat.current' : 'pages.conversation.sideChat.opened') }}</span>
             <span v-if="unread.has(row.id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
             <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
           </button>
@@ -53,7 +64,7 @@ const { t } = useI18n()
             class="side-remove"
             data-picker-opt
             :data-testid="'side-chat-delete-' + row.id"
-            :aria-label="t('pages.conversation.delete.title') + ' · ' + (row.title || t('pages.conversation.untitled'))"
+            :aria-label="t('pages.conversation.delete.title') + ' · ' + (titles.get(row.id) || t('pages.conversation.untitled'))"
             :title="t('pages.conversation.delete.title')"
             @click="close(false); emit('remove', row)"
           >
@@ -72,7 +83,6 @@ const { t } = useI18n()
   border-radius: 9px;
 }
 .side-chat-picker :deep(.conversation-picker__chev) { display: none; }
-.has-side :deep(.conversation-picker__trigger),
 button[aria-pressed='true'] {
   background: rgb(var(--c-accent-dim));
   color: rgb(var(--c-accent-2));

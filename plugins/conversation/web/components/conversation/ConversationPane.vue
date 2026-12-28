@@ -75,6 +75,7 @@ const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const sidePicker = ref<InstanceType<typeof SideChatCard>>()
 const sides = useSideChats(
   computed(() => props.side || props.embedded ? null : session.value),
   store.sessions,
@@ -607,6 +608,8 @@ const featurePlugins = getFeatures()
       :chat-only="!!embedded || historyOnly || side"
       :nested="side"
       :side-chat="!!sides.active.value"
+      :chats="sides"
+      @pick-side="sidePicker?.show()"
       @leave-side="sides.home"
       split-drawer
       remember-artifact-panel
@@ -625,16 +628,16 @@ const featurePlugins = getFeatures()
         </button>
       </template>
       <template v-if="!embedded && !side" #actions>
-        <SideChatCard :chats="sides" @remove="store.requestDelete($event, true)" />
+        <SideChatCard ref="sidePicker" :chats="sides" @remove="store.requestDelete($event, true)" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
           <ConversationActions :session="session" v-on="conversationActions" @dismiss="close(false)" />
         </OptionsMenu>
       </template>
-      <template #side-chat="{ compact, expanded, expand, openLink }">
+      <template #side-chat="{ compact, expanded, expand, openLink, unified }">
         <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer" @click="openLink">
-          <SideChatTabs :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
+          <SideChatTabs v-if="!unified" :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
           <SideChatDraft
             v-if="sides.active.value === draftTab"
             :parent="session"
@@ -653,6 +656,7 @@ const featurePlugins = getFeatures()
         <ConversationStage
           :work-dir="session.workDir"
           :artifacts="resources?.artifacts || []"
+          :resources-ready="!!resources"
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
           :session-id="props.sessionId"

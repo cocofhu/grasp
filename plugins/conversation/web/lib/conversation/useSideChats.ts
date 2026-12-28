@@ -16,12 +16,46 @@ export function useSideChats(
   const creatable = computed(() => !!parent.value?.projectId && !!parent.value.spaceId && !parent.value.workspaceDeleted && parent.value.status === 'running')
   const tabs = ref<string[]>([])
   const active = ref('')
+  const opened = ref(0)
   const pending = computed(() => !!homeSubmissions.get('side:' + parent.value?.id)?.pending)
   const unread = ref(new Set<string>())
   const byId = computed(() => new Map(rows.value.map(row => [row.id, row])))
+  // Restore IDs only, after the owner and its current workspace are known.
+  // An unsent draft lives in memory and has no session to reopen on reload.
+  const storageKey = computed(() => parent.value ? 'grasp.sideTabs:' + parent.value.id : '')
+  watch(storageKey, key => {
+    tabs.value = []
+    active.value = ''
+    unread.value.clear()
+    if (!key) return
+    try {
+      const ids: unknown = JSON.parse(sessionStorage.getItem(key) || '[]')
+      if (Array.isArray(ids)) tabs.value = [...new Set(ids.filter(id => typeof id === 'string' && byId.value.has(id)))]
+    } catch { /* Private browsing or invalid storage. */ }
+  }, { immediate: true })
+  watch(tabs, ids => {
+    if (!storageKey.value) return
+    try {
+      const saved = ids.filter(id => id !== draftTab)
+      if (saved.length) sessionStorage.setItem(storageKey.value, JSON.stringify(saved))
+      else sessionStorage.removeItem(storageKey.value)
+    } catch { /* The open tabs still work in memory. */ }
+  }, { deep: true })
+  const titles = computed(() => {
+    const count = new Map<string, number>()
+    const names = new Map<string, string>()
+    for (const row of rows.value) count.set(row.title, (count.get(row.title) ?? 0) + 1)
+    for (const row of rows.value) {
+      const n = count.get(row.title)!
+      names.set(row.id, n > 1 && row.title ? row.title + ' · ' + n : row.title)
+      count.set(row.title, n - 1)
+    }
+    return names
+  })
   function show(id: string) {
     if (id === draftTab ? !creatable.value : !byId.value.has(id)) return
     if (!tabs.value.includes(id)) tabs.value.push(id)
+    opened.value++
     active.value = id
     unread.value.delete(id)
   }
@@ -50,7 +84,7 @@ export function useSideChats(
     if (active.value === draftTab) open(row.id)
   }
   // Validate links against the owner's current workspace, including on a cold load.
-  watch([requested, () => byId.value.has(requested() || '')], ([id, valid]) => {
+  watch([requested, () => byId.value.has(requested() || ''), storageKey], ([id, valid]) => {
     if (id && valid) show(id)
     else if (id && id === active.value) close(id)
     else if (active.value !== draftTab) active.value = ''
@@ -68,7 +102,7 @@ export function useSideChats(
       if (id !== draftTab && !byId.value.has(id)) close(id)
     }
   })
-  return { rows, byId, tabs, active, pending, creatable, unread, open, close, home, created }
+  return { rows, byId, titles, tabs, active, opened, pending, creatable, unread, open, close, home, created }
 }
 
 export type SideChats = ReturnType<typeof useSideChats>

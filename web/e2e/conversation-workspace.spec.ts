@@ -72,11 +72,14 @@ test('Conversation opens a registered app and a pinned revision beside a same-na
 
   await page.setViewportSize({ width: 1440, height: 950 })
   await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
-  await page.getByTestId('conversation-resource-toggle').click()
+  await expect(page.getByTestId('react-artifact-stage')).toBeAttached({ timeout: 15000 })
+  await page.getByTestId('conversation-panel-toggle').click()
+  await page.getByTestId('react-artifact-tab-new').click()
   await page.getByTestId('react-artifact-card-app').click()
   await expect(page.getByTestId('app-preview')).toBeVisible()
 
-  await page.getByTestId('conversation-panel-toggle').click()
+  await page.getByTestId('react-artifact-tab-new').click()
+  await page.getByTestId('sidebar-view-cards').click()
   const cards = page.getByTestId('react-artifact-card-demo.html')
   await expect(cards).toHaveCount(2)
   await expect(cards.first()).toHaveAttribute('data-artifact-id', artifact.id)
@@ -96,8 +99,52 @@ test('Conversation opens a registered app and a pinned revision beside a same-na
   await page.waitForResponse(response => response.url().endsWith('/resources') && response.ok())
   await tabs.first().click()
   await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
-  await page.getByTestId('conversation-resource-toggle').click()
+  await page.getByTestId('react-artifact-tab-novnc').click()
   await expect(page.getByTestId('app-preview')).toBeVisible()
+})
+
+test('Closing a pinned file survives reload and reopening the drawer keeps its width', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'pin-reload', title: 'Workspace', agentName: 'Demo', status: 'running', sandboxId: 42 }
+  const sessionId = session.id
+  const file = { id: 'report', sessionId, name: 'grasp-project.html', kind: 'html', sizeBytes: 32, revision: 1, createdAt: '2026-11-03T00:00:00Z' }
+  const previewArtifact = { artifactId: file.id, revision: 1 }
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId, previewArtifact, artifacts: [file], preview: null } })
+    await route.fulfill({ json: session })
+  })
+  await routeApi(page, '**/api/artifacts/report/content', route => route.fulfill({ json: { ...file, content: '<h1>Project</h1>' } }))
+  await routeApi(page, '**/api/artifacts/report/versions', route => route.fulfill({ json: [] }))
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 's', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await page.goto(`/installation-config.html?view=/conversations/${sessionId}`)
+  const toggle = page.getByTestId('conversation-panel-toggle')
+  const card = page.getByTestId('react-artifact-card-grasp-project.html')
+  const tab = page.getByTestId('react-artifact-tab-grasp-project.html')
+  const sash = page.getByTestId('conversation-panel-sash')
+  await expect(page.getByTestId('react-artifact-stage')).toBeAttached({ timeout: 15000 })
+  await expect(page.getByTestId('conversation-resource-toggle')).toHaveCount(0)
+  await toggle.click()
+  await page.getByTestId('react-artifact-tab-new').click()
+  await card.click()
+  await sash.press('ArrowLeft')
+  await expect(sash).toHaveAttribute('aria-valuenow', '464')
+  await toggle.click()
+  await expect(sash).toHaveCount(0)
+  await toggle.click()
+  await expect(sash).toHaveAttribute('aria-valuenow', '464')
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('react-artifact-tab-close-grasp-project.html').click()
+  await expect(card).toBeVisible()
+  await page.reload()
+  await expect(card).toBeVisible()
+  await expect(tab).toHaveCount(0)
+  await expect(sash).toHaveAttribute('aria-valuenow', '464')
+  await card.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
 })
 
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
@@ -346,7 +393,7 @@ test(directPreviewCase, async ({ page, context, baseURL }) => {
 
   await page.setViewportSize({ width: 1440, height: 950 })
   await page.goto(`${grasp}/installation-config.html?view=/conversations/${session.id}`)
-  await page.getByTestId('conversation-resource-toggle').click()
+  await page.getByTestId('conversation-panel-toggle').click()
   await page.getByTestId('react-artifact-card-app').click()
   await expect(page.getByTestId('app-preview-share')).toHaveCount(0)
   const popup = page.waitForEvent('popup')

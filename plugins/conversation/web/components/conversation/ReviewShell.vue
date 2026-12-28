@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import type { SideChats } from '../../lib/conversation/useSideChats'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { Artifact } from '@/plugins/api/shared/types'
 import { useI18n } from 'vue-i18n'
 import ConversationWorkspace from '../chat/ConversationWorkspace.vue'
-import { ensureConversationDrawer, readArtifactPanelOpen, readRememberedPanelMode, writeArtifactPanelOpen } from '../../lib/chat/conversationDrawer'
+import { ensureConversationDrawer, readArtifactPanelOpen, writeArtifactPanelOpen } from '../../lib/chat/conversationDrawer'
 import { artifactPanel, type ConversationPanelMode } from '../../lib/chat/conversationPanelRegistry'
 import { provideConversationArtifacts } from '../../contracts/conversationArtifacts'
 import type { ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
@@ -17,7 +18,8 @@ const props = withDefaults(defineProps<{
   chatOnly?: boolean
   nested?: boolean
   sideChat?: boolean
-  /** Conversation hosts the sandbox stage: resource and artifact icons share one drawer. */
+  chats?: SideChats
+  /** Conversation hosts a sandbox stage. */
   splitDrawer?: boolean
   /** Workspace shells with an artifact panel read and write the remembered drawer switch. */
   rememberArtifactPanel?: boolean
@@ -29,19 +31,26 @@ const props = withDefaults(defineProps<{
   toolbar?: ConversationToolbarContext
 }>(), { scopeKey: 'review-conversation', chatOnly: false, splitDrawer: false, rememberArtifactPanel: false })
 
-const emit = defineEmits<{ leaveSide: [] }>()
+const emit = defineEmits<{ leaveSide: []; pickSide: [] }>()
+const unified = computed(() => !!(props.chats && artifactPanel && props.splitDrawer && !props.chatOnly))
+const home = artifactPanel ? 'artifacts' : 'resources'
 const { t } = useI18n()
 const remembersPanel = () => props.rememberArtifactPanel && !props.chatOnly
 const memoryKey = () => props.panelMemoryKey || props.sessionId
 function rememberedPanel(): { open: boolean; mode: 'resources' | 'artifacts' | null } {
   const open = remembersPanel() && readArtifactPanelOpen(memoryKey())
-  return { open, mode: open && props.splitDrawer ? (artifactPanel ? readRememberedPanelMode(memoryKey()) : 'resources') : null }
+  return { open, mode: open && props.splitDrawer ? home : null }
 }
 const initialPanel = rememberedPanel()
 const panelOpen = ref(initialPanel.open)
 const panelMode = ref<ConversationPanelMode | null>(initialPanel.mode)
 const splitToolbar = () => props.splitDrawer && !props.chatOnly
 let applyingSession = false
+watch([unified, () => props.chats?.opened.value], () => {
+  if (!unified.value || !props.sideChat) return
+  panelMode.value = home
+  panelOpen.value = true
+}, { immediate: true })
 
 function applyRememberedPanel() {
   const next = rememberedPanel()
@@ -96,7 +105,7 @@ provideConversationArtifacts({
     if ((!target.preview && !artifactPanel) || props.chatOnly || !props.sessionId || (target.sessionId && target.sessionId !== props.sessionId)) return
     if (props.sideChat) emit('leaveSide')
     const scope = props.scopeKey
-    if (splitToolbar()) panelMode.value = target.preview ? 'resources' : 'artifacts'
+    if (splitToolbar()) panelMode.value = home
     panelOpen.value = true
     await nextTick()
     if (scope !== props.scopeKey) return
@@ -116,7 +125,7 @@ async function onSidebarClick(e: MouseEvent) {
   if (props.sideChat) emit('leaveSide')
   const url = link.href
   const scope = props.scopeKey
-  if (splitToolbar()) panelMode.value = 'resources'
+  if (splitToolbar()) panelMode.value = home
   panelOpen.value = true
   await nextTick()
   if (scope !== props.scopeKey) return
@@ -130,7 +139,9 @@ async function onSidebarClick(e: MouseEvent) {
     <ConversationWorkspace
       v-model:open="panelOpen"
       v-model:mode="panelMode"
-      :side-chat="sideChat"
+      :side-chat="sideChat && (!unified || (panelOpen && panelMode === home))"
+      :chats="unified ? chats : undefined"
+      @pick-side="emit('pickSide')"
       :nested="nested"
       @leave-side="emit('leaveSide')"
       :split-modes="splitDrawer && !chatOnly"
@@ -149,7 +160,7 @@ async function onSidebarClick(e: MouseEvent) {
         <slot name="sidebar" />
       </div>
       <template #side-chat="layout">
-        <slot name="side-chat" v-bind="layout" :open-link="onSidebarClick" />
+        <slot name="side-chat" v-bind="layout" :unified="unified" :open-link="onSidebarClick" />
       </template>
       <template #panel>
         <section v-if="!chatOnly" class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="review-shell-stage">
