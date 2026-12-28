@@ -144,26 +144,19 @@ func TestRunnerHandoffVersions(t *testing.T) {
 		t.Helper()
 		return handoffReply(t, n.request(t, "POST", path, source.token, request, 200), deny)
 	}
-	// Failure after grant insertion must roll back only this attempt.
-	db := core.Storage.DB
-	for _, sql := range []string{
-		"CREATE FUNCTION reject_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$",
-		"CREATE TRIGGER reject_receipt BEFORE INSERT ON chat_receipts FOR EACH ROW EXECUTE FUNCTION reject_receipt()",
-	} {
-		if err := db.Exec(sql).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	call(body, true)
-	call(task(`"agentName":"reviewer"`, v2), true)
+	rejectHandoffReceipts(t, core, func() {
+		call(body, true)
+		call(task(`"agentName":"reviewer"`, v2), true)
+	})
 	check(v1, target.ID)
 	check(v2)
 	if rows, err := p.sessions.Messages(target.ID, "alice"); err != nil || len(rows) != 0 {
 		t.Fatal("failed handoff published a message")
 	}
-	if err := db.Exec("DROP TRIGGER reject_receipt ON chat_receipts").Error; err != nil {
-		t.Fatal(err)
-	}
+	rejectLastShare(t, core, func() { call(task(existing, v1, v2, v3), true) })
+	check(v1, target.ID)
+	check(v2)
+	check(v3)
 	call(task(existing, v2, attachments.FileRef{ID: v2.ID, Revision: 4}), true)
 	check(v2)
 	first := call(body, false)
@@ -186,12 +179,19 @@ func TestRunnerHandoffVersions(t *testing.T) {
 	}
 	check(v2)
 	checkReceiverExecution(t, p, core, target.ID, from.CurrentConfigurationID, v2, cfg)
-	// The same tool can create a new chat. Retrying must reuse that chat
-	// and the exact grant, even after the first task finishes.
 	named := strings.Replace(task(`"agentName":"reviewer"`, v3), `"one"`, `"new-chat"`, 1)
+	check(v3, checkNewReceiver(t, p, starts, target.ID, named, call))
+	finish()
+	waitRunnerSettled(t, from.ID)
+}
+
+// Retrying a named handoff must reuse the same chat and the exact grant,
+// even after the first task finishes.
+func checkNewReceiver(t *testing.T, p *projectServices, starts <-chan runnerStart, existing, named string, call func(string, bool) string) string {
+	t.Helper()
 	created := call(named, false)
 	var info struct{ TargetSessionID string }
-	if json.Unmarshal([]byte(created), &info) != nil || info.TargetSessionID == target.ID || info.TargetSessionID == "" {
+	if json.Unmarshal([]byte(created), &info) != nil || info.TargetSessionID == existing || info.TargetSessionID == "" {
 		t.Fatal("missing new receiver")
 	}
 	child := admittedReceiver(t, p, starts, created, info.TargetSessionID)
@@ -200,9 +200,59 @@ func TestRunnerHandoffVersions(t *testing.T) {
 	if call(named, false) != created {
 		t.Fatal("created a second receiver")
 	}
-	check(v3, info.TargetSessionID)
-	finish()
-	waitRunnerSettled(t, from.ID)
+	return info.TargetSessionID
+}
+
+// Skip the third grant only after seeing the uncommitted second grant.
+// A silent zero-row insert must abort the whole admission.
+func rejectLastShare(t *testing.T, core *installationServices, attempt func()) {
+	t.Helper()
+	db := core.Storage.DB
+	for _, sql := range []string{
+		`CREATE FUNCTION reject_share() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.revision = 3 AND EXISTS (
+				SELECT 1 FROM artifact_shares WHERE artifact_id = NEW.artifact_id
+				AND target_session_id = NEW.target_session_id AND revision = 2
+			) THEN
+				RETURN NULL;
+			END IF;
+			RETURN NEW;
+		END $$`,
+		"CREATE TRIGGER reject_share BEFORE INSERT ON artifact_shares FOR EACH ROW EXECUTE FUNCTION reject_share()",
+	} {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	attempt()
+	if err := db.Exec("DROP TRIGGER reject_share ON artifact_shares").Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// PostgreSQL sequences are not rolled back. Count both attempts to ensure
+// each one reached receipt insertion after the grant was written.
+func rejectHandoffReceipts(t *testing.T, core *installationServices, attempt func()) {
+	t.Helper()
+	db := core.Storage.DB
+	for _, sql := range []string{
+		"CREATE SEQUENCE receipt_attempts",
+		"CREATE FUNCTION reject_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('receipt_attempts'); RETURN NULL; END $$",
+		"CREATE TRIGGER reject_receipt BEFORE INSERT ON chat_receipts FOR EACH ROW EXECUTE FUNCTION reject_receipt()",
+	} {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	attempt()
+	var count int
+	if err := db.Raw("SELECT last_value FROM receipt_attempts").Scan(&count).Error; err != nil || count != 2 {
+		t.Fatalf("expected two failed receipt writes, got %d: %v", count, err)
+	}
+	if err := db.Exec("DROP TRIGGER reject_receipt ON chat_receipts").Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func admittedReceiver(t *testing.T, p *projectServices, starts <-chan runnerStart, first, id string) runnerStart {
@@ -221,7 +271,7 @@ func admittedReceiver(t *testing.T, p *projectServices, starts <-chan runnerStar
 func checkReceiverExecution(t *testing.T, p *projectServices, core *installationServices, id, sourceCfg string, v2 attachments.FileRef, cfg modelrouting.Configuration) {
 	t.Helper()
 	rows, err := p.sessions.Messages(id, "alice")
-	if err != nil || len(rows) != 2 || !strings.HasPrefix(rows[0].Content, "review") || strings.Contains(rows[0].Content, "private") || !strings.Contains(rows[0].Content, v2.ID) || !strings.Contains(rows[0].Content, `"revision":2`) {
+	if err != nil || len(rows) != 2 || !strings.HasPrefix(rows[0].Content, "review") || strings.Contains(rows[0].Content, "private") || strings.Contains(rows[0].Content, "_artifact") || !strings.Contains(rows[0].Content, v2.ID) || !strings.Contains(rows[0].Content, `"revision":2`) {
 		t.Fatal("unexpected task or duplicate delivery", err)
 	}
 	exec := rows[1].Execution

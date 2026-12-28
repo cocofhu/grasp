@@ -37,6 +37,13 @@ type handoffEntry struct {
 
 func newHandoffEntry(t *testing.T, postgres bool) *handoffEntry {
 	t.Helper()
+	f := prepareHandoffEntry(t, postgres)
+	f.start(t, false)
+	return f
+}
+
+func prepareHandoffEntry(t *testing.T, postgres bool) *handoffEntry {
+	t.Helper()
 	var db *gorm.DB
 	if postgres {
 		db = streamDB(t)
@@ -54,10 +61,17 @@ func newHandoffEntry(t *testing.T, postgres bool) *handoffEntry {
 	host := bindHandoffHost(t, s)
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
-	token, end := targetGrant(t, s, s.platform, source.ID, false)
-	f := &handoffEntry{s: s, source: source, target: target, host: host, token: token, gate: gate, end: sync.OnceFunc(end)}
+	return &handoffEntry{s: s, source: source, target: target, host: host, gate: gate}
+}
+
+// Issue only after all test databases are ready. These synthetic source
+// turns have no worker to renew their ordinary execution lease.
+func (f *handoffEntry) start(t *testing.T, embedded bool) {
+	t.Helper()
+	token, end := targetGrant(t, f.s, f.s.platform, f.source.ID, embedded)
+	var once sync.Once
+	f.token, f.end = token, func() { once.Do(end) }
 	t.Cleanup(f.end)
-	return f
 }
 
 func bindHandoffHost(t *testing.T, s *Service) *mcp.Host {
@@ -105,11 +119,20 @@ func (f *handoffEntry) call(t *testing.T, host *mcp.Host, target, request string
 }
 
 func TestExistingHandoffEntriesPostgres(t *testing.T) {
-	a, b := newHandoffEntry(t, true), newHandoffEntry(t, true)
+	a, b := prepareHandoffEntry(t, true), prepareHandoffEntry(t, true)
+	// First prove that both destinations accept a valid existing-chat call
+	// with no agentName. Use a fresh request key for denials so a previous
+	// digest conflict cannot mask an authorization failure.
+	for _, f := range []*handoffEntry{a, b} {
+		f.start(t, false)
+		f.call(t, f.host, f.target.ID, "local", false)
+		waitFor(t, "local handoff", f.s.findQueue(f.target.ID).Idle)
+		if !slices.Equal(f.gate.snapshot(), []string{"review"}) {
+			t.Fatal("unexpected prompts")
+		}
+	}
 	for _, pair := range [][2]*handoffEntry{{a, b}, {b, a}} {
 		here, other := pair[0], pair[1]
-		// Both destinations really can receive this exact request on their own
-		// installation. Test a foreign ID with a local grant, then the reverse.
 		here.call(t, here.host, other.target.ID, "stable", true)
 		if status, _ := here.post(t.Context(), here.host, other.token, here.target.ID, "stable"); status != 401 {
 			t.Fatal("foreign bearer accepted")
@@ -117,20 +140,29 @@ func TestExistingHandoffEntriesPostgres(t *testing.T) {
 		if status, _ := here.post(tenant.Bind(t.Context(), tenant.Principal{TenantID: "foreign", Subject: "alice"}), here.host, here.token, here.target.ID, "stable"); status != 401 {
 			t.Fatal("foreign installation accepted")
 		}
-		if here.gate.count() != 0 {
+		if here.gate.count() != 1 {
 			t.Fatal("denial dispatched work")
 		}
 	}
 	for _, f := range []*handoffEntry{a, b} {
 		f.call(t, f.host, f.target.ID, "stable", false)
-		waitFor(t, "local handoff", f.s.findQueue(f.target.ID).Idle)
-		if !slices.Equal(f.gate.snapshot(), []string{"review"}) {
-			t.Fatal("unexpected prompts")
+		waitFor(t, "local retry", f.s.findQueue(f.target.ID).Idle)
+		if !slices.Equal(f.gate.snapshot(), []string{"review", "review"}) {
+			t.Fatal("denied request consumed the retry")
 		}
 		f.end()
 		if status, _ := f.post(t.Context(), f.host, f.token, f.target.ID, "later"); status != 401 {
 			t.Fatal("retired bearer accepted")
 		}
+	}
+}
+
+func TestEmbeddedHandoffDenied(t *testing.T) {
+	f := prepareHandoffEntry(t, false)
+	f.start(t, true)
+	f.call(t, f.host, f.target.ID, "embedded", true)
+	if f.gate.count() != 0 {
+		t.Fatal("embedded handoff reached the queue")
 	}
 }
 

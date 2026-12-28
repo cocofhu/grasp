@@ -232,7 +232,7 @@ func (s Executor) Execute(ctx context.Context, id, token string, args map[string
 		if err != nil {
 			return "", err
 		}
-		turn.Text += "\n\nShared artifact versions (use read_artifact with artifact_id and revision)\n" + string(pinned)
+		turn.Text += "\n\nShared artifact versions\n" + string(pinned)
 	}
 	result, err := s.deliver(ctx, source, in, &turn, token)
 	if err != nil {
