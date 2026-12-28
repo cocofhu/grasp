@@ -29,6 +29,13 @@ launch before reading provider resources. Kubernetes implements
 list request. Each allocation still gets its own Deployment, Secret and PVC
 checks. Detail and admission checks use fresh observations.
 
+Each Kubernetes driver shares one client-go token bucket across typed API
+groups and Secret metadata reads. The budget is 25 requests per second with
+a burst of 50. One live Runner check alone needs five reads, so stream
+admission, status and command checks can overlap without spending the
+handshake window waiting for client-go's default five requests per second.
+Each Gateway replica has its own budget.
+
 `SnapshotRestorer` distinguishes a replacement VM from
 native pause so Gateway can persist fresh credentials before dispatch.
 E2B implements `NativeResumeRetrier` for an explicit retry after a lost

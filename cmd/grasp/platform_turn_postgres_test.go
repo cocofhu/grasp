@@ -196,11 +196,8 @@ func (n *nodeProcess) request(t *testing.T, method, path, bearer, body string, w
 	return string(out)
 }
 
-func TestPlatformTurnServers(t *testing.T) {
-	if os.Getenv("GRASP_TEST_PLATFORM_NODE") == "1" {
-		servePlatformNode(t)
-		return
-	}
+func platformRedis(t *testing.T) string {
+	t.Helper()
 	redis := os.Getenv("TEST_REDIS_ADDR")
 	if redis == "" {
 		t.Skip("requires TEST_REDIS_ADDR and TEST_POSTGRES_DSN")
@@ -208,6 +205,61 @@ func TestPlatformTurnServers(t *testing.T) {
 	if host, _, err := net.SplitHostPort(redis); err != nil || !net.ParseIP(host).IsLoopback() {
 		t.Fatal("use an isolated loopback Redis")
 	}
+	return redis
+}
+
+// Exercise two independently dispatched, simultaneously active turns. Same
+// fixture user, project, sandbox and shared services, separate PG schemas.
+// A denial at an idle node would not exercise the second live grant.
+func TestPlatformTurnEntries(t *testing.T) {
+	redis := platformRedis(t)
+	bucket := databasetest.S3Server(t).Endpoint
+	type entry struct {
+		node *nodeProcess
+		id   string
+		turn runnerStart
+		conn *pgx.Conn
+	}
+	var entries [2]entry
+	for i := range entries {
+		dsn := databasetest.PostgresDSN(t)
+		guest, starts, _ := platformGuest(t)
+		node := startPlatformNode(t, platformNodeConfig{DSN: dsn, Bucket: bucket, Gateway: guest, Redis: redis, Seed: true})
+		var ids []string
+		if json.Unmarshal([]byte(node.request(t, "GET", "/ready", "", "", 200)), &ids) != nil || len(ids) != 2 {
+			t.Fatal("missing local chats")
+		}
+		conn, err := pgx.Connect(t.Context(), dsn)
+		if err != nil {
+			t.Fatal("local PostgreSQL unavailable")
+		}
+		t.Cleanup(func() { _ = conn.Close(context.Background()) })
+		entries[i] = entry{node, ids[0], submitTurn(t, starts, node, ids[0], "first"), conn}
+	}
+	if entries[0].id == entries[1].id || entries[0].turn.token == entries[1].turn.token {
+		t.Fatal("expected independent chats and grants")
+	}
+	for i, local := range entries {
+		peer := entries[1-i]
+		checkHistory(t, local.node, local.id, local.turn, true)
+		checkHistory(t, local.node, peer.id, local.turn, false)
+		checkHistory(t, peer.node, peer.id, local.turn, false)
+		checkHistory(t, peer.node, local.id, local.turn, false)
+	}
+	for _, local := range entries {
+		checkHistory(t, local.node, local.id, local.turn, true)
+		close(local.turn.complete)
+		waitSettled(t, local.conn, local.id)
+		checkHistory(t, local.node, local.id, local.turn, false)
+	}
+}
+
+func TestPlatformTurnServers(t *testing.T) {
+	if os.Getenv("GRASP_TEST_PLATFORM_NODE") == "1" {
+		servePlatformNode(t)
+		return
+	}
+	redis := platformRedis(t)
 	dsn := databasetest.PostgresDSN(t)
 	guest, starts, observes := platformGuest(t)
 	in := platformNodeConfig{DSN: dsn, Bucket: databasetest.S3Server(t).Endpoint, Gateway: guest, Redis: redis, Seed: true}

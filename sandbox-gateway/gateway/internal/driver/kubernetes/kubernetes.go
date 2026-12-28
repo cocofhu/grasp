@@ -27,6 +27,7 @@ import (
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/util/flowcontrol"
 
 	"github.com/cocofhu/grasp/link"
 )
@@ -81,6 +82,15 @@ func New(o Options) (*Driver, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newForConfig(o, cfg)
+}
+
+func newForConfig(o Options, cfg *rest.Config) (*Driver, error) {
+	// One live Runner check reads the Deployment, Secret, PVC, namespace
+	// and Pods. At client-go's default 5 QPS that can cost a full second
+	// after the burst. Allow five checks per second and two seconds of
+	// burst across all API groups and metadata on this driver.
+	cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(25, 50)
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create k8s client: %w", err)
