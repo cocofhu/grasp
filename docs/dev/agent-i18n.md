@@ -44,6 +44,8 @@ go test ./plugins/mcp/host -run '^TestToolSchemasMatchGolden$' -update-tools
 
 快照在各包的 `testdata/conversation_context` 和 `testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
 
+未启用 Artifact 时，`agent_handoff` 只接收任务。中英文的完整裁剪声明分别保存在 `plugins/mcp/host/testdata/tool_schemas/task-only-handoff/` 下。修改交接参数或说明时，单独核对这两份固定快照，并在 `core-only` 和 `web-without-artifact` 构建中验证。`-update-tools` 只更新启用 Artifact 的完整快照。
+
 ## 错误码、日志和存储
 
 [Kernel](../../kernel/errors/errors.yaml) 定义通用分类和每类的兜底文案。插件在自己的 `errors.yaml` 声明业务错误。下面以插件 `knowledge` 为例。

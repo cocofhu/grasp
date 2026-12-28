@@ -51,6 +51,7 @@
 在产物页选择版本，点「分享」，核对目标会话的标题和 ID。接收方只能读取选中的版本，不会收到新消息或自动运行任务。再次打开该版本的分享窗口可以撤回。其他版本的授权和用户明确附加到消息中的固定引用独立保留。已下载的副本不会被远程删除。
 
 - 助手可直接调用 `share_artifact(artifact_id, revision, target_session_id)`。同一组参数加 `revoke=true` 撤回。只允许当前轮次分享本 Chat 创建的版本。工具参数不能指定发起者。
+- `agent_handoff` 附带版本时也需要 `share_artifact`。目标队列在写入回执的同一事务内调用授权服务，只为指定会话增加固定版本分享。失败时保留原有授权，重放回执不会恢复已撤回的分享。
 - [授权服务](internal/app/sharing.go)为页面和工具核对创建会话、接收会话、业务域、用户和项目。重复授予幂等，读取时按产物 ID 和正整数版本合并来源。没有随着文件更新的授权，也不允许把收到的版本再分享。
 - [会话读取](internal/app/readable.go)供 `list_artifacts`、`get_artifact(artifact_id, revision)` 和会话列表、下载接口使用。会话列表和按 ID 下载保留显式引用的独立来源。助手的 `list_artifacts` 只列本会话文件和仍在主动分享的版本。撤回后，仅有引用的版本仍可通过原引用读取，不再出现在工具目录。账户产物库、会话打包和嵌入预览保留各自的可见范围。
 - 页面使用 `/api/conversations/{id}/artifacts/{artifactId}/versions/{rev}` 下的 `GET shares` 查询直接接收者，`PUT shares/{target}` 和 `DELETE shares/{target}` 修改授权。接收者在自己的会话下使用 `GET download`，每次重新验权。

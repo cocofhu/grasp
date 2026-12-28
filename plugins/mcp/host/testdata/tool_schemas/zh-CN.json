@@ -167,12 +167,56 @@
       "name": "ask_form"
     },
     {
-      "description": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。",
+      "description": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。可选的 artifacts 需要 share_artifact 授权，只能指定本 Chat 创建的 artifactId 和固定 revision。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。",
       "inputSchema": {
         "additionalProperties": false,
+        "not": {
+          "required": [
+            "targetSessionId",
+            "workspaceMode"
+          ]
+        },
+        "oneOf": [
+          {
+            "required": [
+              "agentName"
+            ]
+          },
+          {
+            "required": [
+              "targetSessionId"
+            ]
+          }
+        ],
         "properties": {
           "agentName": {
+            "minLength": 1,
             "type": "string"
+          },
+          "artifacts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artifactId": {
+                  "maxLength": 191,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artifactId",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "prompt": {
             "maxLength": 2048,
@@ -180,10 +224,15 @@
             "type": "string"
           },
           "requestId": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "targetSessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "workspaceMode": {
-            "default": "inherit",
             "enum": [
               "inherit",
               "isolated"
@@ -192,7 +241,6 @@
           }
         },
         "required": [
-          "agentName",
           "prompt"
         ],
         "type": "object"

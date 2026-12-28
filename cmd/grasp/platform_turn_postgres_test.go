@@ -25,6 +25,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -36,7 +37,7 @@ import (
 // object bucket are simulated. No provider process or external service is used.
 type platformNodeConfig struct {
 	DSN, Bucket, Gateway, Redis string
-	Seed                        bool
+	Seed, Handoff               bool
 }
 
 func servePlatformNode(t *testing.T) {
@@ -70,7 +71,11 @@ func servePlatformNode(t *testing.T) {
 	t.Cleanup(sessions.StopQueueEdits)
 	var ids []string
 	if in.Seed {
-		ids = seedPlatformChats(t, core, &projectServices{service: ws, sessions: sessions}, []string{"get_history"}, "one", "two")
+		tools := []string{"get_history"}
+		if in.Handoff {
+			tools = append(tools, grants.ToolAgentHandoff)
+		}
+		ids = seedPlatformChats(t, core, &projectServices{service: ws, sessions: sessions}, tools, "one", "two")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(ids) })
@@ -215,16 +220,17 @@ func TestPlatformTurnEntries(t *testing.T) {
 	redis := platformRedis(t)
 	bucket := databasetest.S3Server(t).Endpoint
 	type entry struct {
-		node *nodeProcess
-		id   string
-		turn runnerStart
-		conn *pgx.Conn
+		node        *nodeProcess
+		id, sibling string
+		starts      <-chan runnerStart
+		turn        runnerStart
+		conn        *pgx.Conn
 	}
 	var entries [2]entry
 	for i := range entries {
 		dsn := databasetest.PostgresDSN(t)
 		guest, starts, _ := platformGuest(t)
-		node := startPlatformNode(t, platformNodeConfig{DSN: dsn, Bucket: bucket, Gateway: guest, Redis: redis, Seed: true})
+		node := startPlatformNode(t, platformNodeConfig{DSN: dsn, Bucket: bucket, Gateway: guest, Redis: redis, Seed: true, Handoff: true})
 		var ids []string
 		if json.Unmarshal([]byte(node.request(t, "GET", "/ready", "", "", 200)), &ids) != nil || len(ids) != 2 {
 			t.Fatal("missing local chats")
@@ -234,13 +240,20 @@ func TestPlatformTurnEntries(t *testing.T) {
 			t.Fatal("local PostgreSQL unavailable")
 		}
 		t.Cleanup(func() { _ = conn.Close(context.Background()) })
-		entries[i] = entry{node, ids[0], submitTurn(t, starts, node, ids[0], "first"), conn}
+		entries[i] = entry{node, ids[0], ids[1], starts, submitTurn(t, starts, node, ids[0], "first"), conn}
 	}
 	if entries[0].id == entries[1].id || entries[0].turn.token == entries[1].turn.token {
 		t.Fatal("expected independent chats and grants")
 	}
+	for _, local := range entries {
+		checkEntryHandoff(t, local.node, local.id, local.sibling, local.turn, local.starts, local.conn)
+	}
 	for i, local := range entries {
 		peer := entries[1-i]
+		route := "/mcp/sessions/" + local.id
+		foreign := entryHandoff(peer.sibling, "review", "foreign")
+		entryResult(t, local.node.request(t, "POST", route, local.turn.token, foreign, 200), true)
+		peer.node.request(t, "POST", "/mcp/sessions/"+peer.id, local.turn.token, foreign, 401)
 		checkHistory(t, local.node, local.id, local.turn, true)
 		checkHistory(t, local.node, peer.id, local.turn, false)
 		checkHistory(t, peer.node, peer.id, local.turn, false)
@@ -251,6 +264,31 @@ func TestPlatformTurnEntries(t *testing.T) {
 		close(local.turn.complete)
 		waitSettled(t, local.conn, local.id)
 		checkHistory(t, local.node, local.id, local.turn, false)
+	}
+}
+
+func checkEntryHandoff(t *testing.T, node *nodeProcess, source, sibling string, turn runnerStart, starts <-chan runnerStart, conn *pgx.Conn) {
+	t.Helper()
+	route := "/mcp/sessions/" + source
+	body := entryHandoff(sibling, "review", "local")
+	call := func() string { return entryResult(t, node.request(t, "POST", route, turn.token, body, 200), false) }
+	first := call()
+	var receipt workspaceReceipt
+	if json.Unmarshal([]byte(first), &receipt) != nil || !receipt.Ready || receipt.TargetSessionID != sibling {
+		t.Fatal("missing local existing-chat handoff")
+	}
+	select {
+	case receiver := <-starts:
+		close(receiver.complete)
+		if receiver.endpoint != node.url+"/mcp/sessions/"+sibling || receiver.token == turn.token {
+			t.Fatal("wrong destination scope")
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("missing local recipient dispatch")
+	}
+	waitSettled(t, conn, sibling)
+	if call() != first {
+		t.Fatal("lost local handoff receipt")
 	}
 }
 

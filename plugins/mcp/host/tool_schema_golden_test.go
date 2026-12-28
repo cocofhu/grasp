@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
@@ -23,6 +24,12 @@ func toolSchemaSnapshot(l i18n.Tag) map[string][]map[string]any {
 
 // Tool schemas differ between languages only in their descriptions.
 func TestToolSchemasMatchGolden(t *testing.T) {
+	if grantsapi.IsGrantable(grantsapi.ToolAgentHandoff) != plugintest.Selected("agent-loop") {
+		t.Fatal("handoff grant disagrees with the selected agent-loop provider")
+	}
+	if grantsapi.IsGrantable(grantsapi.ToolShareArtifact) != plugintest.Selected("artifact") {
+		t.Fatal("sharing grant disagrees with the selected artifact provider")
+	}
 	for _, l := range i18n.Supported {
 		got, err := json.MarshalIndent(toolSchemaSnapshot(l), "", "  ")
 		if err != nil {
@@ -86,12 +93,7 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 			t.Fatal(err)
 		}
 		for group, decls := range entries {
-			entries[group] = nil
-			for _, decl := range decls {
-				if name, _ := decl["name"].(string); grantsapi.IsGrantable(name) {
-					entries[group] = append(entries[group], decl)
-				}
-			}
+			entries[group] = selectedToolGoldens(t, path, decls)
 		}
 		want, err = json.MarshalIndent(entries, "", "  ")
 	}
@@ -101,4 +103,32 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 	if string(got) != string(want) {
 		t.Errorf("%s differs", path)
 	}
+}
+
+// Only the handoff contract changes shape when Artifact is removed. Keep
+// its task-only description and complete schema in independent fixtures.
+// Every other installed tool still has to match the full golden exactly.
+func selectedToolGoldens(t *testing.T, path string, decls []map[string]any) []map[string]any {
+	t.Helper()
+	var selected []map[string]any
+	for _, decl := range decls {
+		name, _ := decl["name"].(string)
+		if !grantsapi.IsGrantable(name) {
+			continue
+		}
+		if name == grantsapi.ToolAgentHandoff && !plugintest.Selected("artifact") {
+			file := filepath.Join(filepath.Dir(path), "task-only-handoff", filepath.Base(path))
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var taskOnly map[string]any
+			if err := json.Unmarshal(data, &taskOnly); err != nil {
+				t.Fatal(err)
+			}
+			decl = taskOnly
+		}
+		selected = append(selected, decl)
+	}
+	return selected
 }

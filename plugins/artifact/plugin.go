@@ -61,8 +61,9 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		Downloads:  httpapi.Downloads{Files: service},
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider: &attachments.Capabilities{
-			Reads:   ConversationReads(in.DB),
-			Service: service, Delivery: files,
+			Reads:        ConversationReads(in.DB),
+			ShareHandoff: m.Store.HandoffSharing(in.ArtifactPins),
+			Service:      service, Delivery: files,
 		},
 	}
 	return out, nil

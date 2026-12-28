@@ -78,12 +78,17 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) error {
 	var row conversationschema.Conversation
 	err := ownedSessions(s.db.For(ctx).WithContext(ctx), source.UserID).Clauses(clause.Locking{Strength: "UPDATE"}).
-		Select("chat_id", "chat_version", "sandbox_id", "status", "workspace_deleted").
+		Select("id", "user_id", "project_id", "space_id", "agent_name", "closed_at", "chat_id", "chat_version", "sandbox_id", "status", "workspace_deleted",
+			"current_configuration_id", "current_model_id", "current_reasoning_effort", "current_service_tier").
 		Where("id = ? AND project_id = ?", source.ID, source.ProjectID).Take(&row).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-	if row.WorkspaceDeleted || row.Status != sessionstate.Running || source.ChatID == "" || row.ChatID != source.ChatID || row.ChatVersion != source.ChatVersion || row.SandboxID != source.SandboxID {
+	if row.ID != source.ID || row.UserID != source.UserID || row.ProjectID != source.ProjectID || row.SpaceID != source.SpaceID ||
+		row.AgentName != source.AgentName || row.ClosedAt != nil || row.WorkspaceDeleted || row.Status != sessionstate.Running ||
+		source.ChatID == "" || row.ChatID != source.ChatID || row.ChatVersion != source.ChatVersion || row.SandboxID != source.SandboxID ||
+		row.CurrentConfigurationID != source.CurrentConfigurationID || row.CurrentModelID != source.CurrentModelID ||
+		row.CurrentReasoningEffort != source.CurrentReasoningEffort || row.CurrentServiceTier != source.CurrentServiceTier {
 		return apperr.New(http.StatusForbidden, apperr.AccessDenied, "handoff source is no longer active", nil)
 	}
 	return nil

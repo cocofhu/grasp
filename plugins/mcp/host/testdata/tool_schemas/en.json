@@ -167,12 +167,56 @@
       "name": "ask_form"
     },
     {
-      "description": "Start a separate session in this task with one explicit prompt (up to 2048 characters). No history, attachments or automatic reply are forwarded. workspaceMode inherit shares the current files, including within an isolated workspace. isolated requires workspace_create permission and makes a one-time copy of current work. Reuse requestId for retries.",
+      "description": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Optional artifacts require share_artifact and exact artifactId and revision pairs created by this Chat. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history.",
       "inputSchema": {
         "additionalProperties": false,
+        "not": {
+          "required": [
+            "targetSessionId",
+            "workspaceMode"
+          ]
+        },
+        "oneOf": [
+          {
+            "required": [
+              "agentName"
+            ]
+          },
+          {
+            "required": [
+              "targetSessionId"
+            ]
+          }
+        ],
         "properties": {
           "agentName": {
+            "minLength": 1,
             "type": "string"
+          },
+          "artifacts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artifactId": {
+                  "maxLength": 191,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artifactId",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
           },
           "prompt": {
             "maxLength": 2048,
@@ -180,10 +224,15 @@
             "type": "string"
           },
           "requestId": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "targetSessionId": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "workspaceMode": {
-            "default": "inherit",
             "enum": [
               "inherit",
               "isolated"
@@ -192,7 +241,6 @@
           }
         },
         "required": [
-          "agentName",
           "prompt"
         ],
         "type": "object"

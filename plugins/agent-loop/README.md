@@ -26,7 +26,7 @@
 
 `list_handoff_targets` 是独立的只读授权，默认关闭。[查询](execution/handoff/targets.go)按稳定会话 ID 翻页。同一会话可在侧边栏和项目页显示，查询只读一次会话记录。[会话服务](execution/session/handoff_targets.go)复核当轮授权、工作区与目标模型配置。嵌入页提交的消息保留来源，不能沿用正在查找目标的轮次授权。
 
-[工具绑定](tools/tools.go) 通过 `Outputs.AgentHandoff` 接收 `agent_handoff`。[交接模块](execution/handoff/tools.go) 只按助手名新建会话，首条任务随会话一起入队。默认沿用源工作区。创建独立副本还需要 `workspace_create` 授权，交接时先查已有回执，再核对接收助手及其模型配置，最后申请检出。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
+[工具绑定](tools/tools.go) 通过 `Outputs.AgentHandoff` 接收 `agent_handoff`。[交接模块](execution/handoff/tools.go) 接受已有会话 ID 或助手名。[已有会话](execution/session/handoff_existing.go)由目标队列的持有者复核来源、项目和模型配置，在同一事务中提交分享、消息和回执。按助手名新建时，首条任务随会话一起入队，默认沿用源工作区。创建独立副本还需要 `workspace_create` 授权，交接时先查已有回执，再核对接收助手及其模型配置，最后申请检出。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
 
 ## 浏览器与执行接口
 
