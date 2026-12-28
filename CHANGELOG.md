@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复 Markdown 附件预览中标题、列表和表格没有样式的问题。
+
 - `./start.sh` 默认使用配套的 `6.0.0-rc.1` 预发布镜像。需要从当前代码构建并启动时，请运行 `GRASP_BUILD_LOCAL=1 ./start.sh -d`。
 
 - 在左侧会话行的「⋯」中选择「删除会话」，可连同全部侧聊和消息一起删除，工作区文件会保留。侧聊卡片支持单独删除某条侧聊。仅关闭主会话时，侧聊可继续运行。
