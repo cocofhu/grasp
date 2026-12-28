@@ -1,10 +1,12 @@
 package projects_test
 
 import (
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/google/uuid"
 	"path/filepath"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 func TestAddRepositoryRootOnly(t *testing.T) {
