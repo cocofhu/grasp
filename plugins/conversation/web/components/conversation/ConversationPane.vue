@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import WorkspaceTag from '@plugins/projects/web/contracts/WorkspaceTag.vue'
-import { isIsolated } from '@plugins/projects/web/contracts/workspaceChoice'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
@@ -629,9 +627,6 @@ const featurePlugins = getFeatures()
       :panel-memory-key="`conversation:${props.sessionId}`"
       class="conversation-workspace min-h-0 min-w-0 flex-1"
     >
-      <template v-if="!side && isIsolated(session)" #workspace-label>
-        <WorkspaceTag :row="session" location="heading" />
-      </template>
       <template v-if="session.avatar" #session-icon>
         <SessionAvatarIcon v-if="embedded || historyOnly" :avatar="session.avatar" :size="22" />
         <button
@@ -670,6 +665,7 @@ const featurePlugins = getFeatures()
       </template>
       <template #stage>
         <ConversationStage
+          :work-dir="session.workDir"
           :artifacts="resources?.artifacts || []"
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"

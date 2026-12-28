@@ -15,6 +15,7 @@ import IdeLogo from './IdeLogo.vue'
 
 const props = defineProps<{
   sandboxId: number
+  workDir?: string
   info: EnabledGateway
   /** Why connecting is unavailable now; '' when it works. */
   blocked: string
@@ -43,7 +44,7 @@ const menuEntries = computed(() => REMOTE_IDES.flatMap((option) => {
 }))
 
 function link(option: RemoteIDEOption, cn = false) {
-  return props.blocked ? '' : remoteIDELink(option.id, props.sandboxId, endpoint.value, { cn })
+  return props.blocked ? '' : remoteIDELink(option.id, props.sandboxId, endpoint.value, { cn, folder: props.workDir || SANDBOX_WORKSPACE })
 }
 
 function label(option: RemoteIDEOption, cn = false) {
@@ -83,7 +84,7 @@ const infoRows = computed(() => [
   { key: 'user', label: t('pages.conversation.sandboxInfo.ide.user'), value: sshUser(props.sandboxId) },
   { key: 'host', label: t('pages.conversation.sandboxInfo.ide.host'), value: endpoint.value.host },
   { key: 'port', label: t('pages.conversation.sandboxInfo.ide.port'), value: String(endpoint.value.port) },
-  { key: 'path', label: t('pages.conversation.sandboxInfo.ide.path'), value: SANDBOX_WORKSPACE },
+  { key: 'path', label: t('pages.conversation.sandboxInfo.ide.path'), value: props.workDir || SANDBOX_WORKSPACE },
 ])
 </script>
 

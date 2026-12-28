@@ -444,12 +444,15 @@ func (d *Driver) matchesRunnerPod(spec driver.Spec, pod *corev1.PodSpec) bool {
 	if limits.Cpu().Cmp(*want.Cpu()) != 0 || limits.Memory().Cmp(*want.Memory()) != 0 || !pinsLaunch(c.Env, spec) {
 		return false
 	}
+	mounted := func(path, sub string) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool {
+			return m.Name == "data" && !m.ReadOnly && m.MountPath == path && m.SubPath == sub && m.SubPathExpr == ""
+		})
+	}
 	return slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool {
 		claim := v.PersistentVolumeClaim
 		return v.Name == "data" && claim != nil && !claim.ReadOnly && claim.ClaimName == d.pvcName(spec.ID)
-	}) && slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool {
-		return m.Name == "data" && !m.ReadOnly && m.MountPath == spec.WorkspaceDir && m.SubPath == "workspace" && m.SubPathExpr == ""
-	})
+	}) && mounted(spec.WorkspaceDir, "workspace") && mounted(driver.SourceDir(spec.WorkspaceDir), "source")
 }
 
 func pinsLaunch(env []corev1.EnvVar, spec driver.Spec) bool {

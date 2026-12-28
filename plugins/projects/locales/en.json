@@ -50,7 +50,7 @@
         "defaultBranchPlaceholder": "Empty uses the remote default",
         "repoDir": "Directory",
         "repoDirPlaceholder": "Defaults to the repository name",
-        "repoDirHint": "Cloned to /root/workspace/{dir} in the sandbox",
+        "repoDirHint": "Cloned to /root/source/{dir} in the sandbox",
         "save": "Save",
         "sectionAccess": "Access and commits",
         "commitName": "Commit name",
@@ -283,13 +283,6 @@
       "hint": "PNG, JPG or WebP up to 5 MB.",
       "local": "Local image",
       "apply": "Apply"
-    },
-    "isolation": {
-      "badge": "Isolated",
-      "heading": "Isolated workspace",
-      "chats": "Chats",
-      "count": "{n} chat",
-      "shared": "{n} chats share files"
     }
   },
   "agentCapabilities": {

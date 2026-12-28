@@ -3,13 +3,13 @@ package resident
 import (
 	"context"
 	"errors"
-	"path"
 
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -22,7 +22,7 @@ func (s *Service) SetWorkspaceChanges(changes captureapi.Resident) {
 
 func inDirectory(sb *gateway.Sandbox, dir string) captureapi.Guest {
 	copy := *sb
-	copy.WorkspaceDir = path.Join(copy.WorkspaceDir, dir)
+	copy.WorkspaceDir = workspaceapi.GuestDir(copy.WorkspaceDir, dir)
 	return &copy
 }
 

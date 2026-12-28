@@ -22,7 +22,8 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 	g, srv := testPool(t, "pool")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	root := t.TempDir() + "/project"
+	home := t.TempDir()
+	root := home + "/project"
 	var commits atomic.Int32
 	var online atomic.Bool
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +89,12 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 		t.Fatal("published a missing workspace root")
 	}
 	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err == nil || commits.Load() != 0 {
+		t.Fatal("published without source directory")
+	}
+	if err := os.Mkdir(home+"/source", 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err != nil || sb.Port == 0 || sb.restoreWriter != nil || commits.Load() != 1 {

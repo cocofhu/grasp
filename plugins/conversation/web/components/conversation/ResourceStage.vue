@@ -13,6 +13,7 @@ import Icon from '@/components/ui/Icon.vue'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   sessionId: string
+  workDir?: string
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
   sandboxLoading?: boolean
@@ -108,7 +109,7 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
           :open-request="request" @open-sent="request = null" />
         <p v-else class="m-auto text-sm text-txt3">{{ sandboxLoading ? t('pages.appPreview.loading') : t('pages.sandboxStage.novncMissing') }}</p>
       </template>
-      <SandboxStageSurface v-else :kind="id" :sandbox="sandbox" :sandbox-id="sandboxLogId" :session-id="sessionId"
+      <SandboxStageSurface v-else :kind="id" :work-dir="workDir" :sandbox="sandbox" :sandbox-id="sandboxLogId" :session-id="sessionId"
         :loading="sandboxLoading" :active="active === id" class="min-h-0 flex-1" />
     </div>
   </div>

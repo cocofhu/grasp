@@ -12,7 +12,7 @@ const written = vi.hoisted(() => ({ lines: [] as string[] }))
 
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
-    sandboxIdeUrl: (id: number) => `about:blank#ide-${id}`,
+    sandboxIdeUrl: (id: number, dir?: string) => `about:blank#ide-${id}${dir ?? ""}`,
     sandboxTerminalWsUrl: (id: number) => `ws://test.local/sandboxes/${id}/terminal`,
     sandboxLog: vi.fn(async () => ({ content: '', live: true, found: true })),
   },
@@ -184,12 +184,12 @@ describe('SandboxStageSurface', () => {
   })
 
   it('points the IDE frame at a rebuilt sandbox', async () => {
-    const wrapper = mountSurface({ kind: 'ide', sandbox: { id: 4, hasCodeServer: true } })
+    const wrapper = mountSurface({ kind: 'ide', workDir: '/root/workspace/task', sandbox: { id: 4, hasCodeServer: true } })
     await flushPromises()
-    expect(wrapper.get('iframe').attributes('src')).toContain('ide-4')
+    expect(wrapper.get('iframe').attributes('src')).toContain('ide-4/root/workspace/task')
     const first = wrapper.get('iframe').element
     await wrapper.setProps({ sandbox: { id: 6, hasCodeServer: true } })
-    expect(wrapper.get('iframe').attributes('src')).toContain('ide-6')
+    expect(wrapper.get('iframe').attributes('src')).toContain('ide-6/root/workspace/task')
     expect(wrapper.get('iframe').element).not.toBe(first)
     wrapper.unmount()
   })

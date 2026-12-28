@@ -174,7 +174,7 @@ Path.rename = fail
 				return
 			}
 			assertNoCheckout(t, root)
-			saved, err := filepath.Glob(filepath.Join(f.workspace, ".grasp-checkout-*", "web", "draft"))
+			saved, err := filepath.Glob(filepath.Join(f.source(), ".grasp-checkout-*", "web", "draft"))
 			if err != nil || len(saved) != 1 || read(t, saved[0]) != "saved" {
 				t.Fatalf("lost concurrent edit: %v %v", saved, err)
 			}

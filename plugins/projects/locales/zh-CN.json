@@ -50,7 +50,7 @@
         "defaultBranchPlaceholder": "留空使用远端默认分支",
         "repoDir": "目录名",
         "repoDirPlaceholder": "默认取仓库名",
-        "repoDirHint": "仓库会克隆到沙箱的 /root/workspace/{dir}",
+        "repoDirHint": "仓库会克隆到沙箱的 /root/source/{dir}",
         "save": "保存",
         "sectionAccess": "访问与提交",
         "commitName": "提交用户名",
@@ -283,13 +283,6 @@
       "hint": "PNG、JPG 或 WebP，最大 5 MB。",
       "local": "本地图片",
       "apply": "应用"
-    },
-    "isolation": {
-      "badge": "独立",
-      "heading": "独立工作区",
-      "chats": "会话",
-      "count": "{n} 个",
-      "shared": "{n} 个会话共享文件"
     }
   },
   "agentCapabilities": {

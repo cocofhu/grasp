@@ -62,6 +62,7 @@ const props = withDefaults(
     artifacts: Artifact[]
     previewArtifact?: ArtifactPin | null
     sessionId?: string
+    workDir?: string
     /** When true, ArtifactPreview will not fetch (content already inlined). */
     inlineContent?: boolean
     /** Enable 取点 / 划选 / ⤴ 标注 on the current session's artifacts. */
@@ -1397,6 +1398,7 @@ onBeforeUnmount(() => {
       <SandboxStageSurface
         v-else
         kind="ide"
+        :work-dir="workDir"
         :sandbox="sandboxView"
         :loading="sandboxLoadingState"
         :active="activeTab === 'ide'"

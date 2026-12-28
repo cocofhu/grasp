@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import WorkspaceTag from '@plugins/projects/web/contracts/WorkspaceTag.vue'
-import { isIsolated } from '@plugins/projects/web/contracts/workspaceChoice'
 import SessionAvatarIcon from '../contracts/SessionAvatarIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -322,16 +320,16 @@ onBeforeUnmount(() => {
         <div class="section-title">
           <h2>{{ t('projects.continueChat') }}</h2>
         </div>
-        <div v-for="row in workspaceChats" :key="row.id" class="ws-continue existing-chat" v-hover-ink>
-          <RouterLink class="ws-open-chat" :to="'/conversations/' + row.id" :aria-describedby="'ws-agent-' + row.id">
-            <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" />
-            <Icon v-else name="chat" :size="16" class="shrink-0 text-txt3" />
-            <span class="truncate">{{ row.title || t('pages.conversation.untitled') }}</span>
-          </RouterLink>
-          <WorkspaceTag v-if="isIsolated(row)" :row="row" location="list" />
-          <span :id="'ws-agent-' + row.id" class="ws-agent ml-auto text-xs text-txt3">{{ row.agentName }}</span>
+        <RouterLink
+          v-for="row in workspaceChats" :key="row.id" v-hover-ink
+          class="ws-continue existing-chat min-w-0" :to="'/conversations/' + row.id"
+        >
+          <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" />
+          <Icon v-else name="chat" :size="16" class="shrink-0 text-txt3" />
+          <span class="truncate">{{ row.title || t('pages.conversation.untitled') }}</span>
+          <span class="ml-auto max-w-[28%] shrink-0 truncate text-xs text-txt3">{{ row.agentName }}</span>
           <Icon name="chevron-right" :size="14" class="shrink-0 text-txt3" />
-        </div>
+        </RouterLink>
       </section>
       <section v-if="projects.length > 1 && !shared" class="group-block">
         <div class="section-title">

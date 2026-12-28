@@ -21,7 +21,9 @@ class RetainedWorktreesTest(unittest.TestCase):
         self.root.mkdir()
         self.env = {"HOME": tmp.name, "PATH": os.environ["PATH"], "WORKSPACE_DIR": str(self.root)}
         self.saved = self.root / ".grasp-spaces" / ".retained" / SPACE
-        self.base = self.root / "web"
+        self.source = self.root.with_name("source")
+        self.source.mkdir()
+        self.base = self.source / "web"
         self.tree = self.checkout("web")
         self.meta = Path(self.git(self.tree, "rev-parse", "--git-dir"))
         self.remove = ["--remove", SPACE, "web"]
@@ -31,8 +33,8 @@ class RetainedWorktreesTest(unittest.TestCase):
                                         *args], cwd=cwd, env=self.env, text=True).strip()
 
     def checkout(self, name):
-        base = self.root / name
-        self.git(self.root, "init", "-q", "-b", "main", name)
+        base = self.source / name
+        self.git(self.source, "init", "-q", "-b", "main", name)
         (base / "tracked").write_text("original")
         (base / ".gitignore").write_text(".env\nignored/\n")
         self.git(base, "add", ".")

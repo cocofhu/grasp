@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import WorkspaceTag from '../../contracts/WorkspaceTag.vue'
-import { isIsolated } from '../../contracts/workspaceChoice'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -196,7 +194,6 @@ function manage(kind: 'inspect' | 'delete') {
             <Icon v-if="isPinned('conversation:' + row.id)" name="pin" :size="12" />
             <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
           </RouterLink>
-          <WorkspaceTag v-if="isIsolated(row)" :row="row" location="tree" />
           <OptionsMenu
             :test-id="'chat-actions-' + row.id"
             :label="t('projects.more') + ' · ' + row.title"

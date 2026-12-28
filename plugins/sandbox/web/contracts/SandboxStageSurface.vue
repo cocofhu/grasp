@@ -23,6 +23,7 @@ const props = withDefaults(
     sandboxId?: number
     loading?: boolean
     sessionId?: string
+    workDir?: string
     active?: boolean
   }>(),
   {
@@ -235,7 +236,7 @@ watch(
       <iframe
         v-if="ideReady"
         :key="`${sandbox!.id}:${ideFrameKey}`"
-        :src="api.sandboxIdeUrl(sandbox!.id)"
+        :src="api.sandboxIdeUrl(sandbox!.id, workDir)"
         class="h-full w-full border-0 bg-white"
         title="code-server"
         @load="onIdeLoad"

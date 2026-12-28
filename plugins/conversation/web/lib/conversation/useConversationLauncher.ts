@@ -1,4 +1,3 @@
-import type { WorkspaceMode } from '@plugins/projects/web/contracts/workspaceChoice'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
@@ -12,6 +11,7 @@ import type {
   ModelConfiguration,
   ModelConnection,
   Conversation,
+  ConversationCreateBody,
 } from '@/plugins/api/transport/apiTypes'
 import type { Space } from '@plugins/projects/web/contracts/client'
 import { newClientMessageId } from '../../contracts/clientMessageId'
@@ -232,7 +232,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     draft?: Draft,
     title = '',
     submission?: HomeSubmission,
-    workspaceMode?: WorkspaceMode,
+    workspaceMode?: ConversationCreateBody['workspaceMode'],
     parentSessionId?: string,
   ) {
     if (creating.value || !space.ready) return null

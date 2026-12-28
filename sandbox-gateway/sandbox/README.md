@@ -121,7 +121,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 
 ## 多仓库 PULL
 
-- 平级布局，每个仓库 clone 到 `WORKSPACE_DIR/<name>/`：
+- 平级布局，每个仓库 clone 到 `/root/source/<name>/`：
 
 ```bash
 -e GIT_REPOS="api|https://github.com/owner/api.git|main,web|https://github.com/owner/web.git"
@@ -139,7 +139,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
 | `ROOT_PASSWORD` | `toor` | root 账户密码，同时作为 code-server 与 SSH 登录密码 |
-| `WORKSPACE_DIR` | `/root/workspace` | 工作目录；代码 clone 到此、code-server 与 backend 均以它为 cwd |
+| `WORKSPACE_DIR` | `/root/workspace` | 任务目录。原仓库放在同级的 `source` 目录。会话中的 IDE 打开该会话的工作目录 |
 | `SSH_KEY` | 空 | 一行 SSH 公钥，追加到 `~/.ssh/authorized_keys` 以免密登录（不设则用密码登录） |
 
 ### 2. 容器内 Docker（DinD）
@@ -156,7 +156,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `GIT_REPOS` | 空 | 多仓，逗号分隔，每项 `name\|url\|branch`（`branch`/`name` 可省）；各 clone 到 `WORKSPACE_DIR/<name>/` |
+| `GIT_REPOS` | 空 | 多仓，逗号分隔，每项 `name\|url\|branch`（`branch`/`name` 可省）；各 clone 到 `/root/source/<name>/` |
 | `GIT_REPO_AUTHORS` | 空 | 逐仓提交作者，JSON 数组 `[{"name","userName","userEmail"}]`，`name` 为克隆目录名；clone 后写入该仓库的 `git config user.*` |
 
 ### 4. Git 凭据与用户信息

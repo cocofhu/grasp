@@ -249,13 +249,13 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(page.getByTestId('home-input')).toHaveValue('Unsent draft')
 })
 
-test('task rows group shared and isolated chats without branches or roles', async ({ page }) => {
+test('task rows show only the main chat of each checkout without workspace badges', async ({ page }) => {
   await mockInstallationApi(page)
   const repos = ['web', 'api'].map(name => ({ repositoryId: name, repoDirName: name, name, branch: 'main', ready: true }))
   const child = { ...mobile, name: '菜单改版', repos: repos.map(repo => ({ ...repo, branch: 'menu-v2' })) }
   const project = { ...shop, name: '周末咖啡馆', spaces: [{ ...root, repos }, child] }
   const chat = {
-    id: 'intro', projectId: shop.id, spaceId: mobile.id,taskId:mobile.taskId,workspaceKind:'default', title: '从这里开始 · 网页和菜单', agentName: 'Builder',
+    id: 'intro', avatar: { shape: 'spark', color: 'clay' }, projectId: shop.id, spaceId: mobile.id,taskId:mobile.taskId,workspaceKind:'default', title: '从这里开始 · 网页和菜单', agentName: 'Builder',
     status: 'running', backend: 'opencode', initialModelId: 'deepseek/deepseek-flash', createdAt: new Date().toISOString(),
   }
   const isolated={...child,id:'review',kind:'isolated',sourceSpaceId:child.id}
@@ -274,30 +274,19 @@ test('task rows group shared and isolated chats without branches or roles', asyn
   const link=sidebar.getByTestId('project-chat-intro')
   await expect(link).toHaveAttribute('title', chat.title+' · Builder · OpenCode')
   await expect(link.locator('time,.vendor-mark')).toHaveCount(0)
+  await expect(link.locator('[data-avatar="spark-clay"]')).toBeVisible()
   await expect(sidebar.getByTestId('ws-tree-intro')).toHaveCount(0)
   await expect(sidebar.getByTestId('project-chat-qa')).toHaveCount(0)
-  const tag=sidebar.getByTestId('ws-tree-reviewer')
-  await expect(tag).toHaveText('独立')
+  await expect(sidebar).not.toContainText('独立')
   await expect(sidebar.getByTestId('project-chat-reviewer').locator('.conversation-dot--busy')).toBeVisible()
   expect((await link.locator('.chat-title').boundingBox())!.x).toBeGreaterThan((await heading.locator('.space-title').boundingBox())!.x+16)
-  if (page.viewportSize()!.width > 940) {
-    await tag.hover()
-    const detail=page.getByTestId('workspace-detail')
-    await expect(detail).toContainText('2 个会话共享文件')
-    await expect(detail).not.toContainText('menu-v2')
-    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(1)
-    await tag.click()
-    await heading.hover()
-    await expect(detail).toHaveCount(0)
-    await expect(sidebar.locator('.ws-tag.is-linked')).toHaveCount(0)
-    await expect(page.getByTestId('dashboard')).toBeVisible()
-  }
   await sidebar.getByTestId('space-expand-mobile').click()
   await expect(link).toHaveCount(0)
   await expect(heading).toBeVisible()
   await heading.click()
   await expect(page.getByTestId('workspace-conversations').locator('.ws-continue')).toHaveCount(2)
   await expect(page.getByTestId('workspace-mode-trigger')).toHaveCount(0)
+  await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
 test('project expansion preserves the draft and an agent-created conversation opens without resending its task', async ({ page }) => {
@@ -868,10 +857,10 @@ test('shared chats open from a card beside their main chat and keep independent 
   if (!small) {
     await page.getByTestId('side-chat-tab-qa').click()
     await sideInput.fill('检查支付')
-    await Promise.all([
-      page.getByTestId('conversation-send').first().click(),
-      panel.getByTestId('conversation-send').click(),
-    ])
+    // Dispatch both sends in one turn without racing the browser's single pointer.
+    await page.getByTestId('conversation-send').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click()
+    })
     await expect.poll(() => posts.length).toBe(4)
     expect(posts[destinations.indexOf('/api/conversations/qa/turns')]?.text).toBe('检查支付')
     expect(posts[destinations.indexOf('/api/conversations/main/turns')]?.text).toBe('检查退款流程')

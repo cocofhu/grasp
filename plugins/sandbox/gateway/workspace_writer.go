@@ -66,16 +66,19 @@ func (s *Sandbox) ConfirmWorkspace(ctx context.Context, check func(context.Conte
 		return err
 	}
 	// An empty project can have no checkout to validate. Check the actual
-	// guest root too, including on VM restores that need no archive.
+	// two guest roots, including on VM restores that need no archive.
 	cmd, err := newSafeCmd("python3", "-I", "-", s.WorkspaceDir)
 	if err != nil {
 		return err
 	}
 	const probe = `import os, sys
 from pathlib import Path
-p = Path(sys.argv[1])
-if p == Path("/") or p.resolve() != p or not p.is_dir() or not os.access(p, os.W_OK | os.X_OK) or os.statvfs(p).f_flag & os.ST_RDONLY:
+root = Path(sys.argv[1])
+if root == Path("/") or root.name == "source":
     raise SystemExit("invalid workspace root")
+for p in (root, root.with_name("source")):
+    if p.resolve() != p or not p.is_dir() or not os.access(p, os.W_OK | os.X_OK) or os.statvfs(p).f_flag & os.ST_RDONLY:
+        raise SystemExit("invalid workspace or source root")
 `
 	if _, err := s.creds().runInput(ctx, 20*time.Second, cmd, strings.NewReader(probe)); err != nil {
 		return err

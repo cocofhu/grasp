@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"sandbox-gateway/internal/driver"
 )
 
 const bootstrapRoot = "/run/grasp-e2b"
@@ -41,7 +43,7 @@ func (c *Client) bootstrapFile(ctx context.Context, sb *Sandbox, name string) (s
 func (d *Driver) prepareWorkspace(ctx context.Context, r *record, workspace string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	command := "set -eu; umask 077; install -d -m 700 " + bootstrapRoot + "; mkdir -p -- " + shellQuote(workspace) + "; df -B1 --output=avail -- " + shellQuote(workspace) + " | tail -1 > " + bootstrapRoot + "/capacity.tmp; mv " + bootstrapRoot + "/capacity.tmp " + bootstrapRoot + "/capacity"
+	command := "set -eu; umask 077; install -d -m 700 " + bootstrapRoot + "; mkdir -p -- " + shellQuote(workspace) + " " + shellQuote(driver.SourceDir(workspace)) + "; df -B1 --output=avail -- " + shellQuote(workspace) + " | tail -1 > " + bootstrapRoot + "/capacity.tmp; mv " + bootstrapRoot + "/capacity.tmp " + bootstrapRoot + "/capacity"
 	if _, err := d.client.StartDetached(ctx, &r.Provider, command); err != nil {
 		return err
 	}

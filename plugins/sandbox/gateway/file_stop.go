@@ -64,7 +64,7 @@ func (m *Manager) ConfirmFileStop(ctx context.Context, id string, keep int, plan
 //go:embed workspace_mount.py
 var workspaceMountScript string
 
-// SetWorkspaceReadOnly changes only the dedicated guest workspace mount.
+// SetWorkspaceReadOnly seals or releases both guest data mounts.
 // Release and retries use the same recovery key across server restarts.
 func (s *Sandbox) SetWorkspaceReadOnly(ctx context.Context, point string, readOnly bool) error {
 	root := path.Clean(s.WorkspaceDir)

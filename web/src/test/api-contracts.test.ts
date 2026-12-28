@@ -162,7 +162,8 @@ describe('api req helpers', () => {
     await expect(sandboxApi.stopSandbox(1)).resolves.toEqual({ status: 'stopped' })
     await expect(sandboxApi.cleanupSandboxes()).resolves.toEqual({ stopped: 1, skipped: 0, failed: 0 })
     expect(sandboxApi.sandboxTerminalWsUrl(1)).toMatch(/\/sandboxes\/1\/terminal$/)
-    expect(sandboxApi.sandboxIdeUrl(1)).toContain('/sandbox/1/')
+    expect(sandboxApi.sandboxIdeUrl(1)).toContain('/sandbox/1/?folder=/root/workspace')
+    expect(sandboxApi.sandboxIdeUrl(1, '/root/workspace/a & b')).toContain('?folder=/root/workspace/a%20%26%20b')
 
     await expect(sandboxApi.sandboxLog(1)).resolves.toMatchObject({ live: true })
     await expect(conversationApi.sessionPreview('r1')).resolves.toEqual({ preview: null })

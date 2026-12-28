@@ -22,7 +22,8 @@ export const sandboxesClient = {
   stopSandbox: (id: number) => req<SandboxStopResult>(`/sandboxes/${id}/stop`, { method: 'POST' }),
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
-  sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=${SANDBOX_WORKSPACE}`,
+  sandboxIdeUrl: (id: number, workDir?: string) =>
+    `${origin()}/sandbox/${id}/?folder=${encodeURIComponent(workDir || SANDBOX_WORKSPACE).replaceAll('%2F', '/')}`,
   sandboxLog: (id: number, opts?: { signal?: AbortSignal }) =>
     req<SandboxLogView>(
       `/sandboxes/${id}/log`,

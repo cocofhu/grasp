@@ -85,7 +85,7 @@ def remove(space, repo):
     require(UUID.fullmatch(space) and re.fullmatch(r"[A-Za-z0-9._-]+", repo)
             and repo not in (".", "..", ".git", ".grasp-spaces"), "Expected a full UUID and one repository name.")
     tree = directory(RETAINED / space / repo)
-    base = directory(ROOT / repo)
+    base = directory(ROOT.with_name("source") / repo)
     describe(tree)
     checked = verify(base, tree)
     print("Stop all writers and back up the checkout before removing it.")

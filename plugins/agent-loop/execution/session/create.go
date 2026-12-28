@@ -153,7 +153,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 // A user can start a side chat in a copy only through an existing conversation.
 // Unlike a handoff, this does not transfer a task, messages or tool permissions.
 func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
-	if in.WorkspaceMode != "" && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
+	if len(in.WorkspaceMode) != 0 && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "side chat must share its parent's workspace")
 	}
 	parent, err := s.requireWritable(in.ParentSessionID, user)
