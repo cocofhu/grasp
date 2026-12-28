@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"backend/internal/desktop"
 
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/link/linktest"
@@ -167,5 +170,59 @@ printf '%s\n%s\n' "$PWD" "$last" > "$EDITOR_TEST_REPORT"
 	got, err := os.ReadFile(report)
 	if err != nil || string(got) != filepath.Dir(socket)+"\n"+workspace+"\n" {
 		t.Fatalf("editor cwd and workspace = %q, err=%v", got, err)
+	}
+}
+
+func TestActivityProtectsUserControl(t *testing.T) {
+	now := time.Now()
+	paths := desktop.Paths{RunDir: t.TempDir()}
+	store := desktop.NewControlStore(paths, func() time.Time { return now })
+	rt := runtime{control: store, activity: func() (bool, string) { return true, "background" }}
+	check := func(want byte) {
+		t.Helper()
+		if got := rt.activityStatus(); got != want {
+			t.Fatalf("activity=%d want %d", got, want)
+		}
+	}
+	check(link.ActivityBackground)
+	for _, client := range []string{"a", "b"} {
+		if _, err := store.Set(desktop.HolderUser, client); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(link.ActivityInteraction)
+	if _, err := store.Set(desktop.HolderAgent, "a"); err != nil {
+		t.Fatal(err)
+	}
+	check(link.ActivityInteraction)
+	now = now.Add(desktop.ControlTTL)
+	check(link.ActivityBackground)
+}
+
+func TestTerminalActivityEndsWithLastStream(t *testing.T) {
+	if _, err := os.Stat("/usr/sbin/sshd"); errors.Is(err, os.ErrNotExist) {
+		t.Skip("terminal service requires sshd")
+	}
+	rt := runtime{activity: func() (bool, string) { return false, "" }}
+	open := func(target link.Service) func() {
+		t.Helper()
+		_, end, err := rt.open(t.Context(), link.Target{Service: target})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return end
+	}
+	open(link.SSH)
+	if rt.activityStatus() != link.ActivityIdle {
+		t.Fatal("internal SSH counted as a terminal")
+	}
+	a, b := open(link.Terminal), open(link.Terminal)
+	a()
+	if rt.activityStatus() != link.ActivityInteraction {
+		t.Fatal("missed second terminal")
+	}
+	b()
+	if rt.activityStatus() != link.ActivityIdle {
+		t.Fatal("closed terminal retained the workspace")
 	}
 }

@@ -19,7 +19,7 @@
     "sandbox_not_running": "The sandbox container is not running (status: {status}).",
     "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
     "sandbox_service_unavailable": "The sandbox service is unavailable.",
-    "sandbox_workspace_busy": "The sandbox is still running. Disconnect your local IDE from SSH and wait for file changes to finish before trying again."
+    "sandbox_workspace_busy": "The sandbox is still in use and could not be paused. Resolve pending approvals and wait for replies and file writes to finish. Close any active terminals, release desktop control or disconnect your IDE before retrying."
   },
   "pages": {
     "sandboxes": {

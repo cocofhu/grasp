@@ -65,10 +65,11 @@ func (s *Records) BeginSave(id uint, owner string, kind sandboxstate.SandboxReco
 
 func (s *Records) MarkReleasing(row *sandboxrecord.Resident, owner string, idleOnly bool) error {
 	return s.withSaveOwner(row.ID, owner, func(q *gorm.DB) error {
-		// A peer can enable keep-alive or restart the idle timer after the
-		// guest probe. Serialize that decision with the release intent.
+		// A peer can report new work between the last guest probe and this
+		// write. Only automatic reclamation also depends on keep-alive.
+		q = q.Where(map[string]any{"model_active_at": row.ModelActiveAt})
 		if idleOnly {
-			q = q.Where(map[string]any{"keep_alive": false, "model_active_at": row.ModelActiveAt})
+			q = q.Where("keep_alive = ?", false)
 		}
 		// Publish the verified archive and authorize release in one write.
 		// Before this transition a crash must leave only a cleanup candidate.
@@ -76,7 +77,7 @@ func (s *Records) MarkReleasing(row *sandboxrecord.Resident, owner string, idleO
 			Select("recovery_phase", "recovery_points").Updates(&sandboxschema.Sandbox{
 			RecoveryPhase: sandboxstate.SandboxRecoveryPhaseReleasing, RecoveryPoints: row.RecoveryPoints,
 		})
-		if idleOnly && result.Error == nil && result.RowsAffected == 0 {
+		if result.Error == nil && result.RowsAffected == 0 {
 			return sandboxapi.ErrWorkspaceBusy
 		}
 		return savedTransition(result)

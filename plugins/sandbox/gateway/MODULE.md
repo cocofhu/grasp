@@ -44,7 +44,7 @@ Command execution uses SSH by default. An optional executor handles rendered com
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
-[Activity probes](idle_activity.go) distinguish model turns and queued requests from background jobs. A failed or unrecognized reply leaves activity unknown. Older runtimes only report busy or idle, so a busy reply still counts as model activity.
+[Activity probes](idle_activity.go) use the bound Runner stream through the pool Gateway. A Worker reports running or queued prompts, pending permissions, session writes and unacknowledged replies as Chat work. A separate interaction signal covers built-in terminals and unexpired desktop input control. Transport heartbeats and idle subscribers produce neither signal. A native snapshot can preserve a detached job. File release requires that job to finish. A failed or unrecognized reply leaves activity unknown and blocks release.
 
 ## Allowed dependencies
 

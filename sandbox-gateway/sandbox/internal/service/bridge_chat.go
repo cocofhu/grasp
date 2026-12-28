@@ -192,6 +192,9 @@ func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *p
 func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item queuedPrompt, th *promptTurn, _ context.CancelFunc) {
 	oid := th.opID
 	defer func() {
+		// The Server may already have acknowledged prompt_done. Keep the
+		// turn reserved until its native resume pointer is on disk.
+		b.rememberSession(p)
 		b.turnMu.Lock()
 		if b.activeTurn == th {
 			b.activeTurn = nil
@@ -202,7 +205,6 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 			stop()
 		}
 		b.recordUserTurnDone(item)
-		b.rememberSession(p)
 		b.pumpPromptQueue()
 	}()
 	if b.BeginPlatformTurn != nil && link.IsTurnOperation(oid) {

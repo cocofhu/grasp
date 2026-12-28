@@ -189,6 +189,7 @@ func TestGuestActivityWireValues(t *testing.T) {
 		{"\x00", GuestActivity{}},
 		{"\x01", GuestActivity{Model: true}},
 		{"\x02", GuestActivity{Background: true}},
+		{"\x04", GuestActivity{Interaction: true}},
 	} {
 		if got, err := readActivity(strings.NewReader(tc.wire)); err != nil || got != tc.want {
 			t.Fatalf("activity %q: got %+v, %v", tc.wire, got, err)
