@@ -118,5 +118,9 @@ func declareSendFile(l i18n.Tag) map[string]any {
 }
 
 func description(desc string, props map[string]any, required ...string) map[string]any {
-	return map[string]any{"description": desc, "inputSchema": map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}}
+	schema := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return map[string]any{"description": desc, "inputSchema": schema}
 }

@@ -56,6 +56,16 @@ func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string
 	if err != nil {
 		return "list_artifacts failed: artifact storage unavailable", true
 	}
+	if c.Restricted {
+		// Diagnostic scopes only see the files in their own namespace.
+		local := items[:0:0]
+		for _, item := range items {
+			if !item.Shared && !item.Referenced {
+				local = append(local, item)
+			}
+		}
+		items = local
+	}
 	data, err := json.Marshal(items)
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true

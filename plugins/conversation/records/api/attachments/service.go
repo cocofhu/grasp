@@ -8,6 +8,7 @@ import (
 
 // Reader reads live artifacts and historical revisions.
 type Reader interface {
+	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
 	BySession(ctx context.Context, id string) ([]Artifact, error)
 	GetByID(ctx context.Context, id string) (Artifact, bool, error)
@@ -42,20 +43,34 @@ type Listing interface {
 	List(ctx context.Context, sessionID string) ([]Info, error)
 }
 
-// Service groups artifact operations for callers that compose the module.
-type Service interface {
+// ToolActions binds artifact changes to a verified assistant turn.
+type ToolActions interface {
+	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	ShareArtifact(ctx context.Context, sessionID, token, target string, ref FileRef, revoke bool) error
+}
+
+// ShareManager manages a version's direct grants for its authenticated owner.
+type ShareManager interface {
 	SetShare(ctx context.Context, user, sessionID, target string, ref FileRef, revoke bool) error
 	ShareTargets(ctx context.Context, user, sessionID string, ref FileRef) ([]string, error)
+}
+
+// SessionReader checks local ownership, direct grants and explicit references.
+type SessionReader interface {
 	ReadableArtifacts(ctx context.Context, sessionID string) ([]Artifact, error)
 	OpenSessionFile(ctx context.Context, sessionID string, ref FileRef) (File, error)
-	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
-	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
+}
+
+// Service groups artifact operations for callers that compose the module.
+type Service interface {
 	Reader
 	Catalog
 	Writer
 	Files
 	Listing
+	ToolActions
+	ShareManager
+	SessionReader
 }
 
 // Registration carries the Runner's manifest and raw stream. Paths never cross

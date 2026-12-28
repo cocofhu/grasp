@@ -6,17 +6,16 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
-// ArtifactRef selects a file from the current session and optionally a fixed revision.
+// ArtifactRef selects a file and, for shared reads or grants, a mandatory revision.
 type ArtifactRef = attachments.FileRef
 
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
-	ShareArtifact(ctx context.Context, sessionID, token, target string, ref ArtifactRef, revoke bool) error
+	attachments.ToolActions
+	attachments.Listing
 	OpenSessionFile(ctx context.Context, sessionID string, ref ArtifactRef) (attachments.File, error)
-	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
 	ArtifactSession(context.Context, string) (string, bool, error)
-	List(context.Context, string) ([]attachments.Info, error)
 }
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.

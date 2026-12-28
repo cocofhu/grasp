@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"errors"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
@@ -121,33 +121,12 @@ func (s serviceAdapter) ShareTargets(ctx context.Context, user, id string, ref a
 	err = s.store.db.For(ctx).WithContext(ctx).Model(&artifactschema.ArtifactShare{}).
 		Where("session_id = ? AND artifact_id = ? AND revision = ? AND tenant_id = ?", id, a.ID, a.Revision, source.TenantID).
 		Order("target_session_id").Pluck("target_session_id", &targets).Error
-	return targets, err
-}
-
-// versionMetadata never deserializes file bytes. If a concurrent overwrite
-// moves the chosen revision into history, the same exact key remains valid.
-func (s *ArtifactService) versionMetadata(ctx context.Context, ref attachments.FileRef) (artifactschema.Artifact, error) {
-	var a artifactschema.Artifact
-	if ref.ID == "" || ref.Revision < 1 {
-		return a, attachments.ErrNotFound
+	if err != nil || len(targets) == 0 {
+		return targets, err
 	}
-	db := s.db.For(ctx).WithContext(ctx)
-	err := db.Omit("Content", "SessionTitle").Where("id = ?", ref.ID).Take(&a).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) || err == nil && (a.ID != ref.ID || a.Revision < ref.Revision) {
-		return a, attachments.ErrNotFound
-	}
-	if err != nil || ref.Revision == a.Revision {
-		return a, err
-	}
-	var v artifactschema.ArtifactVersion
-	err = db.Omit("Content").Where("artifact_id = ? AND session_id = ? AND revision = ?", ref.ID, a.SessionID, ref.Revision).Take(&v).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return a, attachments.ErrNotFound
-	}
+	recipients, err := s.participants(ctx, targets...)
 	if err != nil {
-		return a, err
+		return nil, err
 	}
-	a.Revision, a.Kind, a.SizeBytes, a.MimeType, a.SHA256 = v.Revision, v.Kind, v.SizeBytes, v.MimeType, v.SHA256
-	a.UpdatedAt, a.TurnID, a.CreatorChatID = v.CreatedAt, v.TurnID, v.CreatorChatID
-	return a, nil
+	return slices.DeleteFunc(targets, func(target string) bool { return !peers(source, recipients[target]) }), nil
 }

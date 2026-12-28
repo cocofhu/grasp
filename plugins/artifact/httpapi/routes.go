@@ -1,15 +1,28 @@
 package httpapi
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
+// The page can manage owned grants and read as a session. Assistant turn
+// operations and file creation are not part of the HTTP contract.
+type pageStore interface {
+	attachments.Reader
+	attachments.Catalog
+	attachments.Files
+	attachments.ShareManager
+	attachments.SessionReader
+	DeleteByID(ctx context.Context, id string) error
+}
+
 // Config binds the selected store to the shared HTTP authorization and response helpers.
 type Config struct {
-	Artifacts  attachments.Service
+	Artifacts  pageStore
 	User       func(*gin.Context) (string, bool)
 	Session    func(*gin.Context, string) (conversationapi.SessionRecord, bool)
 	Page       func(*gin.Context) (page, size int, ok bool)

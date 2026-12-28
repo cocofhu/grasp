@@ -80,12 +80,12 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 				return "", err
 			}
 			existing.Revision++
+			existing.CreatorChatID = ""
 		}
 		existing.Content = content
 		existing.SHA256 = ""
 		existing.MimeType = ""
 		existing.Kind = kind
-		existing.CreatorChatID = ""
 		existing.TurnID = turnID
 		existing.SizeBytes = len(content)
 		existing.UpdatedAt = now

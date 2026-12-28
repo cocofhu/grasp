@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
-	"errors"
+	"maps"
 	"slices"
 
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
@@ -25,6 +27,27 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	if target.ID == "" || target.ProjectID == "" || target.WorkspaceDeleted {
 		return nil, nil
 	}
+	access, err := s.sources(ctx, target, only)
+	if err != nil {
+		return nil, err
+	}
+	refs := slices.SortedFunc(maps.Keys(access), func(a, b attachments.FileRef) int {
+		return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.Revision, b.Revision))
+	})
+	var rows []attachments.Artifact
+	// Bound both the composite version keys and the participant lookup.
+	for batch := range slices.Chunk(refs, 400) {
+		items, err := s.authorizedVersions(ctx, target, batch, access)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, items...)
+	}
+	return rows, nil
+}
+
+func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef) (map[attachments.FileRef]sources, error) {
+	id := target.ID
 	var grants []artifactschema.ArtifactShare
 	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id = ? AND tenant_id = ?", id, target.TenantID)
 	if only != nil {
@@ -39,7 +62,10 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	}
 	access := make(map[attachments.FileRef]sources)
 	for _, grant := range grants {
-		access[attachments.FileRef{ID: grant.ArtifactID, Revision: grant.Revision}] = sources{from: grant.SessionID}
+		ref := attachments.FileRef{ID: grant.ArtifactID, Revision: grant.Revision}
+		if only == nil || *only == ref {
+			access[ref] = sources{from: grant.SessionID}
+		}
 	}
 	for _, ref := range pins {
 		if only != nil && *only != ref {
@@ -49,31 +75,23 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 		value.referenced = true
 		access[ref] = value
 	}
-	refs := make([]attachments.FileRef, 0, len(access))
-	for ref := range access {
-		refs = append(refs, ref)
+	return access, nil
+}
+
+func (s serviceAdapter) authorizedVersions(ctx context.Context, target conversationapi.Session, refs []attachments.FileRef, access map[attachments.FileRef]sources) ([]attachments.Artifact, error) {
+	versions, err := s.store.versionBatch(ctx, refs)
+	if err != nil {
+		return nil, err
 	}
-	slices.SortFunc(refs, func(a, b attachments.FileRef) int {
-		if a.ID == b.ID {
-			return a.Revision - b.Revision
-		}
-		if a.ID < b.ID {
-			return -1
-		}
-		return 1
-	})
 	var rows []attachments.Artifact
 	var ids []string
 	for _, ref := range refs {
-		row, err := s.store.versionMetadata(ctx, ref)
-		if errors.Is(err, attachments.ErrNotFound) {
+		row, ok := versions[ref]
+		if !ok {
 			continue
 		}
-		if err != nil {
-			return nil, err
-		}
 		a := ToArtifact(row)
-		a.Shared = access[ref].from == a.SessionID
+		a.Shared = access[ref].from != "" && access[ref].from == a.SessionID
 		a.Referenced = access[ref].referenced
 		if a.Shared || a.Referenced {
 			rows = append(rows, a)

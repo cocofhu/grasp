@@ -31,7 +31,8 @@ func (s *Records) ArtifactParticipants(ctx context.Context, ids ...string) ([]ap
 // user messages in the current context. A queued or failed pin grants nothing.
 func (s *Records) ArtifactReferences(ctx context.Context, sessionID, contextID string) ([]attachments.FileRef, error) {
 	var rows []conversationschema.ConversationMessage
-	err := s.historyQuery(ctx, sessionID, contextID).Select("message_references").
+	err := s.historyQuery(ctx, sessionID, "").Select("message_references").
+		Where("context_id = ?", contextID).
 		Where("role = ? AND message_references IS NOT NULL", messageapi.ConversationMessageRoleUser).Find(&rows).Error
 	if err != nil {
 		return nil, err

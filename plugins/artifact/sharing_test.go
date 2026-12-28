@@ -357,6 +357,13 @@ func TestArtifactShareTools(t *testing.T) {
 	if body := call("read_artifact", "B", access, false); body != "only v2" {
 		t.Fatalf("B: %q", body)
 	}
+	restricted := toolapi.Invocation{SessionID: "B", Token: "test-B", Restricted: true, Arguments: access}
+	if _, failed := handlers["read_artifact"](t.Context(), restricted); !failed {
+		t.Fatal("restricted scope read a share")
+	}
+	if body, failed := handlers["list_artifacts"](t.Context(), restricted); failed || body != "[]" {
+		t.Fatalf("restricted listing: %q", body)
+	}
 	call("read_artifact", "B", map[string]any{"name": "page.html"}, true)
 	call("read_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 3}, true)
 	call("read_artifact", "C", access, true)
@@ -377,4 +384,54 @@ func TestArtifactShareTools(t *testing.T) {
 	}
 	grant["revoke"] = false
 	call("share_artifact", "A", grant, true)
+}
+
+func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
+	s := newSharing(t, databasetest.TemporarySQLite(t))
+	ctx := t.Context()
+	if _, err := s.put(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	first := attachments.FileRef{ID: s.ref.ID, Revision: 1}
+	for _, ref := range []attachments.FileRef{first, s.ref} {
+		if err := s.service.SetShare(ctx, "alice", "A", "B", ref, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := s.service.ReadableArtifacts(ctx, "B")
+	if err != nil || len(rows) != 2 || rows[0].Revision != 1 || rows[1].Revision != 2 {
+		t.Fatalf("independent revisions: %+v %v", rows, err)
+	}
+	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", first, true); err != nil {
+		t.Fatal(err)
+	}
+	s.assertRead(t, "B", 2, true, false)
+	s.pin(t, "pinned", messageapi.ConversationMessageRoleUser, messageapi.ConversationMessageStatusUnset, "ctx")
+	s.assertRead(t, "B", 2, true, true)
+
+	update := func(field string, value any) {
+		t.Helper()
+		if err := s.db.Model(&conversationschema.Conversation{}).Where("id = ?", "B").Update(field, value).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	update("context_id", "")
+	s.assertRead(t, "B", 2, true, false)
+	update("context_id", "ctx")
+	for _, change := range []struct {
+		field     string
+		out, back any
+	}{
+		{"project_id", "other", "p"},
+		{"user_id", "bob", "alice"},
+		{"workspace_deleted", true, false},
+	} {
+		update(change.field, change.out)
+		s.assertRead(t, "B", 0, false, false)
+		s.request(t, "GET", "B", 2, "", 404, "")
+		if targets, err := s.service.ShareTargets(ctx, "alice", "A", s.ref); err != nil || len(targets) != 0 {
+			t.Fatalf("stale grant visible for changed %s: %v %v", change.field, targets, err)
+		}
+		update(change.field, change.back)
+	}
 }
