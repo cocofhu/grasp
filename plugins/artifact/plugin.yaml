@@ -14,7 +14,6 @@ tools:
   - {name: share_artifact, group: artifacts, preset: true}
   - {name: register_artifact, group: artifacts, preset: true}
   - {name: send_artifact, group: artifacts, preset: true}
-  - {name: send_file, group: files, preset: true}
 mount: true
 routes:
   - GET /api/artifacts

@@ -406,7 +406,10 @@ func TestArtifactShareTools(t *testing.T) {
 	call("get_artifact", "C", access, true)
 	call("share_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 2, "target_session_id": "C"}, true)
 	call("pin_artifact", "B", access, true)
-	call("send_artifact", "B", access, true)
+	forward := map[string]any{"artifact_id": s.ref.ID, "revision": 2, "operation_id": "forward"}
+	if result := call("send_artifact", "B", forward, true); !strings.Contains(result, "not readable in current scope") {
+		t.Fatalf("expected scope denial: %s", result)
+	}
 	if body := call("list_artifacts", "B", nil, false); !strings.Contains(body, `"revision":2`) {
 		t.Fatal(body)
 	}

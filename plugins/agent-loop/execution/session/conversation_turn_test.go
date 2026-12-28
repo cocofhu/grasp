@@ -18,7 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
-// deliveringChat delivers a file during the turn, as send_file does, and
+// deliveringChat delivers a file during the turn, as send_artifact does, and
 // records the prompt it was given.
 type deliveringChat struct {
 	first     string

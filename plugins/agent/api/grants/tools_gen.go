@@ -17,7 +17,6 @@ func GrantableTools() []string {
 		"share_artifact",
 		"register_artifact",
 		"send_artifact",
-		"send_file",
 		"read_reference",
 	}
 }
@@ -33,7 +32,6 @@ func PresetTools() []string {
 		"share_artifact",
 		"register_artifact",
 		"send_artifact",
-		"send_file",
 		"read_reference",
 	}
 }

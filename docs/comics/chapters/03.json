@@ -330,20 +330,20 @@
       "id": "056",
       "zh-CN": {
         "title": "文件直接塞聊天里",
-        "summary": "send_file 直投聊天，表格 PDF 视频一键看！",
+        "summary": "send_artifact 直投聊天，表格 PDF 视频一键看！",
         "dialogue": [
           [["豆包娘", "CSV和PDF都在沙箱里，得背Linux命令拷出来？"]],
-          [["海螺娘", "用send_file直发！表、图、PDF和音视频都行！"]],
+          [["海螺娘", "用send_artifact直发！表、图、PDF和音视频都行！"]],
           [["豆包娘", "居然能聊天里直接预览和一键下载，不用进沙箱！"]],
           [["Gemini娘", "产物直投聊天框，小白点一下就验收完事！"]]
         ]
       },
       "en": {
         "title": "Drop Files Right Into Chat",
-        "summary": "send_file delivers spreadsheets, PDFs, and videos straight into chat!",
+        "summary": "send_artifact delivers spreadsheets, PDFs, and videos straight into chat!",
         "dialogue": [
           [["Doubao-chan", "The CSV and PDF are inside /tmp—do I need Linux commands?"]],
-          [["MiniMax-chan", "Just use send_file! Spreadsheets, images, PDFs, and videos drop right in!"]],
+          [["MiniMax-chan", "Just use send_artifact! Spreadsheets, images, PDFs, and videos drop right in!"]],
           [["Doubao-chan", "I can preview and download right inside chat—zero sandbox diving!"]],
           [["Gemini-chan", "Deliverables straight into chat—one click and even beginners can sign off!"]]
         ]

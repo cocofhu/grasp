@@ -177,7 +177,7 @@ func redactToolArgs(name string, args map[string]any) map[string]any {
 		return nil
 	case string(toolNameGetArtifact):
 		return map[string]any{"artifact_id": whitelistArg(args, "artifact_id"), "ref": whitelistArg(args, "ref")}
-	case string(toolNameRegisterArtifact):
+	case string(toolNameRegisterArtifact), string(toolNameSendArtifact):
 		return map[string]any{"name": whitelistArg(args, "name")}
 	default:
 		if strings.HasPrefix(name, "page_") {

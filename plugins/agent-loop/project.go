@@ -26,7 +26,6 @@ type Project struct {
 	access    sessionapp.BindingLookup
 	bindings  *Bindings
 	sessions  *sessionapp.Service
-	manager   *gateway.Manager
 	residents changesapi.Workspaces
 }
 
@@ -90,7 +89,6 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetHandoffSharing(provider.ShareHandoff)
 		service.SetDeliveries(provider.Reads)
-		p.manager = manager
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
 		p.residents = residents

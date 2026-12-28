@@ -23,6 +23,7 @@ describe('toolMeta', () => {
     expect(toolMeta({ title: 'register_artifact', summary: 'a.md' }).artifact).toBe('a.md')
     expect(toolMeta({ title: 'register_artifact' }).artifact).toBeUndefined()
     expect(toolMeta({ title: 'pin_artifact', summary: 'demo.html' })).toEqual({ labelKey: 'grasp.pin_artifact', kind: 'artifact' })
+    expect(toolMeta({ title: 'mcp__grasp-tool__send_artifact', summary: 'report.md' })).toEqual({ labelKey: 'grasp.send_artifact', kind: 'artifact' })
     expect(toolMeta({ title: 'set_preview' })).toEqual({ labelKey: 'grasp.set_preview', kind: 'preview', preview: true })
     expect(toolMeta({ title: 'get_history' }).kind).toBe('read')
   })

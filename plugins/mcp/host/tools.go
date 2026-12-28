@@ -21,7 +21,7 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 		return i18n.Text(i18n.EN, mcpmsg.McpToolDenied, i18n.Args{"Tool": name}), true
 	}
 	file, binary := ctx.Value(uploadKey{}).(upload)
-	if binary != (name == string(toolNameRegisterArtifact)) {
+	if name != string(toolNameSendArtifact) && binary != (name == string(toolNameRegisterArtifact)) {
 		return "artifact registration requires a Runner file stream", true
 	}
 	if err := ctx.Err(); err != nil {

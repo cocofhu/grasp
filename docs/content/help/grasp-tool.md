@@ -55,8 +55,10 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 | `register_artifact(path, operation_id, name?)` | 登记本地文件，返回 `artifactId`、`revision`、`sizeBytes` 和 `sha256`，不发送消息。 |
 | `get_artifact(artifact_id, revision)` 或 `get_artifact(ref)` | 获取指定版本，返回本地绝对路径 `path`、`artifactId`、`revision`、`name`、`sizeBytes` 和 `sha256`。 |
 | `list_artifacts()` | 列出当前会话中有权查看的产物。 |
-| `send_file(path, name?, caption?)` | 将沙箱工作区的文件作为附件发送到当前对话。 |
-| `send_artifact(artifact_id, revision?, caption?)` | 固定版本发送已有产物，省略版本时取当前版本。 |
+| `send_artifact(path, operation_id, name?, caption?)` | 登记工作区文件并作为附件发送到当前会话。 |
+| `send_artifact(artifact_id, revision, operation_id, caption?)` | 发送已登记的指定版本，无需再次上传。 |
+
+两种输入只能选一种。发送工作区文件时，`report.md` 和 `./report.md` 指向同一文件。传 `artifact_id` 时必须同时传正整数 `revision`，不能再传 `path` 或 `name`。用 `list_artifacts` 可查当前版本。附件始终引用发送时的版本，发送不会授予其他会话读取权。
 
 从 `list_artifacts` 取得 ID 和正整数版本号，或单独传入当前会话已附加的产物引用 `ref`。引用需要同时授予 `read_reference`，始终指向附加时选定的版本。源文件更新后仍可获取原版本。
 
@@ -64,7 +66,7 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 
 登记产物时，先把文件写到当前聊天的工作区，再传相对路径或该目录内的绝对路径。Runner 流式传输原始字节，文本、图片和压缩包都使用同一个工具。默认取路径末尾的文件名。`page.html` 与其他文档一样，不会自动更换预览。
 
-每次新操作在本轮内使用新的 `operation_id`。响应丢失时用原操作号、原文件名和相同内容重试。即使同名文件已更新，重试仍返回原版本。复用操作号更改名称或内容会被拒绝。超限或中断不会生成可见版本。
+每次新操作在本轮内使用新的 `operation_id`。响应丢失时沿用原操作号，传原文件名和相同内容，或原产物 ID 和版本。重试只保留一份附件和首次发送的说明。要再次发送同一版本，请换用新的操作号。即使说明相同，两份附件也会按发送顺序显示。即使同名文件已更新，重试仍返回原版本。复用操作号更改名称或内容会被拒绝。超限或中断不会生成可见版本。
 
 ## 对话、引用与消息记录 {#conversation}
 

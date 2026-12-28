@@ -18,7 +18,7 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 	files := &testFileTools{}
 	h := newFileHost(&memStore{}, files)
 	defer h.Stop()
-	caps := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "send_file"}}
+	caps := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "get_artifact", "send_artifact"}}
 	if err := h.BindPlatform(func(ctx context.Context, id, token string) (context.Context, *grantsapi.AgentCapabilities, error) {
 		if id != "current" || token != "bound-turn" {
 			return ctx, nil, ErrUnauthorized
@@ -34,7 +34,7 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 		r.Header.Set("Content-Type", "application/octet-stream")
 		return r
 	}
-	check := func(r *http.Request, id, token string, private bool, code int, success bool) {
+	check := func(r *http.Request, id, token string, private bool, code int, want string) {
 		t.Helper()
 		files.called = ""
 		if private {
@@ -42,15 +42,15 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeSessionHTTP(w, r, id, token)
-		if w.Code != code || (files.called == "register") != success || (code == 200 && strings.Contains(w.Body.String(), `"isError":false`) != success) {
+		if w.Code != code || files.called != want || (code == 200 && strings.Contains(w.Body.String(), `"isError":false`) != (want != "")) {
 			t.Fatalf("status=%d body=%s call=%s", w.Code, w.Body, files.called)
 		}
 	}
 	const name = "register_artifact"
-	check(request(name), "current", "bound-turn", false, 400, false)
-	check(request(name), "sibling", "bound-turn", true, 401, false)
-	check(request(name), "current", "revoked", true, 401, false)
-	check(request("send_file"), "current", "bound-turn", true, 200, false)
+	check(request(name), "current", "bound-turn", false, 400, "")
+	check(request(name), "sibling", "bound-turn", true, 401, "")
+	check(request(name), "current", "revoked", true, 401, "")
+	check(request("get_artifact"), "current", "bound-turn", true, 200, "")
 	for _, breakHeader := range []func(*http.Request){
 		func(r *http.Request) { r.Header.Add("X-Grasp-Artifact", "extra") },
 		func(r *http.Request) { r.Header.Set("X-Grasp-Artifact", "!") },
@@ -58,9 +58,15 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 	} {
 		r := request(name)
 		breakHeader(r)
-		check(r, "current", "bound-turn", true, 400, false)
+		check(r, "current", "bound-turn", true, 400, "")
 	}
-	check(request(name), "current", "bound-turn", true, 200, true)
+	check(request(name), "current", "bound-turn", true, 200, "register")
+	check(request("send_artifact"), "current", "bound-turn", false, 400, "")
+	check(request("send_artifact"), "sibling", "bound-turn", true, 401, "")
+	caps.Tools = []string{"send_artifact"}
+	check(request("send_artifact"), "current", "bound-turn", true, 200, "send")
+	check(request(name), "current", "bound-turn", true, 200, "")
 	caps.Tools = nil
-	check(request(name), "current", "bound-turn", true, 200, false)
+	check(request("send_artifact"), "current", "bound-turn", true, 200, "")
+	check(request(name), "current", "bound-turn", true, 200, "")
 }

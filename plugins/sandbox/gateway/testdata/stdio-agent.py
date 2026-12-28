@@ -75,7 +75,7 @@ for line in sys.stdin:
         send(method="turn/started", params=dict(threadId=thread, turn=dict(id=turn)))
         call = dict(type="mcpToolCall", id="item-"+turn, server="grasp-tool", tool="get_history", arguments={})
         send(method="item/started", params=dict(**ref, item=dict(**call, status="inProgress")))
-        assert "error" in rpc(4, "tools/call", name="send_file", arguments={})
+        assert "error" in rpc(4, "tools/call", name="send_artifact", arguments={})
         reply = rpc(5, "tools/call", name="get_history", arguments={})
         if "error" in reply:
             # The interrupted request must never receive a successful tool result.

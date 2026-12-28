@@ -14,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -34,9 +35,9 @@ func registrationService(t *testing.T, db *gorm.DB) (attachments.Delivery, attac
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m.Store.NewDelivery(attachments.DeliveryOptions{CurrentTurn: func(_ context.Context, id string) (attachments.Turn, error) {
+	return m.Store.NewDelivery(attachments.DeliveryOptions{Replies: conversation.NewFileDeliveryReplies(db), CurrentTurn: func(_ context.Context, id string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: id, TurnID: "turn"}, nil
-	}}, nil), m.API()
+	}}, delivery.Commit), m.API()
 }
 
 func manifest(name, op, body string) attachments.Registration {

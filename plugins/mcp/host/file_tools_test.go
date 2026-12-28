@@ -30,11 +30,11 @@ func (f *testFileTools) result(tool, session string) (attachments.ArtifactAttach
 func (f *testFileTools) Register(_ context.Context, session string, in attachments.Registration) (attachments.ArtifactAttachment, error) {
 	return f.result("register", session)
 }
-func (f *testFileTools) SendFile(_ context.Context, session, _, _, _ string) (attachments.ArtifactAttachment, error) {
+func (f *testFileTools) SendUpload(_ context.Context, session string, _ attachments.Registration, _ string) (attachments.ArtifactAttachment, error) {
 	return f.result("send", session)
 }
-func (f *testFileTools) SendExisting(_ context.Context, session, _ string, revision int, _ string) (attachments.ArtifactAttachment, error) {
-	f.revision = revision
+func (f *testFileTools) SendExisting(_ context.Context, session string, ref attachments.FileRef, _, _ string) (attachments.ArtifactAttachment, error) {
+	f.revision = ref.Revision
 	return f.result("existing", session)
 }
 
@@ -67,36 +67,37 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	token := grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
 	f := &testFileTools{}
-	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_file", nil); !failed {
+	args := map[string]any{"artifact_id": "file-1", "revision": 3, "operation_id": "send"}
+	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_artifact", args); !failed {
 		t.Fatal("unauthorized call accepted")
 	}
-	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed || msg != "file delivery is unavailable" || len(h.listedTools("conversation-files")) != 0 {
+	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed || msg != "file delivery is unavailable" || len(h.listedTools("conversation-files")) != 0 {
 		t.Fatal("missing service accepted", msg)
 	}
 	h = newFileHost(store, f)
 	token = grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
-	for name, want := range map[string]string{"send_file": "send", "send_artifact": "existing"} {
-		args := map[string]any{"path": "output/report.pdf"}
-		if name == "send_artifact" {
-			args = map[string]any{"artifact_id": "file-1", "revision": 3}
-		}
-		out, failed := h.runTool(t.Context(), "conversation-files", token, name, args)
-		if failed || f.called != want || f.session != "conversation-files" || !strings.Contains(out, `"revision":3`) {
-			t.Fatalf("%s out=%s f=%+v failed=%v", name, out, f, failed)
-		}
+	out, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args)
+	if failed || f.called != "existing" || f.session != "conversation-files" || !strings.Contains(out, `"revision":3`) {
+		t.Fatalf("out=%s f=%+v failed=%v", out, f, failed)
 	}
-	for _, args := range []map[string]any{{"artifact_id": "file-1", "revision": -1}, {"artifact_id": "file-1", "revision": 0}, {"artifact_id": "other"}} {
+	for _, args := range []map[string]any{
+		{"artifact_id": "file-1", "revision": 3}, {"artifact_id": "file-1", "revision": 3, "operation_id": " "},
+		{"artifact_id": "file-1", "revision": 3, "operation_id": "send", "path": "a"},
+		{"artifact_id": "file-1", "revision": 3, "operation_id": "send", "name": "a"},
+		{"artifact_id": "other", "revision": 3, "operation_id": "send"},
+	} {
 		if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed {
 			t.Fatal("invalid artifact accepted")
 		}
 	}
 	store.row.SessionID = "another-session"
-	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
+	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed {
 		t.Fatal("cross-session artifact accepted")
 	}
+	store.row.SessionID = "conversation-files"
 	f.err = errors.New("source unavailable")
-	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", map[string]any{"path": "missing"}); !failed || msg != "send_file failed: source unavailable" {
+	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed || msg != "send_artifact failed: source unavailable" {
 		t.Fatal("source error ignored", msg)
 	}
 	if _, failed := h.runTool(t.Context(), "conversation-files", token, "unknown", nil); !failed {
@@ -105,10 +106,10 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	plain := newFileHost(nil, f)
 	plainToken := grantScope(plain, "plain")
 	plain.SetActiveSession("plain", capsFiles)
-	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
+	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", args); !failed {
 		t.Fatal("missing metadata accepted")
 	}
-	if len(fileTools(i18n.ZH)) != 3 {
+	if len(fileTools(i18n.ZH)) != 2 {
 		t.Fatal("missing file tool schemas")
 	}
 	store.row.SessionID = "conversation-files"
@@ -151,13 +152,12 @@ func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 	invoke := func(extra string) bool {
 		t.Helper()
 		*files = testFileTools{}
-		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_artifact","arguments":{"artifact_id":"file-1"` + extra + `}}}`
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_artifact","arguments":{"artifact_id":"file-1","operation_id":"send"` + extra + `}}}`
 		_, failed := toolText(t, call(t, h, sid, token, body))
 		return failed
 	}
 	for extra, want := range map[string]int{
-		"":                                   0,
-		`,"revision":2,"caption":"selected"`: 2,
+		`,"revision":2,"caption":"selected"`:       2,
 		`,"revision":` + strconv.Itoa(math.MaxInt): math.MaxInt,
 	} {
 		if invoke(extra) || files.called != "existing" || files.revision != want {
@@ -165,7 +165,7 @@ func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 		}
 	}
 	for _, extra := range []string{
-		`,"revision":1.9`, `,"revision":1.00000000000000000001`, `,"revision":0`, `,"revision":-1`,
+		"", `,"revision":1.9`, `,"revision":1.00000000000000000001`, `,"revision":0`, `,"revision":-1`,
 		`,"revision":9223372036854775808`, `,"revision":1e400`, `,"revision":"2"`, `,"revision":null`,
 		`,"revision":false`, `,"Revision":2`, `,"revision":2,"Revision":1`, `,"caption":null`,
 	} {
@@ -181,7 +181,7 @@ func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
 	h := newFileHost(&memStore{}, files)
 	token := grantScope(h, "files")
 	h.SetActiveSession("files", capsFiles)
-	for _, tool := range []string{"register_artifact", "send_file"} {
+	for _, tool := range []string{"register_artifact", "send_artifact"} {
 		for _, args := range []map[string]any{
 			{"path": nil}, {"path": 7}, {"path": " "}, {"path": "ok", "name": false}, {"path": "ok", "caption": 42}, {"path": "ok", "unsupported": true},
 		} {
@@ -205,22 +205,22 @@ func TestHistoryAndFileProvidersAreIndependent(t *testing.T) {
 		{"neither", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newToolHostWithProviders(&memStore{}, tc.files, tc.history)
+			h := newToolHostWithProviders(&fileMetadataStore{row: attachments.Artifact{ID: "report", SessionID: id}}, tc.files, tc.history)
 			token := grantScope(h, id)
-			h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"get_history", "send_file"}})
+			h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"get_history", "send_artifact"}})
 			listed := map[string]bool{}
 			for _, item := range h.listedTools(id) {
 				listed[item["name"].(string)] = true
 			}
 			wantFiles := tc.files != nil && plugintest.Selected("artifact")
-			if listed["get_history"] != (tc.history != nil) || listed["send_file"] != wantFiles {
+			if listed["get_history"] != (tc.history != nil) || listed["send_artifact"] != wantFiles {
 				t.Fatalf("listed tools: %v", listed)
 			}
 			if text, failed := h.runTool(t.Context(), id, token, "get_history", nil); failed != (tc.history == nil) {
 				t.Fatalf("get_history: %s", text)
 			}
-			if text, failed := h.runTool(t.Context(), id, token, "send_file", map[string]any{"path": "report.pdf"}); failed == wantFiles {
-				t.Fatalf("send_file: %s", text)
+			if text, failed := h.runTool(t.Context(), id, token, "send_artifact", map[string]any{"artifact_id": "report", "revision": 1, "operation_id": "A"}); failed == wantFiles {
+				t.Fatalf("send_artifact: %s", text)
 			}
 		})
 	}
@@ -239,7 +239,7 @@ func TestFileDeliveryRechecksBearerAfterGrantLookup(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	text, failed := h.runTool(t.Context(), id, token, "send_artifact", map[string]any{"artifact_id": "report", "revision": 1})
+	text, failed := h.runTool(t.Context(), id, token, "send_artifact", map[string]any{"artifact_id": "report", "revision": 1, "operation_id": "A"})
 	if !failed || text != ErrUnauthorized.Error() || store.lookups != 0 || files.called != "" {
 		t.Fatalf("stale bearer: %q, lookups=%d, delivery=%q", text, store.lookups, files.called)
 	}

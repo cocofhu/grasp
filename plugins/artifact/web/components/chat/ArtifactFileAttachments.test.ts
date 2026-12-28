@@ -48,6 +48,20 @@ function dragStart(el: Element) {
 const chip = (w: ReturnType<typeof render>, index: number) => w.findAll('[data-testid="artifact-file-chip"]')[index]
 
 describe('ArtifactFileAttachments', () => {
+  it('keys chips by delivery across backfill, with a fallback for legacy attachments', async () => {
+    const old = files[1]!
+    const first = { ...old, deliveryId: 'a', caption: 'same' }
+    const second = { ...first, deliveryId: 'b' }
+    const w = render([second])
+    const original = chip(w, 0)!.element
+    await w.setProps({ files: [first, second] })
+    expect(chip(w, 1)!.element).toBe(original)
+    await w.setProps({ files: [old, old, first, second] })
+    expect(chip(w, 3)!.element).toBe(original)
+    expect(w.findAll('[data-testid="artifact-file-chip"]')).toHaveLength(4)
+    w.unmount()
+  })
+
   it('mounts only intersecting thumbnails and disconnects observers on removal', async () => {
     const callbacks: Array<(entries: { isIntersecting: boolean }[]) => void> = []
     const disconnect = vi.fn()

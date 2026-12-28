@@ -337,13 +337,9 @@
         "label": "List artifacts",
         "desc": "See the list of artifacts in this chat."
       },
-      "send_file": {
-        "label": "Send files",
-        "desc": "Send files to this chat."
-      },
       "send_artifact": {
         "label": "Send artifacts",
-        "desc": "Send an existing artifact to this chat."
+        "desc": "Send a workspace file or a specific artifact revision to this chat."
       }
     }
   },

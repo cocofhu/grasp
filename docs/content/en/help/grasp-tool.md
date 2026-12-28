@@ -55,8 +55,10 @@ The receipt includes `handoffId` and `status`. While the workspace is unavailabl
 | `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `artifactId`, `revision`, `sizeBytes` and `sha256`. |
 | `get_artifact(artifact_id, revision)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
 | `list_artifacts()` | Lists the artifacts visible to the agent in the current chat. |
-| `send_file(path, name?, caption?)` | Sends a file from the sandbox workspace as an attachment in the current conversation. |
-| `send_artifact(artifact_id, revision?, caption?)` | Sends an existing artifact at a pinned revision. Defaults to the current revision. |
+| `send_artifact(path, operation_id, name?, caption?)` | Registers a workspace file and attaches it to the current conversation. |
+| `send_artifact(artifact_id, revision, operation_id, caption?)` | Attaches an existing revision without uploading it again. |
+
+Choose one input form. When sending a workspace file, `report.md` and `./report.md` refer to the same file. An `artifact_id` requires a positive integer `revision` and excludes `path` and `name`. Use `list_artifacts` to look up the current revision. The attachment keeps the revision sent. Sending grants no other conversation access.
 
 Use the ID and positive revision number from `list_artifacts`, or pass only the `ref` of an artifact attached to this chat. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
 
@@ -64,7 +66,7 @@ The platform checks access to that revision for the current chat before each ret
 
 To register a file, write it inside the current Chat workspace first. Pass a relative path or an absolute path inside that directory. The Runner streams the original bytes, including text, images and archives. The default name is the last path component. A file named `page.html` follows the same rules as any other document and does not change the preview.
 
-Choose a fresh `operation_id` for each operation in a turn. If the response is lost, retry the same name and bytes with the same ID. The original revision comes back even after another upload. A different payload with that ID is rejected. Oversized or interrupted uploads create no visible revision.
+Choose a fresh `operation_id` for each operation in a turn. If the response is lost, reuse the original operation ID with the same name and bytes, or the same artifact ID and revision. A retry keeps the first caption and a single attachment. To send the same revision again, use a new operation ID. Both attachments appear in order even if their captions match. The original revision comes back even after another upload. A different payload with that ID is rejected. Oversized or interrupted uploads create no visible revision.
 
 ## Conversation, references, and history {#conversation}
 
