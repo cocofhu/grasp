@@ -132,7 +132,7 @@ func TestExpiredProjectAllocationReturnsToReconciliation(t *testing.T) {
 	db := newTestDB(t)
 	svc := newSandboxService(t, db, &dockerState{})
 	records := sandboxrecords.NewRecords(db)
-	old := time.Now().Add(-time.Hour)
+	old := time.Now().UTC().Add(-time.Hour)
 	row := sandboxrecord.Resident{Name: "abandoned", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
