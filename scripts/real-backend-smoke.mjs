@@ -16,6 +16,39 @@ const pages = [
   '/settings/credentials', '/settings/audit', '/settings/account', '/settings/ssh-keys',
 ]
 
+// Observe the browser's own requests. A ready server alone does not mean the
+// anonymous session, first-run status and lazy login view have all loaded.
+async function openSetup(page) {
+  const status = new Map()
+  function record(request, outcome) {
+    const path = new URL(request.url()).pathname
+    if (['/login', '/api/auth/me', '/api/auth/setup'].includes(path) ||
+        (path.startsWith('/assets/') && outcome !== 200 && outcome !== 304)) {
+      status.set(path, outcome)
+    }
+  }
+  const onResponse = response => record(response.request(), response.status())
+  const onFailed = request => record(request, 'failed')
+  page.on('response', onResponse)
+  page.on('requestfailed', onFailed)
+  try {
+    const [setup] = await Promise.all([
+      page.waitForResponse(input.base + '/api/auth/setup'),
+      page.goto(input.base + '/login'),
+    ])
+    assert.equal(setup.status(), 200, 'read first-run status')
+    assert.equal((await setup.json()).required, true, 'fresh database requires setup')
+    await page.locator('#setup-code').waitFor({ state: 'visible' })
+  } catch (error) {
+    // No query strings, form values, cookies or response bodies in CI logs.
+    console.error('First-run page failed to load', Object.fromEntries(status))
+    throw error
+  } finally {
+    page.off('response', onResponse)
+    page.off('requestfailed', onFailed)
+  }
+}
+
 const failures = []
 const browser = await chromium.launch()
 try {
@@ -35,7 +68,7 @@ try {
     }
   })
 
-  await page.goto(input.base + '/login')
+  await openSetup(page)
   await page.locator('#setup-code').fill(input.setupCode)
   await page.locator('#username').fill(input.username)
   await page.locator('#password').fill(input.password)
