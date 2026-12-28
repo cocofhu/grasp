@@ -87,3 +87,46 @@ func TestDirectoryPortAndTail(t *testing.T) {
 		t.Fatal("tail not bounded")
 	}
 }
+
+func TestExitReason(t *testing.T) {
+	m := New(t.Context(), t.TempDir())
+	q := link.ManagedRequest{ServiceID: "test", Epoch: m.epoch, Start: true, Revision: 1, RunID: "crash", Repository: ".", Directory: ".", Command: "kill -KILL $$"}
+	m.apply(q)
+	select {
+	case <-m.runs[q.ServiceID].done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("command did not exit")
+	}
+	q.Start = false
+	if res := m.apply(q); !res.Exited || !res.Failed {
+		t.Fatal("unexpected signal must be reported", res)
+	}
+	q.Start, q.Revision, q.RunID, q.Command = true, 2, "stop", "trap 'exit 143' TERM; echo ready; while true; do sleep 1; done"
+	if !m.apply(q).Running {
+		t.Fatal("command did not start")
+	}
+	q.Start, q.Logs = false, true
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(m.apply(q).Log, "ready") {
+		if time.Now().After(deadline) {
+			t.Fatal("command did not become ready")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	q.Stop = true
+	if res := m.apply(q); !res.Exited || res.Failed {
+		t.Fatal("intentional exit 143", res)
+	}
+}
+
+func TestTruncatedCredential(t *testing.T) {
+	for _, chunks := range [][]string{{"token=", "private\n" + strings.Repeat("a", maxLog-8)}, {"token=private\n" + strings.Repeat("a", maxLog-8)}} {
+		var b tail
+		for _, chunk := range chunks {
+			_, _ = b.Write([]byte(chunk))
+		}
+		if log, _, gap := b.read(0); !gap || !strings.HasPrefix(log, "*******\na") {
+			t.Fatal("truncated secret or missing next line")
+		}
+	}
+}

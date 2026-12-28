@@ -30,12 +30,12 @@ type Manager struct {
 }
 
 type run struct {
-	id              string
-	rev             uint64
-	cmd             *exec.Cmd
-	running, failed bool
-	done            chan struct{}
-	log             tail
+	id                       string
+	rev                      uint64
+	cmd                      *exec.Cmd
+	running, failed, stopped bool
+	done                     chan struct{}
+	log                      tail
 }
 
 func New(ctx context.Context, root string) *Manager {
@@ -98,7 +98,9 @@ func (m *Manager) apply(in link.ManagedRequest) link.ManagedResult {
 		return res
 	}
 	if in.Stop && r.running {
-		r.signal(syscall.SIGTERM)
+		if r.signal(syscall.SIGTERM) {
+			r.stopped = true
+		}
 		m.mu.Unlock()
 		select {
 		case <-r.done:
@@ -130,14 +132,15 @@ func (m *Manager) apply(in link.ManagedRequest) link.ManagedResult {
 }
 
 // Only signal a live group still led by the exact child we launched.
-func (r *run) signal(sig syscall.Signal) {
+func (r *run) signal(sig syscall.Signal) bool {
 	p := r.cmd.Process
 	if err := p.Signal(syscall.Signal(0)); err != nil {
-		return
+		return false
 	}
 	if group, err := syscall.Getpgid(p.Pid); err == nil && group == p.Pid {
-		_ = syscall.Kill(-group, sig)
+		return syscall.Kill(-group, sig) == nil
 	}
+	return false
 }
 func validPort(port int) bool {
 	return port > 0 && port <= 65535 && (link.Target{Service: link.Application, Port: uint16(port)}).Valid()
@@ -194,7 +197,7 @@ func (m *Manager) start(in link.ManagedRequest, r *run) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		r.running = false
-		r.failed = err != nil && cmd.ProcessState.ExitCode() != -1
+		r.failed = err != nil && !r.stopped
 		close(r.done)
 	}()
 	return nil
@@ -225,18 +228,26 @@ func health(in link.ManagedRequest) bool {
 const maxLog = 64 << 10
 
 type tail struct {
-	mu   sync.Mutex
-	data []byte
-	end  int64
+	mu      sync.Mutex
+	data    []byte
+	end     int64
+	partial bool
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.end += int64(len(p))
-	t.data = append(t.data, p[max(0, len(p)-maxLog):]...)
-	if len(t.data) > maxLog {
-		t.data = t.data[len(t.data)-maxLog:]
+	// A truncated first line may have lost the entire credential prefix.
+	if len(p) > maxLog {
+		t.partial = p[len(p)-maxLog-1] != '\n'
+		t.data = append(t.data[:0], p[len(p)-maxLog:]...)
+	} else {
+		if cut := len(t.data) + len(p) - maxLog; cut > 0 {
+			t.partial = t.data[cut-1] != '\n'
+			t.data = t.data[cut:]
+		}
+		t.data = append(t.data, p...)
 	}
 	return len(p), nil
 }
@@ -253,5 +264,13 @@ func (t *tail) read(cursor int64) (string, int64, bool) {
 	}
 	// Mask before slicing so a cursor inside an assignment cannot bypass it.
 	masked := secret.ReplaceAllFunc(t.data, func(b []byte) []byte { return []byte(strings.Repeat("*", len(b))) })
+	if t.partial {
+		for i, b := range masked {
+			if b == '\n' {
+				break
+			}
+			masked[i] = '*'
+		}
+	}
 	return string(masked[cursor-start:]), t.end, gap
 }

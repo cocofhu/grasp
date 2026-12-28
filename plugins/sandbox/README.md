@@ -70,3 +70,5 @@ Redis 按安装与项目分区，保留最近 1 小时原始点。SQL 按 UTC �
 ### Project services
 
 Owners can save foreground commands for ready checkouts. The Runner starts them with a small environment and optional PORT, without injecting the control connection environment. Use the provider's credential handling. Never paste credentials into the definition. Defaults are private to the owner. The newest run has a bounded 64 KiB in-memory log with best-effort masking. A replacement Runner cannot replay old output. Refresh after an uncertain response. Services need the matching Runner and Gateway and do not adopt processes opened by hand. A live supervised process or interactive terminal vetoes automatic idle recovery. No service is automatically restarted.
+
+Once a sandbox is fully stopped or removed, owners can edit or remove a service definition without waking it. Editing an offline service clears its previous run receipt. A service with an uncertain live process, pending cleanup or an ongoing recovery keeps its receipt until the Runner can confirm the state. Remove dependent service definitions before deleting a workspace.

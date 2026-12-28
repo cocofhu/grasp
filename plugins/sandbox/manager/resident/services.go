@@ -10,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/link"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
@@ -41,6 +42,19 @@ func validDefinition(d sandboxapi.ProjectService) bool {
 		(d.Port == 0 && d.HealthPath == "" || d.Port > 0 && d.Port <= 65535 && (link.Target{Service: link.Application, Port: uint16(d.Port)}).Valid() && (d.HealthPath == "" || strings.HasPrefix(d.HealthPath, "/")))
 }
 
+func prepareServiceDefinition(d *sandboxapi.ProjectService, count int, resolve func(string, string) (string, error)) error {
+	if !validDefinition(*d) || d.ID == "" && count >= 40 {
+		return sandboxrecords.ErrServiceChanged
+	}
+	if _, err := resolve(d.SpaceID, d.RepositoryID); err != nil {
+		return err
+	}
+	if d.ID == "" {
+		d.ID = uuid.NewString()
+	}
+	return nil
+}
+
 func (s *Service) ProjectService(ctx context.Context, user, id string, in sandboxapi.ServiceInput, resolve func(string, string) (string, error)) (sandboxapi.ServiceReply, error) {
 	var reply sandboxapi.ServiceReply
 	invalid := sandboxrecords.ErrServiceChanged
@@ -55,17 +69,8 @@ func (s *Service) ProjectService(ctx context.Context, user, id string, in sandbo
 		return reply, invalid
 	}
 	if save {
-		if !validDefinition(in.Service) {
-			return reply, invalid
-		}
-		if _, err := resolve(in.Service.SpaceID, in.Service.RepositoryID); err != nil {
+		if err := prepareServiceDefinition(&in.Service, len(list), resolve); err != nil {
 			return reply, err
-		}
-		if row.ID == "" {
-			if len(list) >= 40 {
-				return reply, invalid
-			}
-			in.Service.ID = uuid.NewString()
 		}
 		in.Service.RunVersion = row.RunVersion
 	}
@@ -80,11 +85,14 @@ func (s *Service) ProjectService(ctx context.Context, user, id string, in sandbo
 
 	switch in.Action {
 	case sandboxapi.ServiceSave, sandboxapi.ServiceRemove:
-		if reply.Running {
+		if reply.Running || s.blockedProject(ctx, user, id) {
 			return reply, invalid
 		}
 		if save {
 			row.ProjectService = in.Service
+			if !reply.Available {
+				row.RunID, row.RunVersion, row.Epoch, row.Allocation = "", 0, "", ""
+			}
 		}
 		if err := store.Save(ctx, user, id, &row, !save); err != nil {
 			return reply, err
@@ -107,11 +115,20 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 	if err != nil {
 		return reply, err
 	}
-	if guest == nil || !canAttachProject(guest) || s.mgr == nil {
-		if in.Action == sandboxapi.ServiceStatus {
+	// A missing or fully stopped guest cannot still be executing the command.
+	// Transitions, incomplete cleanup and a missing live manager are uncertain.
+	if guest == nil || (guest.Status == sandboxstate.SandboxStatusStopped && !guest.CleanupPending &&
+		guest.StartState == sandboxstate.SandboxStartNormal && guest.RecoveryPhase == sandboxstate.SandboxRecoveryPhaseUnset) {
+		switch in.Action {
+		case sandboxapi.ServiceStatus, sandboxapi.ServiceSave, sandboxapi.ServiceRemove:
 			return reply, nil
+		default:
+			return reply, invalid
 		}
-		return reply, invalid
+	}
+	if !canAttachProject(guest) || s.mgr == nil {
+		reply.Unknown = true
+		return reply, nil
 	}
 	name := guest.Name
 	use, err := s.acquireProjectReader(ctx, guest.ID, name)

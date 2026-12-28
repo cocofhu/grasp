@@ -53,10 +53,10 @@ func (h *Handlers) projectServices(c *gin.Context) {
 				}
 			}
 		}
-		return "", apperr.New(http.StatusConflict, apperr.RequestInvalid, "workspace unavailable", nil)
+		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "workspace unavailable", nil)
 	})
 	if err != nil {
-		writeError(c, apperr.New(http.StatusConflict, apperr.RequestInvalid, "service changed or unavailable", nil))
+		writeError(c, apperr.New(http.StatusConflict, apperr.RequestConflict, "service changed or unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, reply)

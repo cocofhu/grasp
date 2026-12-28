@@ -31,9 +31,12 @@ func (h MetricsHistory) Save(ctx context.Context, id string, step int64, points 
 	}
 	return h.db.For(ctx).WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&rows).Error
 }
+
+// Range uses the caller's bounded interval and the unique (project, step, bucket)
+// key. A seven-day request needs all 2016 five-minute buckets before rollup.
 func (h MetricsHistory) Range(ctx context.Context, id string, step, from, to int64) ([]sandboxapi.MetricPoint, error) {
 	var rows []schema.SandboxMetricBucket
-	if err := h.db.For(ctx).WithContext(ctx).Where("project_id = ? AND step = ? AND bucket >= ? AND bucket < ?", id, step, from, to).Order("bucket").Limit(1600).Find(&rows).Error; err != nil {
+	if err := h.db.For(ctx).WithContext(ctx).Where("project_id = ? AND step = ? AND bucket >= ? AND bucket < ?", id, step, from, to).Order("bucket").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]sandboxapi.MetricPoint, 0, len(rows))

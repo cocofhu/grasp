@@ -1,7 +1,10 @@
 package monitor
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -9,6 +12,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/link"
+	api "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 func TestFencedCacheAndHistory(t *testing.T) {
@@ -42,6 +47,56 @@ func TestFencedCacheAndHistory(t *testing.T) {
 		window, err := m.Read(ctx, "app", now.Add(-duration).UnixMilli(), now.UnixMilli())
 		if err != nil || window.Summary["cpu"].Count != 1 || window.Summary["cpu"].Average != 34 {
 			t.Fatal(duration, window, err)
+		}
+	}
+}
+
+func TestWeeklyHistoryIncludesLastBucket(t *testing.T) {
+	ctx := t.Context()
+	m := New(databasetest.TemporarySQLite(t), "tenant", "redis://"+miniredis.RunT(t).Addr(), nil)
+	defer func() { _ = m.cache.Close() }()
+	const step, count = int64(5 * time.Minute / time.Millisecond), 7 * 24 * 12
+	begin := time.Now().UnixMilli()/step*step - count*step
+	for i := 0; i < count; i += 60 {
+		var batch []api.MetricPoint
+		for j := i; j < min(i+60, count); j++ {
+			batch = append(batch, point(link.MetricSample{At: begin + int64(j)*step, Millis: 10000, Values: map[string]float64{"cpu": float64(j)}}))
+		}
+		if err := m.history.Save(ctx, "app", step, batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := m.history.Range(ctx, "app", step, begin, begin+count*step)
+	if err != nil || len(rows) != count || rows[count-1].Values["cpu"].Last != count-1 {
+		t.Fatal(len(rows), err)
+	}
+	// A custom window slightly shorter than a week also exercises the
+	// SQL/Redis cutover and the server's second aggregation pass.
+	window, err := m.Read(ctx, "app", begin+2*step, begin+(count-2)*step)
+	if err != nil || window.Summary["cpu"].Count != count-4 || window.Summary["cpu"].Last != count-3 {
+		t.Fatal(window.Summary, err)
+	}
+}
+
+func TestReleaseOnlyOwnedLease(t *testing.T) {
+	server := miniredis.RunT(t)
+	m := New(databasetest.TemporarySQLite(t), "tenant", "redis://"+server.Addr(), nil)
+	defer func() { _ = m.cache.Close() }()
+	key := m.prefix + "app:lease"
+	for _, handoff := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(t.Context())
+		m.open = func(context.Context, string) (net.Conn, error) {
+			cancel()
+			if handoff {
+				if err := server.Set(key, "successor"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return nil, errors.New("disconnected")
+		}
+		m.consume(ctx, record.Resident{ProjectID: "app"})
+		if server.Exists(key) != handoff {
+			t.Fatalf("incorrect lease after handoff=%v", handoff)
 		}
 	}
 }

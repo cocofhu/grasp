@@ -25,7 +25,7 @@ type ServiceRecord struct {
 
 func (s Services) List(ctx context.Context, id string) ([]ServiceRecord, error) {
 	var rows []schema.SandboxProjectService
-	if err := s.db.For(ctx).WithContext(ctx).Where("project_id = ?", id).Order("name").Find(&rows).Error; err != nil {
+	if err := s.db.For(ctx).WithContext(ctx).Where("project_id = ?", id).Order("name, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]ServiceRecord, 0, len(rows))

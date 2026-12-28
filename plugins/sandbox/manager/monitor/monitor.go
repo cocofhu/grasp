@@ -88,6 +88,8 @@ redis.call('zremrangebyscore',KEYS[2],'-inf',ARGV[4])
 redis.call('expire',KEYS[2],3600)
 return 1`)
 
+var releaseLease = redis.NewScript(`if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) end return 0`)
+
 func (m *Monitor) consume(ctx context.Context, r record.Resident) {
 	key := m.prefix + r.ProjectID
 	lease := uuid.NewString()
@@ -95,6 +97,11 @@ func (m *Monitor) consume(ctx context.Context, r record.Resident) {
 	if err != nil || !ok {
 		return
 	}
+	defer func() {
+		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		_ = releaseLease.Run(release, m.cache, []string{key + ":lease"}, lease).Err()
+	}()
 	conn, err := m.open(ctx, r.Name)
 	if err != nil {
 		return
