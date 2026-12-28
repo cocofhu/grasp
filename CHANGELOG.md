@@ -16,6 +16,8 @@ All notable public-release changes are documented here.
 
 - 聊天输出中途更换 Gateway 时，可从原 Worker 已确认的位置继续接收，保留连续相同的文字和工具事件。多个 Server 共享同一个 `GRASP_REDIS_URL` 后，可以接管进行中的输出。恢复订阅不会再次提交提示词或执行工具。
 
+- 全新 Kubernetes 池的部署示例改用两个 Gateway 副本。Runner 从集群内通过 WSS 登记，副本经独立 HTTPS 地址转发。安装时请准备池内证书和共享状态密钥，使用同一提交构建的镜像与运行包。
+
 - 路径和独立子域名的应用预览按当前对话登记的端口访问所属资源池。Runner 重连后刷新页面会重新连接，资源路径、查询参数和 WebSocket 升级照常保留。启用取点时，隔离的路径页可直接查看选中元素的路径。
 
 - 对话中已发出的外部操作缺少结果时，系统会按原调用号核对。仍未知时，仅该对话暂停，保留后续消息及顺序。对话所有者可继续或取消这批消息，两种选择都不会重发原操作。
@@ -61,6 +63,8 @@ All notable public-release changes are documented here.
 - 原生快照沙箱已暂停但清理未完成时，释放计算名额并保留清理进度。切换工作区标签会保留 IDE 和终端，关闭标签时释放对应连接。离开页面会结束内置终端，通过浏览器后退返回时会启动新的 Shell。
 
 - 浏览器 IDE 和内置终端按项目权限分别连接沙箱。Gateway 切换导致断线时，重新打开原沙箱即可继续使用已保存的文件。内置终端会启动新的 Shell。
+
+- 全新 Docker 安装默认从当前代码构建配套的 Server、Gateway 和沙箱镜像。必需的 Trae 安装或自检失败会阻止出镜像。空闲的内置 MCP 不再阻止暂停项目。启动包条件写丢失回执时，只有原对象的长度和 SHA-256 核验通过，才会继续提交本次下载授权。
 
 - 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 
@@ -125,6 +129,8 @@ All notable public-release changes are documented here.
 - 多副本 Sandbox Gateway 巡检时会跳过正在启停的沙箱，避免阻塞其他沙箱的恢复与清理。直连控制面收到停机信号后会停止接收新请求，等待在途操作结束。
 
 - Kubernetes 和 E2B 支持多个 Gateway 副本共享资源管理状态。Docker 每个数据库只运行一个 Gateway。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。当前会话传输需要单副本 Gateway。
+
+- E2B 全新安装可用 Compose 的 `replicas` 配置启动两个 Gateway。原生恢复丢失回执后，再次唤醒会核对原实例并取回私有连接凭据。模板的系统 SSH 服务停止后，Runner 会重新准备 SSH 所需目录。
 
 - Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Gateway 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
 

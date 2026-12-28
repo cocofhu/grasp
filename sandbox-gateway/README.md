@@ -7,7 +7,7 @@ with that Gateway over WSS. See [Gateway setup](GATEWAY.md) for the deployment a
 ## Deployment guides
 
 - [Docker](deploy/docker/README.md): production Compose, callbacks, authentication and backup.
-- [Kubernetes](deploy/k8s/README.md): full single-replica manifests, RBAC, storage and ingress.
+- [Kubernetes](deploy/k8s/README.md): two Gateway replicas, a disposable K3s exercise, RBAC, storage and ingress.
 - [E2B](deploy/e2b/README.md): provider setup, private-network access and runtime delivery.
 
 The sandbox image requires a runtime bundle supplied by Grasp. Starting the

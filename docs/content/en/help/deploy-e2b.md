@@ -101,6 +101,8 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 
 Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. For multiple replicas, configure [private peer origins](gateway.md#replicas). Preserve the key, Redis URL and PostgreSQL database across replacements. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
+For two replicas on one host, set `SBGW_REPLICA_ID=a` and `SBGW_REPLICA_ORIGINS=a=https://gw-a.internal.example.com,b=https://gw-b.internal.example.com` in the env file. Add `--profile replicas` to all Compose commands below to enable `gateway-b` with ID `b`. Route the two private HTTPS origins to 8090 and 8190. Point the pool’s `control_url` at a private balancer in front of both listeners. Disable automatic retries and preserve authentication and upgrade headers. Route downloads to 8091 and 8191, and Runner connections to 8093 and 8193. For self-hosted E2B, both peers share the `E2B_API_URL` control origin and the `E2B_SANDBOX_URL` private traffic proxy.
+
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
 
 Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `GRASP_GATEWAY_SECRET` is shared between Grasp and the gateway.

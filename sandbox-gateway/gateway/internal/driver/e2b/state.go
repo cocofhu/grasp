@@ -30,6 +30,7 @@ type record struct {
 	LatestSnapshotID string           `json:"latestSnapshotID,omitempty"`
 	BackupKeep       int              `json:"backupKeep,omitempty"`
 	PausePending     bool             `json:"pausePending,omitempty"`
+	ConnectPending   bool             `json:"connectPending,omitempty"`
 	// Persist discoveries before DELETE: the provider's live list no longer
 	// includes a guest whose asynchronous snapshot cleanup is still pending.
 	CleanupIDs     []string        `json:"cleanupIDs,omitempty"`

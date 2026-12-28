@@ -31,6 +31,9 @@ checks. Detail and admission checks use fresh observations.
 
 `SnapshotRestorer` distinguishes a replacement VM from
 native pause so Gateway can persist fresh credentials before dispatch.
+E2B implements `NativeResumeRetrier` for an explicit retry after a lost
+Connect response. It requires the saved Runner binding and workspace.
+Status checks never call Connect or confirm a pending stop.
 
 ## Contract tests
 
