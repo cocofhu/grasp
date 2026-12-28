@@ -118,6 +118,7 @@ func TestRestartReattach(t *testing.T) {
 	}
 	s.compose("up", "-d", "--wait", "grasp")
 	s.login()
+	s.checkAssistantGrants()
 	s.expectCapacityLimit(other)
 	for i, chat := range chats {
 		if name := s.waitGuest(chat.ID); name != guest {
@@ -456,11 +457,23 @@ func (s *stack) onboard(model restartModel) {
 	if agent["acpBackend"] != "opencode" || binding["kind"] != "configuration" || binding["configurationId"] != configuration.ID {
 		s.t.Fatal("onboarding did not bind the Agent to the selected OpenCode model configuration")
 	}
+	s.assertAssistantGrants(agent)
+}
+
+func (s *stack) checkAssistantGrants() {
+	var agent map[string]any
+	s.mustDo(http.MethodGet, "/api/agents/Assistant", nil, &agent)
+	s.assertAssistantGrants(agent)
+}
+
+func (s *stack) assertAssistantGrants(agent map[string]any) {
+	s.t.Helper()
 	caps, _ := agent["capabilities"].(map[string]any)
 	tools, _ := caps["tools"].([]any)
 	if len(tools) != 12 || tools[0] != "ask_question" || tools[3] != "set_preview" ||
 		!slices.Contains(tools, "register_artifact") || !slices.Contains(tools, "share_artifact") ||
-		slices.Contains(tools, "list_handoff_targets") {
+		!slices.Contains(tools, "get_artifact") || !slices.Contains(tools, "send_file") ||
+		slices.Contains(tools, "read_artifact") || slices.Contains(tools, "list_handoff_targets") {
 		s.t.Fatalf("unexpected Assistant grants: %v", tools)
 	}
 }

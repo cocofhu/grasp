@@ -245,7 +245,7 @@ func TestMCPListQueryError(t *testing.T) {
 	for _, item := range tools.Bind(tools.Inputs{Store: artifacttest.New(t, db, 0).API()}) {
 		if item.Name == "list_artifacts" {
 			list = item.Call
-		} else if item.Name == "read_artifact" {
+		} else if item.Name == "get_artifact" {
 			read = item.Call
 		}
 	}
@@ -253,10 +253,14 @@ func TestMCPListQueryError(t *testing.T) {
 	if data, bad := call(); bad || !strings.Contains(data, "doc") {
 		t.Fatal(data, bad)
 	}
-	readDoc := func(name string) (string, bool) {
-		return read(t.Context(), toolapi.Invocation{SessionID: "chat", Arguments: map[string]any{"name": name}})
+	doc, _, err := artifacttest.New(t, db, 0).Store.GetRecord(t.Context(), "chat", "doc")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, bad := readDoc("doc"); bad || data != "v2" {
+	readDoc := func(id string) (string, bool) {
+		return read(t.Context(), toolapi.Invocation{SessionID: "chat", Arguments: map[string]any{"artifact_id": id, "revision": 2}})
+	}
+	if data, bad := readDoc(doc.ID); bad || !strings.Contains(data, "fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990") {
 		t.Fatal(data, bad)
 	}
 	if msg, bad := readDoc("absent"); !bad || !strings.Contains(msg, "not found") {
@@ -278,7 +282,7 @@ func TestMCPListQueryError(t *testing.T) {
 	if !bad || strings.Contains(a, "fixture:") {
 		t.Errorf("MCP list query failed but returned success: %s", a)
 	}
-	if msg, bad := readDoc("doc"); !bad || !strings.Contains(msg, "storage unavailable") || strings.Contains(msg, "fixture:") {
+	if msg, bad := readDoc(doc.ID); !bad || !strings.Contains(msg, "storage unavailable") || strings.Contains(msg, "fixture:") {
 		t.Fatal(msg, bad)
 	}
 }

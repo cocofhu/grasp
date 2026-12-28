@@ -127,7 +127,7 @@
         "outcomeOk": "成功",
         "outcomeFail": "失败",
         "mcpActions": {
-          "read_artifact": "读取产物 {detail}",
+          "get_artifact": "获取产物 {detail}",
           "register_artifact": "登记产物 {detail}",
           "list_artifacts": "列出产物",
           "ask_question": "提出问题",

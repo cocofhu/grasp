@@ -26,6 +26,12 @@
 
 [登记服务](internal/app/file_revisions.go)写入有大小上限的对象，核对长度和摘要后，锁住会话并复核原轮次授权。在同一事务中保存版本和 `artifact_registrations` 回执。相同会话、轮次和操作号只能对应同一个文件名和内容。重试原操作可以取回原版本，文件列表仍指向最新版本。登记不会改动预览或消息。
 
+## 获取固定版本
+
+[`get_artifact`](tools/get.go) 只接受 `artifact_id` 和正整数 `revision`，或单独的 `ref`。按 ID 获取限本会话或明确分享给本会话的指定版本。按引用获取另需 `read_reference`，由 `reference.reader` 在当前会话中重新解析已附加的引用，沿用其固定版本。`CanGetArtifact` 每次核对相应授权来源，受限调用只能按 ID 读取本会话文件。两种方式都通过 `DescribeFile` 读取该版本的大小和摘要。
+
+[Runner](../../sandbox-gateway/sandbox/internal/projectchat/get_artifact.go) 使用原轮次凭据在同一受限入口请求元数据和字节流。相同产物、版本和摘要的并发请求共用一次下载。只有收到完整流、长度和 SHA-256 均正确才发布副本。等待者单独复查权限，所有调用都在返回前重新核对平台授权和实际路径。撤权只影响后续获取，沙箱中的文件可以保留。
+
 ## 追踪文件版本
 
 - 同一产物在不同版本间保留 ID。HTTP 查询历史版本先核对用户归属，MCP 投递先按 ID 查会话。两者都只打开目标版本，当前文件缺失时仍可访问完好的历史版本。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
@@ -40,7 +46,7 @@
 
 - 助手可直接调用 `share_artifact(artifact_id, revision, target_session_id)`。同一组参数加 `revoke=true` 撤回。只允许当前轮次分享本 Chat 创建的版本。工具参数不能指定发起者。
 - [授权服务](internal/app/sharing.go)为页面和工具核对创建会话、接收会话、业务域、用户和项目。重复授予幂等，读取时按产物 ID 和正整数版本合并来源。没有随着文件更新的授权，也不允许把收到的版本再分享。
-- [会话读取](internal/app/readable.go)供 `list_artifacts`、`read_artifact(artifact_id, revision)` 和会话列表、下载接口使用。会话列表和按 ID 下载保留显式引用的独立来源。助手的 `list_artifacts` 只列本会话文件和仍在主动分享的版本。撤回后，仅有引用的版本仍可通过原引用读取，不再出现在工具目录。按名称读取仍限定为本会话的文件。账户产物库、会话打包和嵌入预览保留各自的可见范围。
+- [会话读取](internal/app/readable.go)供 `list_artifacts`、`get_artifact(artifact_id, revision)` 和会话列表、下载接口使用。会话列表和按 ID 下载保留显式引用的独立来源。助手的 `list_artifacts` 只列本会话文件和仍在主动分享的版本。撤回后，仅有引用的版本仍可通过原引用读取，不再出现在工具目录。账户产物库、会话打包和嵌入预览保留各自的可见范围。
 - 页面使用 `/api/conversations/{id}/artifacts/{artifactId}/versions/{rev}` 下的 `GET shares` 查询直接接收者，`PUT shares/{target}` 和 `DELETE shares/{target}` 修改授权。接收者在自己的会话下使用 `GET download`，每次重新验权。
 
 ## 产物页和会话面板

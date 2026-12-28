@@ -149,6 +149,20 @@ func (s serviceAdapter) readableVersion(ctx context.Context, id string, ref atta
 	return rows[0], nil
 }
 
+// CanGetArtifact keeps ID-based reads separate from a saved reference.
+// The caller resolves the exact handle first. For a foreign version, check
+// that the requested source still grants access in the current context.
+func (s serviceAdapter) CanGetArtifact(ctx context.Context, sessionID string, ref attachments.FileRef, byReference bool) error {
+	a, err := s.readableVersion(ctx, sessionID, ref)
+	if err != nil {
+		return err
+	}
+	if a.SessionID == sessionID || byReference && a.Referenced || !byReference && a.Shared {
+		return nil
+	}
+	return attachments.ErrNotFound
+}
+
 // OpenSessionFile is the shared authorization boundary for ID-based reads.
 // A revision is mandatory so a read can never follow the producer's head.
 func (s serviceAdapter) OpenSessionFile(ctx context.Context, id string, ref attachments.FileRef) (attachments.File, error) {

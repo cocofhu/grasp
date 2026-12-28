@@ -136,7 +136,7 @@ func TestReadInlinesTextExcerptsOnly(t *testing.T) {
 	}
 	page, err := read("a1", "2")
 	if err != nil || page.Artifact == nil || !page.Artifact.Truncated || len(page.Artifact.Content) != artifactExcerptBytes ||
-		page.Artifact.Revision != 2 || page.Ref != "ref-1" || page.Messages == nil || !strings.Contains(page.Artifact.Download, "/references/ref-1") {
+		page.Artifact.Revision != 2 || page.Ref != "ref-1" || page.Messages == nil || !strings.Contains(page.Artifact.Download, `get_artifact({"ref":"ref-1"})`) {
 		t.Fatalf("text read = %+v, %v", page.Artifact, err)
 	}
 	page, err = read("img", "1")

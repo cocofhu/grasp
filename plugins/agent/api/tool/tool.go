@@ -28,9 +28,10 @@ type Invocation struct {
 	// Restricted scopes have their own grants and no conversation worker.
 	Restricted bool
 	Arguments  map[string]any
-	// Body is populated only for a binary transfer on the Runner listener.
-	Body io.Reader `json:"-"`
-	Size int64     `json:"-"`
+	// Download and Body are available only for transfers on the Runner listener.
+	Download func(io.Reader, int64) error `json:"-"`
+	Body     io.Reader                    `json:"-"`
+	Size     int64                        `json:"-"`
 }
 
 // Invocation carries a private bearer and can include sensitive arguments.

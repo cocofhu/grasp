@@ -40,12 +40,16 @@ A successful handoff returns `taskId`, `workspaceKind`, `spaceId`, `ready: true`
 | Tool | What it does |
 | --- | --- |
 | `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `artifactId`, `revision`, `sizeBytes` and `sha256`. |
-| `read_artifact(name)` | Reads an artifact by name when it is accessible in the current chat. |
+| `get_artifact(artifact_id, revision)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
 | `list_artifacts()` | Lists the artifacts visible to the agent in the current chat. |
 | `send_file(path, name?, caption?)` | Sends a file from the sandbox workspace as an attachment in the current conversation. |
 | `send_artifact(artifact_id, revision?, caption?)` | Sends an existing artifact at a pinned revision. Defaults to the current revision. |
 
-Write the file inside the current Chat workspace first. Pass a relative path or an absolute path inside that directory. The Runner streams the original bytes, including text, images and archives. The default name is the last path component. A file named `page.html` follows the same rules as any other document and does not change the preview.
+Use the ID and positive revision number from `list_artifacts`, or pass only the `ref` of an artifact attached to this chat. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
+
+The platform checks access to that revision for the current chat before each retrieval. The Runner can reuse a verified copy within the sandbox. Revoking a grant stops future retrieval through that grant. Files already copied may remain on disk. Copy the file to your workspace before editing it.
+
+To register a file, write it inside the current Chat workspace first. Pass a relative path or an absolute path inside that directory. The Runner streams the original bytes, including text, images and archives. The default name is the last path component. A file named `page.html` follows the same rules as any other document and does not change the preview.
 
 Choose a fresh `operation_id` for each operation in a turn. If the response is lost, retry the same name and bytes with the same ID. The original revision comes back even after another upload. A different payload with that ID is rejected. Oversized or interrupted uploads create no visible revision.
 

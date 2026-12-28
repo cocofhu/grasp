@@ -13,6 +13,7 @@ import (
 )
 
 type toolCatalog struct {
+	cache    *artifactCache
 	root     *os.Root
 	cwd      string
 	maxBytes int64
@@ -140,6 +141,9 @@ func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req 
 		var call struct{ Name string }
 		if json.Unmarshal(req.Params, &call) != nil || !tools.names[call.Name] {
 			return nil
+		}
+		if call.Name == getArtifact {
+			return tools.get(ctx, turn, req)
 		}
 		if call.Name == registerArtifact {
 			return tools.register(ctx, turn, req)

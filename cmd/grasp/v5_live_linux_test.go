@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -74,7 +75,8 @@ func TestLiveEntryIsolation(t *testing.T) {
 	if err != nil || source.AgentName != "Assistant" {
 		t.Fatal("wrong V5 source")
 	}
-	tools := []string{grants.ToolListHandoffTargets, grants.ToolAgentHandoff, "read_artifact"}
+	tools := []string{grants.ToolListHandoffTargets, grants.ToolAgentHandoff, "get_artifact"}
+	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	if in.Seed {
 		agent, ok := core.Agent.Catalog.Get(source.AgentName)
 		if !ok {
@@ -84,7 +86,6 @@ func TestLiveEntryIsolation(t *testing.T) {
 		if err := core.Agent.Catalog.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 		if _, err := store.SaveFile(t.Context(), in.Source, "twin.txt", strings.NewReader(in.Marker)); err != nil {
 			t.Fatal(err)
 		}
@@ -94,21 +95,41 @@ func TestLiveEntryIsolation(t *testing.T) {
 		Residents: core.Sandbox.ExecutionResidents, Agents: core.Agent.Catalog, CheckMembership: core.Identity.CheckMembership}
 	token := in.grant(t, core.Conversation.Queues.Fenced(), lookup.PlatformAccess(core.Storage.DB, client), tools)
 	local := &nodeProcess{url: cfg.Server.MCPAdvertise}
-	read := entryCall("read_artifact", map[string]string{"name": "twin.txt"})
-	route := "/mcp/sessions/" + in.Source
-	if entryResult(t, local.request(t, "POST", route, token, read, 200), false) != in.Marker {
-		t.Fatal("wrong artifact bytes from Runner MCP")
-	}
+	read := in.checkArtifact(t, store, local, token)
 	target := in.handoff(t, core, sessions, chat, token)
-	in.verifyAccess(t, local, token, target)
+	in.verifyAccess(t, local, token, target, read)
 	fmt.Println("V5 target", target)
+}
+
+// Return the exact RPC that succeeded locally so every denial exercises
+// the same artifact ID and numeric revision, including after a pool switch.
+func (in entryProbe) checkArtifact(t *testing.T, store attachments.Service, local *nodeProcess, token string) string {
+	t.Helper()
+	const name = "twin.txt"
+	file, found, err := store.GetRecord(t.Context(), in.Source, name)
+	if err != nil || !found || file.ID == "" || file.SessionID != in.Source || file.Revision != 1 {
+		t.Fatal("missing local V5 artifact revision")
+	}
+	read := entryCall("get_artifact", map[string]any{"artifact_id": file.ID, "revision": file.Revision})
+	body := local.request(t, "POST", "/mcp/sessions/"+in.Source, token, read, 200)
+	var meta struct {
+		ArtifactID, Name, SHA256 string
+		Revision, SizeBytes      int
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(in.Marker)))
+	if json.Unmarshal([]byte(entryResult(t, body, false)), &meta) != nil ||
+		meta.ArtifactID != file.ID || meta.Revision != 1 || meta.Name != name ||
+		meta.SizeBytes != len(in.Marker) || meta.SHA256 != digest {
+		t.Fatal("wrong V5 artifact manifest from Runner MCP")
+	}
+	return read
 }
 
 func (in entryProbe) handoff(t *testing.T, core *installationServices, sessions *sessionapp.Service, chat *sandboxtest.RestoreChat, token string) string {
 	t.Helper()
 	// agent_handoff is deliberately unavailable on the Runner listener.
 	// Exercise the existing new-Agent operation through the compiled Host.
-	task := map[string]string{"requestId": "v5", "agentName": "Assistant", "prompt": in.Marker}
+	task := map[string]any{"requestId": "v5", "agentName": "Assistant", "prompt": in.Marker}
 	handoff := func(deny bool) string {
 		status, data := core.Mcp.Host.ServeRPC(in.Source, token, []byte(entryCall(grants.ToolAgentHandoff, task)))
 		if status != 200 {
@@ -143,13 +164,12 @@ func (in entryProbe) handoff(t *testing.T, core *installationServices, sessions 
 	return target.ID
 }
 
-func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, target string) {
+func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, target, read string) {
 	t.Helper()
 	other := &nodeProcess{url: in.OtherRunner}
-	read := entryCall("read_artifact", map[string]string{"name": "twin.txt"})
 	route := "/mcp/sessions/" + in.Source
-	task := map[string]string{"agentName": "Assistant", "prompt": in.Marker}
-	list := entryCall(grants.ToolListHandoffTargets, map[string]string{})
+	task := map[string]any{"agentName": "Assistant", "prompt": in.Marker}
+	list := entryCall(grants.ToolListHandoffTargets, map[string]any{})
 	for _, body := range []string{read, list, entryCall(grants.ToolAgentHandoff, task)} {
 		local.request(t, "POST", "/mcp/sessions/"+in.OtherSource, token, body, 401)
 		other.request(t, "POST", route, token, body, 401)
@@ -175,8 +195,8 @@ func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, targe
 		}
 	}
 	discover(list, in.Sibling, target)
-	discover(entryCall(grants.ToolListHandoffTargets, map[string]string{"query": in.Sibling}), in.Sibling)
-	discover(entryCall(grants.ToolListHandoffTargets, map[string]string{"query": in.OtherSibling}))
+	discover(entryCall(grants.ToolListHandoffTargets, map[string]any{"query": in.Sibling}), in.Sibling)
+	discover(entryCall(grants.ToolListHandoffTargets, map[string]any{"query": in.OtherSibling}))
 }
 
 // Use identical cache coordinates on purpose. A second process must be
@@ -227,7 +247,7 @@ func (in entryProbe) grant(t *testing.T, writer *turnqueue.PendingStore, access 
 	return token.ForRunner()
 }
 
-func entryCall(name string, args map[string]string) string {
+func entryCall(name string, args map[string]any) string {
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
 	return string(body)
 }

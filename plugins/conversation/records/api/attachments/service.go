@@ -14,7 +14,7 @@ type Reader interface {
 	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool, error)
 }
 
-// Catalog lists artifacts across sessions and summarizes the catalog.
+// Catalog checks artifact access and lists artifacts across sessions.
 type Catalog interface {
 	Reader
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
@@ -36,7 +36,7 @@ type Files interface {
 	OpenFile(ctx context.Context, ref FileRef) (File, error)
 }
 
-// Listing exposes the per-session metadata needed by the MCP store adapter.
+// Listing resolves local records, ownership and session listings.
 type Listing interface {
 	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
 	ArtifactSession(ctx context.Context, id string) (string, bool, error)
@@ -57,6 +57,8 @@ type ShareManager interface {
 
 // SessionReader checks local ownership, direct grants and explicit references.
 type SessionReader interface {
+	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef, byReference bool) error
+	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
 	ReadableArtifacts(ctx context.Context, sessionID string) ([]Artifact, error)
 	OpenSessionFile(ctx context.Context, sessionID string, ref FileRef) (File, error)
 }

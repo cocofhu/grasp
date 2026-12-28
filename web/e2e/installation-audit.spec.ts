@@ -46,12 +46,12 @@ const MOCK_EVENTS = [
     callerKind: 'system',
     action: 'mcp.call',
     resourceType: 'mcp',
-    resourceId: 'read_artifact',
-    resource: 'mcp/read_artifact',
+    resourceId: 'get_artifact',
+    resource: 'mcp/get_artifact',
     sessionId: SESSION_A,
     outcome: 'ok',
     summary: '读取产物 research.json',
-    payload: { tool: 'read_artifact', sessionId: SESSION_A },
+    payload: { tool: 'get_artifact', sessionId: SESSION_A },
   },
   {
     id: 'e3',
@@ -126,8 +126,8 @@ const MOCK_EVENTS = [
     callerKind: 'system',
     action: 'mcp.call',
     resourceType: 'mcp',
-    resourceId: 'read_artifact',
-    resource: 'mcp/read_artifact',
+    resourceId: 'get_artifact',
+    resource: 'mcp/get_artifact',
     sessionId: SESSION_B,
     outcome: 'fail',
     summary: '读取产物 research.json 失败 · not found',
@@ -174,12 +174,12 @@ const MOCK_EVENTS = [
     callerKind: 'system',
     action: 'mcp.call',
     resourceType: 'mcp',
-    resourceId: 'read_artifact',
-    resource: 'mcp/read_artifact',
+    resourceId: 'get_artifact',
+    resource: 'mcp/get_artifact',
     sessionId: SESSION_C,
     outcome: 'ok',
     summary: '读取产物 research.json',
-    payload: { tool: 'read_artifact', sessionId: SESSION_C },
+    payload: { tool: 'get_artifact', sessionId: SESSION_C },
   },
   {
     id: 'e12',
@@ -408,11 +408,11 @@ test.describe('审计 Tab 双模式 Demo 验收', () => {
     await page.getByTestId('installation-audit-resource').locator('button.audit-dd-trig').click()
     const resPanel = page.locator('.audit-dd-panel').filter({ visible: true })
     await expect(resPanel).toBeVisible()
-    await resPanel.locator('.audit-dd-opt', { hasText: 'mcp/read_artifact' }).first().click()
+    await resPanel.locator('.audit-dd-opt', { hasText: 'mcp/get_artifact' }).first().click()
     await expect(page.getByTestId('installation-audit-list').locator('tbody tr.row')).toHaveCount(1)
     await expect(page.getByText('读取产物 research.json')).toBeVisible()
-    await expect(page.getByText('mcp / read_artifact').first()).toBeVisible()
-    await expect(page.getByTestId('installation-audit-chips')).toContainText('mcp/read_artifact')
+    await expect(page.getByText('mcp / get_artifact').first()).toBeVisible()
+    await expect(page.getByTestId('installation-audit-chips')).toContainText('mcp/get_artifact')
 
     await page.getByTestId('installation-audit-event-e2').click()
     await expect(page.getByTestId('installation-audit-payload')).toBeVisible()
