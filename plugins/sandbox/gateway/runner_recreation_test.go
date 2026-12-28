@@ -69,8 +69,8 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 		n := len(g.bridge.listeners)
 		g.bridge.mu.Unlock()
 		t.Logf("incarnation %d, active guest endpoints=%d, total loopback listeners=%d", i+1, len(record.Endpoints), n)
-		if n != 2 || len(record.Endpoints) != 2 {
-			t.Errorf("want only session and CDP, got %d listeners and %d endpoints", n, len(record.Endpoints))
+		if n != 1 || len(record.Endpoints) != 1 || record.Endpoint("session") == "" || record.Endpoint("cdp") != "" {
+			t.Errorf("want only session, got %d listeners and %d endpoints", n, len(record.Endpoints))
 		}
 		if i == 0 {
 			baseline = n

@@ -24,7 +24,7 @@ var ErrViewerClosed = errors.New("desktop viewer unavailable")
 
 // OpenScreen publishes the viewer for sound only after the RFB upgrade.
 func (se *Session) OpenScreen(ctx context.Context, viewer Viewer) (*websocket.Conn, error) {
-	if viewer.Name != se.container || viewer.SandboxID == 0 || viewer.User == "" {
+	if viewer != se.viewer {
 		return nil, ErrViewerClosed
 	}
 	ws, err := se.dialMedia(ctx, "/")
@@ -34,11 +34,11 @@ func (se *Session) OpenScreen(ctx context.Context, viewer Viewer) (*websocket.Co
 	s := se.svc
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sessions[se.ID] != se || se.viewer.Name != "" || s.ctx.Err() != nil {
+	if s.sessions[se.ID] != se || se.screen || s.ctx.Err() != nil {
 		_ = ws.Close()
 		return nil, ErrViewerClosed
 	}
-	se.viewer = viewer
+	se.screen = true
 	return ws, nil
 }
 
@@ -48,7 +48,7 @@ func (s *Service) audioSession(id string, viewer Viewer) (*Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	se := s.sessions[id]
-	if se == nil || viewer.Name == "" || se.viewer != viewer || s.ctx.Err() != nil {
+	if se == nil || !se.screen || viewer.Name == "" || se.viewer != viewer || s.ctx.Err() != nil {
 		return nil, ErrViewerClosed
 	}
 	return se, nil
@@ -92,7 +92,7 @@ func (se *Session) dialMedia(ctx context.Context, path string) (*websocket.Conn,
 	// A fresh observation may retire this launch. Never borrow its
 	// replacement to open sound on a screen that is still draining.
 	if path == audioPath {
-		_, binding, err := se.svc.sbx.Desktop(ctx, launch.name)
+		binding, err := se.svc.sbx.Desktop(ctx, launch.name)
 		if err != nil {
 			return nil, err
 		}

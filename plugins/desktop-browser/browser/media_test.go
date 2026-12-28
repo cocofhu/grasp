@@ -13,7 +13,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// Keep the CDP address unchanged to catch caches keyed only by name or host.
+// Keep the sandbox name unchanged across launches.
 type markerDesktop struct {
 	fakeSandbox
 	launch atomic.Pointer[markerLaunch]
@@ -21,8 +21,8 @@ type markerDesktop struct {
 }
 type markerLaunch struct{ binding, addr string }
 
-func (m *markerDesktop) Desktop(context.Context, string) (string, string, error) {
-	return "127.0.0.1:19222", m.launch.Load().binding, nil
+func (m *markerDesktop) Desktop(context.Context, string) (string, error) {
+	return m.launch.Load().binding, nil
 }
 
 func (m *markerDesktop) OpenDesktop(ctx context.Context, name, binding string) (net.Conn, error) {
@@ -39,7 +39,7 @@ func markerService(t *testing.T) (*Service, *markerDesktop) {
 	m := new(markerDesktop)
 	s := New(m, Config{MaxTabs: 3, MaxTabsPerContainer: 1})
 	s.readyProbe = func(context.Context, desktopLaunch) bool { return true }
-	s.dial = func(context.Context, string) (Engine, error) { return &fakeEngine{}, nil }
+	s.dial = func(context.Context, browserDialer) (Engine, error) { return &fakeEngine{}, nil }
 	t.Cleanup(s.Stop)
 	return s, m
 }
@@ -213,7 +213,7 @@ func holdViewerProbe(t *testing.T, s *Service) func() (*Session, error) {
 	var err error
 	go func() {
 		defer close(done)
-		se, err = s.OpenInSandbox(t.Context(), "guest", "10.0.0.9", "about:blank")
+		se, err = s.OpenInSandbox(t.Context(), testViewer("guest"), allowViewer, "about:blank")
 	}()
 	select {
 	case <-entered:
@@ -315,4 +315,71 @@ func TestLateProbeAfterOtherDesktopOpens(t *testing.T) {
 	}
 	first.Close()
 	other.Close()
+}
+
+func TestDesktopPageRequiresCurrentViewerAndLaunch(t *testing.T) {
+	s, m := markerService(t)
+	m.launch.Store(desktopMarker(t, "A"))
+	viewer := testViewer("guest")
+	allowed := true
+	authorize := func(_ context.Context, v Viewer) bool { return allowed && v == viewer }
+	for _, wrong := range []Viewer{{12, "guest", "alice"}, {11, "other", "alice"}, {11, "guest", "bob"}} {
+		if _, err := s.OpenInSandbox(t.Context(), wrong, authorize, "about:blank"); !errors.Is(err, ErrViewerClosed) {
+			t.Fatalf("wrong owner or sandbox accepted: %v", err)
+		}
+	}
+	a, err := s.OpenInSandbox(t.Context(), viewer, authorize, "about:blank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.OpenScreen(t.Context(), Viewer{11, "guest", "bob"}); !errors.Is(err, ErrViewerClosed) {
+		t.Fatalf("screen rebound to another user: %v", err)
+	}
+	handle := a.Page()
+	if err := handle.Goto("http://app.test/A"); err != nil {
+		t.Fatal(err)
+	}
+	checkDenied := func(p Page) {
+		t.Helper()
+		for _, err := range []error{p.Goto("http://app.test/denied"), p.Navigate("reload"), p.OpenTab("http://app.test/denied"),
+			p.SetInspect(true), p.SetViewport(2, 2, 1), p.DispatchKey(KeyEvent{}), p.DispatchMouse(MouseEvent{}), p.StartScreencast(nil)} {
+			if !errors.Is(err, ErrViewerClosed) {
+				t.Fatalf("stale page accepted control: %v", err)
+			}
+		}
+		if _, err := p.URL(t.Context()); !errors.Is(err, ErrViewerClosed) {
+			t.Fatal("stale viewer read the page")
+		}
+	}
+	allowed = false
+	checkDenied(handle)
+	allowed = true
+	a.Close()
+	checkDenied(handle)
+	b := open(t, s, "guest")
+	if b.page != a.page {
+		t.Fatal("same launch lost its page")
+	}
+	checkDenied(handle)
+	m.launch.Store(desktopMarker(t, "B"))
+	checkDenied(b.Page())
+	next := open(t, s, "guest")
+	if next.page == b.page || b.Reason() != "gateway" {
+		t.Fatal("replacement launch retained a previous viewer or page")
+	}
+	checkDenied(b.Page())
+}
+
+func TestDelayedReadinessCannotReuseRetiredLaunch(t *testing.T) {
+	s, m := markerService(t)
+	m.launch.Store(desktopMarker(t, "A"))
+	a := open(t, s, "guest")
+	finish := holdViewerProbe(t, s)
+	m.launch.Store(desktopMarker(t, "B"))
+	if se, err := finish(); se != nil || !errors.Is(err, ErrInternalEndpointMissing) {
+		t.Fatalf("retired launch reused after probe: %v %v", se, err)
+	}
+	if err := a.Page().Goto("http://app.test/old"); !errors.Is(err, ErrViewerClosed) {
+		t.Fatal("retired launch still had control")
+	}
 }

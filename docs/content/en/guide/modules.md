@@ -59,7 +59,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `web` | Mount the Web application and static files and configure allowed frame ancestors |
 | `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
 | `ssh-gateway/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
-| `desktop-browser/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
+| `desktop-browser/browser` | Open Browser (CDP) and Desktop (picture and sound) streams through the same pool Gateway for one desktop launch. Reconnect to an existing ordinary page |
 
 ### Orchestration and sessions {#server-orchestration}
 
@@ -109,7 +109,8 @@ Paths in this table are relative to the Gateway client in `plugins/sandbox/gatew
 | --- | --- |
 | `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Gateway and prepare bootstrap bundles and repository settings |
 | `gateway.go`, `gateway_connections.go`, `inventory.go` | Resolve Gateway pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
-| `gateway_bridge.go` | Adapts local clients to Runtime streams |
+| `gateway_bridge.go` | Keep a loopback listener only for Session. Retire connections when their launch ends |
+| `desktop.go` | Open fixed services for the authorized pool, instance and launch. Discovery and WebSocket upgrade each use a Browser stream. Discovery supplies only the browser path |
 | `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_bundle.go` | Open SSH sessions and load bundles for newly created or cold-recreated sandboxes |
 | `confighome/`, `inject_bundle.go` | Builds the selected CLI's configuration home (MCP, rules, skills and more) and publishes it as a short-lived bundle injected at sandbox start |

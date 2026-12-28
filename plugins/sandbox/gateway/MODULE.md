@@ -40,7 +40,7 @@ The editor dialer captures the authorized launch. Login, HTTP and WebSocket requ
 
 Command execution uses SSH by default. An optional executor handles rendered commands and streams for a single manager or a standalone sandbox. Interactive SSH authentication stays on the SSH connection and never passes credentials to the executor.
 
-[Desktop streams](desktop.go) use the observed pool-qualified ID and launch for both the display startup script and each connection to the fixed Desktop service. The browser plugin selects the RFB or PCM path. Only CDP still uses a browser adapter.
+[Desktop streams](desktop.go) use the observed pool-qualified ID and launch for the display startup script and each connection to the fixed Desktop and Browser services. The browser plugin selects the RFB or PCM path and handles CDP discovery and upgrade. Only Session retains a local listener.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
