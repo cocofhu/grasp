@@ -439,7 +439,9 @@ func (d *Driver) inspect(ctx context.Context, r *record) (*driver.Handle, error)
 		}
 		return handle(r, driver.StatusStopped), nil
 	}
-	if r.Phase == "creating" {
+	// A Connect reply carries private tokens that GET cannot recover.
+	// Seeing running alone must not admit a Runner using the old tokens.
+	if r.Phase == "creating" || r.ConnectPending {
 		return handle(r, driver.StatusPending), nil
 	}
 	if r.Phase != "running" {
@@ -560,7 +562,7 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 			}
 		}
 	}
-	r.PausePending = false
+	r.PausePending, r.ConnectPending = false, false
 	r.Phase, r.CaptureName, r.LatestSnapshotID, r.BackupKeep = "paused", "", "", keep
 	if err := d.save(r); err != nil {
 		return err
@@ -639,25 +641,22 @@ func (d *Driver) start(ctx context.Context, id string, a link.Agent) error {
 	if !d.knownGuest(&e.record, current) {
 		return errors.New("E2B provider ownership or state mismatch")
 	}
-	s, err := d.connectForResume(ctx, e.record.Provider.ID)
-	if s != nil {
-		if s.EnvdAccessToken != "" {
-			e.record.Provider.EnvdAccessToken = s.EnvdAccessToken
-		}
-		if s.TrafficAccessToken != "" {
-			e.record.Provider.TrafficAccessToken = s.TrafficAccessToken
-		}
-		if s.Domain != "" {
-			e.record.Provider.Domain = s.Domain
-		}
-		if saveErr := d.save(&e.record); saveErr != nil {
-			return saveErr
-		}
+	// Persist the intent before Connect can replace the private credentials.
+	// A peer may only finish this operation on the original guest.
+	e.record.ConnectPending = true
+	if err := d.save(&e.record); err != nil {
+		return err
 	}
+	s, err := d.connectForResume(ctx, e.record.Provider.ID)
 	if err != nil {
 		return err
 	}
-	e.record.PausePending = false
+	e.record.Provider.EnvdAccessToken = s.EnvdAccessToken
+	e.record.Provider.TrafficAccessToken = s.TrafficAccessToken
+	if s.Domain != "" {
+		e.record.Provider.Domain = s.Domain
+	}
+	e.record.PausePending, e.record.ConnectPending = false, false
 	e.record.Phase, e.record.LatestSnapshotID = "running", ""
 	return d.save(&e.record)
 }

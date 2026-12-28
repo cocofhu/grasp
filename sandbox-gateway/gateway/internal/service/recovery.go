@@ -708,15 +708,25 @@ func (s *SandboxService) retrySnapshot(ctx context.Context, sb *models.Sandbox) 
 		return err
 	}
 	replace, err := snapshots.SnapshotReplacement(ctx, sb.ID)
-	if err != nil || !replace {
+	if err != nil {
 		return err
 	}
 	spec, err := s.specForStart(sb)
 	if err != nil {
 		return err
 	}
-	if err := snapshots.StartSnapshot(ctx, spec); err != nil {
-		return err
+	if replace {
+		if err := snapshots.StartSnapshot(ctx, spec); err != nil {
+			return err
+		}
+	} else {
+		native, ok := s.drv.(driver.NativeResumeRetrier)
+		if !ok || spec.CreateID != "" {
+			return nil
+		}
+		if retried, err := native.RetryNativeResume(ctx, spec); err != nil || !retried {
+			return err
+		}
 	}
 	if !s.drv.VerifyRunner(ctx, spec) {
 		return ErrRestorePending

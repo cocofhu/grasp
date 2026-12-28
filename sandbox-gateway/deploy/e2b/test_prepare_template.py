@@ -139,6 +139,9 @@ class PrepareTemplateTest(unittest.TestCase):
         self.assertIn("/etc/profile.d/grasp-e2b-env.sh", command)
         self.assertIn("PLAYWRIGHT_BROWSERS_PATH", command)
         self.assertNotIn("min_free_disk", command)
+        for executable in ("ssh-keygen", "sshd", "service", "install", "df"):
+            self.assertIn(executable, tool.REQUIRED_COMMANDS)
+            self.assertIn(executable, command)
         for cli in tool.NATIVE_CLIS:
             self.assertIn(cli, command)
         for disk_required in (False, True):

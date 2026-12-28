@@ -304,6 +304,12 @@ type SnapshotRestorer interface {
 	StartSnapshot(context.Context, Spec) error
 }
 
+// NativeResumeRetrier refreshes credentials lost after a provider accepted
+// Connect. Only an explicit start may finish the persisted operation.
+type NativeResumeRetrier interface {
+	RetryNativeResume(context.Context, Spec) (bool, error)
+}
+
 type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
 }
