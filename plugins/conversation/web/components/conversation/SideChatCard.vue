@@ -4,8 +4,10 @@ import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
+import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import type { SideChats } from '../../lib/conversation/useSideChats'
 
+const emit = defineEmits<{ remove: [row: Conversation] }>()
 const props = defineProps<{ chats: SideChats }>()
 const { rows, creatable, unread, open, active } = props.chats
 const { t } = useI18n()
@@ -37,14 +39,27 @@ const { t } = useI18n()
           <Icon name="plus" :size="16" />
           {{ t('pages.conversation.sideChat.draftTitle') }}
         </button>
-        <button v-for="row in rows" :key="row.id" type="button" :data-testid="'side-chat-row-' + row.id"
-          data-picker-opt :aria-pressed="active === row.id" @click="close(); open(row.id)">
-          <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" :size="18" />
-          <Icon v-else name="chat" :size="16" class="shrink-0" />
-          <span class="flex-1 truncate" :title="row.title">{{ row.title || t('pages.conversation.untitled') }}</span>
-          <span v-if="unread.has(row.id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
-          <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
-        </button>
+        <div v-for="row in rows" :key="row.id" class="flex items-center gap-1">
+          <button class="min-w-0 flex-1" type="button" :data-testid="'side-chat-row-' + row.id"
+            data-picker-opt :aria-pressed="active === row.id" @click="close(); open(row.id)">
+            <SessionAvatarIcon v-if="row.avatar" :avatar="row.avatar" :size="18" />
+            <Icon v-else name="chat" :size="16" class="shrink-0" />
+            <span class="flex-1 truncate" :title="row.title">{{ row.title || t('pages.conversation.untitled') }}</span>
+            <span v-if="unread.has(row.id)" role="status" class="size-2 shrink-0 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
+            <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
+          </button>
+          <button
+            type="button"
+            class="side-remove"
+            data-picker-opt
+            :data-testid="'side-chat-delete-' + row.id"
+            :aria-label="t('pages.conversation.delete.title') + ' · ' + (row.title || t('pages.conversation.untitled'))"
+            :title="t('pages.conversation.delete.title')"
+            @click="close(false); emit('remove', row)"
+          >
+            <Icon name="trash" :size="14" />
+          </button>
+        </div>
       </section>
     </template>
   </ConversationPickerShell>
@@ -61,5 +76,18 @@ const { t } = useI18n()
 button[aria-pressed='true'] {
   background: rgb(var(--c-accent-dim));
   color: rgb(var(--c-accent-2));
+}
+button.side-remove[data-picker-opt] {
+  flex: 0 0 34px;
+  width: 34px;
+  justify-content: center;
+  color: rgb(var(--c-txt3));
+}
+button.side-remove[data-picker-opt]:is(:hover, :focus-visible) {
+  background: rgb(var(--c-err) / 0.09);
+  color: rgb(var(--c-err));
+}
+@media (pointer: coarse) {
+  button.side-remove[data-picker-opt] { flex-basis: 40px; min-height: 40px; }
 }
 </style>

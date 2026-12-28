@@ -221,6 +221,15 @@ function manage(kind: 'inspect' | 'delete') {
                 t(isPinned('conversation:' + row.id) ? 'nav.pendingUnpin' : 'nav.pendingPin')
               }}
             </button>
+            <button
+              type="button"
+              data-picker-opt
+              :data-testid="'chat-delete-' + row.id"
+              class="chat-delete"
+              @click="close(false); store.requestDelete(row)"
+            >
+              <Icon name="trash" :size="15" />{{ t('pages.conversation.delete.title') }}
+            </button>
           </OptionsMenu>
         </template>
       </div>
@@ -355,6 +364,12 @@ function manage(kind: 'inspect' | 'delete') {
 }
 .chat-row.selected {
   color: rgb(var(--c-txt));
+}
+button.chat-delete[data-picker-opt] {
+  color: rgb(var(--c-err));
+}
+button.chat-delete[data-picker-opt]:is(:hover, :focus-visible) {
+  background: rgb(var(--c-err) / 0.09);
 }
 .chat-title {
   flex: 1;

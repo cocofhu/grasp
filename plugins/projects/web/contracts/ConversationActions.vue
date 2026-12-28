@@ -31,17 +31,7 @@ function inspectWorkspace() {
       <Icon name="git" :size="14" />{{ t('projects.inspect') }}
     </button>
     <button
-      v-if="closed"
-      type="button"
-      data-picker-opt
-      data-testid="conversation-delete"
-      class="conversation-end"
-      @click="emit('dismiss'); emit('remove')"
-    >
-      <Icon name="trash" :size="14" />{{ t('pages.conversation.delete.title') }}
-    </button>
-    <button
-      v-else
+      v-if="!closed"
       type="button"
       data-picker-opt
       data-testid="conversation-close"
@@ -49,6 +39,15 @@ function inspectWorkspace() {
       @click="emit('dismiss'); emit('close')"
     >
       <Icon name="history" :size="14" />{{ t('pages.conversation.close.title') }}
+    </button>
+    <button
+      type="button"
+      data-picker-opt
+      data-testid="conversation-delete"
+      class="conversation-end"
+      @click="emit('dismiss'); emit('remove')"
+    >
+      <Icon name="trash" :size="14" />{{ t('pages.conversation.delete.title') }}
     </button>
   </div>
 </template>

@@ -623,10 +623,10 @@
       },
       "delete": {
         "title": "Delete session",
-        "body": "This deletes the session and all its messages. It cannot be undone.",
+        "body": "Permanently delete this side chat and its messages. The main chat, other side chats and project files will be kept.",
         "sideWarning": "This permanently deletes the main chat, all its side chats and their messages.",
-        "sideEffects": "Running and queued side chat tasks will be canceled. Project files will be kept.",
-        "bodyActive": "Permanently remove this chat and its messages. Files in the project are retained.",
+        "sideEffects": "Running and queued tasks will be canceled. Project files will be kept.",
+        "bodyActive": "Stop all tasks in this side chat and permanently delete it and its messages. The main chat, other side chats and project files will be kept.",
         "confirm": "Delete"
       },
       "env": {

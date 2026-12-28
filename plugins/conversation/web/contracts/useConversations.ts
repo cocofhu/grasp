@@ -6,6 +6,7 @@ import { workspaceChats } from './sideChatTree'
 
 const sessions = ref<Conversation[]>([])
 const avatarTarget = ref<Conversation | null>(null)
+const deleteTarget = ref<{ session: Conversation; side: boolean } | null>(null)
 const maxSandboxes = ref(15)
 const usedSandboxes = ref(0)
 const loaded = ref(false)
@@ -21,6 +22,7 @@ watch(() => user.value?.username, () => {
   flightEdits = null
   sessions.value = []
   avatarTarget.value = null
+  deleteTarget.value = null
   error.value = ''
   loaded.value = loading.value = false
   usedSandboxes.value = 0
@@ -125,6 +127,10 @@ export function useConversations() {
     }
   }
 
+  function requestDelete(session: Conversation, side = false) {
+    deleteTarget.value = { session, side }
+  }
+
   function remove(ids: string | string[]) {
     const removed = new Set(typeof ids === 'string' ? [ids] : ids)
     sessions.value = sessions.value.filter(row => !removed.has(row.id))
@@ -135,5 +141,5 @@ export function useConversations() {
   const computing = computed(() => sessions.value.filter(isConversationComputing))
   const ended = computed(() => sessions.value.filter(isConversationEnded))
 
-  return { sessions, mainChats, avatarTarget, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
+  return { sessions, mainChats, avatarTarget, deleteTarget, requestDelete, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
 }

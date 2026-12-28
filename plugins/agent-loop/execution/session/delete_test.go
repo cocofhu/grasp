@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -204,5 +206,35 @@ func TestDeleteChatGroupRejectsStaleSnapshot(t *testing.T) {
 	group, err := s.ChatGroup(ctx, child)
 	if err != nil || len(group) != 2 || group[0].ID != main.ID || group[1].Status != sessionstate.Running {
 		t.Fatal("restarted chat or its parent was removed", err)
+	}
+}
+
+// A user may confirm deletion while a reply is streaming. The UI closes the
+// chat and immediately submits DELETE without a second confirmation.
+func TestDeleteJustClosedChat(t *testing.T) {
+	s, main := readySourceOn(t, turnFixture(t, 1, t.TempDir()))
+	ctx := t.Context()
+	child := newDeletionSide(t, s, main)
+	chat := drainingChat{entered: make(chan struct{}), release: make(chan struct{})}
+	finish := sync.OnceFunc(func() { close(chat.release) })
+	defer finish()
+	s.SetChatterForTest(chat)
+	if _, err := s.SendWithReferences(main.ID, main.UserID, "in progress", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-chat.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("reply did not start")
+	}
+	if _, err := s.Close(ctx, main.ID, main.UserID); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an asynchronous cancellation acknowledgement after Close.
+	timer := time.AfterFunc(60*time.Millisecond, finish)
+	defer timer.Stop()
+	deleted, err := s.DeleteChats(ctx, main.ID, main.UserID)
+	if err != nil || !slices.Equal(deleted, []string{main.ID, child}) {
+		t.Fatal("expected one successful delete", deleted, err)
 	}
 }

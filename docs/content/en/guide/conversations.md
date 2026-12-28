@@ -55,11 +55,14 @@ Send these commands on their own line in the composer:
 
 Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
-## Close or restart a chat {#lifecycle}
+## Close, restart or delete a chat {#lifecycle}
 
-Open **Sandbox info** in the upper right to view the workspace or close the chat. Once the chat is closed, you can restart or delete it.
+Open **Sandbox info** in the upper right to view the workspace, close the chat or delete it. You can restart a closed chat.
 
-**Deleting a main chat permanently deletes all of its side chats and their messages.** Grasp cancels running and queued tasks in the side chats before removing their histories together. Workspace files and chats in other workspaces stay in place. If a worker is still stopping, the histories remain available. Retry after it stops.
+- To delete a main chat, find the chat under its task in the sidebar. Open **⋯** on the chat row and select **Delete session**. The **Delete workspace** action on the task row affects workspace files.
+- To delete a single side chat, open the chat picker in the upper right and select the trash icon beside its title. The main chat and other side chats stay intact. The **×** on a tab only hides that chat.
+
+**Deleting a main chat permanently deletes all of its side chats and their messages.** Grasp cancels running and queued tasks in all affected chats before removing their histories together. Workspace files and chats in other workspaces stay in place. If a worker is still stopping, the histories remain available. Retry after it stops.
 
 Closing affects only this conversation. Other chats, worktrees and branches stay in place. Keep-alive and wake apply to the shared project sandbox. Only E2B reclaims idle environments. With keep-alive off, it waits until the entire project reaches the idle timeout. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
 

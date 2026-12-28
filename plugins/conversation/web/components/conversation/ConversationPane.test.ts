@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { deliveries, discardDrafts, drafts, homeSubmissions } from '../../contracts/sessionDrafts'
+import { discardDrafts } from '../../contracts/sessionDrafts'
 beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import { turnsFromMessages } from '../../lib/conversation/acpTurn'
@@ -45,9 +45,7 @@ const box = vi.hoisted(() => ({
   close: vi.fn(async () => true),
   send: vi.fn(async (..._args: unknown[]) => true),
   restartConversation: vi.fn(),
-  deleteConversation: vi.fn(async (_id: string) => ({ ok: true, deletedSessionIds: ['s1', 'side'] })),
-  removeChats: vi.fn(),
-  replace: vi.fn(),
+  requestDelete: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -62,7 +60,7 @@ const box = vi.hoisted(() => ({
 }))
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: box.replace, currentRoute: { value: {} } }),
+  useRouter: () => ({ push: vi.fn() }),
   RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 vi.mock('@plugins/agent/web/contracts/client', () => ({
@@ -76,11 +74,10 @@ vi.mock('@plugins/agent/web/contracts/client', () => ({
 vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
     getConversationResources: box.getResources,
-    deleteConversation: box.deleteConversation,
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), remove: box.removeChats, refresh: vi.fn(async () => undefined) }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
@@ -1083,18 +1080,7 @@ describe('ConversationPane', () => {
       expect(remove).toBeTruthy()
       ;(remove as HTMLButtonElement).click()
       await flushPromises()
-      const draft = { text: 'unsent', tokens: [], images: [], picks: [] }
-      for (const id of ['s1', 'side', 'side:s1', 'other']) drafts.set(id, draft)
-      deliveries.value.set('side', [{ id: 'pending', draft }])
-      homeSubmissions.set('side:s1', { id: 'attempt', snapshot: draft, pending: false })
-      await wrapper.get('[data-testid="conversation-delete-confirm"]').trigger('click')
-      await flushPromises()
-      expect(box.deleteConversation).toHaveBeenCalledWith('s1')
-      expect(box.removeChats).toHaveBeenCalledWith(['s1', 'side'])
-      expect(box.replace).toHaveBeenCalledWith('/dashboard')
-      expect([...drafts.keys()]).toEqual(['other'])
-      expect(deliveries.value.has('side')).toBe(false)
-      expect(homeSubmissions.has('side:s1')).toBe(false)
+      expect(box.requestDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', workspaceDeleted: true }), false)
     } finally {
       wrapper.unmount()
       sessionState.value = initial

@@ -31,7 +31,7 @@ func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, e
 	if row.Status != sessionstate.Closed && row.Status != sessionstate.Error {
 		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close the session before deleting it")
 	}
-	if err := s.checkSessionsIdle(ctx, []string{id}); err != nil {
+	if err := s.waitSessionsIdle(ctx, []string{id}); err != nil {
 		return nil, err
 	}
 	rows, err := s.DeletionGroup(ctx, row)
@@ -77,8 +77,12 @@ func (s *Service) stopSideChats(ctx context.Context, rows []conversationapi.Sess
 		}
 		*row = *closed
 	}
-	// A cancelled turn may still be committing its final message locally
-	// or on a peer. Bound the drain and preserve the normal busy response.
+	return s.waitSessionsIdle(ctx, ids)
+}
+
+// A cancelled turn may still be committing its final message locally or on
+// a peer. Bound the drain outside SQL locks for both the target and its sides.
+func (s *Service) waitSessionsIdle(ctx context.Context, ids []string) error {
 	timeout, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	for delay := 25 * time.Millisecond; ; delay = min(delay*2, 400*time.Millisecond) {
