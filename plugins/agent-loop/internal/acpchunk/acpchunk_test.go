@@ -58,3 +58,21 @@ func TestSplitOnlyPlainTextChunks(t *testing.T) {
 		}
 	}
 }
+
+func TestEventLogGroupsOnlyMatchingMessageIDs(t *testing.T) {
+	var log EventLog
+	for _, id := range []string{"m1", "m1", "m2"} {
+		log.Add(json.RawMessage(`{"op":"event","opId":"g","data":{"sessionId":"s","type":"session_update","update":{"sessionUpdate":"agent_message_chunk","messageId":"` + id + `","content":{"type":"text","text":"x"}}}}`))
+	}
+	frames := log.Frames()
+	if len(frames) != 2 {
+		t.Fatalf("frames: %s", frames)
+	}
+	for i, want := range []string{"xx", "x"} {
+		run, text, ok := Split(frames[i])
+		var key []string
+		if !ok || text != want || json.Unmarshal([]byte(run), &key) != nil || len(key) != 4 || key[3] != []string{"m1", "m2"}[i] {
+			t.Fatalf("frame: %s", frames[i])
+		}
+	}
+}

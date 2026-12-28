@@ -19,8 +19,9 @@ export type AcpReply = {
   contextCommand?: ContextCommand
   status?: string
   error?: string
-  /** A tool, thought or steer arrived since the last reply text, which therefore starts a new paragraph. A tool update changes its row in place, so steps alone cannot tell. */
-  paragraph?: boolean
+  /** A tool row can follow the open message without ending it. */
+  messageStep?: number
+  messageId?: string
 }
 
 /** Localizes tool names; returns '' when the key is unknown. */
@@ -73,21 +74,21 @@ function humanizeTool(raw: string, label: ToolLabeler): string {
   return s.replace(/_/g, ' ').replace(/\s+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
-function addStep(turn: AcpReply, kind: 'thought' | 'message', s: string) {
+// Match ChatResult.addMessage. ID-less streams keep their exact bytes across
+// tool events until a thought or user steer starts a separate message.
+function addText(turn: AcpReply, s: string, id: string) {
   if (!s) return
   const steps = (turn.steps ??= [])
-  const last = steps[steps.length - 1]
-  if (last && last.kind === kind && !(kind === 'message' && turn.paragraph)) last.text += s
-  else steps.push({ kind, text: s })
-}
-
-/** Reply text that resumes after a tool call, thought or steer starts a new paragraph, matching the server's narration. */
-function addText(turn: AcpReply, s: string) {
-  if (!s) return
-  if (turn.paragraph && turn.text) turn.text = `${turn.text.replace(/\n+$/, '')}\n\n`
+  const current = turn.messageStep === undefined ? undefined : steps[turn.messageStep]
+  if (current?.kind === 'message' && turn.messageId === id) {
+    current.text += s
+  } else {
+    if (turn.text) turn.text = `${turn.text.replace(/\n+$/, '')}\n\n`
+    turn.messageStep = steps.length
+    turn.messageId = id
+    steps.push({ kind: 'message', text: s })
+  }
   turn.text += s
-  addStep(turn, 'message', s)
-  turn.paragraph = false
 }
 
 function applyTool(u: any, turn: AcpReply, label: ToolLabeler, fallback: string) {
@@ -111,21 +112,26 @@ function applyTool(u: any, turn: AcpReply, label: ToolLabeler, fallback: string)
     tool.input = toolDetail(rawIn, false) || undefined
   }
   if (rawOut !== undefined) tool.output = toolDetail(rawOut, true) || undefined
-  turn.paragraph = true
 }
 
 /** Live and saved bridge events share one envelope. */
 export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, toolFallback: string) {
+  if (envelope?.op === 'error') turn.messageStep = undefined
   if (envelope?.op !== 'event') return
   const ev = envelope.data
   const failure = acpFailureText(ev)
   if (failure !== null) {
+    turn.messageStep = undefined
     turn.status = 'failed'
     turn.error = appendAcpError(turn.error, failure)
     return
   }
   if (ev?.type === 'context_command') {
     turn.contextCommand = contextSlashCommand(String(ev.command ?? ''))
+    return
+  }
+  if (ev?.type === 'turn_segment') {
+    turn.messageStep = undefined
     return
   }
   if (ev?.type === 'user_steer') {
@@ -136,7 +142,7 @@ export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, tool
       : []
     if (text || imageURLs.length) {
       ;(turn.steps ??= []).push({ kind: 'steer', text, ...(imageURLs.length ? { imageURLs } : {}) })
-      turn.paragraph = true
+      turn.messageStep = undefined
     }
     return
   }
@@ -144,14 +150,17 @@ export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, tool
   const u = flattenUpdate(ev.update)
   const kind = normalizeKind(u.sessionUpdate || u.session_update || u.type || u.kind || '')
   if (kind === 'agent_message_chunk') {
-    addText(turn, contentText(u.content))
+    addText(turn, contentText(u.content), field(u, 'messageId', 'message_id', 'itemId', 'item_id'))
   } else if (kind === 'agent_thought_chunk') {
     const s = contentText(u.content)
     if (s) {
       turn.thought = (turn.thought ?? '') + s
-      turn.paragraph = true
+      turn.messageStep = undefined
+      const steps = (turn.steps ??= [])
+      const last = steps.at(-1)
+      if (last?.kind === 'thought') last.text += s
+      else steps.push({ kind: 'thought', text: s })
     }
-    addStep(turn, 'thought', s)
   } else if (kind === 'plan') {
     const raw = u.entries || u.steps || []
     turn.plan = Array.isArray(raw)

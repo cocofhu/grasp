@@ -48,7 +48,7 @@
 
 | 插件 | 默认选用的产品 | 移除后要验证的结果 |
 | --- | --- | --- |
-| `redis` | full、headless | 队列仍从数据库轮询。未编入时显式配置 `GRASP_REDIS_URL` 应报错 |
+| `redis` | full、headless | 队列仍从数据库轮询。设备登录仍要求 `GRASP_REDIS_URL` |
 | `artifact` | full、headless、development | 移除产物版本管理、文件交付工具、专属表及上传脚本。普通会话附件仍可用 |
 | `reference` | full、headless、development | 移除引用搜索、读取工具和选择器。仍可查看已有消息，不能重新发送无效引用 |
 | `workspace-changes` | full、headless、development | 移除差异采集、刷新、归档和界面入口。工作区管理与沙箱恢复仍可用 |
@@ -63,7 +63,7 @@
 
 1. **构建时裁剪。** Core 通过可选输入或扩展点使用选装能力，并定义缺席行为。Core 的手写生产代码不能直接导入选装实现。用[构建脚本](../../scripts/build-profile.py)移除未选源码后重新生成、编译和启动。核对专属表、路由、OpenAPI、工具、默认授权、脚本及页面随之移除，并验证保留的业务操作。
 2. **替换提供者。** 单独说明待替换的能力和契约。保持调用方不变，换用另一实现运行同一组契约测试，核对权限、持久化标识、失败和清理行为。声明 `cap` 只表明某项能力可以注入。例如，`agent-loop.project` 可注入，整套 `agent-loop` 能否替换仍需独立验证。
-3. **部署时关闭。** 以插件文档支持的配置为准。例如，[编入 Redis 后仍可不配置连接](../../plugins/redis/README.md)。变更插件选择需要重新构建，并按[部署说明](../../deploy/README.md)检查 `ProductID` 和数据库兼容性。运行中加载或卸载 Go 插件不在此规约内。
+3. **部署时关闭。** 以插件文档支持的配置为准。所有产品都必须连接 Redis，队列通知插件的选择不影响设备登录。变更插件选择需要重新构建，并按[部署说明](../../deploy/README.md)检查 `ProductID` 和数据库兼容性。运行中加载或卸载 Go 插件不在此规约内。
 
 `service` 和 `extension` 表示装配阶段。`optional` 描述一条依赖，字段上的 `optional:"true"` 表示该输入允许缺席。例如 `redis` 使用 `service: true`，同时允许整个插件缺席。多个提供者共同贡献时，扩展点定义方约定顺序、空集合及失败行为，并分别验证零个、一个和多个提供者。
 

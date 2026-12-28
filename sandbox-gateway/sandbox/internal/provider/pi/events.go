@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"backend/internal/i18n"
@@ -69,6 +70,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 		s.mu.Unlock()
 		return
 	}
+	seq := s.messageSeq
 	var chunks [][2]string
 	var updates []map[string]any
 	switch ev.Type {
@@ -94,6 +96,11 @@ func (s *session) onEvent(raw json.RawMessage) {
 	case "message_end":
 		var m message
 		if json.Unmarshal(ev.Message, &m) == nil {
+			if m.Role == "assistant" {
+				// Flush the sanitizer under the old identity before the next response.
+				chunks = s.flushLocked(chunks)
+				s.messageSeq++
+			}
 			s.messageEndLocked(t, m)
 		}
 	case "turn_end":
@@ -124,7 +131,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 	}
 	s.mu.Unlock()
 	for _, c := range chunks {
-		s.emitChunk(c[0], c[1])
+		s.emitChunk(c[0], c[1], seq)
 	}
 	for _, u := range updates {
 		s.emitUpdate(u)
@@ -225,7 +232,13 @@ func (z *sanitizer) flush() string {
 	return out
 }
 
-func (s *session) emitChunk(kind, text string) { s.emitUpdate(provider.ChunkUpdate(kind, text)) }
+func (s *session) emitChunk(kind, text string, seq int) {
+	if kind == "agent_message_chunk" {
+		s.emitUpdate(provider.MessageChunk("pi-"+strconv.Itoa(seq), text))
+		return
+	}
+	s.emitUpdate(provider.ChunkUpdate(kind, text))
+}
 
 func (s *session) emitUpdate(update map[string]any) {
 	s.emit(provider.UpdateFrame(s.sessionFile, update))

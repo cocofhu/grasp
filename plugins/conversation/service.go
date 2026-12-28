@@ -3,8 +3,6 @@ package conversation
 
 import (
 	"context"
-	"errors"
-	"os"
 
 	"gorm.io/gorm"
 
@@ -23,9 +21,6 @@ type Service struct {
 func New(ctx context.Context, maxConcurrentTurns int, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if wakeups == nil && os.Getenv("GRASP_REDIS_URL") != "" {
-		return nil, errors.New("GRASP_REDIS_URL requires the redis plugin in this profile")
 	}
 	db := storage.Database()
 	queues, err := turnqueue.OpenPendingStore(db, maxConcurrentTurns)

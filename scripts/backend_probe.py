@@ -46,7 +46,7 @@ def server_ports(gateway):
 
 
 def gateway_redis():
-    """Allocate a private, disposable route store for a Gateway probe."""
+    """Allocate a private, disposable Redis for a probe."""
     node = subprocess.check_output(
         ["docker", "run", "--rm", "-d", "-p", "127.0.0.1::6379", "redis:7-alpine",
          "redis-server", "--save", "", "--appendonly", "no"], text=True, timeout=180).strip()
@@ -85,6 +85,10 @@ class TestPostgres:
         subprocess.run(["docker", "exec", self.node, "sh", "-ec",
                         "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
                        check=True, timeout=60)
+
+    @functools.cached_property
+    def server_redis(self):
+        return gateway_redis()
 
     def sql(self, statement, database="grasp", *, user=None):
         return subprocess.check_output(

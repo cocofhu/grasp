@@ -101,7 +101,7 @@ func (t *turn) ParseLine(line []byte) oneshot.ParseResult {
 			if d.MessageID != "" {
 				t.deltaSeen[d.MessageID] = true
 			}
-			r.Msgs = append(r.Msgs, oneshot.Msg{Kind: oneshot.KindText, Text: d.DeltaContent})
+			r.Msgs = append(r.Msgs, oneshot.Msg{Kind: oneshot.KindText, MessageID: d.MessageID, Text: d.DeltaContent})
 		}
 
 	case "assistant.message":
@@ -112,7 +112,7 @@ func (t *turn) ParseLine(line []byte) oneshot.ParseResult {
 		// Emit the authoritative content only when no deltas streamed it,
 		// so a delta-streamed turn isn't duplicated.
 		if m.Content != "" && !t.deltaSeen[m.MessageID] {
-			r.Msgs = append(r.Msgs, oneshot.Msg{Kind: oneshot.KindText, Text: m.Content})
+			r.Msgs = append(r.Msgs, oneshot.Msg{Kind: oneshot.KindText, MessageID: m.MessageID, Text: m.Content})
 		}
 		if m.ReasoningText != "" {
 			r.Msgs = append(r.Msgs, oneshot.Msg{Kind: oneshot.KindThinking, Text: m.ReasoningText})

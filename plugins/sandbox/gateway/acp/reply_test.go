@@ -63,18 +63,18 @@ func updateFrame(u string) string {
 	return `{"op":"event","data":{"type":"session_update","update":` + u + `}}`
 }
 
-func TestReplyParagraphFollowsEventOrder(t *testing.T) {
+func TestReplyParagraphFollowsMessageID(t *testing.T) {
 	for name, frames := range map[string][]string{
 		"tool updated between texts": {
 			updateFrame(`{"sessionUpdate":"tool_call","toolCallId":"a","title":"A","status":"in_progress"}`),
-			updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"Working."}}`),
+			updateFrame(`{"sessionUpdate":"agent_message_chunk","messageId":"progress","content":{"text":"Working."}}`),
 			updateFrame(`{"sessionUpdate":"tool_call_update","toolCallId":"a","status":"completed"}`),
-			updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"Done."}}`),
+			updateFrame(`{"sessionUpdate":"agent_message_chunk","messageId":"final","content":{"text":"Done."}}`),
 		},
 		"tool started between texts": {
-			updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"Working."}}`),
+			updateFrame(`{"sessionUpdate":"agent_message_chunk","messageId":"progress","content":{"text":"Working."}}`),
 			updateFrame(`{"sessionUpdate":"tool_call","toolCallId":"a","title":"A","status":"completed"}`),
-			updateFrame(`{"sessionUpdate":"agent_message_chunk","content":{"text":"Done."}}`),
+			updateFrame(`{"sessionUpdate":"agent_message_chunk","messageId":"final","content":{"text":"Done."}}`),
 		},
 	} {
 		p := foldFrames(frames...)
@@ -155,4 +155,22 @@ func AggregateFrames(frames []json.RawMessage) []messageapi.AcpEvent {
 		dispatchFrame(frame, result)
 	}
 	return result.AcpEvents()
+}
+
+func TestReplyKeepsTextAcrossTools(t *testing.T) {
+	for _, id := range []string{"", "reply"} {
+		for _, pieces := range [][2]string{{"[link](https://example.", "org/check)"}, {"`git sta", "tus`"}, {"```go\nfmt.", "Println()\n```"}, {"查看", "结果"}} {
+			var r ChatResult
+			dispatchSessionUpdate("tool_call", map[string]any{"toolCallId": "one", "title": "Read"}, &r)
+			identifiedChunk(&r, id, pieces[0])
+			dispatchSessionUpdate("tool_call_update", map[string]any{"toolCallId": "one", "status": "completed"}, &r)
+			dispatchSessionUpdate("tool_call", map[string]any{"toolCallId": "two", "title": "Search"}, &r)
+			identifiedChunk(&r, id, pieces[1])
+			parts := timelineOf(t, &r)
+			want := pieces[0] + pieces[1]
+			if r.VisibleText() != want || len(parts) != 3 || parts[1].Text != want || parts[0].Status != "completed" || parts[2].Title != "Search" {
+				t.Fatalf("text=%q timeline=%+v", r.VisibleText(), parts)
+			}
+		}
+	}
 }

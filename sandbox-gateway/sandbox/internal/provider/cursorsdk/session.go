@@ -52,7 +52,8 @@ type activeTurn struct {
 	end    runEnd
 	inputs []string
 	// calls sums model-call-completed until run_end reports the total.
-	calls provider.TokenUsage
+	messageSeq int
+	calls      provider.TokenUsage
 }
 
 // runEnd is the bridge's run_end event.

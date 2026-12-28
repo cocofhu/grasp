@@ -28,6 +28,15 @@ func ChunkUpdate(kind, text string) map[string]any {
 	return map[string]any{"sessionUpdate": kind, "content": map[string]any{"type": "text", "text": text}}
 }
 
+// MessageChunk keeps provider message identity across intervening tool events.
+func MessageChunk(id, text string) map[string]any {
+	update := ChunkUpdate("agent_message_chunk", text)
+	if id != "" {
+		update["messageId"] = id
+	}
+	return update
+}
+
 // ErrorFrame carries a diagnostic the transcript shows before prompt_done.
 func ErrorFrame(text string) map[string]any {
 	return map[string]any{"op": "raw", "type": "error_text", "text": text}

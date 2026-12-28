@@ -39,6 +39,7 @@ const (
 
 // Msg is one normalized event parsed from a CLI's stdout.
 type Msg struct {
+	MessageID  string
 	Kind       MsgKind
 	Text       string
 	ToolCallID string
@@ -802,7 +803,7 @@ func (e *engine) emitUpdate(m Msg) {
 	var update map[string]any
 	switch m.Kind {
 	case KindText:
-		update = map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": m.Text}}
+		update = provider.MessageChunk(m.MessageID, m.Text)
 	case KindThinking:
 		update = map[string]any{"sessionUpdate": "agent_thought_chunk", "content": map[string]any{"type": "text", "text": m.Text}}
 	case KindToolUse:

@@ -93,10 +93,12 @@ kubectl auth can-i delete pods -n grasp-sandboxes \
 
 从同一提交构建 Server（含 Runtime 包）、Gateway 与沙箱引导镜像，替换全部三个 `replace-with-revision` 标签。两个副本使用同一份 PostgreSQL 清单、Redis 和固定状态密钥。限制 8090 仅供 Server 访问，Redis 与副本端口仅供池内 Gateway 访问。请保留 `gateway.env`，重启时沿用原密钥。
 
+在部署目录的 `server-redis-url` 文件中保存所有 Server 共享的 Redis 连接地址。使用独立的 Server Redis，单副本同样需要此配置。
+
 在受保护的部署目录放入池内 CA 公钥证书 `ca.crt`、证书链 `tls.crt` 和私钥 `tls.key`。证书的 DNS SAN 需包含 `sandbox-gateway.grasp-system.svc`、`sandbox-gateway-0.gateway-peers.grasp-system.svc`、`sandbox-gateway-1.gateway-peers.grasp-system.svc`。自定义命名空间时同步改名。各副本从 Pod 名取得 ID，使用同一份副本地址表。代理终止 TLS 并保留 HTTP/1.1 Upgrade，禁用请求重试。沙箱仅接收公开 CA。
 
 ```bash
-for key_file in gateway-secret secrets-key; do
+for key_file in gateway-secret secrets-key server-redis-url; do
   tr -d '\r\n' < "$grasp_k8s_dir/$key_file" > "$grasp_k8s_dir/$key_file.tmp"
   chmod 600 "$grasp_k8s_dir/$key_file.tmp"
   mv "$grasp_k8s_dir/$key_file.tmp" "$grasp_k8s_dir/$key_file"
@@ -121,6 +123,7 @@ kubectl -n grasp-system create secret generic grasp-object-store \
   --from-env-file="$grasp_k8s_dir/s3.env"
 kubectl -n grasp-system create secret generic grasp-secrets \
   --from-file=gateway-secret="$grasp_k8s_dir/gateway-secret" \
+  --from-file=server-redis-url="$grasp_k8s_dir/server-redis-url" \
   --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
   --from-file=sandbox="$grasp_k8s_dir/sandbox" \
   --from-file=gateway="$grasp_k8s_dir/gateway"
@@ -172,6 +175,7 @@ curl --fail --silent https://grasp.example.com/api/health
 | Gateway → Server | HTTP `grasp:8092`，读取已发布的启动包 |
 | Runner → 本池 Gateway | `wss://sandbox-gateway.grasp-system.svc:8444/runner`，代理到本 Pod 的 8093 |
 | Gateway → 对端 | `gateway-peers` 下各自的 Pod DNS，HTTPS 8443 |
+| Server → Redis | `GRASP_REDIS_URL` 必需，用于共享设备登录会话、通知和临时增量 |
 | Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，登记 Runner 连接归属并协调资源生命周期 |
 | gateway → Kubernetes API | 集群 API 的实际地址/端口（通常 443）和 ServiceAccount 认证 |
 | 沙箱 → Grasp | 独立 Service `grasp-runner-tools` 的 8094，仅用于独立授权的 MCP、产物和授权引用等请求 |

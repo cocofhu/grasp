@@ -200,12 +200,14 @@ def install(pool, images, work, source, storage):
         return base64.b64encode(secrets.token_bytes(32)).decode()
 
     secret, password = secrets.token_hex(32), secrets.token_hex(32)
+    redis_password = secrets.token_hex(32)
     create("Secret", "grasp-secrets", {"gateway-secret": secret, "secrets-key": random_key(),
+                                       "server-redis-url": f"redis://:{redis_password}@gateway-redis:6379/1",
                                        "gateway": key("gateway-key"), "sandbox": key("sandbox-key")})
     create("Secret", "grasp-postgres", dict(GRASP_PG_ADMIN_PASSWORD=secrets.token_hex(32),
            GRASP_PG_SERVER_PASSWORD=password, GRASP_PG_GATEWAY_PASSWORD=secrets.token_hex(32)))
     create("ConfigMap", "grasp-postgres-init", {"10-grasp.sql": (ROOT / "deploy/postgres/init.sql").read_text()}, "data")
-    create("Secret", "gateway-state", dict(REDIS_PASSWORD=secrets.token_hex(32), SBGW_STATE_KEY=random_key()))
+    create("Secret", "gateway-state", dict(REDIS_PASSWORD=redis_password, SBGW_STATE_KEY=random_key()))
     if storage is not None:
         create("Secret", "grasp-object-store", storage)
     create("Secret", "unrelated", {"keep": "true"})
