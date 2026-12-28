@@ -28,6 +28,8 @@ export const projectsClient = {
   deleteRepository: (id: string) =>
     req<{ ok: boolean }>(`/repositories/${enc(id)}`, { method: 'DELETE' }),
 
+  addRepository: (id: string, input: Schemas['AddProjectRepository']) =>
+    post<Project>('/projects/' + enc(id) + '/repositories', input),
   sharedProjects: (signal?: AbortSignal) => req<Project[]>('/projects/shared', { signal }),
   members: (id: string, signal?: AbortSignal) => req<Schemas['ProjectRoster']>('/projects/' + enc(id) + '/members', { signal }),
   changeMember: (id: string, input: Schemas['ProjectMemberChange']) => post<{ ok: boolean }>('/projects/' + enc(id) + '/members', input),

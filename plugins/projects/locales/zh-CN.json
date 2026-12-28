@@ -81,6 +81,14 @@
     "repositories": "仓库"
   },
   "projects": {
+    "appendRepo": {
+      "title": "添加仓库",
+      "select": "选择已登记仓库",
+      "branch": "留空使用默认分支",
+      "note": "可能唤醒沙箱。只向默认工作区添加仓库，已有任务与副本保留原文件。",
+      "failed": "请核对最新工作区状态和分支后重试。",
+      "none": "请先前往设置登记其他仓库。"
+    },
     "members": {
       "title": "成员",
       "shared": "与我共享",
@@ -245,6 +253,19 @@
     "deleteBlocked": "请关闭运行中的对话，等待初始化完成，并检查本地改动。若删除中断，请按原选择重试。",
     "resumeRemoval": "删除中断，请按原选择重试。",
     "setup": "初始化脚本",
+    "backToSpace": "返回工作区",
+    "baselineSpace": "默认工作区",
+    "spaceRepos": "仓库",
+    "repoReady": "已就绪",
+    "setupOn": "已配置",
+    "setupOff": "未配置",
+    "setupScope": "为此仓库新建工作树时自动运行。",
+    "setupTrust": "只运行可信命令。请勿在脚本或日志中包含密钥。",
+    "setupClear": "清空",
+    "setupDisable": "停用脚本",
+    "setupUnsaved": "脚本有未保存的更改。",
+    "keepEditing": "继续编辑",
+    "discardScript": "放弃更改",
     "setupHint": "此项目中该仓库的新工作树会用 Bash 运行脚本。只运行可信命令，请勿在命令或日志中包含密钥。清空即可停用。",
     "setupSave": "保存脚本",
     "setupSaved": "已保存",

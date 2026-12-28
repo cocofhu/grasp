@@ -80,6 +80,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a repository to the default workspace */
+        post: operations["addProjectRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/setup": {
         parameters: {
             query?: never;
@@ -427,6 +446,38 @@ export interface operations {
                     "application/json": {
                         ok: boolean;
                     };
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    addProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddProjectRepository"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             400: components["responses"]["ProjectFailure"];

@@ -304,3 +304,12 @@ ProjectMemberChange:
     username: {type: string}
     role: {type: string, enum: [admin, developer, viewer]}
     remove: {type: boolean}
+AddProjectRepository:
+  type: object
+  required: [repositoryId, revision, spaceRevision]
+  additionalProperties: false
+  properties:
+    revision: {type: integer, format: int64}
+    spaceRevision: {type: integer, format: int64}
+    repositoryId: {type: string}
+    branch: {type: string}

@@ -6,6 +6,14 @@
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddProjectRepository: {
+            branch?: string;
+            repositoryId: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            spaceRevision: number;
+        };
         AgentCatalogAgent: {
             acpBackend: string;
             capabilities?: components["schemas"]["AgentCatalogCapabilities"];

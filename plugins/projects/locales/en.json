@@ -81,6 +81,14 @@
     "repositories": "Repositories"
   },
   "projects": {
+    "appendRepo": {
+      "title": "Add repository",
+      "select": "Choose a registered repository",
+      "branch": "Leave blank for the default branch",
+      "note": "This may wake the sandbox. Only the default workspace changes. Existing tasks and copies retain their files.",
+      "failed": "Check the latest workspace and branch before retrying.",
+      "none": "Register another repository in Settings first."
+    },
     "members": {
       "title": "Members",
       "shared": "Shared with me",
@@ -245,6 +253,19 @@
     "deleteBlocked": "Close running chats, wait for setup to finish and check for local changes. Retry with the original choices if removal was interrupted.",
     "resumeRemoval": "Removal interrupted. Retry with your original choices.",
     "setup": "Setup Script",
+    "backToSpace": "Back to workspace",
+    "baselineSpace": "Default workspace",
+    "spaceRepos": "Repositories",
+    "repoReady": "Ready",
+    "setupOn": "Configured",
+    "setupOff": "Not configured",
+    "setupScope": "Run this script when a new worktree is created for this repository in this project.",
+    "setupTrust": "Only run trusted commands. Keep secrets out of the script and its logs.",
+    "setupClear": "Clear",
+    "setupDisable": "Disable script",
+    "setupUnsaved": "Your changes are unsaved.",
+    "keepEditing": "Keep editing",
+    "discardScript": "Discard changes",
     "setupHint": "Runs in Bash for new worktrees of this repository in this project. Use only trusted commands. Keep secrets out of commands and logs. Clear to disable.",
     "setupSave": "Save script",
     "setupSaved": "Saved",

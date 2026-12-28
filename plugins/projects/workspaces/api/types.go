@@ -211,3 +211,11 @@ type MergeResult struct {
 	Conflict bool   `json:"conflict"`
 	SHA      string `json:"sha"`
 }
+
+// AddRepositoryInput fences both the catalog and default workspace.
+type AddRepositoryInput struct {
+	Revision      int64  `json:"revision"`
+	SpaceRevision int64  `json:"spaceRevision"`
+	RepositoryID  string `json:"repositoryId"`
+	Branch        string `json:"branch,omitempty"`
+}

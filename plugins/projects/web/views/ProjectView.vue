@@ -11,6 +11,7 @@ import AppSelect from '@/components/ui/AppSelect.vue'
 import { useProjects } from '../contracts/useProjects'
 import ProjectIcon, { projectColor } from '../contracts/ProjectIcon.vue'
 import { api, type Project } from '../contracts/client'
+import AddRepository from "./AddRepository.vue"
 import ProjectTabPanel from './ProjectTabPanel.vue'
 
 const { t } = useI18n()
@@ -146,6 +147,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                 <section>
                   <div class="section-heading">
                     <h2>{{ t('projects.repositories') }} <span class="total">{{ repos.length }}</span></h2>
+                    <AddRepository v-if="isOwner" :project="project" />
                   </div>
                   <div class="panel">
                     <div v-if="!repos.length" class="empty-row">{{ t('projects.hub.empty') }}</div>
