@@ -168,3 +168,49 @@ func TestProjectLifecycleRevalidatesBeforeRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeleteProjectRequiresCheckoutOnlyForAllocatedSandbox(t *testing.T) {
+	f := newFixture(t, "web")
+	ctx := t.Context()
+	sessions := &sessionRemoval{}
+	f.service.SetWorkspaceSessions(sessions)
+	var resources projectstate.ResourceImpact
+	removed := 0
+	f.service.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
+		return resources, nil
+	}, func(context.Context, string, string, projectstate.LifecycleAction) error {
+		removed++
+		return nil
+	}, func(context.Context, string, []string, bool) error { return nil })
+	review := func() projectstate.LifecycleView {
+		t.Helper()
+		v, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", projectstate.LifecycleRequest{Action: projectstate.DeleteProject})
+		if err != nil || v.Repositories != 1 || v.Confirmation == "" {
+			t.Fatal(v, err)
+		}
+		return v
+	}
+	initial := review()
+	if len(initial.Blockers) != 0 {
+		t.Fatal(initial.Blockers)
+	}
+	req := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name, Confirmation: initial.Confirmation, Expires: initial.Expires}
+	resources = projectstate.ResourceImpact{Allocated: true, Points: 1, Stamp: "saved"}
+	stopped := review()
+	if len(stopped.Blockers) != 1 || stopped.Blockers[0] != "checkout" {
+		t.Fatal(stopped)
+	}
+	if _, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", req); err == nil || removed != 0 {
+		t.Fatal("allocation after review bypassed verification", err)
+	}
+	resources.Running = true
+	resources.Unverified = true
+	if blocked := review(); len(blocked.Blockers) != 1 || blocked.Blockers[0] != "unknown" {
+		t.Fatal("unverified changes must block deletion", blocked)
+	}
+	resources = projectstate.ResourceImpact{}
+	done, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", req)
+	if err != nil || !done.Complete || removed != 1 || !sessions.remove {
+		t.Fatal("never-allocated project was not deleted", done, err)
+	}
+}

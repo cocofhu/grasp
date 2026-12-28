@@ -168,7 +168,7 @@ func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in proj
 	if resources.Unverified {
 		v.Blockers = append(v.Blockers, "unknown")
 	}
-	if in.Action == projectstate.DeleteProject && len(p.Repos) > 0 && !resources.Running && in.Resume == "" {
+	if in.Action == projectstate.DeleteProject && len(p.Repos) > 0 && resources.Allocated && !resources.Running && in.Resume == "" {
 		v.Blockers = append(v.Blockers, "checkout")
 	}
 	v.Expires = now.Add(5 * time.Minute).UnixMilli()
@@ -207,7 +207,10 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	if err != nil {
 		return empty, err
 	}
-	if previous.HadGuest && !plan.resources.Allocated && in.Action == projectstate.RestoreProject {
+	// A missing resident is expected before the first checkout. Once a
+	// previous operation recorded a guest, require its recovery evidence
+	// unless resuming the cleanup that already released it.
+	if previous.HadGuest && !plan.resources.Allocated && (in.Action == projectstate.RestoreProject || in.Action == projectstate.DeleteProject && in.Resume == "") {
 		plan.view.Blockers = append(plan.view.Blockers, "unknown")
 	}
 	if in.Resume == "" && in.Confirmation == "" {

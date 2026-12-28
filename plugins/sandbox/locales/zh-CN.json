@@ -61,6 +61,7 @@
       "disconnected": "已断开",
       "sleep": "唤醒沙箱将消耗计算资源。",
       "wake": "唤醒沙箱",
+      "wakeFailed": "沙箱尚未就绪，请核对状态后重试。",
       "hold": "打开的终端会阻止自动休眠。"
     },
     "sandboxMonitor": {

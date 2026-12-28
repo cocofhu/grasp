@@ -1135,3 +1135,56 @@ test('project lifecycle requires the exact name and restores the last archived p
   await expect(panel.locator('h1')).toHaveCount(0)
   expect(removed).toBe(true)
 })
+
+test('project deletion wakes only its stopped sandbox and checks the checkout again', async ({ page }) => {
+  await mockInstallationApi(page)
+  const guest = { id: 23, projectId: shop.id, status: 'stopped' }
+  let wakeCount = 0
+  let reviews = 0
+  let confirmed = false
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/sandboxes', route => route.fulfill({ json: [
+    { ...guest, projectId: 'other', id: 22 }, guest,
+  ] }))
+  await routeApi(page, '**/api/sandboxes/23/wake', route => {
+    expect(route.request().method()).toBe('POST')
+    wakeCount++
+    if (wakeCount === 1) return route.fulfill({ status: 503, json: {} })
+    guest.status = 'running'
+    return route.fulfill({ json: guest })
+  })
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (input.confirmation) confirmed = true
+    const running = guest.status === 'running'
+    reviews++
+    return route.fulfill({ json: {
+      id: 'shop', name: 'Shop', action: 'delete', running, blockers: running ? [] : ['checkout'],
+      members: 1, spaces: 1, repositories: 1, sessions: 0, otherSessions: 0, services: 0, points: 1,
+      confirmation: 'review-' + reviews, expires: 123,
+    } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await panel.getByRole('button', { name: 'Delete permanently', exact: true }).click()
+  const review = page.getByTestId('project-confirm')
+  const wake = review.getByRole('button', { name: 'Wake sandbox', exact: true })
+  const submit = review.getByRole('button', { name: 'Delete permanently', exact: true })
+  await expect(submit).toBeDisabled()
+  await expect(review.locator('input')).toHaveCount(0)
+  await wake.click()
+  await expect(review.getByText('The sandbox is not ready. Check its status and try again.')).toBeVisible()
+  await expect(submit).toBeDisabled()
+  await wake.click()
+  await expect(review.locator('input')).toHaveValue('')
+  await expect(wake).toHaveCount(0)
+  await expect(submit).toBeDisabled()
+  await review.locator('input').fill('Shop')
+  await expect(submit).toBeEnabled()
+  expect(wakeCount).toBe(2)
+  expect(reviews).toBe(2)
+  expect(confirmed).toBe(false)
+})

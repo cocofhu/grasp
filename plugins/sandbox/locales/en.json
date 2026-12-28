@@ -61,6 +61,7 @@
       "disconnected": "Disconnected",
       "sleep": "Waking this sandbox consumes compute.",
       "wake": "Wake sandbox",
+      "wakeFailed": "The sandbox is not ready. Check its status and try again.",
       "hold": "An active terminal prevents automatic sleep."
     },
     "sandboxMonitor": {

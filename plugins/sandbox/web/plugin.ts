@@ -15,6 +15,10 @@ export default defineWebPlugin({
       id: 'sandbox.projectShell', order: 10, target: 'projects.shell',
       component: defineAsyncComponent(() => import('./components/ProjectShell.vue')),
     },
+    {
+      id: 'sandbox.projectWake', order: 10, target: 'projects.wake',
+      component: defineAsyncComponent(() => import('./components/ProjectWake.vue')),
+    },
     defineProjectTab({
       id: 'sandbox.monitor', icon: 'chart', order: 40, titleKey: 'pages.sandboxMonitor.title',
       component: defineAsyncComponent(() => import('./components/monitor/SandboxMonitor.vue')),

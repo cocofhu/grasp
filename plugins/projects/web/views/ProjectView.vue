@@ -3,6 +3,7 @@ import { nextTick, defineAsyncComponent, computed, onMounted, onBeforeUnmount, r
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getFeatures } from '@/plugins/api/features'
+import { selectedPlugins } from '@/plugins/api/product'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import { defineProjectTab, projectTabs, projectTabsTarget } from '../contracts/projectTabs'
 import Icon from '@/components/ui/Icon.vue'
@@ -62,12 +63,12 @@ const widgets = [
   defineProjectTab({
     id: 'projects.previews', titleKey: 'projects.shots.title', order: 20, icon: 'stage-browser',
     component: defineAsyncComponent(() => import('./ProjectPreviews.vue')),
-    visible: () => isOwner.value,
+    visible: context => !!context.owner && selectedPlugins.has('preview'),
   }),
-    defineProjectTab({
-      id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
-      component: defineAsyncComponent(() => import('./ProjectMembers.vue')),
-    }),
+  defineProjectTab({
+    id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
+    component: defineAsyncComponent(() => import('./ProjectMembers.vue')),
+  }),
   defineProjectTab({
     id: 'projects.settings', titleKey: 'projects.life.title', order: 100, icon: 'settings',
     component: ProjectSettings, visible: () => isOwner.value,

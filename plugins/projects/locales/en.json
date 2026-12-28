@@ -111,7 +111,7 @@
       "runtime": "Close active terminals, desktop control and services before retrying.",
       "credentials": "Check repository credentials before restoring.",
       "unknown": "Could not verify the recovery point or local changes. Save and push local commits before retrying.",
-      "checkout": "Wake the sandbox to check for unpushed changes before deleting.",
+      "checkout": "The sandbox is stopped. Wake it to recheck unpushed commits and local changes.",
       "activeSessions": "Close active sessions and clear pending work first.",
       "error": "Could not confirm this action. Refresh the list and check the impact again.",
       "refresh": "Refresh",

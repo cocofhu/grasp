@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { getFeatures } from '@/plugins/api/features'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import type { components } from '@/plugins/api/schemas'
@@ -13,6 +14,7 @@ type Input = components['schemas']['ProjectLifecycleRequest']
 const props = defineProps<{ projectId?: string }>()
 const { t } = useI18n()
 const router = useRouter()
+const wake = getFeatures().widgets('projects.wake')[0]
 const { refresh, selection } = useProjects()
 const records = ref<Operation[]>([])
 const loading = ref(true)
@@ -105,6 +107,8 @@ onMounted(archives)
       </dl>
       <p v-if="review.running">{{ t('projects.life.running') }}</p>
       <p v-for="reason in review.blockers" :key="reason" class="danger" role="alert">{{ t('projects.life.' + (reason === 'sessions' ? 'activeSessions' : reason)) }}</p>
+      <component v-if="wake && review.action === 'delete' && review.blockers.includes('checkout')"
+        :is="wake.component" :key="review.id" :project-id="review.id" @recheck="inspect(review.id, 'delete')" />
       <label v-if="review.action === 'delete' && !review.blockers.length">
         {{ t('projects.life.name') }} · <strong>{{ review.name }}</strong>
         <input v-model="typed" :placeholder="review.name" autocomplete="off" />
