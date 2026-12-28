@@ -75,7 +75,6 @@ const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
-const sidePicker = ref<InstanceType<typeof SideChatCard>>()
 const sides = useSideChats(
   computed(() => props.side || props.embedded ? null : session.value),
   store.sessions,
@@ -609,7 +608,6 @@ const featurePlugins = getFeatures()
       :nested="side"
       :side-chat="!!sides.active.value"
       :chats="sides"
-      @pick-side="sidePicker?.show()"
       @leave-side="sides.home"
       split-drawer
       remember-artifact-panel
@@ -628,7 +626,7 @@ const featurePlugins = getFeatures()
         </button>
       </template>
       <template v-if="!embedded && !side" #actions>
-        <SideChatCard ref="sidePicker" :chats="sides" @remove="store.requestDelete($event, true)" />
+        <SideChatCard :chats="sides" @remove="store.requestDelete($event, true)" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">

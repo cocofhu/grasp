@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { drafts } from '../../contracts/sessionDrafts'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -13,8 +12,6 @@ const emit = defineEmits<{ remove: [row: Conversation] }>()
 const props = defineProps<{ chats: SideChats }>()
 const { rows, creatable, unread, open, active, tabs, titles } = props.chats
 const { t } = useI18n()
-const picker = ref<InstanceType<typeof ConversationPickerShell>>()
-defineExpose({ show: () => picker.value?.show() })
 function matching(query: string) {
   return rows.value.filter(row => !query || (titles.value.get(row.id) || t('pages.conversation.untitled')).toLowerCase().includes(query))
 }
@@ -25,7 +22,6 @@ function matching(query: string) {
     v-if="creatable || rows.length"
     test-id="side-chat"
     class="side-chat-picker"
-    ref="picker"
     :search-placeholder="t('pages.conversation.sideChat.search')"
     :label="t('pages.conversation.sideChat.title')"
     :panel-width="304"

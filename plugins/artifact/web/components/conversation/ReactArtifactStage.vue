@@ -4,11 +4,13 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import { sidebarKey, type SidebarStage, type StageTab } from '@plugins/conversation/web/contracts/sidebar'
+import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
 import SidebarLauncher from './SidebarLauncher.vue'
 import ArtifactPreview from './ArtifactPreview.vue'
 import ArtifactVersionSelect from '../ui/ArtifactVersionSelect.vue'
 import {
   AppPreviewPanel,
+  FileTypeIcon,
   SandboxStageSurface,
   SandboxPausedPlaceholder,
   ResourceCardIllustration,
@@ -18,6 +20,7 @@ import {
   peekConversationDrawer,
 } from '@plugins/conversation/web/contracts/artifact-host'
 import { api, type PreviewPort } from '../../lib/api/api'
+import { fileBadge } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
@@ -638,10 +641,6 @@ const launcherQuery = computed({
     search.value = address.value ? '' : value
   },
 })
-function pickSide() {
-  newTabOpen.value = false
-  sidebar?.pickSide()
-}
 const gridArtifacts = computed(() => {
   const pin = listTarget.value
   if (splitActive.value && !gridSession.value && search.value.trim()) {
@@ -1034,9 +1033,9 @@ onBeforeUnmount(() => {
     <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" :class="{ 'sidebar-home': splitActive }" data-testid="react-artifact-grid">
       <div :class="{ 'sidebar-inner': splitActive }">
       <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="launcherQuery" v-model:source="source" v-model:list="listView"
-        :tools="fixedCards" :can-open-url="canOpenUrl" :can-pick-side="!!sidebar?.canPickSide"
+        :tools="fixedCards" :can-open-url="canOpenUrl"
         :count="filtered ? gridArtifacts.length : stageArtifacts.length" :has-sources="!!gridSession"
-        @open="onFixedCard" @side="pickSide" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
+        @open="onFixedCard" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
       <div
         v-if="!showGridCards"
         class="flex h-full min-h-[160px] flex-col items-center justify-center text-center text-[12px] text-txt3"
@@ -1052,13 +1051,7 @@ onBeforeUnmount(() => {
           :placeholder="t('pages.reactArtifactStage.search')" :aria-label="t('pages.reactArtifactStage.search')"
           class="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px] text-txt"
         />
-        <select v-model="source" :aria-label="t('pages.reactArtifactStage.allSources')" data-testid="artifact-grid-source"
-          class="h-9 rounded-lg border border-line bg-surface px-2 text-[13px] text-txt">
-          <option value="">{{ t('pages.reactArtifactStage.allSources') }}</option>
-          <option value="local">{{ t('pages.reactArtifactStage.local') }}</option>
-          <option value="shared">{{ t('pages.reactArtifactStage.shared') }}</option>
-          <option value="referenced">{{ t('pages.reactArtifactStage.referenced') }}</option>
-        </select>
+        <ArtifactSourcePicker v-model="source" />
       </div>
       <p v-if="showArtifactCards && filtered && !gridArtifacts.length && !failed && !loading"
         class="py-6 text-center text-[12px] text-txt3">{{ t('pages.reactArtifactStage.noResults') }}</p>
@@ -1110,9 +1103,9 @@ onBeforeUnmount(() => {
           <button v-if="splitActive" class="file-pin" type="button" :aria-pressed="listTarget === a"
             :aria-label="t(listTarget === a ? 'pages.reactArtifactStage.unpin' : 'pages.reactArtifactStage.pin', { name: a.name })"
             @click.stop="toggleListPin(a)"><Icon name="pin" :size="14" /></button>
-          <div v-if="compactList" class="file-icon" :data-kind="a.kind">
-            <Icon :name="kindIcon[a.kind] || 'artifact'" :size="18" />
-          </div>
+          <span v-if="compactList" class="flex size-9 shrink-0 items-center justify-center">
+            <FileTypeIcon v-bind="fileBadge(a)" />
+          </span>
           <div v-else class="artifact-card-cover relative h-[110px] overflow-hidden bg-elevated">
             <span
               class="absolute left-2 top-2 z-[1] rounded-[4px] bg-ok/15 px-[5px] py-[3px] text-[10px] font-semibold leading-none text-ok"
@@ -1378,9 +1371,6 @@ onBeforeUnmount(() => {
 .file-row { display: flex; align-items: center; gap: 11px; border-radius: 10px; padding: 8px 40px 8px 8px; cursor: pointer; }
 .file-row:hover { background: rgb(var(--c-txt) / .04); }
 .file-row .artifact-card-title { font-size: 13px; }
-.file-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; flex: none; color: var(--ra-accent); background: color-mix(in srgb, currentColor 10%, transparent); }
-.file-icon[data-kind=markdown], .file-icon[data-kind=text] { color: var(--ra-green); }
-.file-icon[data-kind=json], .file-icon[data-kind=yaml] { color: light-dark(#3c76b8, #8bc4fa); }
 .file-pin { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ra-muted); background: var(--ra-surface); }
 .file-row .file-pin { top: calc(50% - 14px); background: transparent; }
 .file-pin[aria-pressed=true], .file-pin:hover { color: var(--ra-accent); }

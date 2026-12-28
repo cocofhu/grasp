@@ -23,6 +23,4 @@ export interface SidebarStage {
 // publishes only tab metadata and actions, scoped to this workspace.
 export const sidebarKey: InjectionKey<{
   stage: ShallowRef<SidebarStage | undefined>
-  readonly canPickSide: boolean
-  pickSide: () => void
 }> = Symbol('conversation-sidebar')

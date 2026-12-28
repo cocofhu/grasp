@@ -147,6 +147,53 @@ test('Closing a pinned file survives reload and reopening the drawer keeps its w
   await expect(tab).toHaveAttribute('aria-selected', 'true')
 })
 
+test('the source menu filters the sidebar and a download-only file keeps the shared revision', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'archive-viewer', title: 'Workspace', agentName: 'Demo', status: 'running', sandboxId: 42 }
+  const zip = { id: 'bundle', sessionId: 'producer', shared: true, name: 'config.zip', kind: 'file', sizeBytes: 12, revision: 8, createdAt: '2026-11-03T00:00:00Z' }
+  const local = { ...zip, id: 'notes', sessionId: session.id, shared: false, local: true, name: 'guide.md', kind: 'markdown' }
+  const download = `/api/conversations/${session.id}/artifacts/bundle/versions/8/download`
+  await routeApi(page, '**/api/conversations**', async route => {
+    const { pathname, searchParams } = new URL(route.request().url())
+    if (pathname === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (pathname.endsWith('/resources')) return route.fulfill({ json: { sessionId: session.id, artifacts: [local, zip] } })
+    if (pathname.endsWith('/artifacts')) return route.fulfill({ json: searchParams.get('source') === 'shared' ? [zip] : [local, zip] })
+    if (pathname.endsWith('/versions')) return route.fulfill({ json: [] })
+    if (pathname === download) return route.fulfill({
+      headers: { 'Content-Disposition': 'attachment; filename="config.zip"' },
+      contentType: 'application/zip', body: 'archive-data',
+    })
+    await route.fulfill({ json: session })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({
+    type: 'session', event: 'queue_state', streamId: 's', sessionGeneration: 1, revision: 1, busy: false, items: [],
+  })))
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await expect(page.getByTestId('react-artifact-stage')).toBeAttached({ timeout: 15000 })
+  await page.getByTestId('conversation-panel-toggle').click()
+  const card = page.getByTestId('react-artifact-card-config.zip')
+  await expect(card.getByTestId('file-type-icon')).toContainText('ZIP')
+  const notes = page.getByTestId('react-artifact-card-guide.md')
+  await expect(notes.getByTestId('file-type-icon')).toContainText('MD')
+  const trigger = page.getByTestId('artifact-grid-source-trigger')
+  await trigger.click()
+  await expect(page.getByTestId('artifact-source-all')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('artifact-source-shared').click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(notes).toHaveCount(0)
+  await card.click()
+  const prompt = page.getByTestId('artifact-download-only')
+  await expect(prompt).toContainText('config.zip')
+  await expect(prompt).toContainText('v8')
+  await expect(page.getByTestId('artifact-preview-toolbar')).toHaveCount(0)
+  const started = page.waitForEvent('download')
+  await prompt.getByRole('link', { name: '下载原文件' }).click()
+  const result = await started
+  expect(new URL(result.url()).pathname).toBe(download)
+  expect(result.suggestedFilename()).toBe('config.zip')
+})
+
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'slow-history', title: 'Conversation', agentName: 'Demo', status: 'running' }

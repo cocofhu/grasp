@@ -3,10 +3,11 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
 
 type Tool = { id: string; icon: string; title: string }
-const props = defineProps<{ tools: Tool[]; canOpenUrl: boolean; canPickSide: boolean; count: number; hasSources: boolean }>()
-const emit = defineEmits<{ open: [id: string]; url: [url: string]; side: []; first: [] }>()
+const props = defineProps<{ tools: Tool[]; canOpenUrl: boolean; count: number; hasSources: boolean }>()
+const emit = defineEmits<{ open: [id: string]; url: [url: string]; first: [] }>()
 const search = defineModel<string>('search', { required: true })
 const source = defineModel<string>('source', { required: true })
 const list = defineModel<boolean>('list', { required: true })
@@ -16,9 +17,6 @@ const editing = ref(false)
 const order = ref<string[]>([])
 const hidden = ref<string[]>([])
 const storageKey = 'grasp.conversation.shortcuts'
-const tools = computed(() => props.canPickSide
-  ? [...props.tools, { id: 'side', icon: 'chat', title: t('pages.conversation.sideChat.title') }]
-  : props.tools)
 function ids(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : []
 }
@@ -34,7 +32,7 @@ watch([order, hidden, list], () => {
   } catch { /* Keep in-memory preferences. */ }
 })
 const sorted = computed(() => {
-  const all = new Map(tools.value.map(tool => [tool.id, tool]))
+  const all = new Map(props.tools.map(tool => [tool.id, tool]))
   return [...new Set([...order.value, ...all.keys()])].flatMap(id => all.get(id) ?? [])
 })
 const query = computed(() => search.value.trim().toLowerCase())
@@ -67,15 +65,11 @@ function onKey(event: KeyboardEvent, id: string, index: number) {
   const target = event.currentTarget as HTMLElement
   void nextTick(() => target.focus())
 }
-function launch(id: string) {
-  if (id === 'side') emit('side')
-  else emit('open', id)
-}
 function submit(event: KeyboardEvent) {
   if (event.isComposing || !query.value || editing.value) return
   if (url.value) emit('url', url.value)
   else if (/^https?:\/\//i.test(query.value)) return
-  else if (shown.value.length) launch(shown.value[0]!.id)
+  else if (shown.value.length) emit('open', shown.value[0]!.id)
   else emit('first')
 }
 defineExpose({ focus: () => field.value?.focus() })
@@ -103,7 +97,7 @@ defineExpose({ focus: () => field.value?.focus() })
         <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
         <template #default="{ close }">
           <div v-for="tool in sorted" :key="tool.id" class="flex items-center">
-            <button type="button" class="min-w-0 flex-1" data-picker-opt @click="close(); launch(tool.id)">
+            <button type="button" class="min-w-0 flex-1" data-picker-opt @click="close(); emit('open', tool.id)">
               <Icon :name="tool.icon" :size="16" />{{ tool.title }}
             </button>
             <button type="button" class="!w-9 justify-center" data-picker-opt :aria-pressed="!hidden.includes(tool.id)"
@@ -117,11 +111,11 @@ defineExpose({ focus: () => field.value?.focus() })
         </template>
       </ConversationPickerShell>
     </div>
-    <div class="tools">
+    <div class="tools" :class="{ 'tools-four': shown.length === 4 }">
       <button v-for="(tool, index) in shown" :key="tool.id" type="button" class="tool"
         :data-testid="'react-artifact-card-' + tool.id" :draggable="editing"
         :aria-pressed="editing ? !hidden.includes(tool.id) : undefined"
-        @keydown="onKey($event, tool.id, index)" @click="editing ? toggle(tool.id) : launch(tool.id)"
+        @keydown="onKey($event, tool.id, index)" @click="editing ? toggle(tool.id) : emit('open', tool.id)"
         @dragstart="$event.dataTransfer?.setData('application/x-grasp-shortcut', tool.id)"
         @dragover.prevent @drop.prevent="editing && move($event.dataTransfer?.getData('application/x-grasp-shortcut') || '', index)">
         <span class="flex w-full items-center justify-between">
@@ -139,13 +133,7 @@ defineExpose({ focus: () => field.value?.focus() })
   </section>
   <div class="section-title">
     <h3>{{ t('pages.reactArtifactStage.libraryTab') }} <span class="ml-1 text-xs font-normal text-txt3">{{ count }}</span></h3>
-    <select v-if="hasSources" v-model="source" :aria-label="t('pages.reactArtifactStage.allSources')" data-testid="artifact-grid-source"
-      class="mr-1 min-w-0 bg-transparent text-xs font-normal text-txt2">
-      <option value="">{{ t('pages.reactArtifactStage.allSources') }}</option>
-      <option value="local">{{ t('pages.reactArtifactStage.local') }}</option>
-      <option value="shared">{{ t('pages.reactArtifactStage.shared') }}</option>
-      <option value="referenced">{{ t('pages.reactArtifactStage.referenced') }}</option>
-    </select>
+    <ArtifactSourcePicker v-if="hasSources" v-model="source" />
     <button v-for="mode in ['list', 'cards']" :key="mode" type="button" :aria-pressed="list === (mode === 'list')"
       :aria-label="t('pages.reactArtifactStage.' + mode)" class="view" :data-testid="'sidebar-view-' + mode" @click="list = mode === 'list'">
       <Icon :name="mode === 'list' ? 'menu' : 'dashboard'" :size="15" />
@@ -159,6 +147,8 @@ defineExpose({ focus: () => field.value?.focus() })
 .section-title { display: flex; align-items: center; gap: 5px; margin: 26px 0 9px; min-height: 30px; color: rgb(var(--c-txt2)); font-size: 13px; font-weight: 600; }
 h3 { margin-right: auto; }
 .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.tools-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 400px) { .tools-four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (min-width: 515px) { .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 315px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tool { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 78px; padding: 14px; border-radius: 14px; background: rgb(var(--c-txt) / .045); color: rgb(var(--c-txt)); font-size: 13px; }

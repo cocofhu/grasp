@@ -87,6 +87,7 @@ const {
   fmtTime,
 } = useArtifactPreview(props, emit)
 
+const downloadOnly = computed(() => previewBranch.value.kind === 'file')
 const isMediaFile = computed(() => isMediaPreviewKind(previewBranch.value.kind))
 const mediaFile = computed(() => {
   const file = displayArtifact.value
@@ -147,16 +148,16 @@ const htmlCanvasOverlay = computed(
           <span v-if="viewingHistorical" class="artifact-preview-readonly" data-testid="artifact-preview-historical-readonly">{{ t('pages.reactArtifactStage.readonlyBadge') }}</span>
         </div>
       </div>
-      <div class="artifact-preview-toolbar" data-testid="artifact-preview-toolbar">
+      <div v-if="!downloadOnly || showDelete || $slots.share" class="artifact-preview-toolbar" data-testid="artifact-preview-toolbar">
         <div v-if="isStructuredPreview" class="artifact-preview-view-options" data-testid="artifact-preview-mode-toggle" role="group" :aria-label="t('pages.artifactPreview.modeToggleAria')">
           <button type="button" :class="{ 'is-selected': structuredMode === 'structured' }" :aria-pressed="structuredMode === 'structured'" data-testid="artifact-preview-mode-structured" @click="structuredMode = 'structured'">{{ t('pages.artifactPreview.modeStructured') }}</button>
           <button type="button" :class="{ 'is-selected': structuredMode === 'raw' }" :aria-pressed="structuredMode === 'raw'" data-testid="artifact-preview-mode-raw" @click="structuredMode = 'raw'">{{ t('pages.artifactPreview.modeRaw') }}</button>
         </div>
         <div class="artifact-preview-actions" data-testid="artifact-preview-actions" role="group" :aria-label="t('common.table.actions')">
           <slot name="share" :file="displayArtifact" :revision="selectedChoice?.revision || displayArtifact.revision || 1" />
-          <button v-if="!hideZoom" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
-          <button v-if="!hideCopy" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
-          <button type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
+          <button v-if="!hideZoom && !downloadOnly" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
+          <button v-if="!hideCopy && !downloadOnly" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
+          <button v-if="!downloadOnly" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
           <button v-if="!hideExport && isStructuredPreview" type="button" class="artifact-preview-text-action" data-testid="artifact-preview-download-png" :disabled="exportDisabled" @click="downloadPng">{{ exporting ? t('pages.artifactPreview.exporting') : t('pages.artifactPreview.downloadPng') }}</button>
           <button v-if="!hideExport && isStructuredPreview" type="button" class="artifact-preview-text-action" data-testid="artifact-preview-download-pdf" :disabled="exportDisabled" @click="downloadPdf">{{ exporting ? t('pages.artifactPreview.exporting') : t('pages.artifactPreview.downloadPdf') }}</button>
           <button v-if="showDelete" type="button" class="artifact-preview-icon-action artifact-preview-delete-action" :title="t('pages.artifactPreview.delete')" :aria-label="t('pages.artifactPreview.delete')" data-testid="artifact-preview-delete" @click="openDeleteConfirm"><Icon name="trash" :size="15" /></button>
@@ -506,6 +507,7 @@ const htmlCanvasOverlay = computed(
 
 <style scoped>
 .artifact-preview-header { display: flex; flex: none; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgb(var(--c-line) / .7); }
+.artifact-preview-header:empty { display: none; }
 .artifact-preview-file-row { display: flex; min-width: 0; flex: 1 1 240px; align-items: center; gap: 10px; padding: 10px 16px; }
 .artifact-preview-file-name { overflow: hidden; color: rgb(var(--c-txt)); font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .artifact-preview-file-meta { display: flex; min-width: 0; overflow: hidden; color: rgb(var(--c-txt3)); font-size: 10px; line-height: 17px; white-space: nowrap; }

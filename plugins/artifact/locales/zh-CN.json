@@ -25,7 +25,7 @@
       "retry": "重试",
       "download": "下载原文件",
       "previewName": "预览 {name}",
-      "downloadOnly": "此格式暂不支持预览，请下载原文件查看。",
+      "downloadOnly": "暂不支持在线预览",
       "truncated": "预览仅显示前 2 MB，下载可获取完整内容。"
     },
     "artifacts": {

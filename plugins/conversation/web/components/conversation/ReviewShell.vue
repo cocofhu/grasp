@@ -31,7 +31,7 @@ const props = withDefaults(defineProps<{
   toolbar?: ConversationToolbarContext
 }>(), { scopeKey: 'review-conversation', chatOnly: false, splitDrawer: false, rememberArtifactPanel: false })
 
-const emit = defineEmits<{ leaveSide: []; pickSide: [] }>()
+const emit = defineEmits<{ leaveSide: [] }>()
 const unified = computed(() => !!(props.chats && artifactPanel && props.splitDrawer && !props.chatOnly))
 const home = artifactPanel ? 'artifacts' : 'resources'
 const { t } = useI18n()
@@ -141,7 +141,6 @@ async function onSidebarClick(e: MouseEvent) {
       v-model:mode="panelMode"
       :side-chat="sideChat && (!unified || (panelOpen && panelMode === home))"
       :chats="unified ? chats : undefined"
-      @pick-side="emit('pickSide')"
       :nested="nested"
       @leave-side="emit('leaveSide')"
       :split-modes="splitDrawer && !chatOnly"

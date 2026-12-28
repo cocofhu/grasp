@@ -39,13 +39,9 @@ const props = withDefaults(defineProps<{
   /** Keep the open flag across scope changes. The parent owns that session switch. */
   retainOpen?: boolean
 }>(), { title: '', storageKey: 'grasp.conversation.panelWidth', panelWidth: 440, panelEnabled: true, showToolbar: true, splitModes: false, retainOpen: false })
-const emit = defineEmits<{ leaveSide: []; pickSide: [] }>()
+const emit = defineEmits<{ leaveSide: [] }>()
 const stage = shallowRef<SidebarStage>()
-provide(sidebarKey, {
-  stage,
-  get canPickSide() { return !!(props.chats?.creatable.value || props.chats?.rows.value.length) },
-  pickSide: () => emit('pickSide'),
-})
+provide(sidebarKey, { stage })
 // A chat-only host can still show the side chat without a stage.
 const drawerOpen = defineModel<boolean>('open', { default: false })
 const open = computed(() => !!props.sideChat || drawerOpen.value)

@@ -99,7 +99,9 @@ watch(current, async () => {
       <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
       <template #default="{ close: dismiss }">
         <button v-for="chat in chatTabs" :key="'chat:' + chat.id" type="button" data-picker-opt @click="dismiss(); open(chat.id)">
-          <Icon name="chat" :size="15" /><span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
+          <SessionAvatarIcon v-if="chat.row?.avatar" :avatar="chat.row.avatar" :size="17" />
+          <Icon v-else name="chat" :size="15" />
+          <span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
           <Icon v-if="chat.id === active" name="check" :size="15" />
           <span v-else-if="unread.has(chat.id)" class="size-2 rounded-full bg-accent" />
         </button>
