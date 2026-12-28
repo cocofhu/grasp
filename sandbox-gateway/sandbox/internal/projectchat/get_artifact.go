@@ -60,10 +60,10 @@ func (turn *platformTurn) resolve(ctx context.Context, req mcpRequest) (artifact
 	args := call.Arguments
 	if len(args) == 1 {
 		var ref string
-        if raw, ok := args["artifact_id"]; ok {
-            return m, json.Unmarshal(raw, &ref) == nil && ref == fmt.Sprintf("%s@%d", m.ID, m.Revision)
-        }
-        return m, json.Unmarshal(args["ref"], &ref) == nil && strings.TrimSpace(ref) != ""
+		if raw, ok := args["artifact_id"]; ok {
+			return m, json.Unmarshal(raw, &ref) == nil && ref == fmt.Sprintf("%s@%d", m.ID, m.Revision)
+		}
+		return m, json.Unmarshal(args["ref"], &ref) == nil && strings.TrimSpace(ref) != ""
 	}
 	var id string
 	var rev int

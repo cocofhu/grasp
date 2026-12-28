@@ -128,23 +128,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	}
 	if first == nil {
 		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
-			if in.ParentSessionID != "" {
-				parent, err := s.LoadContext(txCtx, in.ParentSessionID)
-				if err != nil || parent.UserID != user || parent.ProjectID != loc.ProjectID || parent.SpaceID != loc.SpaceID {
-					return errHandoffTarget
-				}
-				if err := s.LockHandoffSource(txCtx, parent); err != nil {
-					return err
-				}
-				group, err := s.chatGroup(txCtx, parent)
-				if err != nil || group[0].ID != parent.ID {
-					return errHandoffTarget
-				}
-				if err := turnqueue.CheckPlatformCall(txCtx, parent.ID, ""); err != nil {
-					return err
-				}
-			}
-			return s.CreateSessionWithKey(txCtx, key, row)
+			return s.createEmptySession(txCtx, key, in.ParentSessionID, row)
 		})
 	} else {
 		err = (handoff.Executor{Records: s, Share: s.shareHandoff}).Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
@@ -168,6 +152,29 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 		s.syncStartup(row)
 	}
 	return row, nil
+}
+
+// Validate the group while holding the workspace and parent records in
+// the same transaction as insertion. A manual creation has no turn token.
+func (s *Service) createEmptySession(ctx context.Context, key, parentID string, row *conversationapi.Session) error {
+	if parentID == "" {
+		return s.CreateSessionWithKey(ctx, key, row)
+	}
+	parent, err := s.LoadContext(ctx, parentID)
+	if err != nil || parent.UserID != row.UserID || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
+		return errHandoffTarget
+	}
+	if err := s.LockHandoffSource(ctx, parent); err != nil {
+		return err
+	}
+	group, err := s.chatGroup(ctx, parent)
+	if err != nil || group[0].ID != parent.ID {
+		return errHandoffTarget
+	}
+	if err := turnqueue.CheckPlatformCall(ctx, parent.ID, ""); err != nil {
+		return err
+	}
+	return s.CreateSessionWithKey(ctx, key, row)
 }
 
 // A user can start a side chat in a copy only through an existing conversation.

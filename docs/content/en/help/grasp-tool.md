@@ -38,7 +38,7 @@ Choose a fresh `requestId` for each creation and send. Retry with identical argu
 | --- | --- |
 | `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `versionId`, `artifactId`, `revision`, `sizeBytes` and `sha256`. |
 | `get_artifact(artifact_id, revision?)` or `get_artifact(ref)` | Returns the absolute local `path`, `artifactId`, `revision`, `name`, `sizeBytes` and `sha256` for a specific revision. |
-| `list_artifacts(q?, source?, limit?, cursor?)` | Search by file name or ID. Filter by current chat heads (`local`), direct grants (`shared`) or attached references (`referenced`). |
+| `list_artifacts(q?, source?, limit?, cursor?)` | Search by file name or ID. Filter by the latest local versions in this group (`local`), direct grants (`shared`) or attached references (`referenced`). |
 | `send_artifact(path, operation_id, name?, caption?)` | Registers a workspace file and attaches it to the current conversation. |
 | `send_artifact(artifact_id, operation_id, revision?, caption?)` | Attaches an existing revision without uploading it again. |
 
@@ -46,7 +46,7 @@ Main and side chats share local artifacts. Use the returned `versionId` as `arti
 
 The grid and `list_artifacts` distinguish same-name files by ID and revision. One revision can have multiple sources. The tool lists references and their handles only with the `read_reference` grant. Without it, local and shared versions remain visible. This does not affect references in the web grid. The tool returns 24 items by default. Set `limit` to a number from 1 to 100. Read `items`, then pass `nextCursor` as `cursor` with the same filters until the response omits it.
 
-Use the web interface to share a fixed version with another workspace. The recipient can read it by version ID. A reference alone requires its original `ref` and the `read_reference` grant.
+Use the web interface to share a fixed version with another workspace. Each recipient appears once. Its main chat and all side chats can read the version by ID. A reference alone requires its original `ref` and the `read_reference` grant.
 
 The platform checks access to that revision for the current chat before each retrieval. The Runner can reuse a verified copy within the sandbox. Revoking a grant stops future retrieval through that grant. Files already copied may remain on disk. Copy the file to your workspace before editing it.
 

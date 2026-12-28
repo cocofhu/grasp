@@ -489,9 +489,7 @@ func TestSideChatArtifactCollection(t *testing.T) {
 		}
 		ref := attachments.FileRef{ID: child.ID, Revision: child.Revision}
 		s.checkGroupAccess(t, ref)
-		if err := s.service.SetShare(ctx, "alice", "A", "B", s.ref, false); err != nil {
-			t.Fatal(err)
-		}
+		s.checkGroupShare(t)
 		if _, err := s.put(ctx, 3); err != nil {
 			t.Fatal(err)
 		}
@@ -521,5 +519,22 @@ func (s *sharing) checkGroupAccess(t *testing.T, ref attachments.FileRef) {
 		if err := s.service.CanGetArtifact(ctx, id, ref, false); !errors.Is(err, attachments.ErrNotFound) {
 			t.Fatalf("outside read %s: %v", id, err)
 		}
+	}
+}
+
+func (s *sharing) checkGroupShare(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
+	if err := s.service.SetShare(ctx, "alice", "A", "A-side", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
+		t.Fatalf("redundant share: %v", err)
+	}
+	for _, id := range []string{"B-side", "B"} {
+		if err := s.service.SetShare(ctx, "alice", "A", id, s.ref, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := s.service.ShareTargets(ctx, "alice", "A", s.ref)
+	if err != nil || len(ids) != 1 || ids[0] != "B" {
+		t.Fatalf("unexpected share targets: %v, %v", ids, err)
 	}
 }

@@ -75,14 +75,7 @@ func (probe *artifactProbe) intercept(next http.Handler) http.Handler {
 }
 
 func (probe *artifactProbe) checkRetrievedFiles(t *testing.T, root string, core *installationServices, p *projectServices) {
-	ids := createPlatformChats(t, core, p, "owner", "other", "third")
-	// A shared sandbox can host distinct checkouts. Only explicit grants
-	// cross them, even when a file is already in the Runner cache.
-	for i, id := range ids[1:] {
-		if err := core.Storage.DB.Model(&conversationschema.Conversation{}).Where("id = ?", id).Update("space_id", fmt.Sprintf("retrieval-%d", i)).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
+	ids := retrievalChats(t, core, p)
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	var item attachments.Artifact
 	for _, data := range []string{"initial", "fixed\x00bytes", "latest"} {
@@ -230,4 +223,17 @@ func checkPinnedRetrieval(t *testing.T, n *nodeProcess, turn runnerStart, path, 
 	if err != nil || resp.StatusCode != http.StatusOK || string(data) != "pinned" || resp.Trailer.Get("X-Grasp-Complete") != "1" {
 		t.Fatal("wrong attached stream")
 	}
+}
+
+func retrievalChats(t *testing.T, core *installationServices, p *projectServices) []string {
+	t.Helper()
+	ids := createPlatformChats(t, core, p, "owner", "other", "third")
+	// A shared sandbox can host distinct checkouts. Only explicit grants
+	// cross them, even when a file is already in the Runner cache.
+	for i, id := range ids[1:] {
+		if err := core.Storage.DB.Model(&conversationschema.Conversation{}).Where("id = ?", id).Update("space_id", fmt.Sprintf("retrieval-%d", i)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ids
 }

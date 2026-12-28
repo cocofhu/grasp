@@ -14,8 +14,8 @@
       "title": "Share this version",
       "revoke": "Revoke share",
       "shared": "Shared",
-      "hint": "Selected chats can read only this version. Sharing sends no message and starts no task. Revoking keeps explicit references intact.",
-      "empty": "No other conversations are available in this project.",
+      "hint": "The selected main chat and all its side chats can read this version. Sharing sends no message and starts no task. Revoking keeps explicit references intact.",
+      "empty": "This project has no other workspaces available for sharing.",
       "loading": "Loading shares…",
       "retry": "Reload"
     },
