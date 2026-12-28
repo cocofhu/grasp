@@ -442,3 +442,48 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/{projectId}/sandbox/metrics:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: projectSandboxMetrics
+    tags: [projects]
+    summary: Return sandbox metrics for an interval in Unix milliseconds
+    security: [{InstallationSession: []}]
+    parameters:
+      - {name: from, in: query, schema: {type: integer, format: int64}}
+      - {name: to, in: query, schema: {type: integer, format: int64}}
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectMetricsWindow'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
+
+/projects/{projectId}/sandbox/metrics/summary:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: projectSandboxSummary
+    tags: [projects]
+    summary: Return recent project resource use
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectMetricsWindow'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}

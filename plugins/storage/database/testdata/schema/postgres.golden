@@ -539,6 +539,15 @@ table "sandbox_logs"
   index "idx_sandbox_logs_name" ("name") unique=true
   index "sandbox_logs_pkey" ("id") unique=true
 
+table "sandbox_metric_buckets"
+  column "bucket" type="bigint" nullable=false default=none
+  column "project_id" type="character varying(64)" nullable=false default=none
+  column "step" type="bigint" nullable=false default=none
+  column "summary" type="bytea" nullable=true default=none
+  primary key ("project_id", "step", "bucket")
+  index "metric_expiry" ("step", "bucket") unique=false
+  index "sandbox_metric_buckets_pkey" ("project_id", "step", "bucket") unique=true
+
 table "sandboxes"
   column "cleanup_pending" type="boolean" nullable=false default="false"
   column "created_at" type="timestamp with time zone" nullable=true default=none

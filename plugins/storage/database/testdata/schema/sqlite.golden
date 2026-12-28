@@ -530,6 +530,15 @@ table "sandbox_logs"
   primary key ("id")
   index "idx_sandbox_logs_name" ("name") unique=true
 
+table "sandbox_metric_buckets"
+  column "bucket" type="INTEGER" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  column "step" type="INTEGER" nullable=true default=none
+  column "summary" type="BLOB" nullable=true default=none
+  primary key ("project_id", "step", "bucket")
+  index "metric_expiry" ("step", "bucket") unique=false
+  index "sqlite_autoindex_sandbox_metric_buckets_1" ("project_id", "step", "bucket") unique=true
+
 table "sandboxes"
   column "cleanup_pending" type="numeric" nullable=false default="false"
   column "created_at" type="datetime" nullable=true default=none

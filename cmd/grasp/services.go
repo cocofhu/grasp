@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
@@ -102,6 +103,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
+	project.sandboxes.StartMetrics(workers, installationID, os.Getenv("GRASP_REDIS_URL"))
 	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()

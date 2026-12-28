@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"backend/internal/desktop"
+	"backend/internal/metrics"
 
 	"github.com/rs/zerolog/log"
 
@@ -25,6 +26,7 @@ import (
 )
 
 type runtime struct {
+	metrics   *metrics.Sampler
 	api       http.Handler
 	activity  func() (bool, string)
 	terminals atomic.Int64
@@ -77,7 +79,7 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint strin
 	srv := &http.Server{Handler: session, ReadHeaderTimeout: 15 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
-	rt := runtime{api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
+	rt := runtime{metrics: metrics.New(ctx), api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir},
 		control: desktop.NewControlStore(desktop.DefaultPaths(), nil)}
 	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
@@ -119,6 +121,9 @@ func (r *runtime) serve(ctx context.Context, ln net.Listener) {
 func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func(), error) {
 	if !t.Valid() {
 		return nil, nil, link.ErrService
+	}
+	if t.Service == link.Metrics && r.metrics != nil {
+		return func(c net.Conn) { r.metrics.Stream(ctx, c) }, nil, nil
 	}
 	if t.Service == link.Activity {
 		return func(c net.Conn) {

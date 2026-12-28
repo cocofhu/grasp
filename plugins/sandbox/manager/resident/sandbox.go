@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/manager/monitor"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
@@ -33,6 +34,7 @@ type sessionScope interface {
 // Service owns admission, activity, recovery and cleanup for project environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
+	metrics                 *monitor.Monitor
 	chatLogins              *sandboxops.CodexResidents
 	projectStarts           sync.Map
 	chatLocks               sync.Map

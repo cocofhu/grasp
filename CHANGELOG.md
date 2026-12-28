@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 项目主页可查看沙箱负载，并按时间范围查看 CPU、内存、工作区磁盘和网络统计。
+
 - 项目预览按会话和工作区展示，支持高清缩略图、刷新、清除和停用自动截图。
 
 - 项目概览可为默认工作区增补仓库并指定分支，工作区详情支持独立编辑和停用初始化脚本。

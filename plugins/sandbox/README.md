@@ -58,3 +58,11 @@
 go test ./plugins/sandbox/manager/resident -run '^TestStartupPreservesUnownedGuests$' -count=1
 (cd web && npm test -- ../plugins/sandbox/web/views)
 ```
+
+## 项目负载监控
+
+Runner 在实例内每 10 秒采一次，最多保留最近 12 份样本。Linux 容器读取 cgroup v2 CPU 和内存工作集。带 E2B_SANDBOX_ID 的客户机读取 /proc。磁盘统计限独立挂载或客户机工作区卷，网络读取 eth0 计数差。仅在沙箱具备独立网络命名空间时使用网络速率。未知配额不显示百分比。项目内工作区共用同一份负载。
+
+控制节点对运行中的项目通过既有 Gateway 打开 Metrics 流。Redis 租约和启动标识、序号过滤重复上报。短断线从缓冲重放。页面只读历史，关闭页面不影响采样，查询不会唤醒实例。旧 Runner 缺少该流时显示无数据。CPU、内存、磁盘及网络指标支持 ECharts 时间选择与缩放。时间戳使用 Unix 毫秒。
+
+Redis 按安装与项目分区，保留最近 1 小时原始点。SQL 按 UTC 保存 1 分钟、5 分钟和 30 分钟聚合，分别保留 1 天、7 天和 30 天。按有效时长加权，保留原始峰值时间。旧安装先离线执行 `grasp upgrade-projects`，部署更新后的 Gateway、Runtime 和控制面。

@@ -1,9 +1,19 @@
+import { defineAsyncComponent } from 'vue'
+import { defineProjectTab } from '@plugins/projects/web/contracts/projectTabs'
 import CapacityUsage from './components/sandbox/CapacityUsage.vue'
 import { defineWebPlugin } from '@/plugins/api/web'
 
 export default defineWebPlugin({
   provides: ['sandbox.connect', 'sandbox.connections'],
   widgets: [
+    defineProjectTab({
+      id: 'sandbox.monitor', icon: 'chart', order: 40, titleKey: 'pages.sandboxMonitor.title',
+      component: defineAsyncComponent(() => import('./components/monitor/SandboxMonitor.vue')),
+    }),
+    {
+      id: 'sandbox.summary', order: 10, target: 'projects.summary',
+      component: defineAsyncComponent(() => import('./components/monitor/SandboxMonitor.vue')),
+    },
     { id: 'sandbox.capacity', target: 'identity.resources', order: 10, component: CapacityUsage },
   ],
   pages: [

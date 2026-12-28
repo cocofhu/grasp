@@ -22,6 +22,32 @@
     "sandbox_workspace_busy": "沙箱仍在运行。请先处理待审批请求，等待回答交付和文件写入完成。如有正在使用的终端、桌面控制或 IDE 连接，请结束后重试。"
   },
   "pages": {
+    "sandboxMonitor": {
+      "title": "负载监控",
+      "cpu": "CPU",
+      "memory": "内存",
+      "disk": "工作区磁盘",
+      "rx": "下行",
+      "tx": "上行",
+      "last": "最近采样",
+      "avg": "平均",
+      "peak": "峰值",
+      "coverage": "覆盖率",
+      "apply": "应用",
+      "hours": "{n} 小时",
+      "minutes": "{n} 分钟",
+      "days": "{n} 天",
+      "custom": "自定义",
+      "range": "请选择最近 30 天内的有效区间。",
+      "empty": "这段时间暂无采样，沙箱可能正在休眠或运行环境尚未支持监控。",
+      "error": "负载数据加载失败。",
+      "fromTime": "开始时间",
+      "toTime": "结束时间",
+      "stale": "上次记录",
+      "step": "精度",
+      "reset": "重置",
+      "scope": "所有工作区共用此沙箱，曲线断开表示缺少样本。"
+    },
     "sandboxes": {
       "title": "沙箱",
       "runtimeLabel": "Agent 运行环境",

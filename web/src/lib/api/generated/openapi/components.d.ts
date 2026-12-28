@@ -1475,6 +1475,30 @@ export interface components {
             role?: "admin" | "developer" | "viewer";
             username: string;
         };
+        ProjectMetricStatistic: {
+            avg: number;
+            count: number;
+            duration: number;
+            last: number;
+            lastAt: number;
+            min: number;
+            peak: number;
+            peakAt: number;
+        };
+        ProjectMetricsWindow: {
+            from: number;
+            points: {
+                at: number;
+                values: {
+                    [key: string]: components["schemas"]["ProjectMetricStatistic"];
+                };
+            }[];
+            step: number;
+            summary: {
+                [key: string]: components["schemas"]["ProjectMetricStatistic"];
+            };
+            to: number;
+        };
         ProjectPreviewPolicy: {
             enabled: boolean;
         };

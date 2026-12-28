@@ -24,6 +24,7 @@ const (
 	Application
 	Turn
 	Terminal
+	Metrics
 )
 
 // Activity replies are one byte. An interaction vetoes suspension without
@@ -49,7 +50,7 @@ func (t Target) Valid() bool {
 		}
 		return t.Port < 6090 || t.Port > 6099
 	}
-	return (t.Service >= Session && t.Service <= Activity || t.Service == Turn || t.Service == Terminal) && t.Port == 0
+	return (t.Service >= Session && t.Service <= Activity || t.Service == Turn || t.Service == Terminal || t.Service == Metrics) && t.Port == 0
 }
 
 var (

@@ -345,3 +345,35 @@ ProjectPreviews:
               takenAt: {type: integer}
               pending: {type: boolean}
               failed: {type: boolean}
+ProjectMetricStatistic:
+  type: object
+  required: [avg, min, peak, peakAt, last, lastAt, duration, count]
+  properties:
+    avg: {type: number}
+    min: {type: number}
+    peak: {type: number}
+    peakAt: {type: integer}
+    last: {type: number}
+    lastAt: {type: integer}
+    duration: {type: integer}
+    count: {type: integer}
+ProjectMetricsWindow:
+  type: object
+  required: [from, to, step, summary, points]
+  properties:
+    from: {type: integer}
+    to: {type: integer}
+    step: {type: integer}
+    summary:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/ProjectMetricStatistic'}
+    points:
+      type: array
+      items:
+        type: object
+        required: [at, values]
+        properties:
+          at: {type: integer}
+          values:
+            type: object
+            additionalProperties: {$ref: '#/components/schemas/ProjectMetricStatistic'}

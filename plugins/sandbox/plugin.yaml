@@ -33,4 +33,5 @@ shared:
 schemas: [plugins/sandbox/records]
 tables:
   - sandbox_logs
+  - sandbox_metric_buckets
   - sandboxes

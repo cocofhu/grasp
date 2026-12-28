@@ -91,3 +91,12 @@ func (s *runtimeStream) Close() error {
 	s.stop()
 	return s.closeStream()
 }
+
+// OpenMetrics never acquires or resumes a stopped sandbox.
+func (m *Manager) OpenMetrics(ctx context.Context, name string) (net.Conn, error) {
+	sb, err := m.Attach(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return m.gw.openRuntime(ctx, sb.ID, sb.runtimeBinding, link.Target{Service: link.Metrics})
+}

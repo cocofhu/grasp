@@ -65,4 +65,12 @@ type SandboxLog struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-func Tables() []any { return []any{&Sandbox{}, &SandboxLog{}} }
+func Tables() []any { return []any{&Sandbox{}, &SandboxLog{}, &SandboxMetricBucket{}} }
+
+// SandboxMetricBucket is one UTC-aligned, replaceable aggregate.
+type SandboxMetricBucket struct {
+	ProjectID string `gorm:"primaryKey;size:64"`
+	Step      int64  `gorm:"primaryKey;autoIncrement:false;index:metric_expiry"`
+	Bucket    int64  `gorm:"primaryKey;autoIncrement:false;index:metric_expiry"`
+	Summary   []byte
+}

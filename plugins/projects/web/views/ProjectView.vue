@@ -40,6 +40,7 @@ const choices = computed(() => [...projects.value, ...shared.value].map(p => ({
   value: p.id, label: shared.value.includes(p) ? p.name + ' · ' + t('projects.members.shared') : p.name,
 })))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
+const summaries = getFeatures().widgets('projects.summary')
 const widgets = [
   defineProjectTab({
     id: 'projects.previews', titleKey: 'projects.shots.title', order: 20, icon: 'stage-browser',
@@ -149,6 +150,8 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
           <div ref="viewport" class="viewport scroll-area">
             <div class="content" :class="{ overview: tab === 'overview' }">
               <template v-if="tab === 'overview'">
+                <component v-for="widget in summaries" :key="widget.id" :is="widget.component" class="col-span-full"
+                  compact :project-id="project.id" @navigate="navigate" />
                 <section>
                   <div class="section-heading">
                     <h2>{{ t('projects.repositories') }} <span class="total">{{ repos.length }}</span></h2>

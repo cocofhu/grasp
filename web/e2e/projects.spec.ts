@@ -1041,3 +1041,23 @@ test('the project roster uses current revisions and refreshes on removal', async
   await expect(page.getByRole('row')).toHaveCount(2)
   expect(revision).toBe(3)
 })
+
+test('monitor uses the selected interval and displays server peak values', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  const now = Date.now()
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics**', route => {
+    const params = new URL(route.request().url()).searchParams
+    const to = Number(params.get('to')) || now
+    const from = Number(params.get('from')) || to - 900000
+    const cpu = { avg: 30, peak: to - from === 3600000 ? 97 : 40, peakAt: now, lastAt: now, duration: 10000, min: 15, count: 1, last: 30 }
+    return route.fulfill({ json: { from, to, step: 10000, summary: { cpu }, points: [{ at: now, values: { cpu } }] } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  await page.getByRole('button', { name: 'Resource usage', exact: true }).first().click()
+  await expect(page.getByText('40.0%')).toBeVisible()
+  await page.getByRole('button', { name: '1h', exact: true }).click()
+  await expect(page.getByText('97.0%')).toBeVisible()
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+})
