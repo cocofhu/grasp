@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- `./start.sh` 默认使用配套的 `6.0.0-rc.1` 预发布镜像。需要从当前代码构建并启动时，请运行 `GRASP_BUILD_LOCAL=1 ./start.sh -d`。
+
 - 手动暂停和自动休眠前会再次核对共享沙箱中的工作。回答尚未确认、写入未完成、审批或操作待核对、内置终端仍在使用或有人接管桌面时，沙箱保持运行。单独的连接心跳和空闲内置 MCP 不阻止休眠。
 
 - 助手用 `register_artifact` 统一登记当前聊天工作区的文本、图片和其他文件。重试同一操作可取回原版本，超限或中断不会生成产物卡片。请同步更新 Runtime 和工具授权，改用文件路径与操作号。

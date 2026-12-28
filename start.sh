@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start a single Docker pool with matching product images from this checkout.
-# Set all three image references to use prebuilt releases.
+# Start a single Docker pool with matching release images.
+# Set GRASP_BUILD_LOCAL=1 to build all three from this checkout.
 #
 # Usage:
 #   ./start.sh            foreground
@@ -50,9 +50,16 @@ set +a
 : "${GRASP_PORT:=8080}"
 : "${GRASP_DEPLOYMENT_MODE:=local-demo}"
 # Treat image selection as a set. An older Gateway can reject current pool settings.
-local_images=1
-if [[ -n "${GRASP_IMAGE:-}${SANDBOX_GATEWAY_IMAGE:-}${SANDBOX_IMAGE:-}" ]]; then
-  local_images=0
+local_images=0
+if [[ -z "${GRASP_IMAGE:-}${SANDBOX_GATEWAY_IMAGE:-}${SANDBOX_IMAGE:-}" ]]; then
+  if [[ "${1:-}" == build || "${GRASP_BUILD_LOCAL:-}" == 1 ]]; then
+    local_images=1
+  else
+    release_version=6.0.0-rc.1
+    GRASP_IMAGE="ghcr.io/cocofhu/grasp:${release_version}"
+    SANDBOX_GATEWAY_IMAGE="ghcr.io/cocofhu/sandbox-gateway:${release_version}"
+    SANDBOX_IMAGE="ghcr.io/cocofhu/universal-sandbox:${release_version}"
+  fi
 fi
 
 # Keep the resource pool identity stable across restarts.
@@ -148,7 +155,7 @@ print_release_endpoints() {
 
 check_images() {
   if ((!local_images)) && [[ -z "${GRASP_IMAGE:-}" || -z "${SANDBOX_GATEWAY_IMAGE:-}" || -z "${SANDBOX_IMAGE:-}" ]]; then
-    echo "Set GRASP_IMAGE, SANDBOX_GATEWAY_IMAGE and SANDBOX_IMAGE together, or leave all three unset to build locally." >&2
+    echo "Set GRASP_IMAGE, SANDBOX_GATEWAY_IMAGE and SANDBOX_IMAGE together, or leave all three unset to use the default image set." >&2
     return 1
   fi
 }

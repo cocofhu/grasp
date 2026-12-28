@@ -59,7 +59,7 @@ cd grasp
 ./start.sh -d
 ```
 
-The first start builds Grasp, Gateway and the sandbox together from this checkout. Use `./start.sh dev -d` for the development server with hot reload. Both modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
+`./start.sh` defaults to Grasp, Gateway and sandbox images tagged `6.0.0-rc.1`. The Gateway pulls the sandbox on first use. Use `./start.sh dev -d` for the development server with hot reload. Both modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |
@@ -67,7 +67,7 @@ The first start builds Grasp, Gateway and the sandbox together from this checkou
 | API health | <http://localhost:8080/api/health> |
 | Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
-Use `./start.sh build` to build the images in advance. To run a prebuilt release, set `GRASP_IMAGE`, `SANDBOX_GATEWAY_IMAGE` and `SANDBOX_IMAGE` together in `.env` to matching image references. With these settings, `./start.sh pull` also fetches the sandbox before first use. Keep `.env` and `.localdata/` across restarts.
+Use `./start.sh pull` to fetch all three images in advance. To override the release, set `GRASP_IMAGE`, `SANDBOX_GATEWAY_IMAGE` and `SANDBOX_IMAGE` together in `.env`. To build and run this checkout, leave all three unset and run `GRASP_BUILD_LOCAL=1 ./start.sh -d`. Keep `.env` and `.localdata/` across restarts.
 
 ### Send a first message
 
