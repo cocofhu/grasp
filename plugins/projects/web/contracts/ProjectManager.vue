@@ -8,6 +8,7 @@ import { api } from '@plugins/projects/web/contracts/client'
 import { newClientMessageId } from '@plugins/conversation/web/contracts/clientMessageId'
 import { spacePath, useProjects } from './useProjects'
 import { conversationErrorText } from '@plugins/conversation/web/contracts/conversationErrors'
+import SpaceNameEditor from '../components/projects/SpaceNameEditor.vue'
 import SpaceFields from '../components/projects/SpaceFields.vue'
 import SpaceRetry from '../components/projects/SpaceRetry.vue'
 import WorkspaceDelete from '../components/projects/WorkspaceDelete.vue'
@@ -30,6 +31,9 @@ const space = computed(() => {
 const copies = computed(
   () => project.value?.spaces.filter((s) => s.kind === 'isolated' && s.taskId === space.value?.taskId) ?? [],
 )
+const editingSpace = ref(false)
+// A refreshed name also invalidates a draft based on the old workspace.
+watch([manager, () => space.value?.name], () => { editingSpace.value = false })
 const inspect = computed(() => manager.value?.kind === 'inspect')
 const readyRepos = computed(() => space.value?.repos.filter((repo) => repo.ready) ?? [])
 watch(
@@ -133,6 +137,10 @@ function startChat() {
       <template v-if="inspect && space && project">
         <p v-if="space.removalPending" class="text-warn">{{ t('projects.resumeRemoval') }}</p>
         <template v-else>
+          <SpaceNameEditor v-if="editingSpace" :key="'rename-' + space.id" :space="space" @close="editingSpace = false" />
+          <AppButton v-else variant="ghost" :data-testid="'rename-space-' + space.id" @click="editingSpace = true">
+            {{ t('projects.renameSpace') }}
+          </AppButton>
           <section v-if="space.kind === 'default' && copies.length" class="space-y-1">
             <strong>{{ t('projects.copies') }}</strong>
             <div v-for="copy in copies" :key="copy.id" class="flex items-center justify-between gap-3">

@@ -232,6 +232,19 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply
 	return errors.Join(err, release.Error)
 }
 
+// RenameSpace leaves checkout state and the creation digest untouched.
+func (s *Store) RenameSpace(ctx context.Context, row *TaskSpace, name string) error {
+	change := available(s.dbFor(ctx)).Model(&TaskSpace{}).
+		Where("id = ? AND project_id = ? AND revision = ? AND removal_id = ?", row.ID, row.ProjectID, row.Revision, "").
+		Select("Name", "Revision").Updates(&TaskSpace{Name: name, Revision: row.Revision + 1})
+	if err := requireChanged(change, 1); err != nil {
+		return err
+	}
+	row.Name = name
+	row.Revision++
+	return nil
+}
+
 // SaveIcon updates only the owner's icon, leaving repository settings untouched.
 func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
 	change := projectRevision(s.dbFor(ctx), project).

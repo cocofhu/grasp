@@ -130,6 +130,12 @@ type ProjectInput struct {
 	Repos     []reporef.RepoChoice `json:"repos,omitempty"`
 }
 
+// RenameSpaceInput carries the revision displayed when editing began.
+type RenameSpaceInput struct {
+	Name     string `json:"name"`
+	Revision *int64 `json:"revision"`
+}
+
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in the idempotency digest.
 type SpaceInput struct {

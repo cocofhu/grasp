@@ -31,6 +31,7 @@ export const projectsClient = {
   listProjects: () => req<{ projects: Project[] }>('/projects'),
   createProject: (input: Schemas['ProjectInput']) => post<Project>('/projects', input),
   createSpace: (projectId: string, input: Schemas['TaskSpaceInput']) => post<Space>(spaces(projectId), input),
+  renameSpace: (row: Space, input: Schemas['TaskSpaceRenameInput']) => patch<Space>(space(row), input),
   retrySpace: (row: Space, repos: Schemas['TaskSpaceRetryInput']['repos'], exclude?: string[]) =>
     post<Space>(space(row) + '/retry', { repos, exclude }),
   configureSetup: (projectId: string, input: Schemas['ProjectSetupInput']) =>

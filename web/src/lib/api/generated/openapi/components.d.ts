@@ -1840,6 +1840,15 @@ export interface components {
             /** Format: uuid */
             requestId: string;
         };
+        TaskSpaceRenameInput: {
+            /** @description Single-line display name. Whitespace is trimmed and the result must be nonempty. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Workspace revision seen at the start of editing.
+             */
+            revision: number;
+        };
         TaskSpaceRetryInput: {
             /** @description Remove failed repository IDs from the workspace. Only the default workspace can be left with no repositories. */
             exclude?: string[];

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SpaceNameEditor from './SpaceNameEditor.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -50,9 +51,6 @@ async function compose() {
   emit('navigate')
 }
 function chatTitle(row: Conversation) {
-  if (row.title && row.title === space.name && row.agentName) {
-    return t('projects.chatWithAgent', { name: row.agentName })
-  }
   return row.title || t('pages.conversation.untitled')
 }
 function chatLabel(row: Conversation) {
@@ -61,6 +59,7 @@ function chatLabel(row: Conversation) {
     .filter(Boolean)
     .join(' · ')
 }
+const editingSpace = ref(false)
 const renaming = ref('')
 const title = ref('')
 const renameError = ref('')
@@ -90,9 +89,12 @@ function manage(kind: 'inspect' | 'delete') {
 <template>
   <section class="workspace-run" :class="{ current }">
     <div v-hover-ink class="space-heading nested" :class="{ focused: route.query?.space === space.id }">
+      <SpaceNameEditor v-if="editingSpace" :space="space" inline @close="editingSpace = false" />
       <button
+        v-else
         type="button"
         class="space-name"
+        @keydown.f2.prevent="!space.removalPending && (editingSpace = true)"
         :aria-label="name"
         :aria-current="route.query?.space === space.id ? 'page' : undefined"
         :title="spacePath(project, space)"
@@ -107,6 +109,7 @@ function manage(kind: 'inspect' | 'delete') {
         }}</span>
       </button>
       <OptionsMenu
+        v-if="!editingSpace"
         :test-id="'project-actions-' + space.id"
         :label="t('projects.more') + ' · ' + name"
         v-slot="{ close }"
@@ -119,6 +122,15 @@ function manage(kind: 'inspect' | 'delete') {
         >
           <Icon name="new-request" :size="15" />
           {{ t('projects.collaborate') }}
+        </button>
+        <button
+          v-if="!space.removalPending"
+          type="button"
+          data-picker-opt
+          :data-testid="'rename-task-' + space.id"
+          @click="close(false); editingSpace = true"
+        >
+          <Icon name="edit" :size="15" />{{ t('projects.renameTask') }}
         </button>
         <button
           type="button"

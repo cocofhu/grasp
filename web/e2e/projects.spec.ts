@@ -408,7 +408,7 @@ test('project expansion preserves the draft and another workspace opens normally
     const workspace = page.getByTestId('space-toggle-independent')
     const chat = page.getByTestId('project-chat-source')
     await expect(workspace).toHaveText('Inspect totals')
-    await expect(chat.locator('.chat-title')).toHaveText('与 Assistant 对话')
+    await expect(chat.locator('.chat-title')).toHaveText('Inspect totals')
     await expect(chat).toHaveAttribute('title', /Inspect totals/)
     const label = await workspace.locator('.space-title').boundingBox()
     const title = await chat.locator('.chat-title').boundingBox()
