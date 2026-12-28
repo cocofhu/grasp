@@ -209,11 +209,11 @@ func (s *session) applyNotification(n notification) {
 		s.mu.Lock()
 		t.streamed[p.ItemID] = true
 		s.mu.Unlock()
-		kind := "agent_message_chunk"
-		if n.Method != "item/agentMessage/delta" {
-			kind = "agent_thought_chunk"
+		if n.Method == "item/agentMessage/delta" {
+			s.emitUpdate(provider.MessageChunk(p.ItemID, p.Delta))
+		} else {
+			s.emitUpdate(provider.ChunkUpdate("agent_thought_chunk", p.Delta))
 		}
-		s.emitUpdate(map[string]any{"sessionUpdate": kind, "content": map[string]any{"type": "text", "text": p.Delta}})
 	case "item/started", "item/completed":
 		var p struct {
 			turnRef
@@ -319,7 +319,7 @@ func (s *session) itemCompleted(item threadItem, streamed bool) {
 	switch item.Type {
 	case "agentMessage":
 		if !streamed && item.Text != "" {
-			s.emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": item.Text}})
+			s.emitUpdate(provider.MessageChunk(item.ID, item.Text))
 		}
 	case "reasoning":
 		text := strings.Join(append(append([]string(nil), item.Summary...), item.Content...), "\n\n")

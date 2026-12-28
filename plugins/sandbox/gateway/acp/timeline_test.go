@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -14,6 +15,10 @@ const maxStepText = 8000
 
 func msgChunk(r *ChatResult, s string) {
 	dispatchSessionUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"text": s}}, r)
+}
+
+func identifiedChunk(r *ChatResult, id, text string) {
+	dispatchSessionUpdate("agent_message_chunk", map[string]any{"messageId": id, "content": map[string]any{"text": text}}, r)
 }
 
 func thoughtChunk(r *ChatResult, s string) {
@@ -74,9 +79,9 @@ func TestNarrationParagraphs(t *testing.T) {
 	dispatchSessionUpdate("usage_update", map[string]any{"used": 10}, r)
 	msgChunk(r, "Now.")
 	dispatchSessionUpdate("tool_call", map[string]any{"toolCallId": "t1", "title": "Shell"}, r)
-	msgChunk(r, "Done")
+	identifiedChunk(r, "final", "Done")
 	r.addSteer(json.RawMessage(`{"text":"also"}`))
-	msgChunk(r, "Also done")
+	identifiedChunk(r, "final", "Also done")
 	if want := "I'll run it.\nNow.\n\nDone\n\nAlso done"; r.Narration != want {
 		t.Fatalf("narration = %q, want %q", r.Narration, want)
 	}
@@ -163,8 +168,8 @@ func checkTimelineToolBudget(t *testing.T) {
 	// Tool details still drop once prose plus details exhaust the budget.
 	budget := &ChatResult{}
 	chunk := strings.Repeat("b", maxStepText)
-	for range 10 {
-		msgChunk(budget, chunk)
+	for i := range 10 {
+		identifiedChunk(budget, strconv.Itoa(i), chunk)
 		dispatchSessionUpdate("tool_call", map[string]any{"title": "Read", "rawInput": map[string]any{"path": strings.Repeat("p", 3000)}}, budget)
 	}
 	prose := 0

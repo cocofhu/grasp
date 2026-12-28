@@ -37,22 +37,27 @@ const (
 // addText appends a thought/message chunk, extending the last step when it is
 // of the same kind.
 func (r *ChatResult) addText(kind messageapi.AcpPartKind, text string) {
-	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind && !(kind == messageapi.AcpPartMessage && r.paragraph) {
+	if n := len(r.Timeline); n > 0 && r.Timeline[n-1].Kind == kind {
 		r.Timeline[n-1].Text += text
 		return
 	}
 	r.Timeline = append(r.Timeline, ChatStep{Kind: kind, Text: text})
 }
 
-// addMessage appends reply text. Text that resumes after a tool call, a
-// thought or a steer is a new paragraph, not a run-on of the last one.
-func (r *ChatResult) addMessage(text string) {
-	if r.paragraph && r.Narration != "" {
-		r.Narration = strings.TrimRight(r.Narration, "\n") + "\n\n"
+// Tool progress is independent of message boundaries. Older providers without
+// IDs stream one message until a thought, steer or segment ends it. Keep the
+// same rule in acpReply.ts so history and live output match the saved text.
+func (r *ChatResult) addMessage(text, id string) {
+	if r.messageStep == 0 || r.messageID != id {
+		if r.Narration != "" {
+			r.Narration = strings.TrimRight(r.Narration, "\n") + "\n\n"
+		}
+		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartMessage})
+		r.messageStep = len(r.Timeline)
+		r.messageID = id
 	}
 	r.Narration += text
-	r.addText(messageapi.AcpPartMessage, text)
-	r.paragraph = false
+	r.Timeline[r.messageStep-1].Text += text
 }
 
 // addSteer records input the running turn took mid-flight, from its
@@ -74,7 +79,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
 		r.SteerItems = append(r.SteerItems, messageapi.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
-		r.paragraph = true
+		r.messageStep = 0
 	}
 }
 

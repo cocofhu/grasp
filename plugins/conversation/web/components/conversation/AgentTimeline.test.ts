@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import type { AgentPart } from '@/plugins/api/shared/types'
+import { applyAcp, partsOf } from '../../lib/conversation/acpReply'
+import { emptyAgentTurn, turnsFromMessages } from '../../lib/conversation/acpTurn'
 import AgentTimeline from './AgentTimeline.vue'
 
 const parts: AgentPart[] = [
@@ -513,4 +515,29 @@ describe('AgentTimeline', () => {
     expect(w.find('[data-testid="agent-timeline-elapsed"]').exists()).toBe(true)
     expect(states()).toEqual([])
   })
+})
+
+it.each(['tool_call', 'tool_call_update'])('keeps a legacy link intact through %s, replay, fold and copy', async (kind) => {
+  const chunk = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  const events = [
+    { sessionUpdate: 'tool_call', toolCallId: 'one', title: 'Read', status: 'in_progress' },
+    chunk('查看 [任务](https://example.org/c'),
+    { sessionUpdate: kind, toolCallId: kind === 'tool_call' ? 'two' : 'one', status: 'completed' },
+    chunk('heck) 继续工作。'),
+  ].map(update => ({ op: 'event', data: { type: 'session_update', update } }))
+  const content = '查看 [任务](https://example.org/check) 继续工作。'
+  const live = emptyAgentTurn('live:one', true)
+  for (const event of events) applyAcp(event, live, () => '', 'Tool')
+  const w = mountTimeline({ streaming: true, parts: partsOf(live) })
+  const href = () => w.get('[data-testid="agent-timeline-message"] a').attributes('href')
+  await vi.waitFor(() => expect(href()).toBe('https://example.org/check'))
+  const [saved] = turnsFromMessages([{ role: 'assistant', sessionId: 's', id: 'one', status: 'ok', content, events, createdAt: endedAt }], () => '', 'Tool')
+  await w.setProps({ streaming: false, completed: true, startedAt, endedAt, parts: partsOf(saved!) })
+  expect(href()).toBe('https://example.org/check')
+  expect(w.findComponent({ name: 'ChatCopyButton' }).props('text')).toBe(content)
+  await w.get('[data-testid="agent-timeline-elapsed"]').trigger('click')
+  expect(w.findAll('[data-testid="agent-timeline-message"]')).toHaveLength(1)
+  expect(w.findAll('[data-testid="agent-tool-row"]')).toHaveLength(kind === 'tool_call' ? 2 : 1)
+  expect(href()).toBe('https://example.org/check')
+  w.unmount()
 })
