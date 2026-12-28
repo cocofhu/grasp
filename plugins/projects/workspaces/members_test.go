@@ -5,10 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
-	"github.com/google/uuid"
 )
 
 func TestMembersAcrossNodes(t *testing.T) {
