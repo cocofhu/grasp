@@ -39,5 +39,6 @@
   "status.turn_stopped": "f006455e3baf2b0b",
   "status.worker_lost": "7fb689c8e013e6dc",
   "tool_spec.agent_handoff": "c77c99222623d48f",
+  "tool_spec.agent_handoff_task_only": "7b5cc7c5927e14c7",
   "tool_spec.list_handoff_targets": "20710de670339e6b"
 }

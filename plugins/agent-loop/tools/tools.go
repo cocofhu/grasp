@@ -55,7 +55,9 @@ func handoffSpec(l i18n.Tag) map[string]any {
 		"workspaceMode":   map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}},
 		"prompt":          map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
 	}
+	description := agentloopmsg.ToolSpecAgentHandoffTaskOnly
 	if grants.IsGrantable(grants.ToolShareArtifact) {
+		description = agentloopmsg.ToolSpecAgentHandoff
 		props["artifacts"] = map[string]any{
 			"type": "array", "minItems": 1, "maxItems": grants.HandoffArtifactLimit, "uniqueItems": true,
 			"items": workspaceapi.WorkspaceObject(map[string]any{
@@ -70,5 +72,5 @@ func handoffSpec(l i18n.Tag) map[string]any {
 		{"required": []string{"targetSessionId"}},
 	}
 	schema["not"] = map[string]any{"required": []string{"targetSessionId", "workspaceMode"}}
-	return map[string]any{"description": i18n.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": schema}
+	return map[string]any{"description": i18n.Text(l, description, nil), "inputSchema": schema}
 }
