@@ -105,6 +105,7 @@ test('tool permissions stay visible on narrow screens and save only the selected
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await panel.getByText('创建工作区', { exact: true }).click()
   const handoff = panel.getByTestId('caps-tool-agent_handoff')
+  await expect(panel.getByText(/将任务放入本人在本项目中的其他会话队列/)).toBeVisible()
   await handoff.press('Space')
   const targets = panel.getByTestId('caps-tool-list_handoff_targets')
   await expect(targets).toHaveAccessibleName('查找交接会话')

@@ -1,4 +1,4 @@
 {
   "list_handoff_targets": "查找当前用户在同一项目中可接收交接的其他会话。只返回会话 ID、标题和可用状态。query 按标题或会话 ID 搜索，翻页时将 nextAfter 传给 after。此工具不会发送任务或读取消息。",
-  "agent_handoff": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。"
+  "agent_handoff": "交接最多 2048 个字符的任务说明。填写 targetSessionId 投递到本人在同项目中的其他可用会话，或填写 agentName 新建会话，两者互斥。只有新建时能选 workspaceMode，默认 inherit 沿用当前工作区，isolated 需要 workspace_create 授权并复制当前文件。可选的 artifacts 需要 share_artifact 授权，只能指定本 Chat 创建的 artifactId 和固定 revision。重试时复用 requestId 和全部参数。返回 handoffId、targetSessionId 和受理状态，不转发历史或等待结果。"
 }

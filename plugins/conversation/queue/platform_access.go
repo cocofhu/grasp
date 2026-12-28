@@ -166,6 +166,37 @@ type platformCall struct {
 	digest [sha256.Size]byte
 }
 
+// HandoffOrigin captures only the identity of the verified operation. A
+// forwarded admission must never store or send the Runner bearer to a peer.
+func HandoffOrigin(ctx context.Context) (PlatformTarget, bool) {
+	pin, ok := ctx.Value(platformCallKey{}).(platformCall)
+	return pin.target, ok
+}
+
+// CheckHandoff locks the source execution from inside the recipient FIFO
+// transaction. A grant can only be issued once for an operation. Cancellation
+// clears its digest, even when the execution record is retained for recovery.
+func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget, subject PlatformSubject, files bool) error {
+	if a == nil || !database.InTransaction(ctx) || !validTarget(origin) {
+		return ErrPlatformAccess
+	}
+	_, installation := a.connection(ctx)
+	if installation != origin.TenantID {
+		return ErrPlatformAccess
+	}
+	return a.lock(ctx, PlatformTurn{SessionID: origin.SessionID, TurnID: origin.TurnID}, func(_ *gorm.DB, row *turnqueueschema.ChatExecution, now int64) error {
+		grant := row.PlatformBinding
+		if grant == nil || grant.Target != origin || grant.Subject != subject || len(row.PlatformDigest) != sha256.Size || row.PlatformExpiresAt <= now {
+			return ErrPlatformAccess
+		}
+		caps := &grantsapi.AgentCapabilities{Tools: grant.Tools}
+		if !caps.HasTool(grantsapi.ToolAgentHandoff) || files && !caps.HasTool(grantsapi.ToolShareArtifact) {
+			return ErrPlatformAccess
+		}
+		return nil
+	})
+}
+
 // CheckPlatformCall fences a slow tool before it writes a reply or publishes
 // a handoff. Non-MCP operations use their own admission checks. Only the
 // original digest is needed here, including inside a caller's transaction.

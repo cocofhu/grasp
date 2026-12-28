@@ -25,15 +25,28 @@ Each tool has a separate grant, off by default. They use the calling chat’s pr
 | --- | --- |
 | `workspace_create(name, branch?, repos?, requestId?)` | Prepare a new task and its default workspace in the current project. Return `taskId`, `spaceId` and `ready` without starting a chat. |
 | `list_handoff_targets(query?, after?, limit?)` | Find your other eligible chats in this project. Returns only `sessionId`, `title` and `available` without sending a task. |
-| `agent_handoff(agentName, prompt, workspaceMode?, requestId?)` | Start a separate conversation for the named agent with the explicit task text, up to 2,048 characters. |
+| `agent_handoff` | Supply a `prompt` of up to 2,048 characters and exactly one destination. Use `targetSessionId` for an existing chat or `agentName` for a new one. |
 
 Discovery is limited to ordinary turns in the same installation. Embedded previews cannot use it. Each chat appears once in `targets`. Use `sessionId` to distinguish identical titles. The current chat, inactive chats, removed workspaces and unusable agents or model configurations are excluded. `query` matches a literal substring of the title or ID, ignoring case. Results are ordered by session ID. The default page size is 20 and `limit` accepts 1 to 50. Repeat the query with `nextAfter` as `after` until `nextAfter` is absent.
 
-The default `inherit` mode shares the initiating chat’s current directory. `isolated` copies its working files into a new workspace under the same task and requires both `agent_handoff` and `workspace_create`. A handoff cannot select an existing destination by ID.
+To request a review in a chat you found, replace the example IDs with the actual chat and artifact IDs.
+
+```json
+{
+  "targetSessionId": "conversation-example",
+  "prompt": "Review revision 2 of the report.",
+  "requestId": "review-report-2",
+  "artifacts": [{ "artifactId": "report", "revision": 2 }]
+}
+```
+
+- The server rechecks ownership, project and availability at submission. An existing chat keeps its own workspace, model and credentials. Tasks run in queue order. Resolve any pending action review before submitting.
+- Optional `artifacts` require `share_artifact`. List 1 to 16 distinct versions created by the sending chat. Only the selected recipient receives those exact versions. Failed admission preserves prior shares.
+- Only new chats accept `workspaceMode`. The default `inherit` uses the initiating chat’s current directory. The `isolated` mode copies its files to a new workspace under the same task and also requires `workspace_create`.
 
 Omitting `repos` selects the current workspace’s ready repositories. Pass `[]` for an empty directory or list entries with `repositoryId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Once the tool reserves a new workspace, changing the prompt or destination requires a new request ID, even while checkout is incomplete. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
 
-A successful handoff returns `taskId`, `workspaceKind`, `spaceId`, `ready: true` and `targetSessionId` after the message is queued. The recipient has separate history, attachments and grants. The initiating chat continues without waiting or receiving an automatic result. Open the notification to check progress.
+The receipt includes `handoffId` and `status`. While the workspace is unavailable the status is `preparing`. After admission it is `queued`, with `taskId`, `workspaceKind`, `spaceId`, `ready: true` and `targetSessionId`. If the reply is lost, retry with the original arguments and request ID. Retries neither enqueue another task nor restore revoked shares. History and attachments stay in the source chat. Open the receiving chat to check progress. The sender continues without waiting for a reply.
 
 ## Artifacts and file delivery {#artifacts}
 

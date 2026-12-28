@@ -35,11 +35,7 @@ func (s *Service) ListHandoffTargets(ctx context.Context, call toolapi.Invocatio
 		if row.ChatID == source.ChatID || slices.Contains(resident.PendingChatReleases, row.ChatID) || !ready(row.SpaceID) {
 			return false
 		}
-		_, err := s.initialRoute(row.AgentName, conversationopsapi.CreateInput{
-			InitialConfigurationID: row.CurrentConfigurationID, InitialModelID: row.CurrentModelID,
-			ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
-		})
-		return err == nil
+		return s.validHandoffRoute(row)
 	}
 	result, err := handoff.ListTargets(ctx, source, call.Arguments, s.HandoffCandidates, available)
 	if err != nil {
@@ -51,6 +47,19 @@ func (s *Service) ListHandoffTargets(ctx context.Context, call toolapi.Invocatio
 		return denied, true
 	}
 	return result, false
+}
+
+func (s *Service) validHandoffRoute(row *conversationapi.Session) bool {
+	_, err := s.initialRoute(row.AgentName, handoffRoute(row))
+	return err == nil
+}
+
+func handoffRoute(row *conversationapi.Session) conversationopsapi.CreateInput {
+	return conversationopsapi.CreateInput{
+		AgentName: row.AgentName, SpaceID: row.SpaceID,
+		InitialConfigurationID: row.CurrentConfigurationID, InitialModelID: row.CurrentModelID,
+		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
+	}
 }
 
 // Several chats often share one checkout. Resolve it once per query with

@@ -31,7 +31,7 @@ type Turn struct {
 	// Preserve the caller's scope through restarts and forwarded admissions.
 	Embedded bool `json:",omitempty"`
 	// An embedded steer must wait for its own turn if the active worker
-	// was granted project discovery, even after controller takeover.
+	// was granted project discovery or handoff, even after controller takeover.
 	HandoffDiscovery bool `json:",omitempty"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
@@ -127,13 +127,14 @@ func validateTurnOrder(items []*Turn) error {
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	CheckAdmission func(context.Context, AdmissionBinding, *Turn) error
-	BeforeCancel   func(*Turn) error
-	Execute        func(context.Context, *Turn) (bool, error)
-	Publish        func(string, map[string]any)
-	BeforeTurn     func(*Turn, <-chan struct{})
-	SteerTarget    func() (sandboxID uint, running bool)
-	Steer          func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
+	CheckForwardedHandoff func(*HandoffAdmission) error
+	CheckAdmission        func(context.Context, AdmissionBinding, *Turn) error
+	BeforeCancel          func(*Turn) error
+	Execute               func(context.Context, *Turn) (bool, error)
+	Publish               func(string, map[string]any)
+	BeforeTurn            func(*Turn, <-chan struct{})
+	SteerTarget           func() (sandboxID uint, running bool)
+	Steer                 func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
 }
 
 func turnView(q *Turn) turnqueue.ItemView {

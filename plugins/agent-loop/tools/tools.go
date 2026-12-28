@@ -48,10 +48,27 @@ func targetsSpec(l i18n.Tag) map[string]any {
 }
 
 func handoffSpec(l i18n.Tag) map[string]any {
-	str := map[string]any{"type": "string"}
-
-	return map[string]any{"description": i18n.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": workspaceapi.WorkspaceObject(map[string]any{
-		"requestId": str, "agentName": str, "workspaceMode": map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}, "default": workspaceapi.WorkspaceInherit},
-		"prompt": map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
-	}, "agentName", "prompt")}
+	props := map[string]any{
+		"requestId":       map[string]any{"type": "string", "maxLength": 128},
+		"agentName":       map[string]any{"type": "string", "minLength": 1},
+		"targetSessionId": map[string]any{"type": "string", "minLength": 1, "maxLength": 64},
+		"workspaceMode":   map[string]any{"type": "string", "enum": []workspaceapi.WorkspaceMode{workspaceapi.WorkspaceInherit, workspaceapi.WorkspaceIsolate}},
+		"prompt":          map[string]any{"type": "string", "minLength": 1, "maxLength": grants.HandoffPromptLimit},
+	}
+	if grants.IsGrantable(grants.ToolShareArtifact) {
+		props["artifacts"] = map[string]any{
+			"type": "array", "minItems": 1, "maxItems": grants.HandoffArtifactLimit, "uniqueItems": true,
+			"items": workspaceapi.WorkspaceObject(map[string]any{
+				"artifactId": map[string]any{"type": "string", "minLength": 1, "maxLength": 191},
+				"revision":   map[string]any{"type": "integer", "minimum": 1},
+			}, "artifactId", "revision"),
+		}
+	}
+	schema := workspaceapi.WorkspaceObject(props, "prompt")
+	schema["oneOf"] = []map[string]any{
+		{"required": []string{"agentName"}},
+		{"required": []string{"targetSessionId"}},
+	}
+	schema["not"] = map[string]any{"required": []string{"targetSessionId", "workspaceMode"}}
+	return map[string]any{"description": i18n.Text(l, agentloopmsg.ToolSpecAgentHandoff, nil), "inputSchema": schema}
 }

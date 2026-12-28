@@ -23,8 +23,13 @@ type WorkspaceLookup func(context.Context, string) (Workspace, bool)
 
 type ArtifactSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
+// HandoffSharing joins the authenticated admission transaction. The caller
+// holds both session locks and the originating tool grant.
+type HandoffSharing func(ctx context.Context, source, chat, target string, refs []FileRef) error
+
 type Capabilities struct {
-	Service  Service
-	Reads    ConversationReads
-	Delivery Delivery
+	ShareHandoff HandoffSharing
+	Service      Service
+	Reads        ConversationReads
+	Delivery     Delivery
 }
