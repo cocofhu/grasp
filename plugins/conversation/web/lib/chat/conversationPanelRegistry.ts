@@ -38,8 +38,7 @@ export interface ConversationPanel {
   }
 }
 
-// Both modes keep the same stage mounted. The stage reads the active drawer mode
-// to choose its home, while the shell controls visibility and focus.
+// The resource-only fallback and the combined stage use the same drawer.
 const artifacts = getFeatures().artifacts
 export const artifactPanel = getFeatures().panels.find(panel => panel.component === artifacts?.panel)
 type Panels = { resources: ConversationPanel; artifacts?: ConversationPanel } & Partial<Record<ExtensionMode, ConversationPanel>>
@@ -63,11 +62,11 @@ if (artifacts && artifactPanel) {
   conversationPanels.artifacts = {
     id: 'artifacts',
     order: artifactPanel.order,
-    icon: 'doc',
+    icon: 'stage-resources',
     titleKey: 'pages.conversationWorkspace.artifacts',
     openKey: 'pages.conversationWorkspace.openArtifacts',
     closeKey: 'pages.conversationWorkspace.closeArtifacts',
-    tipKey: 'pages.conversationWorkspace.artifacts',
+    tipKey: 'pages.conversationWorkspace.sidebar',
     testId: 'conversation-panel-toggle',
     splitOnly: false,
     component: ConversationPanelContent,

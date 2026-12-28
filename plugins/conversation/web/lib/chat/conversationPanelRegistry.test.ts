@@ -29,15 +29,10 @@ describe('conversation panel registrations', () => {
     })
     try {
       const stage = wrapper.get('[data-testid="registry-stage"]').element
-      await wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
-      const artifacts = wrapper.find('[data-testid="conversation-panel-toggle"]')
-      expect(artifacts.exists()).toBe(!!artifactPanel)
-      if (artifactPanel) {
-        await artifacts.trigger('click')
-        await artifacts.trigger('click')
-      } else {
-        await wrapper.get('[data-testid="conversation-resource-toggle"]').trigger('click')
-      }
+      const toggle = wrapper.get(artifactPanel ? '[data-testid="conversation-panel-toggle"]' : '[data-testid="conversation-resource-toggle"]')
+      expect(wrapper.findAll('.conversation-mode-toggle')).toHaveLength(1)
+      await toggle.trigger('click')
+      await toggle.trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="registry-stage"]').element).toBe(stage)
       expect(stageUnmounted).not.toHaveBeenCalled()

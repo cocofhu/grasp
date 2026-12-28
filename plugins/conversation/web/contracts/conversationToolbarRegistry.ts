@@ -64,6 +64,7 @@ export function resolveConversationToolbar(context: ConversationToolbarContext) 
   const panels: ConversationPanel[] = []
   for (const entry of entries) {
     if (entry.kind === 'panel') {
+      if (conversationPanels.artifacts && entry.panel.id === 'resources') continue
       if (context.panelEnabled && (!entry.panel.splitOnly || context.splitModes)) panels.push(entry.panel)
     } else if (entry.surfaces.includes(context.surface)) {
       const props = entry.bindings(context)

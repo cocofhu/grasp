@@ -8,6 +8,7 @@ const props = defineProps<{
   sessionId: string
   workDir?: string
   artifacts: Artifact[]
+  resourcesReady?: boolean
   previewArtifact?: ArtifactPin | null
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
@@ -17,7 +18,7 @@ const props = defineProps<{
   sandboxLogId?: number
 }>()
 const emit = defineEmits<{ resume: [] }>()
-// A registered panel keeps its tabs mounted as the two drawer modes switch.
+// The resource-only build provides its own stage when artifacts are disabled.
 const stage = artifactPanel?.component ?? defineAsyncComponent(() => import('./ResourceStage.vue'))
 </script>
 

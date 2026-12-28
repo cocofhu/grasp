@@ -2,35 +2,60 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
+import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
+import type { SidebarStage, StageTab } from '../../contracts/sidebar'
 import { draftTab, type SideChats } from '../../lib/conversation/useSideChats'
 
-const props = defineProps<{ chats: SideChats; expanded: boolean; compact: boolean }>()
-const emit = defineEmits<{ expand: [] }>()
-const { tabs, byId, active, pending, unread, open, close, home, creatable } = props.chats
+const props = defineProps<{ chats: SideChats; expanded: boolean; compact: boolean; unified?: boolean; stage?: SidebarStage }>()
+const emit = defineEmits<{ expand: []; back: [] }>()
+const { tabs, byId, titles, active, pending, unread, open, close, home, creatable } = props.chats
 const { t } = useI18n()
 const bar = ref<HTMLElement>()
-const items = computed(() => tabs.value.map(id => {
+const chatTabs = computed(() => tabs.value.map(id => {
   const row = byId.value.get(id)
-  const label = row ? row.title || t('pages.conversation.untitled') : t('pages.conversation.sideChat.draftTitle')
+  const label = row ? titles.value.get(id) || t('pages.conversation.untitled') : t('pages.conversation.sideChat.draftTitle')
   return { id, row, label }
 }))
-watch(active, async () => {
+const stageTabs = computed(() => props.stage?.tabs ?? [])
+const current = computed(() => active.value ? 'chat:' + active.value : stageTabs.value.find(tab => tab.selected)?.id)
+function selectStage(select: () => void) {
+  if (active.value) home()
+  select()
+}
+function closeStage(tab: StageTab) {
+  const last = tab.selected && !active.value && stageTabs.value.length === 1
+  tab.close()
+  const neighbor = tabs.value.at(-1)
+  if (last && neighbor) open(neighbor)
+}
+function navigate(event: KeyboardEvent) {
+  if (!(event.target instanceof HTMLElement) || event.target.getAttribute('role') !== 'tab') return
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (!step) return
+  const list = Array.from(bar.value?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])
+  const next = list[(list.indexOf(event.target) + step + list.length) % list.length]
+  event.preventDefault()
+  next?.focus()
+  next?.click()
+}
+watch(current, async () => {
   await nextTick()
-  bar.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  bar.value?.querySelector('[aria-selected="true"]')?.parentElement?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }, { immediate: true })
 </script>
 
 <template>
-  <nav ref="bar" data-testid="side-chat-tabs" :aria-label="t('pages.conversation.sideChat.title')" class="flex min-w-0 shrink-0 items-center gap-1 border-b border-line p-1.5 text-xs text-txt2">
-    <button type="button" class="tab-action" data-testid="side-chat-back" :aria-label="t('pages.conversation.sideChat.backMain')" :title="t('pages.conversation.sideChat.backMain')" @click="home">
+  <nav ref="bar" data-testid="side-chat-tabs" :aria-label="t('pages.conversationWorkspace.tabs')" class="flex min-w-0 shrink-0 items-center gap-1 border-b border-line px-2 py-1.5 text-xs text-txt2">
+    <button v-if="compact || !unified" type="button" class="tab-action" :data-testid="active ? 'side-chat-back' : 'conversation-panel-close'"
+      :aria-label="t('pages.conversation.sideChat.backMain')" @click="unified ? emit('back') : home()">
       <Icon name="arrow-left" :size="16" />
     </button>
-    <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-      <div v-for="{ id, row, label } in items" :key="id" class="flex max-w-[180px] shrink-0 items-center rounded-lg pr-0.5" :class="active === id ? 'bg-elevated text-txt' : 'hover:bg-elevated/60'">
-        <button type="button" :aria-pressed="active === id" :data-testid="'side-chat-tab-' + id" :title="label"
-          class="flex min-w-0 items-center gap-2 rounded-lg py-2 pl-2.5 pr-1" @click="open(id)">
+    <div class="flex min-w-0 items-center gap-1 overflow-x-auto" role="tablist" data-testid="react-artifact-tabs" @keydown="navigate">
+      <div v-for="{ id, row, label } in chatTabs" :key="'chat:' + id" class="tab" :class="{ selected: active === id }">
+        <button type="button" role="tab" :aria-selected="active === id" :data-testid="'side-chat-tab-' + id" :title="label"
+          class="tab-body" @click="open(id)">
           <span class="relative inline-flex shrink-0">
             <SessionAvatarIcon v-if="row?.avatar" :avatar="row.avatar" :size="17" />
             <Icon v-else name="chat" :size="14" />
@@ -45,18 +70,63 @@ watch(active, async () => {
           <Icon name="close" :size="12" />
         </button>
       </div>
+      <div v-for="tab in stageTabs" :key="'stage:' + tab.id" class="tab" :class="{ selected: !active && tab.selected }"
+        :data-artifact-id="tab.artifactId" :data-revision="tab.revision">
+        <button type="button" role="tab" class="tab-body" :aria-selected="!active && tab.selected" :title="tab.label"
+          :data-testid="'react-artifact-tab-' + tab.name" @click="selectStage(tab.select)">
+          <Icon :name="tab.icon" :size="14" class="shrink-0" />
+          <span class="truncate">{{ tab.label }}</span>
+          <span v-if="tab.unread" class="size-1.5 shrink-0 rounded-full bg-accent">
+            <span class="sr-only">{{ tab.unread.label }}</span>
+          </span>
+        </button>
+        <button v-if="!tab.placeholder || chatTabs.length || stageTabs.length > 1"
+          type="button" class="tab-action !size-6" :aria-label="t('pages.conversation.sideChat.closeTab', { title: tab.label })"
+          :data-testid="'react-artifact-tab-close-' + tab.name" @click="closeStage(tab)">
+          <Icon name="close" :size="12" />
+        </button>
+      </div>
     </div>
-    <button v-if="creatable" type="button" class="tab-action" data-testid="side-chat-add" :aria-label="t('pages.conversation.sideChat.draftTitle')" :title="t('pages.conversation.sideChat.draftTitle')" @click="open()">
+    <button v-if="stage" type="button" class="tab-action" data-testid="react-artifact-tab-new"
+      :aria-label="t('pages.conversationWorkspace.newTab')" :title="t('pages.conversationWorkspace.newTab')" @click="selectStage(stage.newTab)">
       <Icon name="plus" :size="16" />
     </button>
-    <button v-if="!compact" type="button" class="tab-action" data-testid="side-chat-expand" :aria-label="t(expanded ? 'pages.conversation.sideChat.restore' : 'pages.conversation.sideChat.expand')" @click="emit('expand')">
+    <button v-else-if="!unified && creatable" type="button" class="tab-action" data-testid="side-chat-add" :aria-label="t('pages.conversation.sideChat.draftTitle')" @click="open()">
+      <Icon name="plus" :size="16" />
+    </button>
+    <div class="flex-1" />
+    <ConversationPickerShell v-if="stage && (chatTabs.length || stageTabs.length)" test-id="sidebar-tabs" class="all-tabs"
+      :label="t('pages.conversationWorkspace.tabs')" :panel-width="260" panel-align="end" content-role="group" compact flat>
+      <template #trigger><Icon name="chevron-down" :size="16" /></template>
+      <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
+      <template #default="{ close: dismiss }">
+        <button v-for="chat in chatTabs" :key="'chat:' + chat.id" type="button" data-picker-opt @click="dismiss(); open(chat.id)">
+          <SessionAvatarIcon v-if="chat.row?.avatar" :avatar="chat.row.avatar" :size="17" />
+          <Icon v-else name="chat" :size="15" />
+          <span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
+          <Icon v-if="chat.id === active" name="check" :size="15" />
+          <span v-else-if="unread.has(chat.id)" class="size-2 rounded-full bg-accent" />
+        </button>
+        <button v-for="tab in stageTabs" :key="'stage:' + tab.id" type="button" data-picker-opt @click="dismiss(); selectStage(tab.select)">
+          <Icon :name="tab.icon" :size="15" /><span class="min-w-0 flex-1 truncate">{{ tab.label }}</span>
+          <Icon v-if="tab.selected && !active" name="check" :size="15" />
+        </button>
+      </template>
+    </ConversationPickerShell>
+    <button v-if="!compact" type="button" class="tab-action" data-testid="side-chat-expand" :aria-label="t(expanded ? 'pages.conversation.sideChat.restore' : 'pages.conversationWorkspace.expand')" @click="emit('expand')">
       <Icon :name="expanded ? 'drawer-collapse' : 'expand'" :size="16" />
     </button>
   </nav>
 </template>
 
 <style scoped>
+.tab { display: flex; align-items: center; flex: none; max-width: 190px; border-radius: 9px; padding-right: 3px; color: rgb(var(--c-txt3)); }
+.tab:hover { color: rgb(var(--c-txt2)); background: rgb(var(--c-txt) / .035); }
+.tab.selected { background: rgb(var(--c-txt) / .07); color: rgb(var(--c-txt)); }
+.tab-body { display: flex; align-items: center; gap: 7px; min-width: 0; height: 32px; padding: 0 4px 0 10px; }
 .tab-status { display: flex; position: absolute; bottom: -2px; right: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(var(--c-bg)); transform: scale(.85); }
-.tab-action { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 7px; }
+.tab-action, .all-tabs :deep(.conversation-picker__trigger) { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 7px; }
+.all-tabs :deep(.conversation-picker__chev) { display: none; }
 .tab-action:hover:not(:disabled) { background: rgb(var(--c-txt) / .07); color: rgb(var(--c-txt)); }
+[role="tablist"] { scrollbar-width: none; }
 </style>
