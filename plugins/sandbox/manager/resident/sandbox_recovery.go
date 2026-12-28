@@ -102,10 +102,12 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, idleOnly bool) error {
-	if err := s.recheckReleasePolicy(row, idleSince, idleOnly); err != nil {
+	if err := s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind); err != nil {
 		return err
 	}
-	return s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind)
+	// The Runner probe can wait for several Workers. Read the shared
+	// queue and policy again after that I/O, just before authorizing Stop.
+	return s.recheckReleasePolicy(row, idleSince, idleOnly)
 }
 
 func (s *Service) recheckReleasePolicy(row *sandboxrecord.Resident, idleSince time.Time, idleOnly bool) error {
@@ -114,13 +116,13 @@ func (s *Service) recheckReleasePolicy(row *sandboxrecord.Resident, idleSince ti
 		return err
 	}
 	if s.modelBusy(fresh) || s.modelIdleSince(fresh).After(idleSince) {
-		return errors.New("a model turn started while saving")
+		return workspaceWriteConflict()
 	}
 	if idleOnly && fresh.KeepAlive {
 		return errors.New("automatic reclaim was disabled while saving")
 	}
 	if idleOnly && s.externalInUse(fresh) {
-		return errors.New("an external connection opened while saving")
+		return workspaceWriteConflict()
 	}
 	return nil
 }
@@ -134,9 +136,9 @@ func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.S
 	}
 	if state.Model {
 		s.MarkModelActivity(id)
-		return errors.New("sandbox still has a running model turn")
+		return workspaceWriteConflict()
 	}
-	if state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
+	if state.Interaction || state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
 		return workspaceWriteConflict()
 	}
 	return nil

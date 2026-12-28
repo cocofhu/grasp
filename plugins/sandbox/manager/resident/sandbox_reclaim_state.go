@@ -69,10 +69,7 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 	}
 	if s.modelBusy(row) {
 		s.MarkModelActivity(id)
-		if idleOnly {
-			return sandboxapi.ErrWorkspaceBusy
-		}
-		return fmt.Errorf("sandbox has an active task or queued request")
+		return workspaceWriteConflict()
 	}
 	if idleOnly && (row.KeepAlive || s.externalInUse(row)) {
 		return sandboxapi.ErrWorkspaceBusy
@@ -178,10 +175,10 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 		},
 		Archive: func(ctx context.Context) { s.beforeWorkspaceRelease(ctx, row, sb) },
 		Recheck: func(ctx context.Context, idleSince time.Time) error {
-			if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
+			if err := verifyWorkspaceStamp(ctx, sb, stamp); err != nil {
 				return err
 			}
-			return verifyWorkspaceStamp(ctx, sb, stamp)
+			return s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly)
 		},
 	}, nil
 }
@@ -221,6 +218,11 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 			case sandboxstate.SandboxRecoveryKindFiles:
 				return s.stopFileGuest(ctx, row, keep, retry)
 			case sandboxstate.SandboxRecoveryKindSnapshot:
+				if retry {
+					if err := s.recheckSnapshotRetry(ctx, row); err != nil {
+						return err
+					}
+				}
 				return s.mgr.Stop(ctx, row.Name, keep)
 			default:
 				return errors.New("release recovery kind is missing")
@@ -234,6 +236,23 @@ func (s *Service) reclaimRelease(id uint, row *sandboxrecord.Resident) sandboxop
 		Teardown: func() { s.teardownLive(id) },
 		Prune:    func(ctx context.Context, keep int) error { return s.pruneRecoveryPoints(ctx, row, keep) },
 	}
+}
+
+// A durable pause may have lost its response. Only probe an original guest
+// that is still running. A paused guest has no reachable Runner.
+func (s *Service) recheckSnapshotRetry(ctx context.Context, row *sandboxrecord.Resident) error {
+	status, err := s.mgr.ProbeStatus(ctx, row.Name)
+	if err != nil || status != string(sandboxstate.SandboxObservationRunning) {
+		return err
+	}
+	sb, err := s.conversationHandle(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.recheckBeforeRelease(ctx, row, sb, s.modelIdleSince(row), false); err != nil {
+		return err
+	}
+	return s.checkWriter(ctx, row)
 }
 
 func (s *Service) finishSavedRelease(ctx context.Context, row *sandboxrecord.Resident) error {
@@ -326,6 +345,10 @@ func (s *Service) sealFileGuest(ctx context.Context, row *sandboxrecord.Resident
 		return errors.Join(withdraw(), err)
 	}
 	if err := verifyWorkspaceStamp(ctx, sb, point.WorkspaceStamp); err != nil {
+		return errors.Join(withdraw(), err)
+	}
+	// Even a sealed tree cannot tell us about an approval or a new terminal.
+	if err := s.recheckBeforeRelease(ctx, row, sb, s.modelIdleSince(row), false); err != nil {
 		return errors.Join(withdraw(), err)
 	}
 	return nil
