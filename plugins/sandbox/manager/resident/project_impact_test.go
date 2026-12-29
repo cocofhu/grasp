@@ -125,61 +125,65 @@ func TestProjectArchiveAndIdleRequireNoInteractiveUse(t *testing.T) {
 	for _, driver := range []gateway.Driver{gateway.DriverDocker, gateway.DriverE2B} {
 		for _, kind := range []string{"terminal", "desktop"} {
 			t.Run(string(driver)+"/"+kind, func(t *testing.T) {
-				ctx := t.Context()
-				f := newStopFixture(t)
-				f.fg.Driver = driver
-				peer := newSandboxService(t, f.db, &dockerState{})
-				peer.mgr = f.sbx.mgr
-				peer.SetBackupStore(f.store)
-				row := f.recovery(t)
-				expireModelIdle(t, peer, row.ID)
-				inspect := func() bool {
-					t.Helper()
-					report, err := peer.InspectProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return report.Busy
-				}
-				if inspect() {
-					t.Fatal("passive viewing should not block archive")
-				}
-				var release func()
-				if kind == "terminal" {
-					f.attachEchoSSHD(t)
-					_, closeTerminal, err := f.sbx.AcquireTerminal(ctx, row.ID, row.ProjectOwner, "", row.Name)
-					if err != nil {
-						t.Fatal(err)
-					}
-					release = closeTerminal
-				} else {
-					var held atomic.Bool
-					held.Store(true)
-					f.fg.Activity = func() (gateway.GuestActivity, error) {
-						return gateway.GuestActivity{Interaction: held.Load()}, nil
-					}
-					release = func() { held.Store(false) }
-				}
-				defer release()
-				if !inspect() {
-					t.Fatal("impact report omitted the activity blocker")
-				}
-				peer.idleSweep.Sweep(ctx)
-				if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err == nil {
-					t.Fatal("archive ignored interactive use after the first impact check")
-				}
-				if current := f.recovery(t); current.Status != sandboxstate.SandboxStatusRunning || current.RecoveryPhase != "" || f.exec.archives != 0 {
-					t.Fatal("interactive guest was suspended or copied")
-				}
-				release()
-				if inspect() {
-					t.Fatal("disconnected user still blocks archive")
-				}
-				if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err != nil {
-					t.Fatal(err)
-				}
+				checkProjectInteractiveUse(t, driver, kind)
 			})
 		}
+	}
+}
+
+func checkProjectInteractiveUse(t *testing.T, driver gateway.Driver, kind string) {
+	ctx := t.Context()
+	f := newStopFixture(t)
+	f.fg.Driver = driver
+	peer := newSandboxService(t, f.db, &dockerState{})
+	peer.mgr = f.sbx.mgr
+	peer.SetBackupStore(f.store)
+	row := f.recovery(t)
+	expireModelIdle(t, peer, row.ID)
+	inspect := func() bool {
+		t.Helper()
+		report, err := peer.InspectProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report.Busy
+	}
+	if inspect() {
+		t.Fatal("passive viewing should not block archive")
+	}
+	var release func()
+	if kind == "terminal" {
+		f.attachEchoSSHD(t)
+		_, closeTerminal, err := f.sbx.AcquireTerminal(ctx, row.ID, row.ProjectOwner, "", row.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release = closeTerminal
+	} else {
+		var held atomic.Bool
+		held.Store(true)
+		f.fg.Activity = func() (gateway.GuestActivity, error) {
+			return gateway.GuestActivity{Interaction: held.Load()}, nil
+		}
+		release = func() { held.Store(false) }
+	}
+	defer release()
+	if !inspect() {
+		t.Fatal("impact report omitted the activity blocker")
+	}
+	peer.idleSweep.Sweep(ctx)
+	if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err == nil {
+		t.Fatal("archive ignored interactive use after the first impact check")
+	}
+	if current := f.recovery(t); current.Status != sandboxstate.SandboxStatusRunning || current.RecoveryPhase != "" || f.exec.archives != 0 {
+		t.Fatal("interactive guest was suspended or copied")
+	}
+	release()
+	if inspect() {
+		t.Fatal("disconnected user still blocks archive")
+	}
+	if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err != nil {
+		t.Fatal(err)
 	}
 }
 

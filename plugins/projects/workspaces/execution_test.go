@@ -60,20 +60,7 @@ func checkProjectGrant(t *testing.T, db *gorm.DB) {
 	}
 	assertAccess := func(actor string, allow bool) {
 		t.Helper()
-		owner, err := b.ExecutionOwner(ctx, actor, p.ID)
-		if allow && (err != nil || owner != "owner") || !allow && (err == nil || owner != "") {
-			t.Fatalf("execution for %q returned %q, %v", actor, owner, err)
-		}
-		if actor != "owner" {
-			owners, err := b.SharedExecutionProjects(ctx, actor)
-			if err != nil || (owners[p.ID] == "owner") != allow {
-				t.Fatal("shared project lookup", actor, owners, err)
-			}
-			list, err := b.List(ctx, actor)
-			if err != nil || allow && (len(list) != 1 || list[0].ID != p.ID || !list[0].Execution || !list[0].Shared || !list[0].Collaborative) || !allow && len(list) != 0 {
-				t.Fatal("execution picker", actor, list, err)
-			}
-		}
+		checkExecutionAccess(t, b, p.ID, actor, allow)
 	}
 	assertAccess("owner", true)
 	assertAccess("outsider", false)
@@ -134,6 +121,25 @@ func checkProjectGrant(t *testing.T, db *gorm.DB) {
 	change("admin", "dev", membership.Developer, true, false)
 	change("admin", "admin", membership.NoGrant, false, true)
 	assertAccess("admin", false)
+}
+
+func checkExecutionAccess(t *testing.T, peer *projects.Service, projectID, actor string, allow bool) {
+	t.Helper()
+	ctx := t.Context()
+	owner, err := peer.ExecutionOwner(ctx, actor, projectID)
+	if allow && (err != nil || owner != "owner") || !allow && (err == nil || owner != "") {
+		t.Fatalf("execution for %q returned %q, %v", actor, owner, err)
+	}
+	if actor != "owner" {
+		owners, err := peer.SharedExecutionProjects(ctx, actor)
+		if err != nil || (owners[projectID] == "owner") != allow {
+			t.Fatal("shared project lookup", actor, owners, err)
+		}
+		list, err := peer.List(ctx, actor)
+		if err != nil || allow && (len(list) != 1 || list[0].ID != projectID || !list[0].Execution || !list[0].Shared || !list[0].Collaborative) || !allow && len(list) != 0 {
+			t.Fatal("execution picker", actor, list, err)
+		}
+	}
 }
 
 func TestProjectExecutionWorkspaceGuards(t *testing.T) {
@@ -396,12 +402,17 @@ func TestTeamDeletionRecoversAcrossNodes(t *testing.T) {
 	if err != nil || !replayed.Complete || replayed.Operation != failed.Operation || replayed.Name != "" || replayed.Sessions != 0 || replayed.Members != 0 {
 		t.Fatal(replayed, err)
 	}
+	checkDeletionAudit(t, events, f.root.ID, failed.Operation)
+}
+
+func checkDeletionAudit(t *testing.T, events []api.AccessEvent, projectID, operation string) {
+	t.Helper()
 	wantSteps := []string{"project.lifecycle", "project.lifecycle.delete.start", "project.lifecycle.delete.finish", "project.lifecycle.delete.resume", "project.lifecycle.delete.finish", "project.lifecycle.delete.resume", "project.lifecycle.delete.finish"}
 	if len(events) != len(wantSteps) {
 		t.Fatalf("audit steps=%+v", events)
 	}
 	for i, event := range events {
-		if event.Action != wantSteps[i] || event.ProjectID != f.root.ID || event.Actor != "alice" || i > 0 && event.Operation != failed.Operation || event.Failed != (i == 0 || i == 2 || i == 4) {
+		if event.Action != wantSteps[i] || event.ProjectID != projectID || event.Actor != "alice" || i > 0 && event.Operation != operation || event.Failed != (i == 0 || i == 2 || i == 4) {
 			t.Fatalf("audit step %d=%+v", i, event)
 		}
 	}

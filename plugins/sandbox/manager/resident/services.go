@@ -56,6 +56,21 @@ func prepareServiceDefinition(d *sandboxapi.ProjectService, count int, resolve f
 	return nil
 }
 
+func validateServiceRequest(user string, in sandboxapi.ServiceInput, row sandboxrecords.ServiceRecord) error {
+	// Only the persisted definition grants access. A newly shared edit
+	// must never publish logs produced by the previous private definition.
+	if in.Actor != user && (!row.Shared || in.Action == sandboxapi.ServiceLogs && row.RunVersion != row.Revision) {
+		return sandboxapi.ErrServiceNotShared
+	}
+	if in.LogRunID != "" && in.Action != sandboxapi.ServiceLogs {
+		return sandboxrecords.ErrServiceChanged
+	}
+	if row.ID != in.Service.ID || row.Revision != in.Service.Revision || row.RunID != in.Service.RunID || row.ID == "" && in.Action != sandboxapi.ServiceSave {
+		return sandboxrecords.ErrServiceChanged
+	}
+	return nil
+}
+
 func (s *Service) ProjectService(ctx context.Context, user, id string, in sandboxapi.ServiceInput, resolve func(string, string) (string, error)) (sandboxapi.ServiceReply, error) {
 	var reply sandboxapi.ServiceReply
 	invalid := sandboxrecords.ErrServiceChanged
@@ -71,18 +86,10 @@ func (s *Service) ProjectService(ctx context.Context, user, id string, in sandbo
 		return reply, err
 	}
 	row := findService(list, in.Service.ID)
-	// Only the persisted definition grants access. A newly shared edit
-	// must never publish logs produced by the previous private definition.
-	if in.Actor != user && (!row.Shared || in.Action == sandboxapi.ServiceLogs && row.RunVersion != row.Revision) {
-		return reply, sandboxapi.ErrServiceNotShared
-	}
-	if in.LogRunID != "" && in.Action != sandboxapi.ServiceLogs {
-		return reply, invalid
+	if err := validateServiceRequest(user, in, row); err != nil {
+		return reply, err
 	}
 	save := in.Action == sandboxapi.ServiceSave
-	if row.ID != in.Service.ID || row.Revision != in.Service.Revision || row.RunID != in.Service.RunID || row.ID == "" && !save {
-		return reply, invalid
-	}
 	if save {
 		if err := prepareServiceDefinition(&in.Service, len(list), resolve); err != nil {
 			return reply, err
@@ -113,10 +120,12 @@ func (s *Service) ProjectService(ctx context.Context, user, id string, in sandbo
 			return reply, err
 		}
 		reply.Service = row.ProjectService
-	case sandboxapi.ServiceStart, sandboxapi.ServiceStatus, sandboxapi.ServiceStop, sandboxapi.ServiceLogs:
-		if (in.Action == sandboxapi.ServiceLogs || in.Action == sandboxapi.ServiceStop) && row.RunID == "" {
+	case sandboxapi.ServiceStop, sandboxapi.ServiceLogs:
+		if row.RunID == "" {
 			return reply, invalid
 		}
+	case sandboxapi.ServiceStart, sandboxapi.ServiceStatus:
+		// These actions were handled by runServiceAction.
 	default:
 		return reply, invalid
 	}
@@ -199,10 +208,15 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 			return reply, nil
 		}
 	}
+	applyServiceObservation(&reply, q, observed, in.Actor == user)
+	return reply, nil
+}
+
+func applyServiceObservation(reply *sandboxapi.ServiceReply, q link.ManagedRequest, observed link.ManagedResult, owner bool) {
 	reply.Running = observed.Running
 	reply.Ready = observed.Ready
 	reply.Failed = observed.Failed
-	if in.Actor == user || reply.Service.RunVersion == reply.Service.Revision {
+	if owner || reply.Service.RunVersion == reply.Service.Revision {
 		for _, run := range observed.RecentRuns {
 			reply.RecentRuns = append(reply.RecentRuns, sandboxapi.ServiceRun{RunID: run.RunID, Version: run.Version})
 		}
@@ -215,7 +229,6 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 		reply.Gap = observed.Gap
 		reply.Next = observed.Next
 	}
-	return reply, nil
 }
 
 func (s *Service) observeService(ctx context.Context, name string, q link.ManagedRequest, row sandboxrecords.ServiceRecord, action sandboxapi.ServiceAction) (link.ManagedResult, bool) {

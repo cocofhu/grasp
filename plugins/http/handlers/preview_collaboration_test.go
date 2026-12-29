@@ -24,8 +24,8 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func TestProjectPreviewSharesOnlyGrantedChats(t *testing.T) {
-	h := newHarness(t)
+func sharedPreviewFixture(t *testing.T, h *harness) (projectapi.Project, *http.Cookie, func(bool)) {
+	t.Helper()
 	ctx := t.Context()
 	authtest.SeedAccount(t, h.db, "developer", "fixture-password", false)
 	s := h.h.Projects.(*projects.Service)
@@ -58,6 +58,13 @@ func TestProjectPreviewSharesOnlyGrantedChats(t *testing.T) {
 	if actor == nil {
 		t.Fatalf("login returned %d", login.Code)
 	}
+	return project, actor, member
+}
+
+func TestProjectPreviewSharesOnlyGrantedChats(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	project, actor, member := sharedPreviewFixture(t, h)
 	var registrations []previewtypes.PreviewPort
 	const shared = message.ProjectIDPrefix + "team"
 	const private = "conversation-private"

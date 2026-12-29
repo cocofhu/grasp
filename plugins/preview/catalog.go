@@ -45,16 +45,9 @@ func (s *Service) ProjectPreviews(ctx context.Context, owner, project, space str
 			ids = append(ids, r.Registration)
 		}
 	}
-	shots := make(map[uint]previewapi.Thumbnail)
-	if len(ids) > 0 {
-		var data []previewschema.PreviewShot
-		if err := s.db.WithContext(ctx).Select("registration_id", "version", "taken_at", "lease_until", "failed").
-			Where("project_id = ? AND registration_id IN ?", project, ids).Find(&data).Error; err != nil {
-			return nil, 0, err
-		}
-		for _, r := range data {
-			shots[r.RegistrationID] = thumbnail(r)
-		}
+	shots, err := s.catalogThumbnails(ctx, project, ids)
+	if err != nil {
+		return nil, 0, err
 	}
 	items := make([]previewapi.ProjectPreview, 0, len(rows))
 	running := make(map[uint]bool)
@@ -85,4 +78,20 @@ func (s *Service) ProjectPreviews(ctx context.Context, owner, project, space str
 		items = append(items, item)
 	}
 	return items, total, nil
+}
+
+func (s *Service) catalogThumbnails(ctx context.Context, project string, ids []uint) (map[uint]previewapi.Thumbnail, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var data []previewschema.PreviewShot
+	if err := s.db.WithContext(ctx).Select("registration_id", "version", "taken_at", "lease_until", "failed").
+		Where("project_id = ? AND registration_id IN ?", project, ids).Find(&data).Error; err != nil {
+		return nil, err
+	}
+	shots := make(map[uint]previewapi.Thumbnail, len(data))
+	for _, r := range data {
+		shots[r.RegistrationID] = thumbnail(r)
+	}
+	return shots, nil
 }

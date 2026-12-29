@@ -165,6 +165,19 @@ func lockRegistration(tx *gorm.DB, rec previewtypes.PreviewPort) error {
 		Take(&previewschema.SessionPreviewPort{}, "session_id = ? AND id = ?", rec.SessionID, rec.RegistrationID).Error
 }
 
+func (s *Service) canCapture(ctx context.Context, rec previewtypes.PreviewPort, project string) bool {
+	sb, ok := s.binding(ctx, rec.SessionID, "")
+	if !ok || !sb.Running || sb.Name != rec.SandboxName {
+		return false
+	}
+	current, err := s.ActivePreview(rec.SessionID)
+	if err != nil || current == nil || current.RegistrationID != rec.RegistrationID {
+		return false
+	}
+	enabled, err := s.AutoShots(ctx, project)
+	return enabled && err == nil
+}
+
 func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry string) {
 	ctx, cancel := context.WithTimeout(s.background, 45*time.Second)
 	defer cancel()
@@ -182,19 +195,7 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 	case <-ctx.Done():
 		return
 	}
-	valid := func() bool {
-		sb, ok := s.binding(ctx, rec.SessionID, "")
-		if !ok || !sb.Running || sb.Name != rec.SandboxName {
-			return false
-		}
-		current, err := s.ActivePreview(rec.SessionID)
-		if err != nil || current == nil || current.RegistrationID != id {
-			return false
-		}
-		enabled, err := s.AutoShots(ctx, project)
-		return enabled && err == nil
-	}
-	if !valid() {
+	if !s.canCapture(ctx, rec, project) {
 		return
 	}
 	var jobs int64
@@ -204,7 +205,7 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 	input, _ := json.Marshal(map[string]any{"port": rec.Port, "entry": entry})
 	script := "set -o pipefail\nprintf '%s' '" + base64.StdEncoding.EncodeToString(input) + "' | base64 -d | env -i PATH=/usr/local/bin:/usr/bin:/bin node /opt/grasp-runtime/current/bin/preview-shot.mjs"
 	out, err := s.mgr.ExecScript(ctx, rec.SandboxName, 22*time.Second, "bash", script)
-	if err != nil || len(out) > 4000000 || !valid() {
+	if err != nil || len(out) > 4000000 || !s.canCapture(ctx, rec, project) {
 		return
 	}
 	var images [][]byte
@@ -222,7 +223,7 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 		files = append(files, file)
 	}
 	var old previewschema.PreviewShot
-	if !valid() {
+	if !s.canCapture(ctx, rec, project) {
 		return
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

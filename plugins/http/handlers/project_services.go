@@ -56,14 +56,7 @@ func (h *Handlers) projectServices(c *gin.Context) {
 			return
 		}
 		if shared {
-			visible := make([]sandboxapi.ProjectService, 0, len(rows))
-			for _, row := range rows {
-				if row.Shared {
-					row.Command, row.EnvironmentRef = "", ""
-					visible = append(visible, row)
-				}
-			}
-			rows = visible
+			rows = sharedProjectServices(rows)
 		}
 		c.JSON(http.StatusOK, rows)
 		return
@@ -91,17 +84,7 @@ func (h *Handlers) projectServices(c *gin.Context) {
 			return
 		}
 	}
-	reply, err := provider.ProjectService(ctx, owner, id, in, func(space, repo string) (string, error) {
-		loc, err := h.Projects.Resolve(ctx, actor, id, space)
-		if err == nil && loc.Ready && loc.ProjectOwner == owner && loc.ProjectID == id && loc.SpaceID == space {
-			for _, r := range loc.SpaceRepos {
-				if r.RepositoryID == repo && r.RepoDirName != "" {
-					return path.Join(loc.Dir, r.RepoDirName), nil
-				}
-			}
-		}
-		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "workspace unavailable", nil)
-	})
+	reply, err := provider.ProjectService(ctx, owner, id, in, h.serviceRepoResolver(ctx, actor, owner, id))
 	if errors.Is(err, sandboxapi.ErrServiceNotShared) {
 		projectAbsent(c)
 		return
@@ -121,21 +104,49 @@ func (h *Handlers) projectServices(c *gin.Context) {
 		}
 		// An owner may unpublish a definition while the Runner returns a
 		// page of output. Recheck that exact revision before disclosing it.
-		if in.Action == sandboxapi.ServiceLogs {
-			rows, err := provider.ProjectServices(ctx, id)
-			visible := false
-			for _, row := range rows {
-				if row.ID == reply.Service.ID && row.Shared && row.Revision == reply.Service.Revision {
-					visible = true
-					break
-				}
-			}
-			if err != nil || !visible {
-				projectAbsent(c)
-				return
-			}
+		if in.Action == sandboxapi.ServiceLogs && !sharedServiceRevision(ctx, provider, id, reply.Service) {
+			projectAbsent(c)
+			return
 		}
 		reply.Service.Command, reply.Service.EnvironmentRef = "", ""
 	}
 	c.JSON(http.StatusOK, reply)
+}
+
+func sharedProjectServices(rows []sandboxapi.ProjectService) []sandboxapi.ProjectService {
+	visible := make([]sandboxapi.ProjectService, 0, len(rows))
+	for _, row := range rows {
+		if row.Shared {
+			row.Command, row.EnvironmentRef = "", ""
+			visible = append(visible, row)
+		}
+	}
+	return visible
+}
+
+func (h *Handlers) serviceRepoResolver(ctx context.Context, actor, owner, id string) func(string, string) (string, error) {
+	return func(space, repo string) (string, error) {
+		loc, err := h.Projects.Resolve(ctx, actor, id, space)
+		if err == nil && loc.Ready && loc.ProjectOwner == owner && loc.ProjectID == id && loc.SpaceID == space {
+			for _, r := range loc.SpaceRepos {
+				if r.RepositoryID == repo && r.RepoDirName != "" {
+					return path.Join(loc.Dir, r.RepoDirName), nil
+				}
+			}
+		}
+		return "", apperr.New(http.StatusConflict, apperr.RequestConflict, "workspace unavailable", nil)
+	}
+}
+
+func sharedServiceRevision(ctx context.Context, provider projectServiceProvider, id string, service sandboxapi.ProjectService) bool {
+	rows, err := provider.ProjectServices(ctx, id)
+	if err != nil {
+		return false
+	}
+	for _, row := range rows {
+		if row.ID == service.ID && row.Shared && row.Revision == service.Revision {
+			return true
+		}
+	}
+	return false
 }

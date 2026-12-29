@@ -155,6 +155,10 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
+	return c.executeReadyTurn(ctx, q)
+}
+
+func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversationTurn) (bool, error) {
 	// Keep the dispatch identity on this execution's copy. Queue readers
 	// can still be inspecting the original admission while the worker binds.
 	working := *q
