@@ -9,6 +9,10 @@ keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, sandbox_
 
 Each project has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
 
+The monitor cards show the latest sample. If a replacement sandbox has no disk reading, the disk card shows “—”. Older readings remain in the chart and statistics for the selected time range.
+
+On Docker, the Gateway must rule out external mounts and the Runner must verify a dedicated tmpfs at the workspace before reporting disk usage. Shared volumes, host directories, Kubernetes PVC subdirectories and unverified mounts omit disk readings. E2B reports the guest filesystem containing the workspace.
+
 ![Animation: Docker / Kubernetes save an archive and delete the container on stop, then rebuild and restore; E2B pauses with a snapshot on idle expiry and resumes with memory.](/assets/help/video/lifecycle-en.mp4)
 
 | Behavior | Docker | Kubernetes | E2B |

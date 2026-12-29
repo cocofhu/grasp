@@ -193,6 +193,7 @@ test.describe('desktop sidebar hide', () => {
     await expect(page.getByTestId('floating-nav-ball')).toBeHidden()
 
     await page.getByTestId('desktop-nav-hide').click()
+    await expectSidebarCollapsed(page)
     await page.goto('/desktop-sidebar-hide.html?start=/sandboxes/1/console?tab=computer')
     await expect(page.getByTestId('page-console')).toHaveText('/sandboxes/1/console?tab=computer', { timeout: PAGE_READY_MS })
     await expect(page.getByTestId('floating-nav-ball')).toBeVisible()

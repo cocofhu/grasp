@@ -100,7 +100,7 @@
       "stale": "Last known",
       "step": "Resolution",
       "reset": "Reset",
-      "scope": "All workspaces share this sandbox. Gaps indicate missing samples."
+      "scope": "All workspaces share this sandbox. Gaps indicate missing samples. Disk usage is unavailable when the runtime cannot isolate it from host usage."
     },
     "sandboxes": {
       "title": "Sandboxes",
