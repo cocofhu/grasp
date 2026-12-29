@@ -48,21 +48,34 @@ func TestPreviewPicksInPendingPayloadAndMessage(t *testing.T) {
 			if original, err := s.runtime.PendingStore().Receipt(t.Context(), id, input.ClientMessageID, digest); err != nil || original != ack.UserMsgID {
 				t.Fatalf("receipt with pre-cleanup digest = %q, %v, want %q", original, err, ack.UserMsgID)
 			}
-			rows, err := s.runtime.PendingStore().ReadQueue(t.Context(), id, true)
-			if err != nil || len(rows) < 2 || rows[len(rows)-1].ID != ack.UserMsgID {
-				t.Fatalf("missing pending turn %s: %v", ack.UserMsgID, err)
-			}
-			var pending conversationTurn
-			if err := json.Unmarshal(rows[len(rows)-1].Payload, &pending); err != nil {
-				t.Fatal(err)
-			}
+			pending := pendingPreviewAnnotations(t, s, id, ack.UserMsgID)
 			var saved conversationschema.ConversationMessage
 			if err := db.First(&saved, "id = ?", ack.UserMsgID).Error; err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(pending.Annotations, tc.want) || !slices.Equal(saved.Annotations, tc.want) {
-				t.Fatalf("pending annotations = %+v, saved = %+v, want %+v", pending.Annotations, saved.Annotations, tc.want)
+			if !slices.Equal(pending, tc.want) || !slices.Equal(saved.Annotations, tc.want) {
+				t.Fatalf("pending annotations = %+v, saved = %+v, want %+v", pending, saved.Annotations, tc.want)
 			}
 		})
 	}
+}
+
+func pendingPreviewAnnotations(t *testing.T, s *Service, sessionID, messageID string) []messageapi.ReactAnnotation {
+	t.Helper()
+	rows, err := s.runtime.PendingStore().ReadQueue(t.Context(), sessionID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) < 2 {
+		t.Fatalf("expected a blocked turn and a queued message, got %d rows", len(rows))
+	}
+	last := rows[len(rows)-1]
+	if last.ID != messageID {
+		t.Fatalf("last queued message = %q, want %q", last.ID, messageID)
+	}
+	var pending conversationTurn
+	if err := json.Unmarshal(last.Payload, &pending); err != nil {
+		t.Fatal(err)
+	}
+	return pending.Annotations
 }
