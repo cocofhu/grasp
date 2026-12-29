@@ -27,10 +27,12 @@ const (
 	configRoot = provider.CodexConfigRoot
 )
 
-type codexProvider struct{}
+type codexProvider struct {
+	ledger *provider.UsageLedger[threadUsage]
+}
 
 // New returns the Codex app-server provider.
-func New() provider.Provider { return codexProvider{} }
+func New() provider.Provider { return codexProvider{ledger: &provider.UsageLedger[threadUsage]{}} }
 
 func (codexProvider) Name() provider.Name               { return provider.Codex }
 func (codexProvider) Runtime() string                   { return runtime }
@@ -108,6 +110,7 @@ func (p codexProvider) Open(procCtx, handshakeCtx context.Context, opts provider
 		return nil, fmt.Errorf("start codex app-server: %w", err)
 	}
 	s := newSession(conn, opts, prepared.Env, onEvent, cleanup)
+	s.ledger = p.ledger
 	if prepared.Connection != nil {
 		s.model = prepared.ChatModelID()
 	}

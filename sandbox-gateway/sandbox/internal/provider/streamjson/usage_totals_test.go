@@ -180,3 +180,48 @@ func TestClaudePartialUsageCountsEachMessageOnce(t *testing.T) {
 		t.Fatalf("usage=%+v partial=%v err=%v, want=%+v partial", result.Usage, result.UsagePartial, err, want)
 	}
 }
+
+func TestClaudeResumedTotalExcludesPreviouslyChargedPartialUsage(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "claude")
+	total := func(n int) string {
+		return fmt.Sprintf(`{"type":"result","subtype":"success","session_id":"native","modelUsage":{"m":{"inputTokens":%d}}}`, n)
+	}
+	resume := ""
+	var sum int64
+	for i, tc := range []struct {
+		line    string
+		want    int64
+		partial bool
+	}{
+		{total(100), 100, false},
+		{`{"type":"assistant","session_id":"native","message":{"id":"msg","model":"m","usage":{"input_tokens":30}}}`, 30, true},
+		{total(170), 40, false},
+		{total(170), 0, false},
+	} {
+		script := "#!/bin/sh\nprintf '%s\\n' '" + tc.line + "'\n"
+		if tc.partial {
+			script += "exit 7\n"
+		}
+		if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// Restart the provider and process between every turn.
+		p := New(Config{AgentName: provider.ClaudeCode, Bin: binary, ResumeFlag: "--resume"})
+		session, err := p.Open(context.Background(), context.Background(), provider.OpenOptions{Cwd: root, StateDir: root, ResumeSessionID: resume}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := session.Prompt(context.Background(), "continue", nil)
+		resume = session.SessionID()
+		session.Close()
+		value, ok := result.Usage["m"]
+		if (err != nil) != tc.partial || !ok || value.InputTokens != tc.want || result.UsagePartial != tc.partial {
+			t.Fatalf("turn %d: result=%+v err=%v", i, result, err)
+		}
+		sum += value.InputTokens
+	}
+	if sum != 170 {
+		t.Fatalf("total=%d want 170", sum)
+	}
+}

@@ -73,6 +73,11 @@ type part struct {
 	Tokens    *tokens    `json:"tokens"`
 }
 
+type partKey struct {
+	messageID string
+	partID    string
+}
+
 // partState is what was already forwarded for one part.
 type partState struct {
 	kind    string // agent_message_chunk / agent_thought_chunk
@@ -80,8 +85,8 @@ type partState struct {
 	started bool // tool parts: the tool_call was emitted
 }
 
-// settledPart stands for every part of an ended turn. Only the part's id is
-// kept, so a part the server publishes again is not forwarded twice.
+// settledPart marks an ended turn's parts and any step whose usage has
+// already been recorded. A replay carries the same message and part IDs.
 var settledPart = &partState{}
 
 // onEvent handles one event of the server's stream. Only this session's
@@ -236,14 +241,15 @@ func (s *session) partUpdated(p part) {
 		s.mu.Unlock()
 		return
 	}
-	st := s.parts[p.ID]
+	key := partKey{p.MessageID, p.ID}
+	st := s.parts[key]
 	if st == settledPart {
 		s.mu.Unlock()
 		return
 	}
 	if st == nil {
 		st = &partState{}
-		s.parts[p.ID] = st
+		s.parts[key] = st
 	}
 	t := s.turn
 	if p.Type == "step-finish" && p.Tokens != nil {
@@ -252,6 +258,7 @@ func (s *session) partUpdated(p part) {
 		t.usage.CacheReadTokens += p.Tokens.Cache.Read
 		t.usage.CacheWriteTokens += p.Tokens.Cache.Write
 		t.reported = true
+		s.parts[key] = settledPart
 	}
 	s.mu.Unlock()
 
@@ -267,7 +274,7 @@ func (s *session) partUpdated(p part) {
 
 func (s *session) partDelta(messageID, partID, delta string) {
 	s.mu.Lock()
-	st := s.parts[partID]
+	st := s.parts[partKey{messageID, partID}]
 	if s.turn == nil || s.roles[messageID] == "user" || st == nil || st == settledPart || st.kind == "" || delta == "" {
 		s.mu.Unlock()
 		return

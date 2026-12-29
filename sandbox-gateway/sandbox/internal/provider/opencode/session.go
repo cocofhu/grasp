@@ -44,7 +44,7 @@ type session struct {
 	mu       sync.Mutex
 	turn     *activeTurn
 	roles    map[string]string // message id -> role, this session only
-	parts    map[string]*partState
+	parts    map[partKey]*partState
 	cumUsage map[string]provider.TokenUsage
 	// openTools are tool calls shown as running; a turn that ends before
 	// they report closes them as failed.
@@ -91,7 +91,7 @@ func newSession(srv *server, opts provider.OpenOptions, env []string, onEvent fu
 	}
 	return &session{
 		srv: srv, opts: opts, env: env, onEventFrame: onEvent, cleanup: cleanup, cwd: opts.Cwd, fsRoot: fsRoot,
-		roles: map[string]string{}, parts: map[string]*partState{}, cumUsage: map[string]provider.TokenUsage{},
+		roles: map[string]string{}, parts: map[partKey]*partState{}, cumUsage: map[string]provider.TokenUsage{},
 		openTools: map[string]bool{}, unstarted: map[string]time.Time{}, done: make(chan struct{}),
 	}
 }

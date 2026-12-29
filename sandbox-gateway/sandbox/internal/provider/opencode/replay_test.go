@@ -147,3 +147,27 @@ func replaySession(t *testing.T, lines [][]byte, posted int) (*session, *activeT
 	s.turn = &activeTurn{done: make(chan struct{}), posted: posted, users: map[string]bool{}, answered: map[string]bool{}}
 	return s, s.turn, rec
 }
+
+func TestReplayedStepUsageIsChargedOncePerMessageAndPart(t *testing.T) {
+	s := newSession(nil, provider.OpenOptions{}, nil, nil, nil)
+	s.id = "native"
+	s.turn = &activeTurn{}
+	const step = `{"type":"message.part.updated","properties":{"sessionID":"native","part":{"type":"step-finish","messageID":"m1","id":"p1","tokens":{"input":100,"output":10}}}}`
+	s.onEvent([]byte(step))
+	s.onEvent([]byte(step))
+	want := provider.TokenUsage{InputTokens: 100, OutputTokens: 10}
+	if !s.turn.reported || s.turn.usage != want {
+		t.Fatalf("duplicate usage=%+v", s.turn.usage)
+	}
+	s.onEvent([]byte(strings.Replace(step, "p1", "p2", 1)))
+	s.onEvent([]byte(strings.Replace(step, "m1", "m2", 1)))
+	if s.turn.usage != want.Plus(want).Plus(want) {
+		t.Fatalf("distinct steps=%+v", s.turn.usage)
+	}
+	s.endTurn()
+	s.turn = &activeTurn{}
+	s.onEvent([]byte(step))
+	if s.turn.reported {
+		t.Fatalf("replayed prior turn=%+v", s.turn.usage)
+	}
+}

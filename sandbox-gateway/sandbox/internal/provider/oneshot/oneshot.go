@@ -72,6 +72,9 @@ type ParseResult struct {
 	// TracksSessionUsage also advances the baseline on partial turns whose
 	// native cumulative snapshot is unavailable.
 	TracksSessionUsage bool
+	// TracksModelUsage records partial per-model samples for reconciliation
+	// against a later native session total.
+	TracksModelUsage bool
 	// UsageMessageID names the native message a streamed sample belongs to.
 	// CLIs that split one message into several events repeat its usage on
 	// each; a later sample for the same id replaces the earlier one.

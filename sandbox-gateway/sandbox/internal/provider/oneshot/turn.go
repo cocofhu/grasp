@@ -26,6 +26,7 @@ type turnAccumulator struct {
 	usagePartial        bool
 	usageIsSessionTotal bool
 	tracksSessionUsage  bool
+	tracksModelUsage    bool
 	sessionUsage        *provider.TokenUsage
 	newSID              string
 	stop                string
@@ -47,6 +48,7 @@ func newTurnAccumulator(e *engine, bg *backgroundShells, input *turnInput) *turn
 func (a *turnAccumulator) apply(pr ParseResult) {
 	a.bg.event()
 	a.tracksSessionUsage = a.tracksSessionUsage || pr.TracksSessionUsage
+	a.tracksModelUsage = a.tracksModelUsage || pr.TracksModelUsage
 	if pr.SessionUsage != nil {
 		copy := *pr.SessionUsage
 		a.sessionUsage = &copy
@@ -123,6 +125,8 @@ func (a *turnAccumulator) settleUsage(resumeID string) {
 		var uncertain bool
 		a.usage, uncertain = a.e.ledger.modelDelta(a.e.opts.StateDir, sid, a.usage)
 		a.usagePartial = a.usagePartial || uncertain
+	} else if a.tracksModelUsage && a.usagePartial {
+		a.e.ledger.recordPartial(a.e.opts.StateDir, sid, a.usage)
 	}
 	if a.tracksSessionUsage {
 		var uncertain bool

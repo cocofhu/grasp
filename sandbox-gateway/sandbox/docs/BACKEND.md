@@ -86,7 +86,7 @@
 
 在 Grasp 中配置助手和对应的模型连接。将助手加入项目会话后，Gateway 创建环境，Runner 连接本池 Gateway 并按会话启动助手。
 
-> **token 用量**：会话若上报用量，`prompt_done` / `connected` 帧会按模型带上累计量；不上报的 provider
+> **token 用量**：会话若上报用量，`prompt_done` 会按模型报告本轮增量，`connected` 报告当前连接的累计量；不上报的 provider
 > 直接省略该字段（帧结构不变，`capabilities.session.tokenUsage=false`）。无需上游额外配置。
 
 ## 前置条件（本地开发）
@@ -288,8 +288,20 @@ web/                  # 前端（ESM + 静态资源）
 - **选型**：`AGENT_PROVIDER` 指定 provider（未设置时默认 `cursor`）。
   `CONFIG_ROOT` 覆盖 provider 的默认配置根。`/api/capabilities` 的 `agent.runtime` 与
   `session.tokenUsage` 均据当前 provider 与会话实况声明。
-- **token usage**：协议早已预留可选 `usage` 字段；会话若上报用量，`prompt_done` 帧与 `connected`
-  载荷会按模型带上累计量，否则完全省略（帧不变）。不上报的 provider `tokenUsage=false`，平台安全降级。
+- `prompt_done.usage` 按模型报告本轮增量。`connected` 中的累计值只供连接恢复使用。未上报时省略 `usage`，实测零用量保留模型对应的空计数对象。中断或计数不完整时，已有数据带 `usagePartial=true`。
+
+## 本地只读核对用量
+
+1. 在 Runner 本地对原生日志使用只读副本。按原生会话和回合整理计数，保留结束时间、状态及可映射到平台操作号的标识。不要导出消息内容、命令、环境、凭据或原始日志。日志归属不明确时单独标记，避免合并不同线程。
+2. Codex 从 `thread/tokenUsage/updated` 读取 `total` 和 `last`。先把输入拆成非缓存输入、缓存读取和缓存写入。输出已含推理，用四项的和核对总量。每个原生线程独立维护上次确认的四项累计值。相同快照增量为零，跳过回退或乱序的快照并标记待核对。中断时保留已确认增量。只有首次没有检查点时，才用首条有效的 `total - last` 推算起点。缺少起点或回合边界的历史记录只能作为部分证据。
+3. OpenCode 按同一原生会话的 `messageID` 和 `part.id` 对 `step-finish` 去重。Claude Code 按会话和模型维护累计值，后续增长先抵扣已计入的部分用量，再计入本轮。具体规则见 [Codex](../internal/provider/codex/usage.go)、[OpenCode](../internal/provider/opencode/server_events.go) 和 [Claude Code](../internal/provider/oneshot/ledger.go)。
+4. 按操作号把增量与单条消息、会话合计及相同统计时段的用量明细核对。相同操作号的重复投递只对照一次。优先用原生回合 ID 和平台操作号匹配，只有结束时间证据的记录需人工复核。保留核对日期、适配器版本、脱敏标识、四项差异、完整性和证据来源。核对过程不更新检查点、账本或收据，历史更正需另行审核和留痕。原生计数不能证明供应商的实际收费。
+
+从 `sandbox-gateway/sandbox` 目录运行脱敏固定样例回放，测试只使用临时目录。
+
+```bash
+go test ./internal/provider/{codex,opencode,streamjson} -run 'Test(NativeUsage|ReplayedStepUsage|ClaudeResumedTotal)' -count=1
+```
 
 ## 开发与构建
 

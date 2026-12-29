@@ -355,6 +355,7 @@ func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
 	var res oneshot.ParseResult
 	res.SessionID = ev.SessionID
 	res.TracksSessionUsage = d.c.AgentName == provider.CodeBuddy
+	res.TracksModelUsage = d.c.AgentName == provider.ClaudeCode
 
 	addUsage := func(u *wireUsage, model string, inclusiveInput bool) {
 		if u == nil || !u.reported {
@@ -447,7 +448,7 @@ func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
 			}
 			// Claude Code's modelUsage runs over the whole session: --resume
 			// restores the counters of the last completed turn.
-			res.UsageIsSessionTotal = d.c.AgentName == provider.ClaudeCode
+			res.UsageIsSessionTotal = res.TracksModelUsage
 		} else if !res.TracksSessionUsage {
 			addUsage(ev.Usage, ev.Model, d.c.AgentName == provider.CodeBuddy)
 		}
