@@ -249,14 +249,15 @@ SpaceDeleteInput:
   properties:
     expectedSessionIds: &expectedSessionIds
       type: array
-      description: Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none.
+      description: Required when closeSessions or deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none.
       items: {type: string}
     expectedSpaceIds: &expectedSpaceIds
       type: array
       description: Required when deleteTask is true. Include the default workspace and all its isolated copies.
       items: {type: string, format: uuid}
     deleteTask: {type: boolean, description: Confirm removal of the task and its isolated copies.}
-    deleteSessions: {type: boolean, description: Delete chats of removed workspaces. By default retain read-only history.}
+    closeSessions: {type: boolean, description: Close confirmed chats and cancel queued turns even when keeping history.}
+    deleteSessions: {type: boolean, description: "Close the confirmed chats, cancel queued turns and delete their history. Otherwise retain closed chats as read-only history."}
   allOf:
     - anyOf:
         - properties:
@@ -267,6 +268,7 @@ SpaceDeleteInput:
     - anyOf:
         - properties:
             deleteSessions: {type: boolean, enum: [false]}
+            closeSessions: {type: boolean, enum: [false]}
         - required: [expectedSessionIds]
           properties:
             expectedSessionIds: *expectedSessionIds
@@ -443,6 +445,8 @@ ProjectLifecycleRequest:
   required: [action]
   properties:
     action: {type: string, enum: [archive, restore, delete]}
+    direct: {type: boolean, description: "Acknowledge loss of unverified local data. Requires delete, cascade and the direct confirmation or its recorded operation."}
+    cascade: {type: boolean, description: For delete only. Include in both preview and confirmation to close project chats and cancel queued turns.}
     confirmation: {type: string}
     expires: {type: integer, format: int64}
     name: {type: string}
@@ -461,6 +465,8 @@ ProjectLifecycleView:
     spaces: {type: integer}
     repositories: {type: integer}
     sessions: {type: integer}
+    direct: {type: boolean, description: This operation was authorized without restoring the sandbox.}
+    directConfirmation: {type: string, description: Separate confirmation for discarding the stopped or failed sandbox without waking it.}
     otherSessions: {type: integer}
     isolatedSpaces: {type: integer, description: Isolated copies included in the workspace count.}
     busySpaces: {type: integer, description: Workspaces with unfinished checkout or setup or removal.}

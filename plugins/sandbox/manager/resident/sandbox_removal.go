@@ -9,12 +9,23 @@ import (
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 // Destroy removes the workload and all recovery points through the resident removal use case.
 func (s *Service) Destroy(ctx context.Context, id uint) error {
-	return s.removeResident(ctx, id)
+	return s.removeResident(ctx, id, nil)
+}
+
+func (s *Service) removeResident(ctx context.Context, id uint, discard *sandboxrecord.Resident) error {
+	remover := sandboxops.Remover{
+		LockResident: s.lockRemoval, Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
+		Load: func(id uint, owner string) (sandboxops.Removal, error) {
+			return s.loadRemoval(ctx, id, owner, discard)
+		},
+	}
+	return remover.Remove(ctx, id)
 }
 
 func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, string, func(), error) {
@@ -33,13 +44,23 @@ func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, st
 	return ctx, owner, func() { release(); unlock() }, nil
 }
 
-func (s *Service) loadRemoval(id uint, owner string) (sandboxops.Removal, error) {
+func (s *Service) loadRemoval(ctx context.Context, id uint, owner string, discard *sandboxrecord.Resident) (sandboxops.Removal, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxops.Removal{}, err
 	}
 	if row.WorkspaceLeases.Writer != owner {
 		return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
+	}
+	// A direct deletion is valid only for the same inactive allocation.
+	// Recheck after taking both the recovery lock and the shared writer.
+	if discard != nil {
+		if !row.MatchesProject(discard.ProjectID, discard.ProjectOwner) || row.Name != discard.Name || row.Status != discard.Status {
+			return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
+		}
+		if model, err := s.checkProjectDiscard(ctx, row); err != nil || model {
+			return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
+		}
 	}
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxops.Removal{

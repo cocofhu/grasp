@@ -91,12 +91,18 @@ func (s *Service) sharedIdleTTL(ctx context.Context) (time.Duration, error) {
 	return s.policy.IdleTTL(ctx, s.IdleTTL())
 }
 
-// modelBusy reports control-plane turns and queued requests.
-func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
+func (s *Service) projectInUse(id uint) bool {
 	s.mu.Lock()
-	used := s.projectUses[row.ID] > 0
-	s.mu.Unlock()
-	return used || s.conversationBusy != nil && s.conversationBusy(row.ID)
+	defer s.mu.Unlock()
+	return s.projectUses[id] > 0
+}
+
+func (s *Service) chatsBusy(id uint) bool {
+	return s.conversationBusy != nil && s.conversationBusy(id)
+}
+
+func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
+	return s.projectInUse(row.ID) || s.chatsBusy(row.ID)
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, idleOnly bool) error {
@@ -125,21 +131,28 @@ func (s *Service) recheckReleasePolicy(row *sandboxrecord.Resident, idleSince ti
 	return nil
 }
 
+func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind sandboxstate.SandboxRecoveryKind) error {
+	model, err := s.inspectGuestActivity(ctx, id, sb, kind)
+	if model {
+		return workspaceWriteConflict()
+	}
+	return err
+}
+
 // A native snapshot suspends detached services with the guest. File backups
 // must protect possible writers. Only a model turn restarts the idle clock.
-func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind sandboxstate.SandboxRecoveryKind) error {
+func (s *Service) inspectGuestActivity(ctx context.Context, id uint, sb *gateway.Sandbox, kind sandboxstate.SandboxRecoveryKind) (bool, error) {
 	state, err := sb.ProbeActivity(ctx)
 	if err != nil {
-		return fmt.Errorf("check guest activity: %w", err)
+		return false, fmt.Errorf("check guest activity: %w", err)
 	}
 	if state.Model {
 		s.MarkModelActivity(id)
-		return workspaceWriteConflict()
 	}
 	if state.Interaction || state.Background && kind != sandboxstate.SandboxRecoveryKindSnapshot {
-		return workspaceWriteConflict()
+		return false, workspaceWriteConflict()
 	}
-	return nil
+	return state.Model, nil
 }
 
 // RetryRecoveryCleanup retires expired inputs and retries authorized cleanup.

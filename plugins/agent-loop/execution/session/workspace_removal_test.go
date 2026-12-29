@@ -22,6 +22,7 @@ import (
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
@@ -54,6 +55,114 @@ func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 	empty, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", []string{"empty"})
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("wrong empty preview: %+v %v", empty, err)
+	}
+}
+
+func TestCloseWorkspaceSessionsRequiresExactScope(t *testing.T) {
+	ctx := t.Context()
+	s := New(newTestDB(t), nil, nil, nil)
+	spaces := []string{"target", "copy"}
+	ids := []string{"running", "starting", "closed", "failed"}
+	rows := []conversationapi.Session{
+		{ID: "running", UserID: "alice", ProjectID: "work", SpaceID: "target", Status: sessionstate.Running, ChatID: "worker", Restarts: 2},
+		{ID: "starting", UserID: "alice", ProjectID: "work", SpaceID: "copy", Status: sessionstate.Starting},
+		{ID: "closed", UserID: "alice", ProjectID: "work", SpaceID: "copy", Status: sessionstate.Closed},
+		{ID: "failed", UserID: "alice", ProjectID: "work", SpaceID: "target", Status: sessionstate.Error},
+		{ID: "sibling", UserID: "alice", ProjectID: "work", SpaceID: "other", SourceSessionID: "running", Status: sessionstate.Running},
+		{ID: "private", UserID: "bob", ProjectID: "work", SpaceID: "target", Status: sessionstate.Running},
+		{ID: "outside", UserID: "alice", ProjectID: "elsewhere", SpaceID: "copy", Status: sessionstate.Running},
+	}
+	for i := range rows {
+		if err := s.CreateSession(&rows[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closeSelected := func(ctx context.Context, expected []string) error {
+		return s.CloseWorkspaceSessions(ctx, "alice", "work", spaces, expected)
+	}
+	for _, stale := range [][]string{nil, {}, ids[:3], {"running", "starting", "closed", "private"}, {"running", "starting", "closed", "closed"}} {
+		requireConversationConflict(t, closeSelected(ctx, stale), apperr.RequestConflict)
+	}
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		requireConversationConflict(t, closeSelected(database.WithTx(ctx, tx), ids), apperr.RequestConflict)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		for _, want := range rows {
+			got, err := s.Load(want.ID)
+			if err != nil || got.Status != want.Status || got.ChatVersion != want.ChatVersion || got.WorkspaceDeleted {
+				t.Fatalf("unexpected state for %s: %+v %v", want.ID, got, err)
+			}
+		}
+	}
+	check()
+	for range 2 {
+		if err := closeSelected(ctx, ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range rows[:2] {
+		rows[i].Status = sessionstate.Closed
+		rows[i].ChatVersion += 2
+	}
+	check()
+	if err := s.CloseWorkspaceSessions(ctx, "alice", "work", []string{"empty"}, []string{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCloseWorkspaceSessionsDrainsTurnsAndPreservesHistory(t *testing.T) {
+	ctx := t.Context()
+	s, main := readySourceOn(t, turnFixture(t, 1, t.TempDir()))
+	child := newDeletionSide(t, s, main)
+	chat := newGateChat(true)
+	defer chat.release()
+	s.SetChatterForTest(chat)
+	if _, err := s.SendWithReferences(main.ID, main.UserID, "running", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first turn dispatched", chat.started)
+	if _, err := s.SendWithReferences(main.ID, main.UserID, "queued", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	spaces := []string{main.SpaceID}
+	if err := s.CloseWorkspaceSessions(ctx, main.UserID, main.ProjectID, spaces, []string{child, main.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckWorkspaceSessions(ctx, main.UserID, main.ProjectID, spaces); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := pendingTurnCount(t, s, main.ID); n != 0 || chat.count() != 1 {
+		t.Fatalf("pending=%d dispatched=%d", n, chat.count())
+	}
+	for _, id := range []string{main.ID, child} {
+		row, err := s.Load(id)
+		if err != nil || row.Status != sessionstate.Closed || row.WorkspaceDeleted {
+			t.Fatalf("worker not released cleanly: %+v %v", row, err)
+		}
+	}
+	if history, err := s.Messages(main.ID, main.UserID); err != nil || len(history) == 0 || history[0].Content != "running" {
+		t.Fatalf("missing history: %+v %v", history, err)
+	}
+}
+
+func TestCloseWorkspaceSessionsRetriesWorkerRelease(t *testing.T) {
+	s, row := readySource(t)
+	closeSelected := func() error {
+		return s.CloseWorkspaceSessions(t.Context(), row.UserID, row.ProjectID, []string{row.SpaceID}, []string{row.ID})
+	}
+	env := s.env
+	s.env = failedSideRelease{env}
+	if err := closeSelected(); err == nil {
+		t.Fatal("ignored release failure")
+	}
+	assertReleasePending(t, s, row.ID)
+	s.env = env
+	if err := closeSelected(); err != nil {
+		t.Fatal(err)
 	}
 }
 

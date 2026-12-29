@@ -46,7 +46,7 @@ func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, e
 		ids[i] = rows[i].ID
 	}
 	if len(rows) > 1 {
-		if err := s.stopSideChats(ctx, rows[1:], ids[1:]); err != nil {
+		if err := s.stopChats(ctx, rows[1:], ids[1:]); err != nil {
 			return nil, err
 		}
 	}
@@ -63,7 +63,7 @@ func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, e
 
 // Release workers outside SQL locks. A release failure leaves every history
 // intact, so a retry can finish pending closes and delete the complete group.
-func (s *Service) stopSideChats(ctx context.Context, rows []conversationapi.Session, ids []string) error {
+func (s *Service) stopChats(ctx context.Context, rows []conversationapi.Session, ids []string) error {
 	for i := range rows {
 		row := &rows[i]
 		if row.Status == sessionstate.Closed || row.Status == sessionstate.Error {
@@ -77,7 +77,7 @@ func (s *Service) stopSideChats(ctx context.Context, rows []conversationapi.Sess
 			return err
 		}
 		if closed.Status != sessionstate.Closed || closed.ChatID != row.ChatID {
-			return conversationErr(http.StatusConflict, apperr.RequestConflict, "side chat restarted during deletion")
+			return conversationErr(http.StatusConflict, apperr.RequestConflict, "chat restarted during deletion")
 		}
 		*row = *closed
 	}

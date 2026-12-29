@@ -18,7 +18,8 @@ import (
 func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
 	var rows []conversationschema.Conversation
 	err := ownedSessions(s.db.For(ctx).WithContext(ctx), user).
-		Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
+		Select("id", "user_id", "project_id", "space_id", "title", "status", "chat_version", "workspace_deleted",
+			"sandbox_id", "chat_id", "restarts").
 		Where("project_id = ? AND space_id IN ?", projectID, ids).
 		Order("id").Find(&rows).Error
 	return sessionsFromRows(rows), err

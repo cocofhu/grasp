@@ -110,7 +110,7 @@ func (s *Store) FinishLifecycle(ctx context.Context, r ProjectLifecycle, failed 
 		r.Failed = failed
 		r.Until = 0
 		r.Blocked = failed || r.Action != projectstate.RestoreProject
-		r.Deleted = !failed && r.Action == projectstate.DeleteProject
+		r.Deleted = !failed && r.Action.IsDeletion()
 		if r.Deleted {
 			r.Name = ""
 		}

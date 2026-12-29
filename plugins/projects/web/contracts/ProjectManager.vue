@@ -131,7 +131,8 @@ function startChat() {
   <AppModal
     v-else-if="manager && manager.kind !== 'delete' && (manager.kind === 'project' || space)"
     open
-    :width="inspect ? 584 : 546"
+    :width="inspect ? 584 : 512"
+    :appearance="inspect ? 'default' : 'action'"
     :title="title"
     :close-label="t('common.buttons.close')"
     trap-focus
@@ -223,7 +224,7 @@ function startChat() {
       <p v-if="error" role="alert" class="text-sm text-err">{{ error }}</p>
     </div>
     <template v-if="!editor" #footer>
-      <AppButton variant="ghost" :disabled="busy" @click="dismiss">{{
+      <AppButton :variant="inspect ? 'ghost' : 'outline'" :disabled="busy" @click="dismiss">{{
         t(inspect ? 'common.buttons.close' : 'common.buttons.cancel')
       }}</AppButton>
       <AppButton

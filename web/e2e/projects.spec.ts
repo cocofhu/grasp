@@ -170,6 +170,7 @@ test('clearing a failed default checkout retries the remote branch before enabli
   await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [{ id: 'api', name: 'API' }] }))
   await routeApi(page, '**/api/projects', route => {
     if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON().repos).toEqual([{ repositoryId: 'api', branch: 'typo' }])
       created = true
       return route.fulfill({ json: project() })
     }
@@ -183,9 +184,26 @@ test('clearing a failed default checkout retries the remote branch before enabli
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
   await page.getByTestId('home-new-project').click()
   await page.getByTestId('workspace-name').fill('Shop')
-  await page.getByRole('checkbox', { name: 'API' }).check()
-  await page.getByLabel('Branch', { exact: true }).fill('typo')
-  await page.getByTestId('workspace-create').click()
+  const repository = page.getByRole('switch', { name: 'API', exact: true })
+  const projectBranch = page.getByLabel('Branch', { exact: true })
+  const submit = page.getByTestId('workspace-create')
+  const dialog = page.getByRole('dialog').filter({ has: submit })
+  await expect(repository).toHaveAttribute('aria-checked', 'false')
+  await expect(projectBranch).toBeDisabled()
+  await page.evaluate(() => document.fonts.ready)
+  await repository.scrollIntoViewIfNeeded()
+  const layout = () => Promise.all([dialog, repository, projectBranch, submit].map(element => element.boundingBox()))
+  const initial = await layout()
+  await repository.click()
+  await expect(repository).toHaveAttribute('aria-checked', 'true')
+  await expect(projectBranch).toBeEditable()
+  expect(await layout()).toEqual(initial)
+  await repository.press('Space')
+  await expect(projectBranch).toBeDisabled()
+  expect(await layout()).toEqual(initial)
+  await repository.press('Enter')
+  await projectBranch.fill('typo')
+  await submit.click()
   const panel = page.getByTestId('space-retry')
   await expect(panel.locator('input')).toHaveCount(1)
   const branch = panel.getByLabel('Branch', { exact: true })
@@ -671,15 +689,39 @@ test('removal previews chats outside the sidebar and requires confirmation of co
   await page.getByTestId('delete-space-mobile').click()
   await expect(page.getByTestId('delete-list').locator('li')).toHaveText(['Shop / Mobile','Shop / Release'])
   await expect(page.getByText('Old notes', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('confirm-delete-space')).toBeDisabled()
-  await expect(page.getByTestId('delete-task')).not.toBeChecked()
-  await expect(page.getByTestId('delete-sessions')).not.toBeChecked()
-  await page.getByTestId('delete-task').check()
+  const confirm = page.getByTestId('confirm-delete-space')
+  const copies = page.getByTestId('delete-task')
+  const sessions = page.getByTestId('delete-sessions')
+  const dialog = page.getByRole('dialog').filter({ has: confirm })
+  const layout = () => Promise.all([dialog, copies, sessions, confirm].map(element => element.boundingBox()))
+  await expect(confirm).toBeDisabled()
+  for (const toggle of [copies, sessions]) {
+    await expect(toggle).toHaveRole('switch')
+    await expect(toggle).toHaveAccessibleName(/\S/)
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  }
+  await page.evaluate(() => document.fonts.ready)
+  await copies.scrollIntoViewIfNeeded()
+  const beforeCopies = await layout()
+  await copies.press('Space')
+  await expect(copies).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('Child notes', { exact: true })).toBeVisible()
+  await expect(confirm).toBeEnabled()
+  expect(await layout()).toEqual(beforeCopies)
+  await sessions.scrollIntoViewIfNeeded()
+  const initial = await layout()
+  await sessions.click()
+  await expect(sessions).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.getByText(/cannot be recovered/)).toBeVisible()
+  expect(await layout()).toEqual(initial)
+  await sessions.press('Enter')
+  await expect(sessions).toHaveAttribute('aria-checked', 'false')
+  await expect(dialog.getByText(/read-only copy/)).toBeVisible()
+  expect(await layout()).toEqual(initial)
   expect(requests).toEqual([])
-  await page.getByTestId('confirm-delete-space').click()
-  await expect(page.getByTestId('confirm-delete-space')).toHaveCount(0)
-  expect(requests).toEqual([{ expectedSpaceIds: ['mobile','nested'], deleteTask:true, deleteSessions: false }])
+  await confirm.click()
+  await expect(confirm).toHaveCount(0)
+  expect(requests).toEqual([{ expectedSpaceIds: ['mobile','nested'], deleteTask: true, closeSessions: true, deleteSessions: false, expectedSessionIds: ['old', 'keep'] }])
   await expect(sidebar.getByTestId('space-toggle-mobile')).toHaveCount(0)
   await expect(sidebar.getByTestId('space-toggle-nested')).toHaveCount(0)
 })
@@ -1268,15 +1310,21 @@ test('project lifecycle requires the exact name and restores the last archived p
   await mockInstallationApi(page)
   let active = true
   let removed = false
+  let chatsRefreshed = false
   let action = ''
   const info = () => ({ id: 'shop', name: 'Shop', action, members: 1, spaces: 2, repositories: 0, sessions: 1, otherSessions: 0, services: 0, points: 1,
     running: false, blockers: [], pending: false, failed: false, operation: 'op-1' })
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: active ? [shop] : [] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
   await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: active || removed ? [] : [{ ...info(), complete: true }] }))
+  await routeApi(page, '**/api/conversations**', route => {
+    if (removed) chatsRefreshed = true
+    return route.fulfill({ json: { sessions: [] } })
+  })
   await routeApi(page, '**/api/projects/shop/lifecycle', route => {
     const input = route.request().postDataJSON()
     action = input.action
+    expect(input.cascade).toBe(action === 'delete' ? true : undefined)
     if (!input.confirmation) return route.fulfill({ json: { ...info(), confirmation: 'check-' + action, expires: 123 } })
     expect(input.confirmation).toBe('check-' + action)
     expect(input.expires).toBe(123)
@@ -1295,17 +1343,123 @@ test('project lifecycle requires the exact name and restores the last archived p
   await expect(panel.getByText('Archived projects', { exact: true }).first()).toBeVisible()
   if (!(await panel.getByRole('button', { name: 'Restore project' }).count())) await click('Archived projects')
   await click('Restore project')
-  await confirmation.getByRole('button', { name: 'Restore project' }).click()
+  const restore = confirmation.getByRole('button', { name: 'Restore project' })
+  await expect(restore).toBeEnabled()
+  if (page.viewportSize()!.width > 940) {
+    // The sidebar refreshes the active projects on return to this tab.
+    const refreshed = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/api/projects'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await refreshed
+    await expect(restore).toBeEnabled()
+  }
+  await restore.click()
   await expect(panel.locator('h1')).toHaveText('Shop')
   await click('Settings')
   await click('Delete permanently')
   const submit = confirmation.getByRole('button', { name: 'Delete permanently' })
-  await confirmation.locator('input').fill('shop')
+  const name = confirmation.getByRole('textbox', { name: 'Type Shop to confirm deletion' })
+  await expect(confirmation.getByRole('dialog', { name: 'Delete project permanently' })).toBeVisible()
+  await expect(confirmation).toContainText('queued tasks will be canceled')
+  const scope = confirmation.getByTestId('project-scope')
+  await expect(scope).toHaveAttribute('aria-expanded', 'false')
+  await expect(scope).toContainText('Workspaces · 2')
+  await expect(confirmation.getByText('Repositories', { exact: true })).toHaveCount(0)
+  await scope.click()
+  await expect(scope).toHaveAttribute('aria-expanded', 'true')
+  await expect(confirmation.getByText('Repositories', { exact: true })).toBeVisible()
+  await scope.click()
+  await name.fill('shop')
   await expect(submit).toBeDisabled()
-  await confirmation.locator('input').fill('Shop')
+  await name.fill('Shop')
+  await expect(submit).toBeEnabled()
   await submit.click()
   await expect(panel.locator('h1')).toHaveCount(0)
   expect(removed).toBe(true)
+  await expect.poll(() => chatsRefreshed).toBe(true)
+})
+
+test('project deletion requires explicit consent to skip local checks and to resume after a lost response', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  const info = { id: 'shop', name: 'Grasp', action: 'delete', members: 1, spaces: 8, isolatedSpaces: 2, busySpaces: 0,
+    repositories: 1, sessions: 8, otherSessions: 0, services: 0, points: 1, running: false, blockers: [] }
+  let blocked = true
+  let pending = false
+  let resumed = false
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: resumed ? [] : [{ ...shop, name: info.name }] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({
+    json: pending ? [{ ...info, direct: true, pending: true, failed: true, operation: 'op-1' }] : [],
+  }))
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (input.resume) {
+      expect(input).toEqual({ action: 'delete', name: info.name, resume: 'op-1', direct: true, cascade: true })
+      resumed = true
+      return route.fulfill({ json: { ...info, complete: true } })
+    }
+    if (input.confirmation) {
+      expect(input).toEqual({ action: 'delete', name: info.name, confirmation: 'direct-check', expires: 123, direct: true, cascade: true })
+      pending = true
+      return route.fulfill({ status: 503, json: {} })
+    }
+    expect(input).toEqual({ action: 'delete', cascade: true })
+    return route.fulfill({ json: {
+      ...info, blockers: blocked ? ['runtime', 'unknown'] : ['unknown', 'checkout'], confirmation: 'ordinary-check',
+      directConfirmation: blocked ? '' : 'direct-check', expires: 123,
+    } })
+  })
+  await page.goto('/installation-config.html?view=/project')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: '设置', exact: true }).first().click()
+  await panel.getByRole('button', { name: '永久删除', exact: true }).click()
+  const modal = page.getByTestId('project-confirm')
+  const submit = modal.getByRole('button', { name: '永久删除', exact: true })
+  await expect(modal.getByRole('alert')).toContainText('活动终端')
+  await expect(modal.getByRole('textbox')).toHaveCount(0)
+  await expect(submit).toBeDisabled()
+  const direct = modal.getByTestId('project-delete-direct')
+  const name = modal.getByRole('textbox')
+  await expect(direct).toHaveCount(0)
+  blocked = false
+  await modal.getByRole('button', { name: '重新检查' }).click()
+  await expect(modal.getByRole('button', { name: '唤醒沙箱' })).toBeVisible()
+  await expect(modal.getByText('未推送的提交、本地改动和恢复点将永久丢失')).toBeVisible()
+  await expect(direct).toHaveRole('switch')
+  await expect(direct).toHaveAccessibleName(/直接删除/)
+  await expect(direct).toHaveAttribute('aria-checked', 'false')
+  await name.fill(info.name)
+  await expect(submit).toBeDisabled()
+  await page.evaluate(() => document.fonts.ready)
+  await direct.scrollIntoViewIfNeeded()
+  const layout = () => Promise.all([modal.getByRole('dialog'), direct, name, submit].map(element => element.boundingBox()))
+  const initial = await layout()
+  await direct.click()
+  await expect(direct).toHaveAttribute('aria-checked', 'true')
+  await expect(submit).toBeEnabled()
+  expect(await layout()).toEqual(initial)
+  await direct.press('Space')
+  await expect(direct).toHaveAttribute('aria-checked', 'false')
+  await expect(submit).toBeDisabled()
+  expect(await layout()).toEqual(initial)
+  await direct.press('Enter')
+  await expect(direct).toHaveAttribute('aria-checked', 'true')
+  await submit.click()
+  await expect(modal.getByRole('alert')).toContainText('操作结果未确认')
+  await expect(submit).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await panel.getByRole('button', { name: '继续处理' }).click()
+  await expect(modal).toContainText('op-1')
+  await expect(name).toHaveValue('')
+  await expect(direct).toHaveAttribute('aria-checked', 'false')
+  await direct.click()
+  await expect(direct).toHaveAttribute('aria-checked', 'true')
+  await name.fill('grasp')
+  await expect(submit).toBeDisabled()
+  await name.fill(info.name)
+  await submit.click()
+  await expect(modal).toHaveCount(0)
+  expect(resumed).toBe(true)
 })
 
 test('project deletion wakes only its stopped sandbox and checks the checkout again', async ({ page }) => {

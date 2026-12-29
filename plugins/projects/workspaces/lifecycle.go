@@ -2,11 +2,13 @@ package projects
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"time"
 
 	"gorm.io/gorm"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
@@ -104,6 +106,10 @@ func sameIDs(expected, actual []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(expected)), slices.Sorted(slices.Values(actual)))
 }
 
+func removalConflict(reason, message string) error {
+	return apperr.New(http.StatusConflict, apperr.RequestConflict, message, map[string]any{"reason": reason})
+}
+
 func planRemoval(project store.Project, rows []store.TaskSpace, id string, in api.DeleteInput, now time.Time) (removalPlan, error) {
 	plan, err := removalSelection(project, rows, id, in.DeleteTask)
 	if err != nil {
@@ -113,7 +119,7 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 		space := worktree.Removal{SpaceID: t.ID, Trees: []worktree.Tree{}}
 		for _, member := range t.Repos {
 			if setupActive(member, now) {
-				return plan, conflict("workspace setup is still active")
+				return plan, removalConflict("setup", "workspace setup is still active")
 			}
 			if !member.Ready {
 				continue
@@ -128,33 +134,37 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 		plan.trees = append(plan.trees, space)
 	}
 	if (in.DeleteTask || in.ExpectedSpaceIDs != nil) && !sameIDs(in.ExpectedSpaceIDs, plan.ids) {
-		return plan, conflict("workspace selection changed since confirmation")
+		return plan, removalConflict("changed", "workspace selection changed since confirmation")
 	}
-	if in.DeleteSessions && in.ExpectedSessionIDs == nil {
-		return plan, conflict("confirm the conversations selected for deletion")
+	if (in.CloseSessions || in.DeleteSessions) && in.ExpectedSessionIDs == nil {
+		return plan, conflict("confirm the conversations to close")
 	}
 	// Confirmation snapshots may be refreshed independently of the options.
 	in.ExpectedSpaceIDs, in.ExpectedSessionIDs = nil, nil
+	// Session closure precedes the reservation. Only the retention choice persists.
+	in.CloseSessions = false
 	plan.key = digest(struct {
 		IDs     []string
 		Options api.DeleteInput
 	}{plan.ids, in})
 	for _, t := range plan.spaces {
 		if plan.retry && t.RemovalID != plan.key || !plan.retry && t.RemovalID != "" {
-			return plan, conflict("retry removal with the original selection")
+			return plan, removalConflict("retry", "retry removal with the original selection")
 		}
 	}
 	return plan, nil
 }
 
-func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID string, plan removalPlan, in api.DeleteInput) error {
+func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID string, plan removalPlan, in api.DeleteInput, requireIdle bool) error {
 	if s.checkServices != nil && s.checkServices(ctx, projectID, plan.ids) != nil {
-		return conflict("remove dependent project services first")
+		return removalConflict("services", "remove dependent project services first")
 	}
-	if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, plan.ids); err != nil {
-		return err
+	if requireIdle {
+		if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, plan.ids); err != nil {
+			return err
+		}
 	}
-	if !in.DeleteSessions {
+	if !in.CloseSessions && !in.DeleteSessions {
 		return nil
 	}
 	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, projectID, plan.ids)
@@ -171,7 +181,7 @@ func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID stri
 		ids[i] = session.ID
 	}
 	if !sameIDs(in.ExpectedSessionIDs, ids) {
-		return conflict("conversation selection changed since confirmation")
+		return removalConflict("changed", "conversation selection changed since confirmation")
 	}
 	return nil
 }
@@ -200,7 +210,8 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 	if s.sessions == nil {
 		return api.Project{}, unavailable()
 	}
-	if err := s.checkRemovalSessions(ctx, user, project.ID, plan, in); err != nil {
+	closeChats := !plan.retry && (in.CloseSessions || in.DeleteSessions)
+	if err := s.checkRemovalSessions(ctx, user, project.ID, plan, in, !closeChats); err != nil {
 		return api.Project{}, err
 	}
 	sb, release, err := s.open(ctx, project)
@@ -210,17 +221,24 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 	defer release()
 	if !plan.retry {
 		if err := sb.RemoveWorktrees(ctx, plan.trees, true); err != nil {
-			return api.Project{}, conflict("workspace has local changes or cannot be verified")
+			return api.Project{}, removalConflict("local", "workspace has local changes or cannot be verified")
+		}
+		// A failed checkout preflight must leave running chats alone. Stop
+		// workers outside SQL locks, only for the confirmed selection.
+		if closeChats {
+			if err := s.sessions.CloseWorkspaceSessions(ctx, user, project.ID, plan.ids, in.ExpectedSessionIDs); err != nil {
+				return api.Project{}, err
+			}
 		}
 		// Another controller can admit a session while the sandbox wakes.
 		if err := s.store.BeginRemoval(ctx, &project, plan.spaces, plan.key, func(tx context.Context) error {
-			return s.checkRemovalSessions(tx, user, project.ID, plan, in)
+			return s.checkRemovalSessions(tx, user, project.ID, plan, in, true)
 		}); err != nil {
 			return api.Project{}, err
 		}
 	}
 	if err := sb.RemoveWorktrees(ctx, plan.trees, false); err != nil {
-		return api.Project{}, conflict("worktree removal incomplete")
+		return api.Project{}, removalConflict("retry", "worktree removal incomplete")
 	}
 	if err := s.sessions.RetireWorkspaceSessions(ctx, user, project.ID, plan.ids, in.DeleteSessions); err != nil {
 		return api.Project{}, err
