@@ -133,3 +133,36 @@ func checkDiscoveredTitle(t *testing.T, records *store.Records, source *api.Sess
 		}
 	}
 }
+
+// A saved result can bypass the live worker on replay. Recheck it against
+// the current first sentence before retiring the discovery marker.
+func TestPendingTitleReplay(t *testing.T) {
+	records := store.NewRecords(databasetest.TemporarySQLite(t)).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
+	row := api.Session{ID: "main", ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "one", ChatVersion: 2, UserID: "alice", Title: "Initial", AutoTitle: true, Status: sessionstate.Running}
+	if err := records.CreateSession(&row); err != nil {
+		t.Fatal(err)
+	}
+	peer := row
+	peer.ID, peer.ChatID, peer.AutoTitle = "peer", "two", false
+	if err := records.CreateSession(&peer); err != nil {
+		t.Fatal(err)
+	}
+	const first = "Check the build."
+	for _, tc := range []struct{ id, text, native, want string }{
+		{"a", "Check  the build. More details.", "", "Agent"},
+		{"b", "Continue", " check  THE build…", "Agent"},
+		{"c", "Follow up", "Build review", "Build review"},
+	} {
+		if _, err := records.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: tc.id, Text: tc.text}, time.Now(), nil); err != nil {
+			t.Fatal(err)
+		}
+		result := conversationturn.TurnResult{Text: "reply", Status: messageapi.ConversationMessageStatusOK, SessionTitle: tc.native, ChatID: row.ChatID, ChatVersion: row.ChatVersion}
+		if err := records.SaveTurnResult(row.ID, tc.id, time.Now(), result, func(context.Context, string, string) ([]attachments.ArtifactAttachment, error) { return nil, nil }); err != nil {
+			t.Fatal(err)
+		}
+		checkDiscoveredTitle(t, records, &peer, row.ID, tc.want)
+		if current, err := records.Load(row.ID); err != nil || tc.want == "Agent" && current.Title != first {
+			t.Fatalf("after %s: %+v %v", tc.id, current, err)
+		}
+	}
+}

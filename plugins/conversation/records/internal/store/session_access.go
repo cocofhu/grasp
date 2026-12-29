@@ -43,12 +43,12 @@ func (s *Records) ArtifactSessions(ctx context.Context, user string) clause.Expr
 	return gorm.Expr("(?)", query)
 }
 
-// Discovery grants access to names, not to the underlying messages. Keep
-// the first sentence in user-facing views only. Select the marker and the
-// title in one snapshot so a concurrent rename cannot expose the old text.
+// Keep a stable Agent name throughout automatic naming, including before
+// the first prompt is published. Read the marker and title together so a
+// concurrent rename cannot expose the previous first sentence.
 const discoveryTitle = `CASE WHEN EXISTS (
 	SELECT 1 FROM conversation_auto_titles a
-	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id AND a.has_text
+	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id
 ) THEN agent_name ELSE title END AS title`
 
 // HandoffCandidates scans the canonical session keys, independent of how

@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"log"
+	"strings"
 )
 
 // SendFrame hands frame to send as JSON; a nil send drops it.
@@ -21,6 +22,25 @@ func SendFrame(send func(json.RawMessage), frame map[string]any) {
 // UpdateFrame wraps one ACP-shaped session update.
 func UpdateFrame(session string, update map[string]any) map[string]any {
 	return map[string]any{"type": "session_update", "sessionId": session, "update": update}
+}
+
+// PendingTitles preserves notification order until a turn can carry these
+// names. Only the conversation owner can tell a valid name from an echo.
+type PendingTitles []string
+
+func (p *PendingTitles) Add(title string) {
+	title = strings.TrimSpace(title)
+	names := *p
+	if title != "" && (len(names) == 0 || names[len(names)-1] != title) {
+		*p = append(names, title)
+	}
+}
+
+// Take transfers ownership so callbacks can run outside the session lock.
+func (p *PendingTitles) Take() []string {
+	names := *p
+	*p = nil
+	return names
 }
 
 // TitleUpdate carries a name the provider already supplied. It never requests one.

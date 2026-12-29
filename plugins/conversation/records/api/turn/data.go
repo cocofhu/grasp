@@ -11,20 +11,32 @@ import (
 )
 
 type UserTurn struct {
-	Sender      string
-	Admitted    bool
-	Claim       string
-	ID          string
-	Text        string
-	Images      []blob.PromptImage
-	Annotations []message.ReactAnnotation
-	References  []chatref.Reference
+	// For a command, only its optional user-supplied body may name the chat.
+	CommandPrompt *string
+	Sender        string
+	Admitted      bool
+	Claim         string
+	ID            string
+	Text          string
+	Images        []blob.PromptImage
+	Annotations   []message.ReactAnnotation
+	References    []chatref.Reference
+}
+
+// TitleText excludes a command and its arguments without changing history.
+func (u UserTurn) TitleText() string {
+	if u.CommandPrompt != nil {
+		return *u.CommandPrompt
+	}
+	return u.Text
 }
 
 type SavedUser struct {
-	ID         string
-	ContextID  string
-	References []chatref.Reference
+	// Refresh an open parent when the first published text named a side chat.
+	TitleSourceID string
+	ID            string
+	ContextID     string
+	References    []chatref.Reference
 }
 
 type TurnResult struct {

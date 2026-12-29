@@ -124,7 +124,7 @@ func (s *session) applyNotification(n notification) {
 		s.mu.Lock()
 		active := p.ThreadID == s.threadID && s.turn != nil
 		if p.ThreadID == s.threadID && !active {
-			s.pendingTitle = p.ThreadName
+			s.pendingTitles.Add(p.ThreadName)
 		}
 		s.mu.Unlock()
 		if active && p.ThreadName != "" {

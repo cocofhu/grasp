@@ -120,7 +120,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 		s.mu.Lock()
 		active := p.Info.ID == s.id && s.turn != nil
 		if p.Info.ID == s.id && !active {
-			s.pendingTitle = p.Info.Title
+			s.pendingTitles.Add(p.Info.Title)
 		}
 		s.mu.Unlock()
 		if active {

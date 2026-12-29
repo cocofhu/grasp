@@ -47,11 +47,11 @@ type session struct {
 	// turnMu serializes Prompt; one turn runs on the thread at a time.
 	turnMu sync.Mutex
 
-	mu           sync.Mutex
-	turn         *activeTurn
-	cumUsage     map[string]provider.TokenUsage
-	ledger       *provider.UsageLedger[threadUsage]
-	pendingTitle string
+	mu            sync.Mutex
+	turn          *activeTurn
+	cumUsage      map[string]provider.TokenUsage
+	ledger        *provider.UsageLedger[threadUsage]
+	pendingTitles provider.PendingTitles
 	// subagents are the threads this thread spawned that may still run.
 	subagents map[string]bool
 
@@ -200,7 +200,8 @@ func (s *session) openThread(ctx context.Context, method string, params map[stri
 		return fmt.Errorf("codex %s: no thread in response", method)
 	}
 	s.mu.Lock()
-	s.threadID, s.pendingTitle = res.Thread.ID, res.Thread.Name
+	s.threadID = res.Thread.ID
+	s.pendingTitles.Add(res.Thread.Name)
 	s.mu.Unlock()
 	s.conn.SetLogSID(s.threadID)
 	if s.model == "" {
@@ -406,10 +407,9 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	t := &activeTurn{done: make(chan turnEnd, 1), streamed: map[string]bool{}, pending: []notification{}}
 	s.mu.Lock()
 	s.turn = t
-	title := s.pendingTitle
-	s.pendingTitle = ""
+	titles := s.pendingTitles.Take()
 	s.mu.Unlock()
-	if title != "" {
+	for _, title := range titles {
 		s.emitUpdate(provider.TitleUpdate(title))
 	}
 	defer func() {

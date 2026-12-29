@@ -268,10 +268,14 @@ func (s *Service) saveAdmission(ctx context.Context, id string, b conversationop
 }
 
 func userInput(q *conversationTurn) conversationturn.UserTurn {
-	return conversationturn.UserTurn{
+	input := conversationturn.UserTurn{
 		Sender: q.Sender, Admitted: q.ClientMessageID != "", ID: q.ID, Claim: q.Claim, Text: q.Text, Images: q.Images,
 		Annotations: q.Annotations, References: q.References,
 	}
+	if q.Command.Name != "" {
+		input.CommandPrompt = &q.Command.Prompt
+	}
+	return input
 }
 
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput, handoff *conversationops.HandoffAdmission) (int, error) {

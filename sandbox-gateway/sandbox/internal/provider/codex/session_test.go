@@ -849,7 +849,7 @@ func TestThreadTitleScopedToRoot(t *testing.T) {
 	}
 	notify("root", "Idle title")
 	notify("child", "Child title")
-	if s.pendingTitle != "Idle title" || len(r.snapshot()) != 0 {
+	if len(s.pendingTitles) != 1 || s.pendingTitles[0] != "Idle title" || len(r.snapshot()) != 0 {
 		t.Fatalf("unexpected idle event: %+v", r.snapshot())
 	}
 	s.turn = &activeTurn{id: "active"}
@@ -858,5 +858,22 @@ func TestThreadTitleScopedToRoot(t *testing.T) {
 	u := r.updates("session_info_update")
 	if len(u) != 1 || u[0]["title"] != "Root title" {
 		t.Fatalf("updates: %+v", u)
+	}
+}
+
+func TestIdleTitleOrder(t *testing.T) {
+	s, r := open(t, provider.OpenOptions{})
+	for _, title := range []string{"First name", "First name", "New Chat"} {
+		raw, _ := json.Marshal(map[string]string{"threadId": s.SessionID(), "threadName": title})
+		s.applyNotification(notification{Method: "thread/name/updated", Params: raw})
+	}
+	for range 2 {
+		if _, err := prompt(t, s, nil, "hello"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := r.updates("session_info_update")
+	if len(got) != 2 || got[0]["title"] != "First name" || got[1]["title"] != "New Chat" {
+		t.Fatalf("idle titles: %+v", got)
 	}
 }

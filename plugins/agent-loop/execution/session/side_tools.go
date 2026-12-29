@@ -135,12 +135,22 @@ func (s *Service) CreateSessionTool(ctx context.Context, call toolapi.Invocation
 		return "could not create side chat: check agent, model and requestId", true
 	}
 	s.workspaceChanged(parent.ID)
-	// An idempotent retry can see a title derived from a later user message.
-	title := row.Title
-	if strings.TrimSpace(args.Title) == "" {
-		title = row.AgentName
-	}
+	// Replays can reveal a later name only through the same projection
+	// as list_sessions. A newly created child is absent from that snapshot.
+	title := a.creationTitle(row, args.Title)
 	return sessionResult(map[string]any{"sessionId": row.ID, "title": title, "status": row.Status})
+}
+
+func (a sessionAccess) creationTitle(row *conversationapi.Session, requested string) string {
+	for _, visible := range a.rows {
+		if visible.ID == row.ID {
+			return visible.Title
+		}
+	}
+	if strings.TrimSpace(requested) == "" {
+		return row.AgentName
+	}
+	return row.Title
 }
 
 type sessionSummary struct {

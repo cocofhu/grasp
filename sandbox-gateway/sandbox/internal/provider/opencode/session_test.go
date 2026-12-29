@@ -653,7 +653,7 @@ func TestUpdatedSessionTitle(t *testing.T) {
 	var r recorder
 	s := &session{id: "root", onEventFrame: r.add}
 	s.onEvent(json.RawMessage(`{"type":"session.updated","properties":{"info":{"id":"root","title":"Idle title"}}}`))
-	if s.pendingTitle != "Idle title" || len(r.snapshot()) != 0 {
+	if len(s.pendingTitles) != 1 || s.pendingTitles[0] != "Idle title" || len(r.snapshot()) != 0 {
 		t.Fatalf("unexpected idle event: %+v", r.snapshot())
 	}
 	s.turn = &activeTurn{}
@@ -663,5 +663,22 @@ func TestUpdatedSessionTitle(t *testing.T) {
 	u := r.updates("session_info_update")
 	if len(u) != 1 || u[0]["title"] != "Root title" {
 		t.Fatalf("updates: %+v", u)
+	}
+}
+
+func TestIdleTitleOrder(t *testing.T) {
+	s, r := installFake(t).open(t, "", "", "")
+	for _, title := range []string{"First name", "First name", "New Chat"} {
+		raw, _ := json.Marshal(map[string]any{"type": "session.updated", "properties": map[string]any{"info": map[string]string{"id": s.SessionID(), "title": title}}})
+		s.onEvent(raw)
+	}
+	for range 2 {
+		if _, err := s.Prompt(promptCtx(t), "hello", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := r.updates("session_info_update")
+	if len(got) != 2 || got[0]["title"] != "First name" || got[1]["title"] != "New Chat" {
+		t.Fatalf("idle titles: %+v", got)
 	}
 }
