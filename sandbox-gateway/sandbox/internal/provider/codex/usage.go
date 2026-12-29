@@ -85,8 +85,8 @@ func (s *session) settleUsage(t turnUsage) (map[string]provider.TokenUsage, bool
 		t.partial = true
 	}
 	if base == nil {
-		// No "last" on the initial observation. Only later increases
-		// are attributable to this turn.
+		// No reliable initial request. Only later increases are
+		// attributable to this turn.
 		if *t.first == *t.latest {
 			return nil, true
 		}

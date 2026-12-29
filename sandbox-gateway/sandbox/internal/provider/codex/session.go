@@ -583,6 +583,11 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, end turnEnd) (p
 	s.mu.Lock()
 	samples, errText := t.usage, t.errText
 	s.mu.Unlock()
+	if end.status != "completed" && s.opts.ResumeSessionID == s.threadID {
+		// An unfinished resume can replay the preceding turn's "last".
+		// Use a saved checkpoint or only the growth after the first sample.
+		samples.initial = nil
+	}
 	usage, uncertain := s.settleUsage(samples)
 	partial := uncertain || end.status != "completed"
 	s.mu.Lock()

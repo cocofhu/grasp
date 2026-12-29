@@ -289,6 +289,10 @@ func (f *fakeServer) play(text string) {
 		case "usage-replayed":
 			snapshot(0)
 			status = "interrupted"
+		case "usage-replay-growth":
+			snapshot(0)
+			snapshot(1)
+			status = "interrupted"
 		case "usage-next":
 			snapshot(1)
 		case "usage-interrupt":

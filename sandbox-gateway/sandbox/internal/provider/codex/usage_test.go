@@ -89,6 +89,56 @@ func TestNativeUsageSurvivesRunnerRestartAndStaysWithThread(t *testing.T) {
 	}
 }
 
+func TestInterruptedResumeWithoutUsageCheckpoint(t *testing.T) {
+	original, _ := open(t, provider.OpenOptions{StateDir: t.TempDir()})
+	first, err := prompt(t, original, nil, "usage-first")
+	if err != nil || first.Usage["default"].CacheReadTokens != 193523 {
+		t.Fatalf("first turn=%+v err=%v", first, err)
+	}
+	// Restore the native thread without the Runner's previous checkpoint.
+	opts := provider.OpenOptions{StateDir: t.TempDir(), ResumeSessionID: original.SessionID()}
+	_ = original.Close()
+	resumed, rec := open(t, opts)
+	if resumed.SessionID() != opts.ResumeSessionID {
+		t.Fatal("expected the same native thread")
+	}
+	replay, err := prompt(t, resumed, nil, "usage-replayed")
+	if !errors.Is(err, context.Canceled) || replay.Usage != nil || len(resumed.CumulativeUsage()) != 0 {
+		t.Fatalf("unattributable replay=%+v cumulative=%+v err=%v", replay, resumed.CumulativeUsage(), err)
+	}
+	if done := rec.ofType("prompt_done"); len(done) != 1 || done[0]["usage"] != nil {
+		t.Fatalf("unattributable request reported as measured: %v", done)
+	}
+	// The replay still established a checkpoint for a subsequent restart.
+	_ = resumed.Close()
+	again, _ := open(t, opts)
+	next, err := prompt(t, again, nil, "usage-next")
+	if err != nil || next.Usage["default"] != first.Usage["default"] || next.UsagePartial {
+		t.Fatalf("next turn=%+v err=%v", next, err)
+	}
+}
+
+func TestInterruptedUsageWithoutCheckpointKeepsMeasurableGrowth(t *testing.T) {
+	request := provider.TokenUsage{InputTokens: 690, OutputTokens: 220, CacheReadTokens: 193523}
+	for _, tc := range []struct {
+		name, resume, prompt string
+	}{
+		{"new thread single request", "", "usage-interrupt"},
+		{"resume with new request after replay", "previous", "usage-replay-growth"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, rec := open(t, provider.OpenOptions{ResumeSessionID: tc.resume})
+			res, err := prompt(t, s, nil, tc.prompt)
+			if !errors.Is(err, context.Canceled) || !res.UsagePartial || res.Usage["default"] != request || s.CumulativeUsage()["default"] != request {
+				t.Fatalf("result=%+v cumulative=%+v err=%v", res, s.CumulativeUsage(), err)
+			}
+			if done := rec.ofType("prompt_done"); len(done) != 1 || done[0]["usagePartial"] != true {
+				t.Fatalf("missing partial measurement: %v", done)
+			}
+		})
+	}
+}
+
 func TestInitialMissingLastAndCacheWriteAttribution(t *testing.T) {
 	s := &session{threadID: "thread", ledger: &provider.UsageLedger[threadUsage]{}}
 	initial := usageSnapshot{Input: new(int64(100)), Output: new(int64(3)), CacheRead: 50, CacheWrite: 20}
