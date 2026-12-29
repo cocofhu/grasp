@@ -121,7 +121,7 @@ test.describe('未知模型显示名', () => {
     await expect(input).toBeVisible()
     await expect(page.getByText('未知模型显示名', { exact: true })).toBeVisible()
     await expect(input).toHaveAttribute('placeholder', /例如 gpt-5/)
-    await expect(input).toHaveAccessibleDescription('仅用于用量展示，不改变已记录的数据')
+    await expect(input).toHaveAccessibleDescription('全局统计会将未知模型的用量归入此名称。按此名称筛选时，也会包含同名模型的用量。费用按此模型的价格估算，原始用量记录保持不变。')
     await expect(page.getByTestId('installation-meta-unknown-display-clear')).toHaveCount(0)
     // 空态/帮助不出现「分桶」行话（标签「未知模型显示名」本身合规）
     const help = page.locator('label[for="installation-meta-unknown-display"]').locator('..')
