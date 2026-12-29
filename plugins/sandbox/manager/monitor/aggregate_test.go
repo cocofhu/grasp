@@ -27,3 +27,20 @@ func TestRollupsKeepPeak(t *testing.T) {
 		t.Fatal(step)
 	}
 }
+
+func TestLatestRollupExcludesMissingValues(t *testing.T) {
+	rows := buckets([]api.MetricPoint{
+		point(link.MetricSample{At: 12000, Values: map[string]float64{"disk": 88}}),
+		point(link.MetricSample{At: 22000, Values: map[string]float64{"cpu": 17}}),
+	}, 60000)
+	summary := map[string]api.Statistic{}
+	merge(summary, rows[0])
+	keepLatest(summary, rows[0])
+	if len(summary) != 1 || summary["cpu"].Last != 17 || rows[0].Values["disk"].Last != 88 {
+		t.Fatalf("wrong current metrics or lost history: %v %v", summary, rows)
+	}
+	keepLatest(summary, api.MetricPoint{At: 30000})
+	if len(summary) != 0 {
+		t.Fatalf("empty sample retained stale values: %v", summary)
+	}
+}

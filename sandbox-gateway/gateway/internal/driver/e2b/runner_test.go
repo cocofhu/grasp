@@ -71,6 +71,18 @@ func runnerSpec(id string) driver.Spec {
 	return spec
 }
 
+func TestGuestIgnoresContainerWorkspaceHint(t *testing.T) {
+	spec := runnerSpec("guest")
+	spec.Env[link.TmpfsWorkspaceEnv] = spec.WorkspaceDir
+	env, err := launchEnvironment(spec, runnerFor(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := env[link.TmpfsWorkspaceEnv]; ok {
+		t.Fatal("container workspace hint would disable VM metrics")
+	}
+}
+
 func TestVerifyRunnerRequiresLiveUniqueGuest(t *testing.T) {
 	p := newLifecycleProvider(t)
 	s := newManualMaintenanceGateway(t, p)

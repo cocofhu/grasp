@@ -322,6 +322,8 @@ export default defineConfig({
     },
   },
   server: {
+    // A Vite reload during a pending route would restart the test's application and requests.
+    hmr: false,
     fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url))] },
     host: '127.0.0.1',
     port: 5174,

@@ -11,6 +11,8 @@ import (
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/logging"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // cmdRunner executes docker CLI commands (overridable in unit tests).
@@ -127,8 +129,15 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		}
 		args = append(args, "-v", spec.Config.HostPath+":"+dst+":rw")
 	}
+	// Volumes and host paths can be reused across sandboxes. Even a whole
+	// tmpfs mounted this way may have no visible aliases inside the guest.
+	var tmpfsWorkspace string
+	if len(spec.Mounts) == 0 && (spec.Config == nil || spec.Config.HostPath == "") {
+		tmpfsWorkspace = spec.WorkspaceDir
+	}
+	args = append(args, "-e", link.TmpfsWorkspaceEnv+"="+tmpfsWorkspace)
 	for k, v := range spec.Env {
-		if k == "WORKSPACE_DIR" {
+		if k == "WORKSPACE_DIR" || k == link.TmpfsWorkspaceEnv {
 			continue
 		}
 		if k == "SANDBOX_INJECT_HEADERS" {

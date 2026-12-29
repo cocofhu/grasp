@@ -203,6 +203,11 @@ func (m *Monitor) Read(ctx context.Context, id string, from, to int64) (api.Metr
 	for _, p := range result.Points {
 		merge(result.Summary, p)
 	}
+	if len(rows) > 0 {
+		// buckets sorts rows in place. Use the final input, not the merged
+		// bucket: a previous boot can contribute values to that same bucket.
+		keepLatest(result.Summary, rows[len(rows)-1])
+	}
 	return result, nil
 }
 
