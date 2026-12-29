@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { catalogText } from '@/test/catalogText'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { getFeatures } from '@/plugins/api/features'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, defineComponent, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardDrafts } from '../../contracts/sessionDrafts'
@@ -541,6 +542,45 @@ describe('ConversationPane', () => {
       box.getResources.mockReset()
     }
   })
+
+  it.runIf(getFeatures().desktop)('sends a confirmed app preview selection once through the active stage', async () => {
+    await prepareComposerModel()
+    const previous = sessionState.value
+    sessionState.value = { ...previous, shared: false, sandboxId: 7 }
+    const preview = { sessionId: 's1', kind: 'port', port: 5173, proxyUrl: '/preview/s1/5173/', healthy: true }
+    box.getResources.mockResolvedValue({ sessionId: 's1', artifacts: [], previewArtifact: null, preview })
+    box.send.mockClear()
+    const status = vi.spyOn(getFeatures().desktop!, 'status').mockResolvedValue({ mode: 'browser' })
+    const desktop = defineComponent({ emits: ['pick', 'staged-pick'], template: '<div />' })
+    const wrapper = mountPane(pages, { ConversationStage: false, NovncPreviewPanel: desktop })
+    try {
+      const card = artifactPanel ? 'react-artifact-card-app' : 'resource-card-app'
+      const button = await vi.waitFor(() => wrapper.get(`[data-testid="${card}"]`), { timeout: 10000 })
+      await button.trigger('click')
+      const panel = await vi.waitFor(() => wrapper.getComponent(desktop))
+      const pick = { selector: '#save', tagName: 'button', outerHTML: '<button>Save</button>' }
+      const chips = () => wrapper.findAll('[data-testid="conversation-preview-pick"]')
+      panel.vm.$emit('staged-pick', pick)
+      await flushPromises()
+      expect(chips()).toHaveLength(0)
+      panel.vm.$emit('pick', pick)
+      panel.vm.$emit('pick', pick)
+      await flushPromises()
+      expect(chips()).toHaveLength(1)
+      const input = wrapper.get('[data-testid="conversation-input"]')
+      await input.setValue('Update this button')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(box.send).toHaveBeenCalledWith('Update this button', [], [], [expect.objectContaining(pick)], expect.any(Object))
+      expect(chips()).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+      status.mockRestore()
+      box.getResources.mockReset()
+      sessionState.value = previous
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
+  }, 15000)
 
   it('leaves a running empty transcript blank with the composer available', async () => {
     turns.value = []

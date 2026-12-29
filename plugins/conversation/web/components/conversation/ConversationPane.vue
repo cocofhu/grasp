@@ -723,6 +723,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           :sandbox-log-id="sandboxId"
           class="min-h-0 flex-1"
           @resume="doWake"
+          @pick="addPick"
         />
       </template>
 

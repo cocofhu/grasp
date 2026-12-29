@@ -3,6 +3,7 @@ import { defineAsyncComponent } from 'vue'
 import type { Artifact } from '@/plugins/api/shared/types'
 import type { ArtifactPin, PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 
 const props = defineProps<{
@@ -20,11 +21,11 @@ const props = defineProps<{
   sandboxWaking?: boolean
   sandboxLogId?: number
 }>()
-const emit = defineEmits<{ resume: [] }>()
+const emit = defineEmits<{ resume: []; pick: [payload: AppPreviewPickPayload] }>()
 // The resource-only build provides its own stage when artifacts are disabled.
 const stage = artifactPanel?.component ?? defineAsyncComponent(() => import('./ResourceStage.vue'))
 </script>
 
 <template>
-  <component :is="stage" v-bind="props" @resume="emit('resume')" />
+  <component :is="stage" v-bind="props" @resume="emit('resume')" @pick="emit('pick', $event)" />
 </template>

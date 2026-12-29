@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
 import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
 import { registerStageLinks } from '../../lib/conversation/stageLinks'
 import AppPreviewPanel from './AppPreviewPanel.vue'
 import SandboxStageSurface from '@plugins/sandbox/web/contracts/SandboxStageSurface.vue'
@@ -24,7 +25,7 @@ const props = defineProps<{
   sandboxWaking?: boolean
   sandboxLogId?: number
 }>()
-const emit = defineEmits<{ resume: [] }>()
+const emit = defineEmits<{ resume: []; pick: [payload: AppPreviewPickPayload] }>()
 const { t } = useI18n()
 const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => props.sandbox?.id)
 const browser = computed(() => desktopImage.value ? 'computer' : 'browser')
@@ -106,7 +107,8 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
     <div v-for="id in opened" v-show="active === id" :key="sessionId + ':' + id" class="flex min-h-0 flex-1 flex-col">
       <AppPreviewPanel v-if="id === 'app'" :session-id="sessionId" :shared="shared" :registered-preview="registeredPreview"
         :resident-sandbox-id="sandbox?.id" :sandbox-unavailable="sandboxUnavailable"
-        :sandbox-paused="sandboxPaused" :sandbox-waking="sandboxWaking" fill @resume="emit('resume')" />
+        :sandbox-paused="sandboxPaused" :sandbox-waking="sandboxWaking" fill
+        @resume="emit('resume')" @pick="emit('pick', $event)" />
       <SandboxPausedPlaceholder v-else-if="id !== 'log' && sandboxPaused" :waking="sandboxWaking" @resume="emit('resume')" />
       <template v-else-if="id === 'browser' || id === 'computer'">
         <NovncPreviewPanel v-if="sandbox?.id" :key="sandbox.id" :sandbox-id="sandbox.id" console fill :computer="id === 'computer'"
