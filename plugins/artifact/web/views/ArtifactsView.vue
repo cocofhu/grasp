@@ -55,7 +55,6 @@ const listFailed = ref(false)
 let pageLoadGen = 0
 
 const activeArtifact = ref<Artifact | null>(null)
-const previewArtifacts = ref<Artifact[]>([])
 const searchText = ref('')
 const searchQ = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -253,7 +252,6 @@ async function onArtifactDeleted(id: string) {
   const prevIdx = pageArtifacts.value.findIndex((a) => a.id === id)
   const keyBefore = activeKey.value
   pageArtifacts.value = pageArtifacts.value.filter((a) => a.id !== id)
-  previewArtifacts.value = previewArtifacts.value.filter((a) => a.id !== id)
 
   await loadTree()
   // The selected bucket vanished: selection fell back and the activeKey watcher reloads.
@@ -306,22 +304,6 @@ watch(pageArtifacts, (list) => {
   if (activeArtifact.value && list.some((a) => a.id === activeArtifact.value!.id)) return
   activeArtifact.value = singlePane.value ? null : (list[0] ?? null)
 })
-
-watch(
-  () => activeArtifact.value?.sessionId,
-  async (sessionId) => {
-    previewArtifacts.value = []
-    if (!sessionId) return
-    try {
-      const resources = await api.getConversationResources(sessionId)
-      if (activeArtifact.value?.sessionId !== sessionId) return
-      previewArtifacts.value = Array.isArray(resources.artifacts) ? resources.artifacts : []
-    } catch {
-      if (activeArtifact.value?.sessionId !== sessionId) return
-      previewArtifacts.value = pageArtifacts.value.filter((a) => a.sessionId === sessionId)
-    }
-  },
-)
 
 watch(singlePane, () => {
   mobileStep.value = 'list'
@@ -437,7 +419,7 @@ onBeforeUnmount(() => {
               <div class="mb-3 h-6 w-48 animate-pulse rounded bg-elevated" />
               <div class="h-64 w-full animate-pulse rounded-md bg-elevated" />
             </div>
-            <ArtifactPreview v-else :artifact="activeArtifact" scope="platform" :artifacts="previewArtifacts" :session-id="activeArtifact?.sessionId" @deleted="onArtifactDeleted">
+            <ArtifactPreview v-else :artifact="activeArtifact" @deleted="onArtifactDeleted">
               <template #share="{ file, revision }">
                 <ArtifactShare v-if="file.sessionId" :key="`${file.id}:${revision}`" :file="file" :revision="revision" :sessions="tree?.sessions ?? []" />
               </template>

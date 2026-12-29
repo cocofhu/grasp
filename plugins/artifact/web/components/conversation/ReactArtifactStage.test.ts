@@ -9,7 +9,6 @@ import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
 import { selectedPlugins } from '@/plugins/api/product'
 import type { Artifact } from '@/plugins/api/shared/types'
-import { resetStageOpenStateForTests } from '../../lib/conversation/reactArtifactPreview'
 import { ensureConversationDrawer, resetConversationDrawers, stageLinksFor } from '@plugins/conversation/web/contracts/artifact-host'
 import ReactArtifactStage from './ReactArtifactStage.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -119,11 +118,10 @@ const stubs = {
   ArtifactPreview: defineComponent({
     props: {
       artifact: Object,
-      annotatable: Boolean,
       previewActive: { type: Boolean, default: true },
     },
     template:
-      '<div data-testid="artifact-preview" :data-preview-active="previewActive ? \'1\' : \'0\'">{{ artifact?.name }}|{{ annotatable ? \'on\' : \'off\' }}{{ artifact?.content ? \'|\' + artifact.content : \'\' }}</div>',
+      '<div data-testid="artifact-preview" :data-preview-active="previewActive ? \'1\' : \'0\'">{{ artifact?.name }}{{ artifact?.content ? \'|\' + artifact.content : \'\' }}</div>',
   }),
   AppPreviewPanel: defineComponent({
     props: { sessionId: String, shared: Boolean },
@@ -138,10 +136,14 @@ const stubs = {
   }),
 }
 
+// Each case gets its own persisted stage. Remounts within the case share it.
+let testSessionId: string
+beforeEach(({ task }) => {
+  testSessionId = 'run-' + task.id
+})
+
 describe('ReactArtifactStage', () => {
   beforeEach(() => {
-    // Stage specs use sessionId values starting with "run-"; keep unrelated helper keys intact for parallel files.
-    resetStageOpenStateForTests(':run-')
     resetConversationDrawers()
     vi.mocked(api.artifactContent).mockImplementation(async () =>
       art({ id: 'thumb', name: 'thumb.html', kind: 'html', content: '<html>thumb</html>' }),
@@ -156,7 +158,6 @@ describe('ReactArtifactStage', () => {
     })
   })
   afterEach(() => {
-    resetStageOpenStateForTests(':run-')
     resetConversationDrawers()
     document.body.innerHTML = ''
   })
@@ -221,7 +222,7 @@ describe('ReactArtifactStage', () => {
       .mockResolvedValueOnce({ items: rows.slice(0, 24), nextCursor: 'at-23' })
       .mockResolvedValueOnce({ items: rows.slice(23), nextCursor: '' })
     const wrapper = mount(ReactArtifactStage, {
-      props: { artifacts: rows, sessionId: 'run-1', remoteKind: 'off' },
+      props: { artifacts: rows, sessionId: testSessionId, remoteKind: 'off' },
       global: { plugins: [i18n()], stubs },
     })
     const files = () => wrapper.findAll('.artifact-file-card').map(card => card.attributes('data-artifact-id'))
@@ -256,7 +257,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json' })],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -271,7 +272,7 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-grid"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('research.json|off')
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('research.json')
     expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').attributes('aria-selected')).toBe('false')
     wrapper.unmount()
   })
@@ -336,7 +337,6 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json' })],
         sessionId: 'run-compact',
-        annotatable: true,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -376,7 +376,7 @@ describe('ReactArtifactStage', () => {
           art({ id: 'a1', name: 'research.json', kind: 'json' }),
           art({ id: 'a2', name: 'plan.json', kind: 'json' }),
         ],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -388,28 +388,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-plan.json"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.get('[data-testid="react-artifact-tab-grid"]').attributes('aria-selected')).toBe('false')
     const previews = wrapper.findAll('[data-testid="artifact-preview"]')
-    expect(previews.map((n) => n.text())).toEqual(['research.json|off', 'plan.json|off'])
-    wrapper.unmount()
-  })
-
-  it('enables annotate on every open preview tab', async () => {
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [
-          art({ id: 'a1', name: 'research.json', kind: 'json' }),
-          art({ id: 'a2', name: 'plan.json', kind: 'json' }),
-        ],
-        sessionId: 'run-1',
-        annotatable: true,
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
-    await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
-    await wrapper.get('[data-testid="react-artifact-card-plan.json"]').trigger('click')
-    await flushPromises()
-    const previews = wrapper.findAll('[data-testid="artifact-preview"]')
-    expect(previews.map((n) => n.text())).toEqual(['research.json|on', 'plan.json|on'])
+    expect(previews.map((n) => n.text())).toEqual(['research.json', 'plan.json'])
     wrapper.unmount()
   })
 
@@ -420,7 +399,7 @@ describe('ReactArtifactStage', () => {
       .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
       .mockResolvedValueOnce([{ artifactId: a.id, revision: 1, createdAt: a.createdAt, sizeBytes: 5 }])
     const wrapper = mount(ReactArtifactStage, {
-      props: { artifacts: [a], sessionId: 'run-1', remoteKind: 'off' },
+      props: { artifacts: [a], sessionId: testSessionId, remoteKind: 'off' },
       global: { plugins: [i18n()], stubs },
     })
     await wrapper.get('[data-testid="react-artifact-card-demo.txt"]').trigger('click')
@@ -435,7 +414,7 @@ describe('ReactArtifactStage', () => {
     expect(preview()).toMatchObject({ id: 'demo', revision: 1 })
     expect(wrapper.find('[data-testid="react-artifact-version-chip-btn-demo.txt"]').exists()).toBe(true)
     expect(history).toHaveBeenCalledTimes(2)
-    expect(history).toHaveBeenLastCalledWith('demo', { session: 'run-1' })
+    expect(history).toHaveBeenLastCalledWith('demo', { session: testSessionId })
     wrapper.unmount()
   })
 
@@ -461,7 +440,7 @@ describe('ReactArtifactStage', () => {
     const other = art({ id: 'b', name, kind: 'html', revision: 1, content: '<p>B1</p>' })
     const pin = { artifactId: first.id, revision: 1 }
     const wrapper = mount(ReactArtifactStage, {
-      props: { artifacts: [other, first], previewArtifact: pin, sessionId: 'run-twins', annotatable: true },
+      props: { artifacts: [other, first], previewArtifact: pin, sessionId: 'run-twins' },
       global: { plugins: [i18n()], stubs },
     })
     const render = (id: string) => wrapper.get(`[data-testid="react-artifact-preview-demo.html"][data-artifact-id="${id}"]`).text()
@@ -470,7 +449,7 @@ describe('ReactArtifactStage', () => {
     const edited = { ...first, content: '<p>A2</p>', revision: 2 }
     await wrapper.setProps({ artifacts: [edited, other], previewArtifact: { ...pin } })
     await flushPromises()
-    expect(render('a')).toBe('demo.html|off|<p>A1</p>')
+    expect(render('a')).toBe('demo.html|<p>A1</p>')
     await wrapper.setProps({ previewArtifact: { artifactId: other.id } })
     expect(render('b')).toContain('B1')
     expect(wrapper.findAll('[data-testid="react-artifact-tab-demo.html"]')).toHaveLength(2)
@@ -512,7 +491,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [first, note],
         previewArtifact: { artifactId: 'a1' },
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -538,8 +517,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [art({ id: 'a1', name: 'page.html', kind: 'html' })],
         previewArtifact: { artifactId: 'a1' },
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -557,7 +535,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [note],
         previewArtifact: { artifactId: 'a1' },
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -579,7 +557,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [note],
         previewArtifact: { artifactId: 'a1' },
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -605,7 +583,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [page, note],
         previewArtifact: { artifactId: 'a1' },
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -626,7 +604,7 @@ describe('ReactArtifactStage', () => {
           art({ id: 'a1', name: 'research.json', kind: 'json' }),
           art({ id: 'a2', name: 'plan.json', kind: 'json' }),
         ],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -645,8 +623,7 @@ describe('ReactArtifactStage', () => {
       props: {
         sandbox: { id: 42 },
         artifacts: [art({ id: 'a1', name: 'research.json', kind: 'json' })],
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -660,7 +637,7 @@ describe('ReactArtifactStage', () => {
       await flushPromises()
       expect(wrapper.find('[data-testid="react-artifact-tab-research.json"]').exists()).toBe(true)
       expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
-      expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-inspectable')).toBe('1')
+      expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-inspectable')).toBe('0')
       await wrapper.get('[data-testid="react-artifact-tab-close-browser"]').trigger('click')
       expect(wrapper.find('[data-testid="react-artifact-tab-browser"]').exists()).toBe(false)
     } else {
@@ -696,7 +673,8 @@ describe('ReactArtifactStage', () => {
     expect(title('terminal')).toContain('沙箱终端')
     if (hasDesktop) {
       expect(title('browser')).toContain('浏览器')
-      expect(title('browser')).toContain('沙箱浏览器 · 可取点标注')
+      expect(title('browser')).toContain('沙箱浏览器')
+      expect(title('browser')).not.toContain('取点标注')
     }
     expect(title('log')).toContain('日志')
     expect(title('log')).toContain('容器日志 · stdout/stderr')
@@ -1009,7 +987,6 @@ describe('ReactArtifactStage', () => {
         artifacts: [],
         sessionId: 'run-fixed-app',
         remoteKind: 'app',
-        annotatable: true,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -1057,8 +1034,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'a1', name: 'note.md', kind: 'markdown' })],
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },
@@ -1090,8 +1066,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [],
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },
@@ -1130,8 +1105,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [live, alias, json, complete, other],
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs: { ...stubs, Teleport: false } },
@@ -1155,13 +1129,13 @@ describe('ReactArtifactStage', () => {
     ;(document.querySelector('[data-testid="react-artifact-version-option-v1"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(wrapper.findAll('[data-testid="react-artifact-card-page.html"]').length).toBe(1)
-    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|off|<p>old</p>')
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|<p>old</p>')
     await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
     await wrapper.get('[data-testid="react-artifact-version-chip-btn-page.html"]').trigger('click')
     await flushPromises()
     ;(document.querySelector('[data-testid="react-artifact-version-option-v2"]') as HTMLButtonElement).click()
     await flushPromises()
-    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|on|<p>new</p>')
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|<p>new</p>')
     wrapper.unmount()
   })
 
@@ -1172,7 +1146,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [live, json, complete],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1196,8 +1170,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [live],
-        sessionId: 'run-1',
-        annotatable: true,
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs: { ...stubs, Teleport: false } },
@@ -1211,7 +1184,7 @@ describe('ReactArtifactStage', () => {
     expect(document.querySelector('[data-testid="react-artifact-version-option-v1"]')?.textContent).toBe('v1')
     ;(document.querySelector('[data-testid="react-artifact-version-option-v1"]') as HTMLButtonElement).click()
     await flushPromises()
-    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|off|<p>v1</p>')
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toBe('page.html|<p>v1</p>')
     wrapper.unmount()
   })
 
@@ -1221,7 +1194,7 @@ describe('ReactArtifactStage', () => {
       props: {
         previewArtifact: { artifactId: live.id },
         artifacts: [live],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1247,7 +1220,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [html, md],
         previewArtifact: { artifactId: 'm' },
-        sessionId: 'run-1',
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1262,7 +1235,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [json],
-        sessionId: 'run-1',
+        sessionId: testSessionId,
         remoteKind: 'off',
       },
       global: { plugins: [i18n()], stubs },
@@ -1278,48 +1251,27 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
-  it('shows friendly card/tab titles and meta with technical file name (g2)', async () => {
-    const research = art({
-      id: 'r',
-      name: 'research.json',
-      kind: 'json',
-      content: JSON.stringify({ title: '调研标题', summary: '调研摘要内容' }),
-    })
-    const clarified = art({
-      id: 'c',
-      name: 'clarified_requirement.json',
-      kind: 'json',
-      content: JSON.stringify({ title: '澄清标题', summary: '澄清摘要' }),
-    })
-    const page = art({
-      id: 'p',
-      name: 'page.html',
-      kind: 'html',
-      content: '<html><head><title>视觉 Demo</title></head><body><p>视觉摘要</p></body></html>',
-    })
-    const wrapper = mount(ReactArtifactStage, {
-      props: {
-        artifacts: [research, clarified, page],
-        sessionId: 'run-friendly',
-        remoteKind: 'off',
-        inlineContent: true,
-      },
-      global: { plugins: [i18n()], stubs },
-    })
-    await flushPromises()
-    const researchCard = wrapper.get('[data-testid="react-artifact-card-research.json"]')
-    expect(researchCard.text()).toContain('调研')
-    expect(researchCard.text()).toContain('research.json')
-    expect(researchCard.text()).toContain('JSON')
-    expect(wrapper.get('[data-testid="react-artifact-card-clarified_requirement.json"]').text()).toContain(
-      '需求澄清',
-    )
-    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').get('.artifact-card-title').text()).toBe('page.html')
-    await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').text()).toContain('调研')
-    wrapper.unmount()
-  })
+  it.each(['research.json', 'clarified_requirement.json', 'constructor', 'toString', '__proto__'])(
+    'shows the original name %s on the card and tab', async (name) => {
+      const wrapper = mount(ReactArtifactStage, {
+        props: {
+          artifacts: [art({ id: 'file', name, kind: 'json', content: '{"budget":100}' })],
+          sessionId: testSessionId,
+          remoteKind: 'off',
+          inlineContent: true,
+        },
+        global: { plugins: [i18n()], stubs },
+      })
+      await flushPromises()
+      const card = wrapper.get('[data-testid="react-artifact-card-' + name + '"]')
+      expect(card.get('.artifact-card-title').text()).toBe(name)
+      expect(card.text()).toContain('JSON')
+      await card.trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="react-artifact-tab-' + name + '"]').text()).toContain(name)
+      wrapper.unmount()
+    },
+  )
 
   it('renders JSON and visual HTML title+summary thumbs and keeps icon on parse failure (g1)', async () => {
     const research = art({
@@ -1377,7 +1329,6 @@ describe('ReactArtifactStage', () => {
   })
 
   it('restores open tabs from sessionStorage and prefers restore over pin (g3)', async () => {
-    resetStageOpenStateForTests()
     const research = art({ id: 'r', name: 'research.json', kind: 'json' })
     const clarified = art({
       id: 'c',
@@ -1420,14 +1371,12 @@ describe('ReactArtifactStage', () => {
     // closed page.html must not be restored even though visual pin would otherwise open it
     expect(second.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
     expect(second.get('[data-testid="react-artifact-tab-clarified_requirement.json"]').text()).toContain(
-      '需求澄清',
+      'clarified_requirement.json',
     )
     second.unmount()
-    resetStageOpenStateForTests()
   })
 
   it('skips vanished artifacts when restoring open state (g3.3)', async () => {
-    resetStageOpenStateForTests()
     sessionStorage.setItem(
       'grasp.reactStageOpen:run-gone',
       JSON.stringify({
@@ -1452,35 +1401,32 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
-    resetStageOpenStateForTests()
   })
 
 })
 
 describe('ReactArtifactStage split drawer', () => {
   function mountSplit(mode: 'resources' | 'artifacts' | null, extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[] } = {}) {
-    const entry = ensureConversationDrawer('run-split')
+    const entry = ensureConversationDrawer(testSessionId)
     entry!.split = true
     entry!.mode = mode
     return mount(ReactArtifactStage, {
       props: {
         artifacts: extra.artifacts ?? [
-          art({ id: 'own', name: 'notes.md', kind: 'markdown', sessionId: 'run-split' }),
-          art({ id: 'up', name: 'upstream.json', kind: 'json', sessionId: 'run-split' }),
+          art({ id: 'own', name: 'notes.md', kind: 'markdown', sessionId: testSessionId }),
+          art({ id: 'up', name: 'upstream.json', kind: 'json', sessionId: testSessionId }),
         ],
-        sessionId: 'run-split',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n(extra.locale || 'zh-CN')], stubs },
     })
   }
   beforeEach(() => {
     localStorage.removeItem('grasp.conversation.shortcuts')
-    resetStageOpenStateForTests(':run-')
     resetConversationDrawers()
   })
   afterEach(() => {
     resetConversationDrawers()
-    resetStageOpenStateForTests(':run-')
   })
 
   it('restores both artifact views after remounting the drawer', async () => {
@@ -1543,11 +1489,11 @@ describe('ReactArtifactStage split drawer', () => {
   })
 
   it('defers card previews and version lists until the artifact drawer opens', async () => {
-    const entry = ensureConversationDrawer('run-split')!
+    const entry = ensureConversationDrawer(testSessionId)!
     vi.mocked(api.artifactContent).mockClear()
     vi.mocked(api.artifactVersions).mockClear()
     const wrapper = mountSplit(null, {
-      artifacts: [art({ id: 'demo', name: 'demo.html', kind: 'html', sessionId: 'run-split' })],
+      artifacts: [art({ id: 'demo', name: 'demo.html', kind: 'html', sessionId: testSessionId })],
     })
     try {
       await flushPromises()
@@ -1571,9 +1517,9 @@ describe('ReactArtifactStage split drawer', () => {
   })
 
   it('keeps each summary with its revision when closing the drawer halfway through a refresh', async () => {
-    const entry = ensureConversationDrawer('run-split')!
+    const entry = ensureConversationDrawer(testSessionId)!
     const cards = (revision: number) => ['A', 'B'].map(id =>
-      art({ id, name: `${id}.json`, sessionId: 'run-split', revision }))
+      art({ id, name: `${id}.json`, sessionId: testSessionId, revision }))
     let version = 1
     let reads = 0
     const content = vi.mocked(api.artifactContent)
@@ -1608,7 +1554,7 @@ describe('ReactArtifactStage split drawer', () => {
   })
 
   it('keeps a dismissed pin closed through a cold snapshot and accepts a different revision', async () => {
-    const sessionId = 'run-split'
+    const sessionId = testSessionId
     const a = art({ sessionId, id: 'a', name: 'demo.html', kind: 'html', revision: 1 })
     const previewArtifact = { artifactId: a.id, revision: 1 }
     const tab = '[data-testid="react-artifact-tab-demo.html"]'
@@ -1657,18 +1603,17 @@ describe('ReactArtifactStage split drawer', () => {
       expect(pinned.attributes('aria-selected')).toBe('true')
     } finally {
       wrapper.unmount()
-      resetStageOpenStateForTests(sessionId)
     }
   })
 
   it('uses the plain empty copy when the run has no artifacts and invents no nodes without a graph', async () => {
-    const entry = ensureConversationDrawer('run-split')
+    const entry = ensureConversationDrawer(testSessionId)
     entry!.split = true
     entry!.mode = 'artifacts'
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [],
-        sessionId: 'run-split',
+        sessionId: testSessionId,
       },
       global: { plugins: [i18n()], stubs },
     })
@@ -1680,13 +1625,13 @@ describe('ReactArtifactStage split drawer', () => {
   })
 
   it('keeps tools and artifacts on one home and switches across their tabs', async () => {
-    const entry = ensureConversationDrawer('run-split')
+    const entry = ensureConversationDrawer(testSessionId)
     entry!.split = true
     entry!.mode = 'resources'
     const wrapper = mount(ReactArtifactStage, {
       props: {
-        artifacts: [art({ id: 'own', name: 'notes.md', kind: 'markdown', sessionId: 'run-split' })],
-        sessionId: 'run-split',
+        artifacts: [art({ id: 'own', name: 'notes.md', kind: 'markdown', sessionId: testSessionId })],
+        sessionId: testSessionId,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },

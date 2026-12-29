@@ -2,16 +2,28 @@ import type { Conversation, ConversationStatus } from '@/plugins/api/transport/a
 
 export const SANDBOX_WORKSPACE = '/root/workspace'
 
-/** One user-facing sandbox state, merged from the session, sandbox and wake flags. */
+/** The project sandbox can outlive every chat attached to it. */
 export type SandboxDisplayKind =
   | 'preparing'
   | 'running'
   | 'busy'
   | 'paused'
   | 'waking'
-  | 'closing'
-  | 'closed'
+  | 'saving'
+  | 'deleting'
+  | 'stopped'
+  | 'unknown'
   | 'error'
+
+export type SandboxConnectionState = Exclude<SandboxDisplayKind, 'busy'> | 'closed' | 'closing' | 'chatError' | 'starting'
+
+type SandboxRuntimeKind = Exclude<SandboxDisplayKind, 'busy' | 'paused'>
+
+/** A bound guest whose status prevents opening a new live surface. */
+export interface UnavailableSandbox {
+  id: number
+  kind: Exclude<SandboxRuntimeKind, 'running'>
+}
 
 /** Status dot color: ok = green, pending = amber pulse, idle = gray, err = red. */
 export type SandboxTone = 'ok' | 'pending' | 'idle' | 'err'
@@ -23,6 +35,7 @@ export interface SandboxDisplayState {
   kind: SandboxDisplayKind
   tone: SandboxTone
   action: SandboxAction
+  connection: SandboxConnectionState
   /** pulling / creating while preparing. */
   step?: string
 }
@@ -30,6 +43,7 @@ export interface SandboxDisplayState {
 export interface SandboxDisplayInput {
   status: ConversationStatus | string | undefined
   sandboxStatus?: string
+  containerStatus?: string
   paused: boolean
   waking: boolean
   busy: boolean
@@ -42,46 +56,83 @@ const TONES: Record<SandboxDisplayKind, SandboxTone> = {
   busy: 'ok',
   paused: 'idle',
   waking: 'pending',
-  closing: 'pending',
-  closed: 'idle',
+  saving: 'pending',
+  deleting: 'pending',
+  stopped: 'idle',
+  unknown: 'idle',
   error: 'err',
 }
 
-function state(kind: SandboxDisplayKind, action: SandboxAction = null, step?: string): SandboxDisplayState {
-  return { kind, tone: TONES[kind], action, ...(step ? { step } : {}) }
-}
-
-export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayState {
-  const sandboxStatus = (input.sandboxStatus || '').trim().toLowerCase()
-  switch (input.status) {
-    case 'error':
-      return state('error', 'restart')
-    case 'closed':
-      return state('closed', 'restart')
-    case 'closing':
-      return state('closing')
+/** Read the persisted lifecycle and the live guest observation independently of chat status. */
+export function sandboxRuntimeKind(status?: string, containerStatus?: string): SandboxRuntimeKind {
+  switch (status?.trim().toLowerCase()) {
+    case 'pulling':
+    case 'creating': return 'preparing'
+    case 'saving': return 'saving'
+    case 'resuming': return 'waking'
+    case 'deleting': return 'deleting'
+    case 'stopped': return 'stopped'
+    case 'error': return 'error'
     case 'running':
-      if (sandboxStatus === 'error') return state('error', 'restart')
-      if (input.waking) return state('waking')
-      if (input.paused) return state('paused', 'wake')
-      if (input.busy || input.queued > 0) return state('busy')
-      return state('running')
-    default:
-      return state('preparing', null, sandboxStatus === 'pulling' || sandboxStatus === 'creating' ? sandboxStatus : undefined)
+      switch (containerStatus?.trim().toLowerCase()) {
+        case undefined:
+        case '':
+        case 'running': return 'running'
+        case 'pending': return 'preparing'
+        case 'stopped':
+        case 'exited': return 'stopped'
+        case 'not_found':
+        case 'error': return 'error'
+        default: return 'unknown'
+      }
+    default: return 'unknown'
   }
 }
 
-/** A finished chat has its own restart action. The project badge still
- * reports the allocation shared by any other chats in the same project. */
-export function sandboxStatusBadge(session: Pick<Conversation, 'sandbox' | 'status'>, display: SandboxDisplayState) {
-  if (session.status !== 'closed' && session.status !== 'closing') return display
+export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayState {
+  const status = input.sandboxStatus?.trim().toLowerCase()
+  const step = status === 'pulling' || status === 'creating' ? status : undefined
+  let kind: SandboxDisplayKind = sandboxRuntimeKind(status, input.containerStatus)
+  if (!status && input.status === 'starting') kind = 'preparing'
+  const active = input.status === 'running'
+  const wakeable = active && input.paused && (kind === 'running' || kind === 'stopped')
+  if (wakeable) kind = input.waking ? 'waking' : 'paused'
+  if (active && kind === 'running' && (input.busy || input.queued > 0)) kind = 'busy'
+
+  // Restart creates a new chat worker. It cannot repair a running chat's sandbox.
+  const restart = input.status === 'closed' || input.status === 'error'
+  const action = restart ? 'restart' : kind === 'paused' ? 'wake' : null
+  let connection: SandboxConnectionState
+  switch (input.status) {
+    case 'running': connection = kind === 'busy' ? 'running' : kind; break
+    case 'closed': connection = 'closed'; break
+    case 'closing': connection = 'closing'; break
+    case 'error': connection = 'chatError'; break
+    default: connection = 'starting'
+  }
+  return { kind, tone: TONES[kind], action, connection, ...(step ? { step } : {}) }
+}
+
+export function sandboxConnectionAllowed(state: SandboxConnectionState) {
+  return state === 'running' || state === 'paused' || state === 'waking'
+}
+
+/** The execution grant for a shared chat does not include owner-only sandbox operations. */
+export function sandboxManagementAllowed(session: Pick<Conversation, 'shared' | 'userId'> | null | undefined, username?: string): boolean {
+  return !!session && (!session.shared || (!!username && session.userId === username))
+}
+
+/** Only act on a matching project binding. The project endpoint verifies ownership. */
+export function sandboxTarget(session: Conversation | null, readonly: boolean) {
+  if (!session || readonly || session.workspaceDeleted || !session.projectId || !session.spaceId) return
   const sb = session.sandbox
-  if (sb?.status === 'error' || sb?.containerStatus === 'error') return state('error')
-  if (sb?.status === 'stopped' || sb?.containerStatus === 'stopped' || sb?.containerStatus === 'exited') return state('paused')
-  if (sb?.status === 'resuming') return state('waking')
-  if (sb?.status === 'creating' || sb?.status === 'pulling') return state('preparing')
-  if (sb?.status === 'running' && (!sb.containerStatus || sb.containerStatus === 'running')) return state('running')
-  return { kind: 'unknown', tone: 'idle' } as const
+  if (sb && sb.id > 0 && sb.id === session.sandboxId) return sb
+}
+
+/** Idle policy can change even when all chats are closed or the guest is stopped. */
+export function sandboxKeepAliveTarget(session: Conversation | null, readonly: boolean): number | undefined {
+  const sb = sandboxTarget(session, readonly)
+  if (sb?.recoveryKind === 'snapshot' && !session?.idleReclaimExempt && sb.status !== 'deleting') return sb.id
 }
 
 /** How idle reclaim applies to the sandbox right now. */

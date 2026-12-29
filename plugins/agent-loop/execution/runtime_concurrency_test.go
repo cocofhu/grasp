@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -31,6 +34,27 @@ func admissionStore(t *testing.T) *turnqueue.PendingStore {
 }
 
 type admissionQueue = turnqueue.Session[*Turn]
+
+func TestForwardedAdmissionOnlyDiscardsRejectedAttachments(t *testing.T) {
+	rt := &Runtime[admissionQueue]{pending: admissionStore(t)}
+	for _, tc := range []struct {
+		code    apperr.Code
+		status  int
+		discard bool
+	}{
+		{conversationcodes.SessionBusy, http.StatusConflict, true},
+		{conversationcodes.WorkspaceRecovering, http.StatusConflict, true},
+		{conversationcodes.SessionRecovering, http.StatusServiceUnavailable, false},
+	} {
+		turn := &Turn{ClientMessageID: "request", AdmissionClaim: "owner", RequestDigest: "digest"}
+		failure := apperr.New(tc.status, tc.code, "peer reply", nil)
+		discarded := false
+		_, err := rt.resolveAdmissionError("chat", turn, 0, failure, func() { discarded = true })
+		if !apperr.IsCode(err, tc.code) || discarded != tc.discard {
+			t.Errorf("%s: discarded=%v returned=%v", tc.code, discarded, err)
+		}
+	}
+}
 
 // Pause a slow operation until the other session has committed and read
 // its own receipt. Timeouts are only deadlock guards.

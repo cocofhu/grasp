@@ -175,7 +175,7 @@ Gateway 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 
 面板登记表位于 `plugins/conversation/web/lib/chat/conversationPanelRegistry.ts`。条目声明模式、顺序、标题、图标和未读来源。会话外壳负责键盘操作、焦点和面板宽度。切换资源与产物时，面板继续使用当前工作区实例。
 
-产物预览登记表位于 `plugins/artifact/web/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和导出操作。组件卸载时清理自己创建的监听、计时和请求。
+产物预览登记表位于 `plugins/artifact/web/lib/conversation/artifactPreviewRegistry.ts`。条目声明匹配条件和优先顺序。预览外壳保留加载、重试、放大和原文件下载操作。JSON 文件统一按源码展示，文件名和正文字段不会触发额外的产物请求。组件卸载时清理自己创建的监听、计时和请求。
 
 ## sandbox-gateway {#gateway}
 

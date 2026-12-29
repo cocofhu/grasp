@@ -184,26 +184,25 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 	if err != nil {
 		return ack, false, err
 	}
-	turn := &conversationTurn{
-		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer, Embedded: input.Embedded,
-		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
-	}
 	if input.ClientMessageID == "" {
 		return ack, false, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId is required", nil)
 	}
+	// Bind shared receipts to the sender, using the original request before
+	// preview normalization so retries match receipts from older controllers.
 	var request any = input
+	var sender string
 	if messageapi.IsProjectChat(row.ID) {
-		turn.Sender = user
+		sender = user
 		request = struct {
 			Actor string
 			Input conversationopsapi.TurnInput
-		}{user, input}
+		}{sender, input}
 	}
-	turn.RequestDigest, err = conversationops.ContentDigest(request)
+	digest, err := conversationops.ContentDigest(request)
 	if err != nil {
 		return ack, false, err
 	}
-	original, release, err := s.runtime.BeginSubmission(id, input.ClientMessageID, turn.RequestDigest)
+	original, release, err := s.runtime.BeginSubmission(id, input.ClientMessageID, digest)
 	if err != nil {
 		return ack, false, err
 	}
@@ -212,6 +211,11 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, true, nil
 	}
 	defer release()
+	turn := &conversationTurn{
+		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer, Embedded: input.Embedded,
+		Sender: sender, Text: input.Text, Images: input.Images, RequestDigest: digest,
+		Annotations: messageapi.NormalizePreviewPicks(input.Annotations, 8),
+	}
 	waiting, err := s.sendConversationTurn(row, turn, input.References, nil)
 	if err != nil {
 		return ack, false, err
@@ -228,7 +232,7 @@ func (s *Service) LockWorkspaceAdmission(ctx context.Context, sandboxID uint) er
 	}
 	err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
 	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-		return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress", map[string]any{"reason": "recovery"})
+		return conversationErr(http.StatusConflict, conversationcodes.WorkspaceRecovering, "workspace recovery in progress")
 	}
 	return err
 }

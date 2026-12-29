@@ -126,8 +126,6 @@ type Messages interface {
 	Messages(id, user string) ([]conversationschema.ConversationMessage, error)
 	ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error)
 	MessageHasAttachment(sessionID, messageID, ref string) bool
-	AppendSystem(id string, key i18n.Key, args i18n.Args)
-	HasDialogue(id string) bool
 }
 
 type Settings interface {
@@ -168,7 +166,6 @@ type ResidentBinding interface {
 	ReloadSession(row *api.Session) error
 	SaveOpeningEnvironment(id string, sources map[string]string)
 	CompleteStartup(context.Context, *api.Session, sessionstate.Status, string) (bool, error)
-	BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error
 	MarkResidentGone(row *api.Session, message string) bool
 }
 

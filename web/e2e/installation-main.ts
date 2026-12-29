@@ -32,14 +32,8 @@ const artifactFiles: any[] = params.get('artifacts') === 'empty' ? [] : Array.fr
   sizeBytes: 2340 + index * 20, createdAt: `2026-10-20T09:${String(59-index).padStart(2, '0')}:00Z`, revision: index === 2 ? 2 : 1,
 }))
 if (params.get('artifacts') === 'share') artifactFiles[0].revision = 3
-function isHiddenLedger(name: string) {
-  return name === 'feedback_index.json' || name.startsWith('feedback.')
-}
-function visibleArtifactFiles() {
-  return artifactFiles.filter(file => !isHiddenLedger(file.name))
-}
 function artifactContent(file: any) {
-  if (file.name === 'review.json') return JSON.stringify({ verdict: 'approve_with_comments', summary: '审批交互已通过回归测试。核心流程完整，可在发布前补齐以下细节。', findings: [{ id: 'F1', severity: 'low', title: '补充键盘操作提示', file: 'ApprovalPanel.vue', line: 42, detail: '审批按钮已支持键盘操作，建议在帮助文档中说明快捷方式。', suggestion: '在操作说明中加入 Tab 与 Enter 的使用方式。' }], action_items: ['补充审批快捷操作说明', '跟进下一轮体验回访'] })
+  if (file.name === 'review.json') return JSON.stringify({ budget: 100, currency: 'CNY' })
   if (file.name === 'feedback_index.json') return JSON.stringify({ items: [] })
   if (file.kind === 'html') return '<!doctype html><html><body style="font-family:sans-serif;padding:32px"><h1>发布预览</h1><p>清晰的审批交互，让下一步行动更直接。</p></body></html>'
   return '# 发布说明\n\n本次更新优化了团队审批和文件浏览体验。\n\n## 已完成\n\n- 简化审批入口，明确待处理事项\n- 统一文件目录与内容预览\n- 保留可追溯的版本与执行记录\n\n## 验证结果\n\n关键路径回归通过，发布配置已检查。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 团队执行 | 通过 |\n| 审批交互 | 通过 |\n| 文件导出 | 通过 |\n'
@@ -52,6 +46,9 @@ window.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, window.location.origin)
   if (!url.pathname.startsWith('/api/')) return fetchActual(input, init)
   const path = url.pathname.slice(4)
+  if (params.get('artifacts') === 'json' && (path.startsWith('/artifacts') || path.startsWith('/conversations/'))) {
+    return fetchActual(input, init)
+  }
   const method = init?.method || 'GET'
   let body: any
   try { body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined } catch { /* fixture request has no JSON body */ }
@@ -62,7 +59,7 @@ window.fetch = async (input, init) => {
   else if (path === '/artifacts') {
     if (params.get('artifacts') === 'fail' && artifactTreeAttempts++ === 0) return new Response('{}',{status:503})
     const query = (url.searchParams.get('q') || '').toLocaleLowerCase()
-    const items = visibleArtifactFiles().filter(file => (!url.searchParams.has('sessionId') || file.sessionId === url.searchParams.get('sessionId')) && [file.name, file.sessionTitle].some(value => value.toLocaleLowerCase().includes(query)))
+    const items = artifactFiles.filter(file => (!url.searchParams.has('sessionId') || file.sessionId === url.searchParams.get('sessionId')) && [file.name, file.sessionTitle].some(value => value.toLocaleLowerCase().includes(query)))
     data = { items, total: url.searchParams.has("groupBy") ? new Set(items.map(file => file.sessionId)).size : items.length, page: 1, pageSize: 20 }
   }
   else if (params.get('artifacts') === 'share' && path.startsWith('/conversations/')) return fetchActual(input, init)

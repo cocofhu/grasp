@@ -34,6 +34,8 @@
 
 用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求或预览注册时，查看[会话操作](openapi/paths/conversationops.yaml)和[应用预览](openapi/paths/preview.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
 
+[插件清单](plugin.yaml)列出挂载的 HTTP 方法和路径。[执行模块](architecture.json)登记会话、队列和轮次的路由前缀。预览的 HTTP 路由随 Agent Loop 挂载，路由前缀和 `preview.expose` 配置分别归 [Preview 模块](../preview/architecture.json)和[预览设置](../preview/settings/options.json)管理。
+
 [服务端消息](messages/) 供执行流程使用。[浏览器词典](locales/) 提供工具授权说明和[错误码](errors.yaml)对应的提示。更新同一项工具时，记得同步授权名称和说明。
 
 ## 边界与评审

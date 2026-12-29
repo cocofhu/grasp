@@ -14,11 +14,13 @@ import SandboxLogPanel from './SandboxLogPanel.vue'
 import { api } from '@plugins/sandbox/web/contracts/client'
 import { useSandboxLog } from '../lib/sandbox/useSandboxLog'
 import { useTerminalPage } from '../lib/sandbox/useTerminalPage'
+import type { UnavailableSandbox } from './sandboxDisplayState'
 
 const props = withDefaults(
   defineProps<{
     kind: 'ide' | 'terminal' | 'log'
     sandbox?: { id: number; hasCodeServer?: boolean } | null
+    sandboxUnavailable?: UnavailableSandbox
     /** Sandbox id used by standalone consoles whose logs are not attached to a session. */
     sandboxId?: number
     loading?: boolean
@@ -88,9 +90,13 @@ let ws: WebSocket | null = null
 let ro: ResizeObserver | null = null
 let lastCols = 0
 let lastRows = 0
-let termSandboxId = 0
+const termSandboxId = ref(0)
+// A failed status probe can preserve an existing PTY, but cannot open a new one.
+const terminalBinding = computed(() => props.sandbox?.id ??
+  (props.sandboxUnavailable?.kind === 'unknown' ? props.sandboxUnavailable.id : undefined))
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let retryCount = 0
+let retryDeferred = false
 const pageActive = useTerminalPage(disposeTerm, () => {
   if (props.kind === 'terminal' && props.active) initTerminal()
 })
@@ -117,6 +123,7 @@ function sendResize() {
 function clearRetry() {
   if (retryTimer) clearTimeout(retryTimer)
   retryTimer = undefined
+  retryDeferred = false
 }
 function closeSocket() {
   const sock = ws
@@ -131,6 +138,7 @@ function disposeTerm() {
   closeSocket()
   term?.dispose()
   term = null
+  termSandboxId.value = 0
   fit = null
   lastCols = 0
   lastRows = 0
@@ -182,7 +190,12 @@ function connectTerminal(id: number) {
     retryTimer = setTimeout(() => {
       retryTimer = undefined
       // A new sandbox id rebuilds the terminal through the watcher instead.
-      if (!pageActive() || ws || !term || props.sandbox?.id !== id || termSandboxId !== id) return
+      if (!pageActive() || ws || !term || termSandboxId.value !== id) return
+      if (props.sandbox?.id !== id) {
+        // The binding watcher disposes changed sandboxes. Keep scrollback while the status is unknown.
+        retryDeferred = true
+        return
+      }
       connectTerminal(id)
     }, delay)
   }
@@ -190,13 +203,17 @@ function connectTerminal(id: number) {
 function initTerminal() {
   const id = props.sandbox?.id
   if (!pageActive() || !id || !termHost.value) return
-  if (term && termSandboxId === id) {
+  if (term && termSandboxId.value === id) {
     doFit()
+    if (retryDeferred) {
+      retryDeferred = false
+      connectTerminal(id)
+    }
     sendResize()
     return
   }
   disposeTerm()
-  termSandboxId = id
+  termSandboxId.value = id
   term = new Terminal({
     fontSize: 12.5,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -221,7 +238,7 @@ function initTerminal() {
 defineExpose({ focus: () => term?.focus() })
 
 // Chats in the same sandbox can belong to different checkouts.
-watch([() => props.sessionId, () => props.projectId], disposeTerm)
+watch([() => props.sessionId, () => props.projectId, terminalBinding], disposeTerm)
 watch(
   () => [props.kind, props.active, props.sandbox?.id, props.sandboxId, props.sessionId, props.projectId] as const,
   () => {
@@ -272,7 +289,14 @@ watch(
     </div>
 
     <div v-else-if="kind === 'terminal'" class="h-full bg-[#0b0e14] p-2" data-testid="react-artifact-terminal-pane">
-      <div v-if="sandbox?.id" ref="termHost" class="h-full w-full" />
+      <div v-if="sandbox?.id || termSandboxId" ref="termHost" class="h-full w-full" />
+      <div
+        v-else-if="sandboxUnavailable?.kind === 'unknown'"
+        class="flex h-full items-center justify-center text-center text-[12px] text-[#cdd6f4]"
+        role="status"
+      >
+        {{ t('pages.conversation.sandboxInfo.unavailable.unknown') }}
+      </div>
       <div
         v-else
         class="flex h-full items-center justify-center text-center text-[12px] text-[#cdd6f4]"

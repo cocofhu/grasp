@@ -59,7 +59,6 @@ export default defineConfigWithVueTs(
         'ArtifactJsonPreview',
         'ArtifactMarkdownPreview',
         'HtmlPreview',
-        'StructuredArtifactView',
       ],
       'artifact preview registry',
     ),

@@ -5,7 +5,6 @@ import OnboardingWizard from '../../contracts/OnboardingWizard.vue'
 import {
   closeFirstInstall,
   markFirstInstallCompleted,
-  onboardingMode,
   onboardingOpen,
   probeFirstInstall,
 } from '../../contracts/firstInstall'
@@ -23,7 +22,6 @@ watch(
 <template>
   <OnboardingWizard
     :open="onboardingOpen"
-    :mode="onboardingMode"
     @close="closeFirstInstall"
     @completed="markFirstInstallCompleted"
   />

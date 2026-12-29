@@ -2,16 +2,12 @@ package previewtypes
 
 import "time"
 
-// PreviewMode selects a public preview URL or the remote VNC preview.
+// PreviewMode identifies registrations with a direct URL.
 //
 //grasp:enum
 type PreviewMode string
 
-const (
-	PreviewModeUnset  PreviewMode = ""
-	PreviewModeDirect PreviewMode = "direct"
-	PreviewModeVNC    PreviewMode = "vnc"
-)
+const PreviewModeDirect PreviewMode = "direct"
 
 // PreviewPort is a registered preview endpoint of a session (set_preview).
 type PreviewPort struct {
@@ -28,14 +24,14 @@ type PreviewPort struct {
 	ExposeStrategy string `json:"-"`
 	// ExposeKey is the persisted opaque route key for inbound exposure strategies.
 	ExposeKey string `json:"-"`
-	// Mode is "direct" for a registered public origin; empty/vnc otherwise.
+	// Mode is set only when a direct URL is available.
 	Mode PreviewMode `json:"mode,omitempty"`
 	// DirectURL is the complete browser-facing URL on the isolated origin.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
 	// set_preview requires a healthy endpoint.
 	Healthy bool `json:"healthy"`
-	// KeepalivePID is the detached listener pid checked at registration (0 when unknown).
-	KeepalivePID int       `json:"keepalivePid,omitempty"`
+	// KeepalivePID records the listener checked at registration, not current health.
+	KeepalivePID int       `json:"-"`
 	RegisteredAt time.Time `json:"registeredAt"`
 }

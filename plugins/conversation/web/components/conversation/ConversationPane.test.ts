@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import * as features from '@/plugins/api/features'
 import { catalogText } from '@/test/catalogText'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -9,7 +9,8 @@ import { discardDrafts } from '../../contracts/sessionDrafts'
 beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import { turnsFromMessages } from '../../lib/conversation/acpTurn'
-import type { ConversationResources } from '@/plugins/api/transport/apiTypes'
+import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
+import type { ConversationResources, ConversationSandboxInfo } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 import ConversationStage from './ConversationStage.vue'
 
@@ -22,8 +23,12 @@ const box = vi.hoisted(() => ({
     agentName: string
     status: string
     shared?: boolean
+    userId?: string
     workspaceDeleted?: boolean
     projectId: string
+    spaceId?: string
+    sandboxId?: number
+    sandbox?: ConversationSandboxInfo
     repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
     initialModelId?: string
     initialConfigurationId?: string
@@ -47,6 +52,7 @@ const box = vi.hoisted(() => ({
   send: vi.fn(async (..._args: unknown[]) => true),
   restartConversation: vi.fn(),
   requestDelete: vi.fn(),
+  updateSandbox: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -78,7 +84,7 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), updateSandbox: box.updateSandbox, requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
@@ -195,36 +201,6 @@ describe('ConversationPane', () => {
     }
   })
 
-  it('provides the active workspace to composer widgets and hides them when it disappears', async () => {
-    const previous = sessionState.value
-    const registry = vi.spyOn(features, 'getFeatures').mockReturnValue({
-      ...features.getFeatures(),
-      composerWidgets: [{
-        id: 'test.workspace', order: 1, surfaces: ['conversation'], icon: 'branch', titleKey: 'pages.workspaceChanges.changes',
-        component: { props: ['target', 'revision'], template: '<span data-testid="composer-workspace">{{ target.id }} {{ revision }}</span>' },
-        bindings: context => context.workspace,
-      }],
-    })
-    sessionState.value = {
-      ...previous,
-      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
-    }
-    const wrapper = mountPane()
-    try {
-      await flushPromises()
-      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s1 running:')
-      await wrapper.setProps({ sessionId: 's2' })
-      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s2 running:')
-      sessionState.value = { ...sessionState.value, repos: [] }
-      await flushPromises()
-      expect(wrapper.find('[data-testid="composer-workspace"]').exists()).toBe(false)
-    } finally {
-      wrapper.unmount()
-      sessionState.value = previous
-      registry.mockRestore()
-    }
-  })
-
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {
@@ -242,6 +218,11 @@ describe('ConversationPane', () => {
         'sandbox-info-toggle',
         artifactPanel ? 'conversation-panel-toggle' : 'conversation-resource-toggle',
       ])
+      const entry = () => wrapper.getComponent({ name: 'WorkspaceChangesEntry' })
+      expect(entry().props('target')).toEqual({ kind: 'conversation', id: 's1' })
+      expect(entry().props('revision')).toMatch(/^running:/)
+      await wrapper.setProps({ sessionId: 's2' })
+      expect(entry().props('target')).toEqual({ kind: 'conversation', id: 's2' })
       sessionState.value = { ...sessionState.value, repos: [] }
       await flushPromises()
       expect(toolbarIds()).toEqual([
@@ -997,6 +978,111 @@ describe('ConversationPane', () => {
     expect(box.wake).toHaveBeenCalledTimes(1)
     wrapper.unmount()
     sandboxPaused.value = false
+  })
+
+  it('lets a member send to a paused shared chat without offering owner-only wake or keep-alive controls', async () => {
+    await prepareComposerModel()
+    const auth = useAuth()
+    const previousUser = auth.user.value
+    const previous = sessionState.value
+    auth.setUser({ username: 'bob', expiresAt: '' })
+    sessionState.value = {
+      ...previous, userId: 'alice', shared: true, sandboxId: 12, spaceId: 'space',
+      sandbox: {
+        id: 12, name: 'shared', status: 'running', containerStatus: 'exited', paused: true,
+        keepAlive: false, connected: false, hasCodeServer: false, recoveryKind: 'snapshot',
+      },
+    }
+    sandboxPaused.value = true
+    box.wake.mockClear()
+    box.send.mockClear()
+    const save = vi.spyOn(sandboxApi, 'setSandboxKeepAlive').mockRejectedValue(new Error('unexpected keep-alive'))
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    try {
+      await flushPromises()
+      const stage = wrapper.getComponent(ConversationStage)
+      expect(stage.props('sandboxPaused')).toBe(false)
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'stopped' })
+      expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(false)
+      stage.vm.$emit('resume')
+      wrapper.getComponent({ name: 'SandboxInfoButton' }).vm.$emit('keepAlive', true)
+      const input = wrapper.get('[data-testid="conversation-input"]')
+      await input.setValue('continue')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(box.send).toHaveBeenCalledWith('continue', [], [], [], expect.any(Object))
+      expect(box.wake).not.toHaveBeenCalled()
+      expect(save).not.toHaveBeenCalled()
+      sandboxWaking.value = true
+      await flushPromises()
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'waking' })
+      sandboxWaking.value = false
+      auth.setUser({ username: 'alice', expiresAt: '' })
+      await flushPromises()
+      expect(stage.props('sandboxPaused')).toBe(true)
+      expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      save.mockRestore()
+      auth.setUser(previousUser)
+      sessionState.value = previous
+      sandboxPaused.value = sandboxWaking.value = false
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
+  })
+
+  it('detaches live surfaces on close but still saves the idle policy for the project', async () => {
+    const previous = sessionState.value
+    const sandbox = {
+      id: 12, name: 'shared', status: 'running', containerStatus: 'running', keepAlive: false,
+      connected: true, hasCodeServer: true, recoveryKind: 'snapshot',
+    }
+    const saved = { ...sandbox, keepAlive: true, hasAcp: true, busy: false, createdAt: '', updatedAt: '' }
+    const save = vi.spyOn(sandboxApi, 'setSandboxKeepAlive').mockResolvedValue(saved)
+    const summary = { ...previous, sandboxId: sandbox.id, spaceId: 'space' }
+    const row = { ...summary, sandbox }
+    sessionState.value = summary
+    statusState.value = 'running'
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    try {
+      await flushPromises()
+      const stage = wrapper.getComponent(ConversationStage)
+      expect(stage.props('sandbox')).toEqual({ id: 12 })
+      sessionState.value = row
+      await flushPromises()
+      expect(stage.props('sandbox')).toEqual({ id: 12, hasCodeServer: true })
+      sessionState.value = { ...row, sandbox: { ...sandbox, containerStatus: 'unknown' } }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'unknown' })
+      sessionState.value = { ...row, sandbox: { ...sandbox, containerStatus: 'not_found' } }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toBeUndefined()
+      statusState.value = 'closed'
+      sessionState.value = { ...row, status: 'closed' }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toBeUndefined()
+      const info = wrapper.getComponent({ name: 'SandboxInfoButton' })
+      info.vm.$emit('keepAlive', true)
+      await flushPromises()
+      expect(save).toHaveBeenCalledWith(12, true)
+      expect(box.updateSandbox).toHaveBeenCalledWith(saved)
+      sessionState.value = { ...summary, status: 'closed' }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      sessionState.value = { ...row, status: 'closed', workspaceDeleted: true }
+      info.vm.$emit('keepAlive', false)
+      await flushPromises()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('[data-testid="sandbox-info-toggle"]').exists()).toBe(false)
+    } finally {
+      save.mockRestore()
+      wrapper.unmount()
+      sessionState.value = previous
+      statusState.value = 'running'
+    }
   })
 
   it('waits for closing to finish before offering to restart the chat', async () => {

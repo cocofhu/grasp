@@ -102,7 +102,6 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 		}
 	})
 	root := t.TempDir()
-	skills := agentcatalogtest.New(root)
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	creds := credential.New(db, removal.RemoveCredential)
 	backend := onboardingBackend()
@@ -131,10 +130,10 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	skills.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+	skills := agentcatalogtest.NewWithOptions(root, agentcatalogtest.Options{ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
 		_, err := lifecycletest.NewConnections(db).ResolveConfiguration(backend, *binding)
 		return err
-	})
+	}})
 	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
 	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), models)
 	return &onboardingFixture{Service: svc, Credentials: creds}

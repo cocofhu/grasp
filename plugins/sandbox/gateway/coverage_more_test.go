@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"slices"
 	"testing"
 )
 
@@ -42,19 +41,12 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	if err != nil || sb == nil || sb.ID == "" {
 		t.Fatalf("Attach: %+v %v", sb, err)
 	}
-	names, err := m.List(ctx)
-	if err != nil {
+	inventory := m.ManagedInventory(ctx)
+	if err := inventory.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(names, localID("att-1")) {
-		t.Fatalf("List missing att-1: %v", names)
-	}
-	sts, err := m.ListStatuses(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sts[localID("att-1")] == "" {
-		t.Fatalf("ListStatuses missing att-1: %v", sts)
+	if inventory.Statuses()[localID("att-1")] != "running" {
+		t.Fatalf("missing running guest att-1: %v", inventory.Guests)
 	}
 
 	if err := m.DestroyByName(ctx, localID("att-1")); err != nil {

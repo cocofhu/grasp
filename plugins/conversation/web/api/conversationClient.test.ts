@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createConversationChatClient } from './conversationClient'
 
+describe('createConversationChatClient.sendConversationTurn', () => {
+  it('only writes DOM picks when resubmitting a saved message', async () => {
+    const req = vi.fn().mockResolvedValue({})
+    const client = createConversationChatClient(req, p => p, id => `/conversations/${id}`)
+    const pick = { selector: '#title', url: '/docs', label: 'Title', tagName: 'h1', text: 'Title', outerHTML: '<h1>Title</h1>' }
+    const old = { jsonPath: 'title', quote: 'Title', note: 'rename', truncated: true }
+    const annotations = [{ ...old, label: 'Intro' }, { ...old, ...pick }]
+    await client.sendConversationTurn('s', { clientMessageId: 'm1', text: 'edit', annotations })
+    expect(JSON.parse(req.mock.calls[0]![1].body)).toEqual({ clientMessageId: 'm1', text: 'edit', annotations: [pick] })
+    expect(annotations[0]).toEqual({ ...old, label: 'Intro' })
+  })
+})
+
 describe('createConversationChatClient.listConversationMessagePage', () => {
   const row = { id: 'm1', sessionId: 's/1', role: 'user', content: 'hi', createdAt: '' }
 

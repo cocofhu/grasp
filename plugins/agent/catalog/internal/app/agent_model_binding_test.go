@@ -25,17 +25,17 @@ func TestAgentSavesOnlyNamedModelReferencesOrDraft(t *testing.T) {
 		}
 	}
 	called := false
-	s.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+	s.validateModelBinding = func(backend string, binding *modelrouting.AgentBinding) error {
 		called = backend == "codex" && binding.ConfigurationID == "named"
 		return errors.New("model configuration is disabled")
-	})
+	}
 	if err := s.Save(Agent{Name: "rejected", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "named"}}); !errors.Is(err, profile.ErrInvalidAgent) || !called {
 		t.Fatal("named selection did not validate its saved configuration")
 	}
 	if s.Exists("rejected") {
 		t.Fatal("invalid configuration persisted")
 	}
-	s.SetModelBindingResolver(func(string, *modelrouting.AgentBinding) error { return nil })
+	s.validateModelBinding = func(string, *modelrouting.AgentBinding) error { return nil }
 	if err := s.Save(Agent{Name: "named", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "named"}, Env: map[string]string{"ACP_BRIDGE_MODEL": "old", "OPENAI_BASE_URL": "https://old.example", "KEEP": "1"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -48,21 +48,21 @@ func TestAgentSavesOnlyNamedModelReferencesOrDraft(t *testing.T) {
 func TestAgentBindsDifferentToolsWithoutChangingItsDefault(t *testing.T) {
 	s := NewAgentService(t.TempDir())
 	backends := map[string]string{"daily": "codex", "review": "claude_code"}
-	s.SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
+	s.resolveModelConfiguration = func(binding *modelrouting.AgentBinding) (string, error) {
 		backend := backends[binding.ConfigurationID]
 		if backend == "" {
 			return "", errors.New("configuration missing")
 		}
 		return backend, nil
-	})
+	}
 	validated := map[string]string{}
-	s.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+	s.validateModelBinding = func(backend string, binding *modelrouting.AgentBinding) error {
 		if backends[binding.ConfigurationID] != backend {
 			return errors.New("backend mismatch")
 		}
 		validated[binding.ConfigurationID] = backend
 		return nil
-	})
+	}
 	ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: "daily", ConfigurationIDs: []string{"daily", "review"}}
 	if err := s.Save(Agent{Name: "multi", AcpBackend: "cursor", ModelBinding: ref}); err != nil {
 		t.Fatal(err)

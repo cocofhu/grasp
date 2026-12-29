@@ -447,11 +447,16 @@ func TestEditFailuresAreBoundedAndRoundTrip(t *testing.T) {
 			t.Fatalf("%v round trip as %q: %v", err, code, got)
 		}
 	}
-	for _, code := range []apperr.Code{conversationcodes.SessionBusy, apperr.RequestConflict, conversationcodes.SessionRecovering} {
-		err := apperr.Wrap(private, http.StatusConflict, code, private.Error(), map[string]any{"detail": private})
+	for code, status := range map[apperr.Code]int{
+		conversationcodes.SessionBusy:         http.StatusConflict,
+		conversationcodes.WorkspaceRecovering: http.StatusConflict,
+		apperr.RequestConflict:                http.StatusConflict,
+		conversationcodes.SessionRecovering:   http.StatusServiceUnavailable,
+	} {
+		err := apperr.Wrap(private, status, code, private.Error(), map[string]any{"detail": private})
 		encoded := editErrorCode(err)
 		app, ok := errors.AsType[*apperr.Error](editError(encoded))
-		if !ok || app.Code != code || app.Error() == private.Error() || app.Params != nil || errors.Is(app, private) {
+		if !ok || encoded != string(code) || app.Code != code || app.Status != status || app.Error() == private.Error() || app.Params != nil || errors.Is(app, private) {
 			t.Fatalf("%v round trip as %q: %v", code, encoded, app)
 		}
 	}

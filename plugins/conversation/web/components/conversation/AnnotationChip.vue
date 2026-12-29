@@ -58,6 +58,7 @@ const hoverTitle = computed(() => {
   push(body.value)
   push(path.value)
   push(labelText.value)
+  push(oneLine(props.ann.note))
   if (showTruncated.value) push(t('pages.reviewComposer.chipTruncated'))
   return parts.join(' · ')
 })

@@ -88,7 +88,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 		t.Fatal("replayed another turn")
 	}
 	client := f.sbx.SessionClient(row.ID)
-	if client == nil || client.BridgeModel() != execution.ModelID || client.Execution().AgentName != row.AgentName || client.SessionID() != "native" {
+	if client == nil || client.Execution() == nil || client.Execution().ModelID != execution.ModelID || client.Execution().AgentName != row.AgentName || client.SessionID() != "native" {
 		t.Fatal("lost original execution metadata")
 	}
 	if err := observe("known"); err == nil || client != f.sbx.SessionClient(row.ID) {
@@ -155,7 +155,7 @@ func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			client := f.sbx.SessionClient(row.ID)
-			if client == nil || client.BridgeModel() != execution.ModelID || client.Execution().ConfigurationID != execution.ConfigurationID {
+			if client == nil || client.Execution() == nil || client.Execution().ModelID != execution.ModelID || client.Execution().ConfigurationID != execution.ConfigurationID {
 				t.Fatal("resumed the wrong model or configuration")
 			}
 			if saved := f.row(t); saved.CurrentModelID != selection || saved.CurrentConfigurationID != selection {
@@ -190,7 +190,7 @@ func checkIdleObserverReplacement(t *testing.T, disconnected bool) {
 		t.Fatal(err)
 	}
 	prior := f.sbx.SessionClient(row.ID)
-	if prior == nil || prior.TurnInFlight() {
+	if prior == nil || prior.InFlightOpID() != "" {
 		t.Fatal("expected an idle observer")
 	}
 	if disconnected {

@@ -31,20 +31,6 @@ func validateAdditionalModelConfigurations(binding *modelrouting.AgentBinding, r
 	return nil
 }
 
-// SetModelBindingResolver wires validation for explicitly saved bindings.
-// Agents can save only named model configuration references.
-func (s *AgentService) SetModelBindingResolver(validate func(string, *modelrouting.AgentBinding) error) {
-	s.validateModelBinding = validate
-}
-
-// SetModelConfigurationResolver derives the CLI from the saved model configuration.
-func (s *AgentService) SetModelConfigurationResolver(resolve func(*modelrouting.AgentBinding) (string, error)) {
-	s.resolveModelConfiguration = resolve
-}
-
-// SetSharedAgent supplies shared workspace settings for this installation.
-func (s *AgentService) SetSharedAgent(shared *SharedAgentService) { s.shared = shared }
-
 func (s *AgentService) Effective(agent Agent) Agent {
 	if s.shared == nil {
 		return ExtendOverlay(SharedAgentConfig{}, agent)

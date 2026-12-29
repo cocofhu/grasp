@@ -16,7 +16,7 @@ func TestPresentMessagesKeepsPinnedRevisionsAndInteractionFields(t *testing.T) {
 	file := attachments.Attachment{DeliveryID: "delivery", ArtifactID: "report", Revision: 4, Name: "r.txt", Kind: "text", Caption: "draft", MimeType: "text/plain", SizeBytes: 13}
 	rows := []conversationschema.ConversationMessage{{
 		ID: "input", Images: []blob.PromptImage{{Ref: "blob:image"}},
-		Annotations: []message.ReactAnnotation{{Selector: "#save"}},
+		Annotations: []message.ReactAnnotation{{Selector: "#save"}, {JSONPath: "intro", Quote: "Hello", Note: "Edit", Truncated: true}},
 		References:  []chatref.Reference{{ID: "pin", Kind: chatref.ReferenceKindArtifact, Target: "report", Anchor: "2", Access: chatref.ReferenceAccessOK, UserID: "private"}},
 	}, {
 		ID: "reply", Files: []attachments.ArtifactAttachment{file.Model()},
@@ -25,7 +25,7 @@ func TestPresentMessagesKeepsPinnedRevisionsAndInteractionFields(t *testing.T) {
 	}}
 	want := []api.Message{{
 		ID: "input", Images: []api.Image{{Ref: "blob:image"}},
-		Annotations: []api.Annotation{{Selector: "#save"}},
+		Annotations: []api.Annotation{{Selector: "#save"}, {JSONPath: "intro", Quote: "Hello", Note: "Edit", Truncated: true}},
 		References:  []api.Reference{{ID: "pin", Kind: "artifact", Target: "report", Anchor: "2", Access: "ok"}},
 	}, {
 		ID: "reply", Files: []attachments.Attachment{file},

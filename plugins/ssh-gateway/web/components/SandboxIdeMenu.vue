@@ -17,8 +17,7 @@ const props = defineProps<{
   sandboxId: number
   workDir?: string
   info: EnabledGateway
-  /** Why connecting is unavailable now; '' when it works. */
-  blocked: string
+  blocked: boolean
 }>()
 
 const emit = defineEmits<{
@@ -38,8 +37,8 @@ const configSnippet = computed(() => sshConfigSnippet(endpoint.value))
 const preferredOption = computed(() => preferred.value ? remoteIDEOption(preferred.value.id) : undefined)
 /** China editions are their own rows, not a badge beside the international app. */
 const menuEntries = computed(() => REMOTE_IDES.flatMap((option) => {
-  const rows = [{ option, cn: false, scheme: option.scheme }]
-  if (option.cnScheme) rows.push({ option, cn: true, scheme: option.cnScheme })
+  const rows = [{ option, cn: false }]
+  if (option.cnScheme) rows.push({ option, cn: true })
   return rows
 }))
 
@@ -93,6 +92,7 @@ const infoRows = computed(() => [
     <ConversationPickerShell
       class="ide-picker"
       :label="triggerLabel"
+      :disabled="blocked"
       test-id="sandbox-ide-picker"
       :panel-width="224"
     >
@@ -100,7 +100,7 @@ const infoRows = computed(() => [
         <IdeLogo v-if="preferred" :ide="preferred.id" :size="14" />
         <Icon v-else name="terminal" :size="14" :interactive="false" class="shrink-0" />
       </template>
-      <template #default="{ close }">
+      <template v-if="!blocked" #default="{ close }">
         <component
           :is="link(entry.option, entry.cn) ? 'a' : 'button'"
           v-for="entry in menuEntries"
@@ -109,18 +109,16 @@ const infoRows = computed(() => [
           role="option"
           data-picker-opt
           :href="link(entry.option, entry.cn) || undefined"
-          :disabled="blocked && entry.scheme ? true : undefined"
-          :aria-disabled="blocked && entry.scheme ? 'true' : undefined"
           :aria-selected="!!preferred && preferred.id === entry.option.id && preferred.cn === entry.cn"
           :data-testid="entry.cn ? `sandbox-ide-${entry.option.id}-cn` : `sandbox-ide-${entry.option.id}`"
-          @click="blocked && entry.scheme ? undefined : choose(entry.option, entry.cn, close)"
+          @click="choose(entry.option, entry.cn, close)"
         >
           <IdeLogo :ide="entry.option.id" :size="16" />
           <span class="min-w-0 flex-1 truncate">{{ label(entry.option, entry.cn) }}</span>
           <Icon v-if="preferred && preferred.id === entry.option.id && preferred.cn === entry.cn" name="check" :size="14" class="shrink-0 text-accent" aria-hidden="true" />
         </component>
       </template>
-      <template #footer="{ close }">
+      <template v-if="!blocked" #footer="{ close }">
         <button type="button" data-picker-opt data-testid="sandbox-ide-info" @click="openInfo(close)">
           <Icon name="info" :size="15" class="shrink-0 text-txt3" aria-hidden="true" />
           <span class="flex-1">{{ t('pages.conversation.sandboxInfo.ide.info') }}</span>
@@ -197,7 +195,7 @@ const infoRows = computed(() => [
   background: rgb(var(--c-base));
   color: rgb(var(--c-txt));
 }
-.ide-picker :deep(.conversation-picker__trigger:hover),
+.ide-picker :deep(.conversation-picker__trigger:hover:not(:disabled)),
 .ide-picker :deep(.conversation-picker__trigger[aria-expanded="true"]) {
   border-color: rgb(var(--c-line-strong));
   background: rgb(var(--c-elevated));

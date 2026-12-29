@@ -1,4 +1,4 @@
-import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import type { ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import { embedEnabled } from '@/plugins/api/product'
 import { req, wsUrl } from '@/plugins/api/transport/httpCore'
 import type { components, operations } from '@/plugins/api/schemas'
@@ -48,8 +48,16 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<Conversation>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies ConversationModelInput) }),
     listConversationMessagePage: (id: string, limit: number, cursor?: string, signal?: AbortSignal) =>
       req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
-    sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
-      req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
+    sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: PreviewPick[]; references?: ReferenceInput[] }) =>
+      req<ConversationSubmitWaiting>(`${path(id)}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...body,
+          // A withdrawn queue item may carry annotations from an older server.
+          annotations: body.annotations?.filter(pick => pick.selector?.trim())
+            .map(({ selector, url, label, tagName, text, outerHTML }) => ({ selector, url, label, tagName, text, outerHTML })),
+        } satisfies ConversationSubmitInput),
+      }),
     decideConversationReview: (id: string, body: components['schemas']['ConversationReviewDecision']) =>
       req<components['schemas']['ConversationReviewResult']>(`${path(id)}/queue/review`, { method: 'POST', body: JSON.stringify(body) }),
     cancelConversationTurn: (id: string, body: components['schemas']['ConversationCancelInput']) =>

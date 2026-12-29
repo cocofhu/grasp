@@ -11,7 +11,6 @@ import type { Artifact } from '@/plugins/api/shared/types'
 const apiMocks = vi.hoisted(() => ({
   listConversations: vi.fn(),
   listArtifacts: vi.fn(),
-  getConversationResources: vi.fn(),
 }))
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
@@ -24,7 +23,6 @@ vi.mock('../lib/api/api', async () => {
       ...actual.api,
       listConversations: apiMocks.listConversations,
       listArtifacts: apiMocks.listArtifacts,
-      getConversationResources: apiMocks.getConversationResources,
     },
   }
 })
@@ -127,7 +125,6 @@ beforeEach(() => {
   viewport.mobile = false
   apiMocks.listConversations.mockResolvedValue(tree)
   apiMocks.listArtifacts.mockImplementation(({pageSize}) => Promise.resolve(pageSize === 1 ? {total:4} : page([art('a1'), art('a2')])))
-  apiMocks.getConversationResources.mockResolvedValue({ id: 'run-1', artifacts: [] })
 })
 
 afterEach(() => {

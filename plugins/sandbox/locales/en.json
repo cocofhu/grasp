@@ -19,7 +19,7 @@
     "sandbox_not_running": "The sandbox container is not running (status: {status}).",
     "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
     "sandbox_service_unavailable": "The sandbox service is unavailable.",
-    "sandbox_workspace_busy": "The sandbox is still in use and could not be paused. Resolve pending approvals and wait for replies and file writes to finish. Close any active terminals, release desktop control or disconnect your IDE before retrying."
+    "sandbox_workspace_busy": "The sandbox is still in use. Wait for replies and file writes to finish. Close any active terminals, release desktop control or disconnect your IDE before retrying."
   },
   "pages": {
     "svc": {
@@ -234,20 +234,19 @@
     },
     "conversation": {
       "sandboxInfo": {
-        "chatClosed": "This chat is closed. Connections are disabled here. The project owner can manage keep-alive in sandbox details.",
-        "chatClosing": "This chat is closing.",
         "button": "Sandbox info",
         "title": "Sandbox",
         "state": {
-          "unknown": "Status unknown",
           "preparing": "Preparing",
           "running": "Running",
           "busy": "Running · Agent working",
           "paused": "Paused",
           "waking": "Waking…",
-          "closed": "Closed",
           "error": "Error",
-          "closing": "Closing…"
+          "stopped": "Stopped",
+          "unknown": "Unknown",
+          "saving": "Saving…",
+          "deleting": "Deleting…"
         },
         "step": {
           "pulling": "Pulling the image",
@@ -255,7 +254,7 @@
         },
         "action": {
           "wake": "Wake",
-          "restart": "Start again"
+          "restart": "Restart chat"
         },
         "lifecycle": {
           "kindSnapshot": "E2B",
@@ -288,7 +287,6 @@
           "unpricedTokens": "Unpriced tokens",
           "modelBackfill": "Includes attribution from configuration",
           "incompleteUsage": "Usage may be incomplete",
-          "sandbox": "Sandbox",
           "agent": "Agent",
           "repo": "Repository",
           "workdir": "Workspace",
@@ -296,8 +294,21 @@
           "emptyRepo": "Empty workspace"
         },
         "copy": "Copy",
-        "copied": "Copied",
-        "webIde": "Browser IDE"
+        "webIde": "Browser IDE",
+        "unavailable": {
+          "starting": "You can connect when the chat is ready.",
+          "preparing": "You can connect when the sandbox is ready.",
+          "closing": "This chat is closing. Connections are unavailable.",
+          "closed": "You can’t connect to the sandbox from this closed chat.",
+          "chatError": "This chat failed. Restart the chat to connect.",
+          "stopped": "You can’t connect while the sandbox is stopped.",
+          "error": "A sandbox error is preventing connections.",
+          "unknown": "The sandbox status is unknown. Try again later.",
+          "saving": "You can’t connect while the sandbox is saving.",
+          "deleting": "You can’t connect while the sandbox is being deleted.",
+          "deleted": "This workspace was deleted. Sandbox access is unavailable.",
+          "readonly": "You can’t connect to or manage the sandbox in read-only mode."
+        }
       }
     },
     "tokenByModel": {

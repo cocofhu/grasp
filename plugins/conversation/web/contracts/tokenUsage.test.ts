@@ -3,15 +3,10 @@ import { loadAppMessages } from '@/test/appMessages'
 import {
   effectiveModelUsageRows,
   fmtCompactTokenCount,
-  fmtCompactTokenRate,
   fmtTokenCount,
-  fmtTokenRate,
-  mergeTokenUsage,
   normalizeUnknownModelDisplayNameInput,
-  summarizeTimelineUsage,
   TOKEN_USAGE_UNKNOWN_MODEL,
   tokenUsageTotal,
-  totalTokensOrNull,
   shouldShowUnknownVisual,
   unknownDisplayName,
 } from './tokenUsage'
@@ -30,11 +25,8 @@ describe('tokenUsage', () => {
     ).toBe(18)
   })
 
-  it('formats counts and rates like Demo', () => {
+  it('formats exact counts with digit grouping', () => {
     expect(fmtTokenCount(1234)).toBe('1,234')
-    expect(fmtTokenRate(100, 10)).toBe('10.0')
-    expect(fmtTokenRate(5, 10)).toBe('0.50')
-    expect(fmtTokenRate(100, 0)).toBeNull()
   })
 
   it('formats workspace totals with Demo K/M compact rules', () => {
@@ -49,85 +41,6 @@ describe('tokenUsage', () => {
     expect(fmtCompactTokenCount(1_000_000)).toBe('1M')
     expect(fmtCompactTokenCount(9_645_255)).toBe('9.65M')
     expect(fmtCompactTokenCount(2_080_982_825)).toBe('2.08B')
-  })
-
-  it('formats compact token/s for KPI main values', () => {
-    expect(fmtCompactTokenRate(9_645_255, 3703)).toBe('2.60K/s')
-    expect(fmtCompactTokenRate(1360, 120)).toBe('11.3/s')
-    expect(fmtCompactTokenRate(5, 10)).toBe('0.50/s')
-    expect(fmtCompactTokenRate(100, 0)).toBe('—')
-    expect(fmtCompactTokenRate(0, 0)).toBe('—')
-  })
-
-  it('summarizes: no usage → —; reported 0 → 0; partial sum', () => {
-    expect(summarizeTimelineUsage([{ usage: null }, {}], 60)).toEqual({
-      totalTokens: null,
-      tokenRate: null,
-    })
-    expect(
-      summarizeTimelineUsage(
-        [
-          {
-            usage: {
-              inputTokens: 0,
-              outputTokens: 0,
-              cacheReadTokens: 0,
-              cacheWriteTokens: 0,
-            },
-          },
-        ],
-        10,
-      ),
-    ).toEqual({ totalTokens: 0, tokenRate: '0.00' })
-    expect(
-      summarizeTimelineUsage(
-        [
-          { usage: null },
-          {
-            usage: {
-              inputTokens: 100,
-              outputTokens: 50,
-              cacheReadTokens: 10,
-              cacheWriteTokens: 0,
-            },
-          },
-          {
-            usage: {
-              inputTokens: 20,
-              outputTokens: 0,
-              cacheReadTokens: 0,
-              cacheWriteTokens: 5,
-            },
-          },
-        ],
-        35,
-      ),
-    ).toEqual({ totalTokens: 185, tokenRate: '5.29' })
-  })
-
-  it('merges usage components and skips unreported', () => {
-    expect(mergeTokenUsage(null, undefined)).toBeNull()
-    expect(
-      mergeTokenUsage(
-        { inputTokens: 10, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-        null,
-        { inputTokens: 5, outputTokens: 3, cacheReadTokens: 1, cacheWriteTokens: 2 },
-      ),
-    ).toEqual({
-      inputTokens: 15,
-      outputTokens: 3,
-      cacheReadTokens: 1,
-      cacheWriteTokens: 2,
-    })
-    expect(totalTokensOrNull(null)).toBeNull()
-    expect(
-      totalTokensOrNull({
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-      }),
-    ).toBe(0)
   })
 
   it('maps usage without a model ID to unknown/unbucketed model row', () => {

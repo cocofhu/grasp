@@ -249,7 +249,9 @@ var editFailures = [...]struct {
 var editRejections = [...]*apperr.Error{
 	ErrQueueFull, ErrItemIDsRequired, ErrDuplicateItemID,
 	apperr.New(http.StatusConflict, apperr.RequestConflict, "queue request conflicts with the current session", nil),
-	apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress", nil),
+	// Retain the old code for pending edits recorded by earlier workers.
+	apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "session is busy", nil),
+	apperr.New(http.StatusConflict, conversationcodes.WorkspaceRecovering, "workspace recovery in progress", nil),
 	apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "waiting to reconnect to the active turn", nil),
 }
 

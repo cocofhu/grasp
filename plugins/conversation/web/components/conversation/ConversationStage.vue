@@ -2,6 +2,7 @@
 import { defineAsyncComponent } from 'vue'
 import type { Artifact } from '@/plugins/api/shared/types'
 import type { ArtifactPin, PreviewPort } from '@/plugins/api/transport/apiTypes'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 
 const props = defineProps<{
@@ -13,6 +14,7 @@ const props = defineProps<{
   previewArtifact?: ArtifactPin | null
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
+  sandboxUnavailable?: UnavailableSandbox
   sandboxLoading?: boolean
   sandboxPaused?: boolean
   sandboxWaking?: boolean

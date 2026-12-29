@@ -10,35 +10,6 @@ import (
 	"time"
 )
 
-// Frame is one screencast frame (already-encoded image bytes plus the device
-// pixel dimensions the browser rendered at).
-type Frame struct {
-	Data         []byte
-	DeviceWidth  int
-	DeviceHeight int
-}
-
-// MouseEvent is a pointer event forwarded from the client to the page.
-type MouseEvent struct {
-	Type       MouseEventType // "move" | "down" | "up" | "wheel"
-	X          float64        `json:"x"`
-	Y          float64        `json:"y"`
-	Button     MouseButton    `json:"button"`     // "left" | "middle" | "right" | "none"
-	Buttons    int            `json:"buttons"`    // bitmask of pressed buttons
-	ClickCount int            `json:"clickCount"` // for double-click etc.
-	DeltaX     float64        `json:"deltaX"`     // wheel
-	DeltaY     float64        `json:"deltaY"`     // wheel
-}
-
-// KeyEvent is a keyboard event forwarded from the client to the page.
-type KeyEvent struct {
-	Type    KeyEventType `json:"type"`    // "down" | "up" | "char"
-	Key     string       `json:"key"`     // KeyboardEvent.key
-	Code    string       `json:"code"`    // KeyboardEvent.code
-	Text    string       `json:"text"`    // resulting text (for char)
-	KeyCode int          `json:"keyCode"` // windows virtual key code (best effort)
-}
-
 // Pick is a DOM element the user selected in inspect mode.
 type Pick struct {
 	Selector  string `json:"selector"`
@@ -58,15 +29,6 @@ type Engine interface {
 	OpenDesktop(ctx context.Context, url string) (Page, error)
 	// Close disconnects from the browser. It must not stop Chromium.
 	Close() error
-}
-
-type pageDisplay interface {
-	// StartScreencast begins streaming frames; onFrame is invoked per frame
-	// until the page is closed.
-	StartScreencast(onFrame func(Frame)) error
-	DispatchMouse(MouseEvent) error
-	DispatchKey(KeyEvent) error
-	SetViewport(width, height int, dpr float64) error
 }
 
 type pageInspection interface {
@@ -91,8 +53,8 @@ type pageInspection interface {
 // Page is one tab. All methods are safe to call from the single goroutine that
 // owns the session; the Service serializes access per session.
 type Page interface {
-	pageDisplay
 	pageInspection
+	SetViewport(width, height int, dpr float64) error
 	// Navigate performs "reload" | "back" | "forward".
 	Navigate(action string) error
 	// Goto navigates the tab to url (e.g. about:blank or http://…).

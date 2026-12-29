@@ -87,7 +87,6 @@
   "pages": {
     "onboarding": {
       "title": "First-time setup",
-      "titleRetry": "Continue setup",
       "railCap": "Steps",
       "prev": "Back",
       "next": "Next",
@@ -96,7 +95,6 @@
       "generate": "Generate setup",
       "generating": "Generating…",
       "close": "Close",
-      "emptyDesc": "Configure credentials and models, then create your agents.",
       "steps": {
         "prefs": "Preferences",
         "model": "Configure coding tool",
@@ -340,7 +338,6 @@
         "discardTitle": "Discard unsaved changes?",
         "discardMessage": "\"{name}\" has unsaved changes; switching agents will discard them.",
         "discardConfirm": "Discard and switch",
-        "createTitle": "New agent",
         "createLabel": "Agent name",
         "createPlaceholder": "Letters / digits / - / _",
         "renameTitle": "Rename agent",
@@ -496,8 +493,7 @@
         "groups": {
           "collaboration": "Collaboration & previews",
           "conversation": "Conversation & context",
-          "artifacts": "Chat artifacts",
-          "files": "File transfers"
+          "artifacts": "Chat artifacts"
         }
       },
       "cliModel": {

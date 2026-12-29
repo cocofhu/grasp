@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -51,6 +52,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 		svc.RestoreQueuedTurns()
 	}
 	if failure == "scan" {
+		requireConversationConflict(t, svc.checkSessionsIdle(t.Context(), []string{row.ID}), conversationcodes.QueueRecovering)
 		if svc.runtime.Deferred("idle-session") {
 			t.Fatal("a global scan failure would wake an unrelated idle sandbox")
 		}

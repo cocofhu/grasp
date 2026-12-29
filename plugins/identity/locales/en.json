@@ -31,7 +31,6 @@
     "maintenance_conflict": "Installation maintenance cannot run in the current state.",
     "maintenance_unavailable": "Installation maintenance is unavailable.",
     "model_display_name_too_long": "The display name can have at most 64 characters.",
-    "nonce": "The request failed a security check. Refresh the page and try again.",
     "secret_placeholder_new_key": "A new or renamed key cannot keep the masked value. Enter the secret again.",
     "secret_placeholder_public_value": "A value that is no longer secret cannot keep the mask. Enter the public value.",
     "setting_above_max": "{setting} cannot be greater than {max}.",
@@ -143,7 +142,6 @@
           "send_message": "Message a side chat {detail}",
           "get_messages": "Read chat messages {detail}"
         },
-        "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} failed · {reason}"
       },
       "metaTitle": "Installation information",
@@ -246,7 +244,6 @@
       "keyPlaceholder": "Paste the full contents of ~/.ssh/id_ed25519.pub",
       "empty": "No keys registered",
       "emptyHint": "Run ssh-keygen -t ed25519 on your machine, then paste the contents of the .pub file here.",
-      "fingerprint": "Fingerprint",
       "addedAt": "Added {time}",
       "lastUsed": "Last used {time}",
       "neverUsed": "Never used",

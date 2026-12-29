@@ -40,10 +40,9 @@ const (
 type ModelSource string
 
 const (
-	ModelSourceUnset    ModelSource = ""
-	ModelSourceUpstream ModelSource = "upstream"
-	ModelSourceBridge   ModelSource = "via ACP_BRIDGE_MODEL"
-	ModelSourceUnknown  ModelSource = "unknown"
+	ModelSourceUnset   ModelSource = ""
+	ModelSourceBridge  ModelSource = "via ACP_BRIDGE_MODEL"
+	ModelSourceUnknown ModelSource = "unknown"
 )
 
 // Usage contains the four token counters for a measurement.

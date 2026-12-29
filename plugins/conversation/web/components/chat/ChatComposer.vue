@@ -15,14 +15,14 @@ import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { blockedReferenceDrop } from '../../contracts/referenceDrag'
 import type { ReferenceScope, ScopedReferenceSearch } from '@/plugins/api/reference'
 import type { ReferenceTab } from '../../contracts/referenceSources'
-import type { ReactAnnotation } from '@/plugins/api/shared/types'
+import type { PreviewPick } from '@/plugins/api/shared/types'
 import ChatAttachments from './ChatAttachments.vue'
 import ChatComposerTextarea from './ChatComposerTextarea.vue'
 import SlashCommandMenu from './SlashCommandMenu.vue'
 
 const props = defineProps<{
   draft: ChatComposerDraft
-  picks: ReactAnnotation[]
+  picks: PreviewPick[]
   placeholder: string
   scope: ReferenceScope
   caretPicker?: boolean

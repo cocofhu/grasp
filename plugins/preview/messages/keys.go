@@ -28,7 +28,6 @@ var (
 	PreviewNotListening       = catalog.Key("mcp.preview_not_listening")
 	PreviewNote               = catalog.Key("mcp.preview_note")
 	PreviewOk                 = catalog.Key("mcp.preview_ok")
-	PreviewPicked             = catalog.Key("mcp.preview_picked")
 	PreviewPortOrURL          = catalog.Key("mcp.preview_port_or_url")
 	PreviewProxyURL           = catalog.Key("mcp.preview_proxy_url")
 	PreviewPublicURL          = catalog.Key("mcp.preview_public_url")

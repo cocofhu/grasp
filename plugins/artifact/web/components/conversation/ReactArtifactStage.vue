@@ -14,8 +14,6 @@ import {
   SandboxStageSurface,
   SandboxPausedPlaceholder,
   ResourceCardIllustration,
-  provideReviewAnnotate,
-  useReviewAnnotate,
   registerStageLinks,
   peekConversationDrawer,
 } from '@plugins/conversation/web/contracts/artifact-host'
@@ -24,18 +22,17 @@ import { fileBadge } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { AppPreviewPickPayload } from '@plugins/conversation/web/contracts/previewPickUrl'
 import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
   REACT_STAGE_TAB_NOVNC,
-  artifactFriendlyNameKey,
   artifactKey,
   artifactRevision,
   isIncoming,
   artifactKindLabelKey,
-  artifactTechnicalDisplayName,
   buildStageCardThumb,
   clearStageTabUnread,
   closeStagePreviewTab,
@@ -71,13 +68,12 @@ const props = withDefaults(
     workDir?: string
     /** When true, ArtifactPreview will not fetch (content already inlined). */
     inlineContent?: boolean
-    /** Enable 取点 / 划选 / ⤴ 标注 on the current session's artifacts. */
-    annotatable?: boolean
     remoteKind?: ReactStageRemoteKind
     /** Force-hide app / sandbox remote card and tab (artifact-only embed modal). */
     hideAppPreview?: boolean
     /** Optional sandbox supplied by a standalone conversation (Conversation). */
     sandbox?: { id: number; hasCodeServer?: boolean } | null
+    sandboxUnavailable?: UnavailableSandbox
     sandboxLoading?: boolean
     /** Conversation: the provider paused the sandbox; sandbox tabs show a resume placeholder. */
     sandboxPaused?: boolean
@@ -92,7 +88,6 @@ const props = withDefaults(
     resourcesReady: true,
     sessionId: '',
     inlineContent: false,
-    annotatable: false,
     hideAppPreview: false,
     sandbox: null,
     sandboxLoading: false,
@@ -110,15 +105,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const parentAnnotate = useReviewAnnotate()
-provideReviewAnnotate({
-  get enabled() {
-    return props.annotatable && !!parentAnnotate?.enabled
-  },
-  annotate: (ann) => {
-    if (props.annotatable) parentAnnotate?.annotate(ann)
-  },
-})
 
 const sidebar = inject(sidebarKey, null)
 const saved = loadStageOpenState(props.sessionId)
@@ -300,12 +286,6 @@ function fixedTabIcon(id: string): string {
   return 'doc'
 }
 
-function artifactAnnotatable(a: Artifact | null): boolean {
-  if (!a) return false
-  if (artifactReadonly(a)) return false
-  return props.annotatable
-}
-
 function artifactReadonly(a: Artifact): boolean {
   if (isIncoming(a)) return true
   const sel = selectedVersion(a)
@@ -315,8 +295,6 @@ function artifactReadonly(a: Artifact): boolean {
 function artifactTitle(a: Artifact | null | undefined): string {
   if (!a) return ''
   if (duplicateNames.value.has(a.name)) return `${a.name} · ${a.id}`
-  const friendlyKey = artifactFriendlyNameKey(a.name)
-  if (friendlyKey) return t(friendlyKey)
   return a.name
 }
 
@@ -399,7 +377,7 @@ const kindIcon: Record<string, string> = {
 
 function metaLine(a: Artifact): string {
   return t('pages.reactArtifactStage.metaNameKindTime', {
-    name: artifactTechnicalDisplayName(a.name),
+    name: a.name,
     kind: t(artifactKindLabelKey(a.kind)),
     time: relTime(a.updatedAt || a.createdAt),
   })
@@ -1213,12 +1191,9 @@ onBeforeUnmount(() => {
         :artifact="resolvedArtifact(a)"
         :fixed-revision="fixedRevision(a)"
         :read-session="readSession(a)"
-        :artifacts="stageArtifacts"
-        :session-id="sessionId"
         hide-delete
         hide-version-chip
         hide-file-row
-        :annotatable="artifactAnnotatable(a)"
         :preview-active="activePreviewId === artifactKey(a)"
         class="min-h-0 flex-1"
       />
@@ -1256,6 +1231,7 @@ onBeforeUnmount(() => {
         kind="terminal"
         :session-id="sessionId"
         :sandbox="sandboxView"
+        :sandbox-unavailable="sandboxUnavailable"
         :loading="sandboxLoadingState"
         :active="activeTab === 'terminal'"
         class="min-h-0 flex-1"
@@ -1274,7 +1250,6 @@ onBeforeUnmount(() => {
         :sandbox-id="sandboxId"
         console
         fill
-        :inspectable="annotatable"
         :open-request="desktopImage ? null : browserOpenRequest"
         @open-sent="browserOpenRequest = null"
         @pick="onRemotePick"
@@ -1302,7 +1277,6 @@ onBeforeUnmount(() => {
         console
         computer
         fill
-        :inspectable="annotatable"
         :open-request="desktopImage ? browserOpenRequest : null"
         @open-sent="browserOpenRequest = null"
         @pick="onRemotePick"
@@ -1328,8 +1302,11 @@ onBeforeUnmount(() => {
         :shared="shared"
         :registered-preview="registeredPreview"
         :resident-sandbox-id="sandboxId"
+        :sandbox-unavailable="sandboxUnavailable"
+        :sandbox-paused="sandboxPaused"
+        :sandbox-waking="sandboxWaking"
         fill
-        :show-feedback="false"
+        @resume="emit('resume')"
         @pick="onRemotePick"
         @staged-pick="emit('stagedPick', $event)"
       />

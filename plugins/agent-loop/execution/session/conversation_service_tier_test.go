@@ -28,7 +28,6 @@ func serviceTierFixture(t *testing.T) *Service {
 	if err := db.Save(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	conversationFixtureAgentCatalog(base).SetModelConfigurationResolver(func(*modelrouting.AgentBinding) (string, error) { return "codex", nil })
 	agent, _ := base.agents.Get("agentA")
 	agent.AcpBackend = "codex"
 	if err := conversationFixtureAgentCatalog(base).Save(agent); err != nil {

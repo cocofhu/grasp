@@ -10,8 +10,7 @@ import (
 )
 
 // TestCallToolErrorBranches exercises the guard/error branches of callTool that
-// the happy-path tests don't reach: auth, session tool grants, empty/invalid args,
-// and the update_plan_status state machine.
+// the happy-path tests don't reach: auth, session tool grants and invalid arguments.
 func TestCallToolErrorBranches(t *testing.T) {
 	store := &memStore{}
 	h := newToolHost(store)
@@ -201,4 +200,24 @@ func callRaw(t *testing.T, h *Host, sessionID, token, body string) map[string]an
 		t.Fatalf("bad json: %v (%s)", err, resp)
 	}
 	return out
+}
+
+func TestAuditOmitsArgumentsOfUnregisteredTools(t *testing.T) {
+	h := newToolHost(&memStore{})
+	token := grantScope(h, "chat")
+	for _, name := range []string{"unknown_tool", "page_retired"} {
+		t.Run(name, func(t *testing.T) {
+			audited := false
+			h.SetAuditHook(func(_ string, tool string, args map[string]any, _ string, failed bool) {
+				audited = true
+				if tool != name || !failed || args != nil {
+					t.Fatal("rejected tool must be audited without arguments")
+				}
+			})
+			req := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":{"message":"private"}}}`
+			if _, failed := toolText(t, call(t, h, "chat", token, req)); !failed || !audited {
+				t.Fatal("missing failure or audit record")
+			}
+		})
+	}
 }

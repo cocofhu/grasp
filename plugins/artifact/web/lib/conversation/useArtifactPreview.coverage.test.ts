@@ -12,11 +12,8 @@ const mocks = vi.hoisted(() => ({
   artifactDownloadUrl: vi.fn((id: string) => `/api/artifacts/${id}/download`),
   deleteArtifact: vi.fn(),
   copy: vi.fn(),
-  exportStructured: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
-  toastWarn: vi.fn(),
-  annotate: vi.fn(),
 }))
 
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -33,20 +30,12 @@ vi.mock('../api/api', () => ({
   },
 }))
 vi.mock('@/plugins/api/shared/copyToClipboard', () => ({ copyToClipboard: mocks.copy }))
-vi.mock('./exportStructuredArtifact', () => ({
-  exportStructuredArtifact: mocks.exportStructured,
-}))
 vi.mock('@/plugins/api/composables/useToast', () => ({
   useToast: () => ({
     success: mocks.toastSuccess,
     error: mocks.toastError,
-    warn: mocks.toastWarn,
   }),
 }))
-vi.mock('@plugins/conversation/web/contracts/artifact-host', () => ({
-  useReviewAnnotate: () => ({ enabled: true, annotate: mocks.annotate }),
-}))
-
 import { useArtifactPreview } from './useArtifactPreview'
 
 const artifact = (over: Partial<Artifact> = {}): Artifact =>
@@ -64,7 +53,6 @@ function mountPreview(over: Partial<ArtifactPreviewProps> = {}) {
   const emit = vi.fn()
   const props = reactive<ArtifactPreviewProps>({
     artifact: artifact({ content: '# hello' }),
-    annotatable: true,
     ...over,
   })
   const Comp = defineComponent({
@@ -93,7 +81,6 @@ describe('useArtifactPreview coverage', () => {
     mocks.artifactDownloadUrl.mockImplementation((id: string) => `/api/artifacts/${id}/download`)
     mocks.deleteArtifact.mockResolvedValue({ status: 'ok' })
     mocks.copy.mockResolvedValue(true)
-    mocks.exportStructured.mockResolvedValue({ filename: 'report.png', incomplete: false })
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async () => new Response(new Blob(['image']), { status: 200 })),
@@ -125,7 +112,7 @@ describe('useArtifactPreview coverage', () => {
     props.artifact = artifact({ id: 'failed', content: undefined })
     await flushPromises()
     expect(preview.loadErr.value).toContain('loadFailed')
-    expect(preview.contentCache.value.failed).toBe('')
+    expect(preview.activeContent.value).toBe('')
     expect(preview.loading.value).toBe(false)
 
     props.artifact = null
@@ -135,8 +122,6 @@ describe('useArtifactPreview coverage', () => {
     expect(preview.loadErr.value).toBe('')
     app.unmount()
   })
-
-
 
   it('copies content with success/failure feedback and a re-entry guard', async () => {
     const { preview, app } = mountPreview()
@@ -150,31 +135,6 @@ describe('useArtifactPreview coverage', () => {
     mocks.copy.mockClear()
     await preview.copyContent()
     expect(mocks.copy).not.toHaveBeenCalled()
-    app.unmount()
-  })
-
-
-
-  it('annotates allowed content and blocks annotations for images or disabled state', async () => {
-    const { preview, props, app } = mountPreview()
-    expect(preview.canAnnotate.value).toBe(true)
-    expect(preview.quoteAnnotate.value).toBe(true)
-    expect(preview.blockZoomGesture.value).toBe(true)
-    preview.onHtmlPick({ selector: '#button', tagName: 'BUTTON' })
-    preview.onQuoteAdd({ quote: 'hello' })
-    expect(mocks.annotate).toHaveBeenNthCalledWith(1, { selector: '#button', label: '#button' })
-    expect(mocks.annotate).toHaveBeenNthCalledWith(2, { quote: 'hello' })
-    preview.onHtmlPick({ selector: '', tagName: 'DIV' })
-    expect(mocks.annotate).toHaveBeenLastCalledWith({ selector: '', label: 'DIV' })
-
-    props.annotatable = false
-    await nextTick()
-    preview.stageAnnotation({ quote: 'ignored' })
-    expect(mocks.annotate).toHaveBeenCalledTimes(3)
-    props.artifact = artifact({ kind: 'image', name: 'x.png', content: '' })
-    props.annotatable = true
-    await nextTick()
-    expect(preview.quoteAnnotate.value).toBe(false)
     app.unmount()
   })
 
@@ -227,73 +187,26 @@ describe('useArtifactPreview coverage', () => {
     preview.download()
     expect(open).toHaveBeenCalledTimes(1)
     app.unmount()
-
   })
 
-  it('exports structured artifacts from inline/zoom roots and reports all outcomes', async () => {
-    const structured = artifact({
-      id: 'json',
-      name: 'plan.json',
-      kind: 'json',
-      content: JSON.stringify({ title: 'Plan', goals: [] }),
-    })
-    const { preview, app } = mountPreview({ artifact: structured })
-    await nextTick()
-    expect(preview.isStructuredPreview.value).toBe(true)
-    expect(preview.showStructuredUi.value).toBe(true)
-    expect(preview.exportDisabled.value).toBe(false)
-    await preview.runStructuredExport('png')
-    expect(mocks.toastError).toHaveBeenCalled()
-
-    const inline = document.createElement('div')
-    preview.structuredExportRootInline.value = inline
-    await preview.runStructuredExport('png')
-    expect(mocks.exportStructured).toHaveBeenCalledWith(inline, 'plan.json', 'png')
-    expect(mocks.toastSuccess).toHaveBeenCalled()
-    mocks.exportStructured.mockResolvedValueOnce({ filename: 'plan.pdf', incomplete: true })
-    preview.zoom.value = true
-    const zoom = document.createElement('div')
-    preview.structuredExportRootZoom.value = zoom
-    await preview.runStructuredExport('pdf')
-    expect(mocks.exportStructured).toHaveBeenCalledWith(zoom, 'plan.json', 'pdf')
-    expect(mocks.toastWarn).toHaveBeenCalled()
-    mocks.exportStructured.mockRejectedValueOnce(new Error('render failed'))
-    await preview.runStructuredExport('png')
-    expect(mocks.toastError).toHaveBeenCalled()
-    preview.downloadPng()
-    await flushPromises()
-    preview.downloadPdf()
-    await flushPromises()
-
-    preview.structuredMode.value = 'raw'
-    expect(preview.showRawJson.value).toBe(true)
-    expect(preview.structuredDoc.value).toBeTruthy()
-    preview.exporting.value = true
-    mocks.exportStructured.mockClear()
-    await preview.runStructuredExport('png')
-    expect(mocks.exportStructured).not.toHaveBeenCalled()
-    app.unmount()
-  })
-
-  it('does not reload content when the artifact fingerprint is unchanged (g2.2)', async () => {
+  it('does not reload content when the artifact fingerprint is unchanged', async () => {
+    mocks.artifactContent.mockResolvedValueOnce({ content: '{"title":"A"}' })
     const { preview, props, app } = mountPreview({
-      artifact: artifact({ id: 'plan', name: 'plan.json', kind: 'json', content: '{"title":"A"}', updatedAt: 't1', revision: 1 }),
+      artifact: artifact({ id: 'plan', name: 'plan.json', kind: 'json', updatedAt: 't1', revision: 1 }),
     })
     await flushPromises()
+    expect(mocks.artifactContent).toHaveBeenCalledOnce()
     mocks.artifactContent.mockClear()
-    const loads = preview.contentLoadGen
     props.artifact = artifact({
       id: 'plan',
       name: 'plan.json',
       kind: 'json',
-      content: '{"title":"A"}',
       updatedAt: 't1',
       revision: 1,
     })
     await flushPromises()
     expect(mocks.artifactContent).not.toHaveBeenCalled()
-    expect(preview.contentLoadGen).toBe(loads)
-    expect(preview.showStructuredUi.value).toBe(true)
+    expect(preview.previewBranch.value.kind).toBe('json')
     app.unmount()
   })
 
@@ -303,7 +216,7 @@ describe('useArtifactPreview coverage', () => {
       artifact: artifact({ id: 'plan', name: 'plan.json', kind: 'json', updatedAt: 't1', revision: 1 }),
     })
     await flushPromises()
-    expect(preview.showStructuredUi.value).toBe(true)
+    expect(preview.previewBranch.value.kind).toBe('json')
 
     let resolve!: (v: { content: string }) => void
     mocks.artifactContent.mockReturnValueOnce(new Promise((r) => (resolve = r)))
@@ -311,7 +224,7 @@ describe('useArtifactPreview coverage', () => {
     await nextTick()
     expect(preview.activeContent.value).toBe('{"title":"A"}')
     expect(preview.loading.value).toBe(false)
-    expect(preview.showStructuredUi.value).toBe(true)
+    expect(preview.previewBranch.value.kind).toBe('json')
 
     resolve({ content: '{"title":"B"}' })
     await flushPromises()
@@ -321,10 +234,6 @@ describe('useArtifactPreview coverage', () => {
 
   it('opens, closes, maps, and confirms deletion with guarded and error paths', async () => {
     const { preview, emit, props, app } = mountPreview()
-    expect(preview.mapDeleteError({ status: 409 })).toContain('SessionActive')
-    expect(preview.mapDeleteError({ status: 404 })).toContain('NotFound')
-    expect(preview.mapDeleteError(new Error('denied'))).toBe('denied')
-    expect(preview.mapDeleteError(null)).toContain('Generic')
     preview.openDeleteConfirm()
     expect(preview.showDeleteConfirm.value).toBe(true)
     preview.closeDeleteConfirm()
@@ -335,9 +244,16 @@ describe('useArtifactPreview coverage', () => {
     expect(emit).toHaveBeenCalledWith('deleted', 'a1')
     expect(preview.showDeleteConfirm.value).toBe(false)
 
-    mocks.deleteArtifact.mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
-    await preview.confirmDelete()
-    expect(preview.deleteError.value).toContain('SessionActive')
+    for (const [failure, message] of [
+      [{ status: 409 }, 'SessionActive'],
+      [{ status: 404 }, 'NotFound'],
+      [new Error('denied'), 'denied'],
+      [null, 'Generic'],
+    ] as const) {
+      mocks.deleteArtifact.mockRejectedValueOnce(failure)
+      await preview.confirmDelete()
+      expect(preview.deleteError.value).toContain(message)
+    }
     preview.deleting.value = true
     preview.closeDeleteConfirm()
     mocks.deleteArtifact.mockClear()

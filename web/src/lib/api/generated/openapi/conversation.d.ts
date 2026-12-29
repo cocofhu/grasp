@@ -57,7 +57,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List injected environment keys and their sources */
+        /**
+         * List injected environment keys for internal diagnostics
+         * @description Internal diagnostics only. Returns names and sources for the owning user, never the values.
+         */
         get: operations["listConversationEnvironmentKeys"];
         put?: never;
         post?: never;

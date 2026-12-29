@@ -206,48 +206,78 @@ test('session grid keeps same-name HTML revisions separate and discards a withdr
   expect(seen.every(path => /\/current\/artifacts\/(own|sender)\/versions\/[12]\/download$/.test(path))).toBe(true)
 })
 
-test('report screenshots and fallback diagrams follow the readable revision and clear on withdrawal', async ({ page }) => {
-  const base = '/api/conversations/current'
-  const file = { sessionId: 'current', revision: 1, sizeBytes: 110, createdAt: '2026-11-03T00:00:00Z' }
-  const report = { ...file, id: 'report', kind: 'json', name: 'test_result.json', local: true }
-  const plan = { ...report, id: 'plan', name: 'plan.json' }
-  const shot = { ...file, sessionId: 'producer', id: 'shot', kind: 'image', name: 'shot.png', shared: true }
-  let shared = true
-  const reads: string[] = []
-  await page.route('**/api/**', route => {
-    const path = new URL(route.request().url()).pathname
-    if (path === base + '/resources') return route.fulfill({
-      json: { sessionId: 'current', artifacts: shared ? [report, plan, shot] : [report, plan], preview: null },
+for (const surface of ['session', 'library'] as const) {
+  test(surface + ' displays JSON and its history without fetching named images', async ({ page }) => {
+    const session = surface === 'session'
+    const base = '/api/conversations/current'
+    const file = { sessionId: 'current', local: true, revision: 2, sizeBytes: 110, createdAt: '2026-11-03T00:00:00Z' }
+    const files = ['test_result.json', 'notes.json', 'plan.json'].map(name => ({
+      ...file, id: name.split('.')[0], name, kind: 'json',
+    }))
+    const artifacts = [...files, { ...file, id: 'shot', revision: 1, name: 'shot.png', kind: 'image' }]
+    const reads: string[] = []
+    function content(id: string, revision: number) {
+      const fields = id === 'plan'
+        ? { architecture: { diagrams: [{ format: 'image', source: 'diagram', fallback_artifact: 'shot.png' }] } }
+        : { screenshots: [{ artifact: 'shot.png' }] }
+      return JSON.stringify(revision === 2 ? fields : { ...fields, archived: true })
+    }
+
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === base + '/resources') {
+        if (!session) reads.push(path)
+        return route.fulfill({ json: { sessionId: 'current', artifacts, preview: null } })
+      }
+      if (path === '/api/artifacts') return route.fulfill({ json: { items: artifacts, total: artifacts.length } })
+      const match = path.match(/^\/api\/(?:conversations\/current\/)?artifacts\/([^/]+)\/(.+)$/)
+      if (!match) return route.continue()
+      const [, id, action] = match
+      const row = files.find(item => item.id === id)
+      if (action === 'versions') return route.fulfill({
+        json: row ? [{ ...row, artifactId: id, revision: 1 }] : [],
+      })
+      if (!row) {
+        reads.push(path)
+        return route.fulfill({ contentType: 'image/png', body: image })
+      }
+      const revision = action.includes('/1/') ? 1 : 2
+      const body = content(id, revision)
+      return session
+        ? route.fulfill({ body, contentType: 'application/json' })
+        : route.fulfill({ json: { ...row, artifactId: id, revision, content: body } })
     })
-    if (path.endsWith('/versions')) return route.fulfill({ json: [] })
-    if (path === base + '/artifacts/report/versions/1/download') return route.fulfill({
-      json: { screenshots: [{ artifact: 'shot.png', caption: 'Report screenshot' }] },
-    })
-    if (path === base + '/artifacts/plan/versions/1/download') return route.fulfill({
-      json: { architecture: { diagrams: [{ format: 'image', source: 'diagram', fallback_artifact: 'shot.png' }] } },
-    })
-    if (!path.includes('/artifacts/')) return route.continue()
-    reads.push(path)
-    return route.fulfill({ contentType: 'image/png', body: image })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(session ? '/preview-artifact-modal-harness.html?mode=catalog' : '/installation.html?view=/artifacts&artifacts=json')
+    for (const { id, name } of files) {
+      const grid = page.getByTestId('react-artifact-tab-grid')
+      if (session) await page.getByTestId('react-artifact-card-' + name).click()
+      else await page.getByTestId('artifact-list-row').getByTitle(name).click()
+      const pane = session ? page.getByTestId('react-artifact-preview-' + name) : page.getByTestId('artifact-preview')
+      const title = session ? page.getByTestId('react-artifact-tab-' + name) : pane.locator('.artifact-preview-file-name')
+      await expect(title).toContainText(name)
+      await expect(pane.getByTestId('artifact-preview-raw-json')).toHaveText(content(id, 2))
+      await expect(pane.getByTestId('artifact-preview-download-raw')).toBeVisible()
+      if (session) {
+        await grid.click()
+        await page.getByTestId('react-artifact-version-chip-btn-' + name).click()
+        await page.getByTestId('react-artifact-version-option-v1').click()
+      } else {
+        await pane.getByTestId('artifact-preview-version-chip-btn').click()
+        await page.getByTestId('artifact-preview-version-option-v1').click()
+      }
+      await expect(pane.getByTestId('artifact-preview-raw-json')).toHaveText(content(id, 1))
+      await pane.getByTestId('artifact-preview-zoom').click()
+      const modal = page.getByRole('dialog', { name, exact: true })
+      await expect(modal.getByTestId('artifact-preview-zoom-raw-json')).toHaveText(content(id, 1))
+      await modal.getByRole('button', { name: 'Close' }).click()
+      await expect(modal).toBeHidden()
+      if (session) await grid.click()
+      expect(reads).toEqual([])
+    }
   })
-  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
-  const screenshot = page.getByAltText('Report screenshot')
-  const diagram = page.getByTestId('plan-diagram-fallback-img')
-  await page.getByTestId('react-artifact-card-test_result.json').click()
-  await expect(screenshot).toBeVisible()
-  await page.getByTestId('react-artifact-tab-grid').click()
-  await page.getByTestId('react-artifact-card-plan.json').click()
-  await expect(diagram).toBeVisible()
-  const url = base + '/artifacts/shot/versions/1/download'
-  await expect(diagram).toHaveAttribute('src', url)
-  expect(reads.length).toBeGreaterThan(0)
-  expect(reads.every(path => path === url)).toBe(true)
-  shared = false
-  await page.getByTestId('refresh-resources').click()
-  await expect(diagram).toHaveCount(0)
-  await page.getByTestId('react-artifact-tab-test_result.json').click()
-  await expect(screenshot).toHaveCount(0)
-})
+}
 
 test('an open file gets pinned to the previous revision in the same resources refresh as a new head', async ({ page }) => {
   const base = '/api/conversations/current'

@@ -6,7 +6,6 @@ package gitref
 type ReferenceState string
 
 const (
-	ReferenceStateUnset  ReferenceState = ""
 	ReferenceStateOpen   ReferenceState = "open"
 	ReferenceStateClosed ReferenceState = "closed"
 	ReferenceStateMerged ReferenceState = "merged"

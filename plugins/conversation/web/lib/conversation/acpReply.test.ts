@@ -69,7 +69,7 @@ describe('acpReply', () => {
       chunk('agent_message_chunk', 'a'),
       update({ sessionUpdate: 'usage_update', used: 1 }),
       chunk('agent_message_chunk', 'b'),
-      { op: 'event', data: { type: 'user_steer', text: 'one' } },
+      { op: 'event', data: { type: 'user_steer', text: 'one', createdAt: '2026-10-28T08:01:09.123456789Z' } },
       { op: 'event', data: { type: 'user_steer', text: 'two' } },
       { op: 'event', data: { type: 'user_steer', text: '  ' } },
       chunk('agent_message_chunk', 'done'),
@@ -79,7 +79,7 @@ describe('acpReply', () => {
       { kind: 'message', text: 'Plan:\n' },
       { kind: 'tool', title: 'X', status: 'pending', summary: undefined, input: undefined, output: undefined },
       { kind: 'message', text: 'ab' },
-      { kind: 'steer', text: 'one' },
+      { kind: 'steer', text: 'one', createdAt: '2026-10-28T08:01:09.123456789Z' },
       { kind: 'steer', text: 'two' },
       { kind: 'message', text: 'done' },
     ])

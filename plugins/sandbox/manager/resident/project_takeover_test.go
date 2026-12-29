@@ -41,7 +41,8 @@ func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
 		return errors.New("old controller timed out")
 	}
 	svc.startProject(row, "")
-	guests, err := svc.Manager().ListManaged(t.Context())
+	inventory := svc.Manager().ManagedInventory(t.Context())
+	guests, err := inventory.Guests, inventory.Err()
 	if err != nil || adopted == "" || len(guests) != 1 || guests[0].ID != adopted {
 		t.Fatalf("lost adopted guest %q: %v %v", adopted, guests, err)
 	}

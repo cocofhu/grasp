@@ -268,7 +268,7 @@ func (h *Handlers) ListConversationMessages(c *gin.Context) {
 	c.JSON(http.StatusOK, page)
 }
 
-// GetConversationEnv handles GET /api/conversations/:id/env.
+// GetConversationEnv lists names and sources for internal diagnostics on an owned session.
 func (h *Handlers) GetConversationEnv(c *gin.Context) {
 	user, ok := h.conversationReady(c)
 	if !ok {

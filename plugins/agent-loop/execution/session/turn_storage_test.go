@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -372,6 +374,30 @@ func TestTakeoverRetriesOnlyCompletedReply(t *testing.T) {
 	}
 }
 
+func TestWorkspaceRecoveryLeavesQueuedMessageIntact(t *testing.T) {
+	s, row := readySource(t)
+	ctx := t.Context()
+	pending := s.runtime.PendingStore()
+	item := turnqueue.PendingTurn{ID: "queued", Payload: []byte(`{"ID":"queued","Text":"wait"}`)}
+	if err := pending.Save(row.ID, []turnqueue.PendingTurn{item}); err != nil {
+		t.Fatal(err)
+	}
+	leases := sandboxrecords.NewRecords(s.db)
+	if err := leases.AcquireWorkspace(ctx, row.SandboxID, "peer", true, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	requireConversationConflict(t, s.RemoveQueued(row.ID, row.UserID, item.ID), conversationcodes.WorkspaceRecovering)
+	if rows, err := pending.ReadQueue(ctx, row.ID, true); err != nil || len(rows) != 1 || rows[0].ID != item.ID {
+		t.Fatalf("failed edit changed queue: %v %v", rows, err)
+	}
+	if err := leases.ReleaseWorkspace(ctx, row.SandboxID, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveQueued(row.ID, row.UserID, item.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 	s, row := readySource(t)
 	agent := newRestoreChat(false)
@@ -392,7 +418,7 @@ func TestWorkspaceWriterRejectsAdmissionWithoutReceipt(t *testing.T) {
 	for range 2 {
 		_, err := s.QueueTurn(row.ID, row.UserID, input)
 		var conflict *apperr.Error
-		if !errors.As(err, &conflict) || conflict.Code != conversationcodes.SessionBusy {
+		if !errors.As(err, &conflict) || conflict.Status != http.StatusConflict || conflict.Code != conversationcodes.WorkspaceRecovering {
 			t.Fatalf("expected a conflict during save, got %v", err)
 		}
 		assertInlineObjects(t, root, 0)

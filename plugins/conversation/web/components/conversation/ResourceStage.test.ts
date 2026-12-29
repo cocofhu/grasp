@@ -14,7 +14,12 @@ function mountResources() {
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })],
       stubs: {
-        AppPreviewPanel: { props: ['registeredPreview', 'shared'], template: '<div data-testid="app" :data-shared="shared">{{ registeredPreview.proxyUrl }}</div>' },
+        AppPreviewPanel: {
+          props: ['registeredPreview', 'shared', 'sandboxPaused', 'sandboxWaking', 'sandboxUnavailable'],
+          emits: ['resume'],
+          template: `<button v-if="sandboxPaused" data-testid="wake-app" :disabled="sandboxWaking" @click="$emit('resume')" />
+            <div v-else data-testid="app" :data-shared="shared">{{ sandboxUnavailable?.kind || registeredPreview.proxyUrl }}</div>`,
+        },
         SandboxStageSurface: { props: ['kind'], template: '<div data-testid="surface">{{ kind }}</div>' },
         SandboxPausedPlaceholder: { template: '<button data-testid="resume" @click="$emit(\'resume\')" />' },
         NovncPreviewPanel: { props: ['openRequest'], template: '<div data-testid="browser">{{ openRequest?.url }}</div>' },
@@ -50,6 +55,23 @@ describe('resource-only conversation stage', () => {
       expect(fetcher).not.toHaveBeenCalled()
     } finally { w.unmount() }
     expect(stageLinksFor('s2')).toBeNull()
+  })
+
+  it('forwards the port preview status and wake action without the artifact panel', async () => {
+    const w = mountResources()
+    try {
+      await w.setProps({ shared: true, sandboxUnavailable: { id: 7, kind: 'unknown' } })
+      await w.get('[data-testid="resource-card-app"]').trigger('click')
+      expect(w.get('[data-testid="app"]').text()).toBe('unknown')
+      await w.setProps({ sandboxPaused: true, sandboxUnavailable: { id: 7, kind: 'stopped' } })
+      await w.get('[data-testid="wake-app"]').trigger('click')
+      expect(w.emitted('resume')).toHaveLength(1)
+      await w.setProps({ sandboxWaking: true })
+      expect(w.get('[data-testid="wake-app"]').attributes('disabled')).toBeDefined()
+      await w.setProps({ sandboxPaused: false, sandboxWaking: false, sandboxUnavailable: undefined, sandbox: { id: 7 } })
+      expect(w.get('[data-testid="app"]').attributes('data-shared')).toBe('true')
+      expect(w.get('[data-testid="app"]').text()).toBe(preview.proxyUrl)
+    } finally { w.unmount() }
   })
 
   it('preserves the terminal, sandbox resume control, logs and browser actions', async () => {

@@ -24,8 +24,8 @@ func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 	if key.Purpose != "model_api" || key.ToolID != "" || key.EnvKey != "" || key.SecretRevision != 1 {
 		t.Fatalf("bad domain credential: %+v", key)
 	}
-	if env := credentials.CredentialEnvKeys(); len(env) != 0 {
-		t.Fatalf("model key globally injected: %v", env)
+	if refs := credentials.ResolveReferences(); len(refs) != 1 || refs["credential:"+key.ID] == "" {
+		t.Fatal("model key must be referenced by credential ID")
 	}
 	first, err := service.Create(modelconfigtest.CredentialConnection(key.ID))
 	if err != nil {

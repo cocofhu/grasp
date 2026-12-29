@@ -30,10 +30,7 @@ type vncRecPage struct {
 	urlErr     error
 }
 
-func (p *vncRecPage) StartScreencast(func(browser.Frame)) error { return nil }
-func (p *vncRecPage) DispatchMouse(browser.MouseEvent) error    { return nil }
-func (p *vncRecPage) DispatchKey(browser.KeyEvent) error        { return nil }
-func (p *vncRecPage) SetViewport(int, int, float64) error       { return nil }
+func (p *vncRecPage) SetViewport(int, int, float64) error { return nil }
 func (p *vncRecPage) SetInspect(on bool) error {
 	if p.inspectErr != nil && on {
 		return p.inspectErr

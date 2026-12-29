@@ -17,12 +17,6 @@
           "noKey": "Register an SSH public key to connect from your machine",
           "addKey": "Add key",
           "adminsOnly": "SSH access is limited to admins",
-          "unavailable": {
-            "preparing": "Available once the environment is ready",
-            "closed": "The session is closed",
-            "error": "The environment has an error",
-            "closing": "This chat is closing"
-          },
           "sshConnect": "SSH connection",
           "cnEdition": "China edition",
           "info": "SSH connection details",

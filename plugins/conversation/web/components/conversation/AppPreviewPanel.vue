@@ -2,12 +2,13 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@plugins/conversation/web/contracts/client'
+import SandboxPausedPlaceholder from '@plugins/sandbox/web/contracts/SandboxPausedPlaceholder.vue'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
 import { getFeatures } from '@/plugins/api/features'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
 import ExternalUrlPreviewFrame from './ExternalUrlPreviewFrame.vue'
-import PreviewFeedbackChat from './PreviewFeedbackChat.vue'
 import RefreshStrip from '@/components/ui/RefreshStrip.vue'
 import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
@@ -18,19 +19,20 @@ const props = withDefaults(
     shared?: boolean
     compact?: boolean
     fill?: boolean
-    /** When false, hide PreviewFeedbackChat (review ReAct is the primary dialogue). */
-    showFeedback?: boolean
     /** Standalone conversations provide their own sandbox and active preview (null when none). */
     registeredPreview?: PreviewPort | null
     residentSandboxId?: number | null
+    sandboxUnavailable?: UnavailableSandbox
+    sandboxPaused?: boolean
+    sandboxWaking?: boolean
   }>(),
-  { compact: false, fill: false, showFeedback: true },
+  { compact: false, fill: false },
 )
 
 const emit = defineEmits<{
+  (e: 'resume'): void
   (e: 'pick', payload: AppPreviewPickPayload): void
   (e: 'staged-pick', payload: AppPreviewPickPayload | null): void
-  (e: 'issues-changed'): void
 }>()
 
 const { t } = useI18n()
@@ -42,7 +44,6 @@ const useDesktop = computed(() => !!NovncPreviewPanel && !props.shared && !fetch
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
-const pickedSelector = ref('')
 let loadGen = 0
 let loadAbort: AbortController | null = null
 
@@ -111,16 +112,6 @@ async function loadSandbox(gen: number) {
   if (gen !== loadGen || props.sessionId !== sessionId) return
   fetchedShared.value = !!session.shared
   applySandboxView(session.shared ? null : session.sandbox ?? null)
-}
-
-function onPick(payload: AppPreviewPickPayload) {
-  pickedSelector.value = payload.selector
-  emit('pick', payload)
-}
-
-function onStagedPick(payload: AppPreviewPickPayload | null) {
-  if (payload) pickedSelector.value = payload.selector
-  emit('staged-pick', payload)
 }
 
 async function loadPreview(opts?: { silent?: boolean }) {
@@ -264,15 +255,30 @@ const issueDirectTicket = computed(() => {
           :url="(preview.url || '').trim()"
           :title="previewLabel"
         />
+        <SandboxPausedPlaceholder
+          v-if="activePort && sandboxPaused"
+          :waking="sandboxWaking"
+          @resume="emit('resume')"
+        />
+        <div
+          v-else-if="activePort && sandboxUnavailable"
+          class="m-auto p-4 text-center text-xs text-txt3"
+          role="status"
+          data-testid="app-preview-unavailable"
+        >
+          {{ sandboxUnavailable.kind === 'waking'
+            ? t('pages.conversation.sandboxInfo.state.waking')
+            : t(`pages.conversation.sandboxInfo.unavailable.${sandboxUnavailable.kind}`) }}
+        </div>
         <NovncPreviewPanel
-          v-if="useDesktop && NovncPreviewPanel && sandboxId != null"
+          v-else-if="useDesktop && NovncPreviewPanel && sandboxId != null"
           v-show="!urlTabActive"
           :sandbox-id="sandboxId"
           :target-port="activePort ?? undefined"
           fill
           :compact="compact"
-          @pick="onPick"
-          @staged-pick="onStagedPick"
+          @pick="emit('pick', $event)"
+          @staged-pick="emit('staged-pick', $event)"
         >
           <template v-if="activePort" #toolbar-extra>
             <DirectPreviewLauncher
@@ -309,15 +315,6 @@ const issueDirectTicket = computed(() => {
           {{ t('pages.appPreview.sandboxRecycled') }}
         </div>
       </div>
-      <PreviewFeedbackChat
-        v-if="!compact && showFeedback && preview"
-        :session-id="sessionId"
-        :port="activePort ?? 0"
-        :selector="pickedSelector"
-        :compact="fill"
-        @clear-selector="pickedSelector = ''"
-        @issues-changed="emit('issues-changed')"
-      />
     </template>
   </div>
 </template>

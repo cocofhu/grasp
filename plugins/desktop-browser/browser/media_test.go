@@ -342,7 +342,7 @@ func TestDesktopPageRequiresCurrentViewerAndLaunch(t *testing.T) {
 	checkDenied := func(p Page) {
 		t.Helper()
 		for _, err := range []error{p.Goto("http://app.test/denied"), p.Navigate("reload"), p.OpenTab("http://app.test/denied"),
-			p.SetInspect(true), p.SetViewport(2, 2, 1), p.DispatchKey(KeyEvent{}), p.DispatchMouse(MouseEvent{}), p.StartScreencast(nil)} {
+			p.SetInspect(true), p.SetViewport(2, 2, 1)} {
 			if !errors.Is(err, ErrViewerClosed) {
 				t.Fatalf("stale page accepted control: %v", err)
 			}

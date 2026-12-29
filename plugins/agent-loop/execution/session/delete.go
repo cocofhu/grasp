@@ -28,6 +28,9 @@ func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	if row.Status == sessionstate.Closing {
+		return nil, sessionClosing()
+	}
 	if row.Status != sessionstate.Closed && row.Status != sessionstate.Error {
 		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close the session before deleting it")
 	}
@@ -88,7 +91,7 @@ func (s *Service) waitSessionsIdle(ctx context.Context, ids []string) error {
 	defer cancel()
 	for delay := 25 * time.Millisecond; ; delay = min(delay*2, 400*time.Millisecond) {
 		err := s.checkSessionsIdle(timeout, ids)
-		if !apperr.IsCode(err, conversationcodes.SessionBusy) {
+		if !apperr.IsCode(err, conversationcodes.QueueRecovering) && !apperr.IsCode(err, conversationcodes.SessionReplyPending) {
 			return err
 		}
 		select {

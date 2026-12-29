@@ -26,6 +26,8 @@ type CreateInput struct {
 }
 
 // TurnInput carries a Conversation message and the required ID used for retries and queue events.
+// Admission fingerprints original annotations to match existing receipts,
+// then keeps only bounded DOM picks on new turns.
 type TurnInput struct {
 	// Embedded is set by the authenticated preview route, never by JSON.
 	Embedded        bool                      `json:"-"`

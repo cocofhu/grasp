@@ -175,8 +175,8 @@ func TestACPQueuedSessionMixedOutcomesDrainOnce(t *testing.T) {
 	}
 	release()
 	waitACPIntegration(t, idle, "all accepted turns to drain")
-	if !s.Idle() || !s.Ready() || c.readers.Load() != 0 || c.TurnInFlight() {
-		t.Fatalf("FIFO or ACP lease did not settle: snapshot=%+v readers=%d inFlight=%v", s.Snapshot(), c.readers.Load(), c.TurnInFlight())
+	if !s.Idle() || !s.Ready() || c.readers.Load() != 0 || c.InFlightOpID() != "" {
+		t.Fatalf("FIFO or ACP lease did not settle: snapshot=%+v readers=%d inFlight=%q", s.Snapshot(), c.readers.Load(), c.InFlightOpID())
 	}
 	j.checkMixedResults(t, order, chunks)
 }
@@ -343,8 +343,8 @@ func TestACPQueuedSessionCancelClearThenAdmitAcrossSlowPublisher(t *testing.T) {
 			},
 			CancelTurn: func() {
 				nativeTarget, _ = s.Active()
-				if !c.AbortRunning(time.Second) {
-					t.Error("native provider cancellation failed")
+				if firstCtx.Err() == nil {
+					t.Error("active provider context was not cancelled")
 				}
 			},
 			Publish: j.slowCancelPublisher(&cancelling, delayedPublish, releasePublish),
@@ -412,8 +412,8 @@ func checkPinnedQueueAfterCancel(t *testing.T, registry *turnqueue.Registry[*tur
 	if got, ok := registry.Get("thread"); !ok || got != s {
 		t.Error("idle cleanup discarded a FIFO still pinned by admission")
 	}
-	if c.readers.Load() != 0 || c.TurnInFlight() || !s.Idle() {
-		t.Errorf("cancel leaked ACP consumer or FIFO: readers=%d inFlight=%v snapshot=%+v", c.readers.Load(), c.TurnInFlight(), s.Snapshot())
+	if c.readers.Load() != 0 || c.InFlightOpID() != "" || !s.Idle() {
+		t.Errorf("cancel leaked ACP consumer or FIFO: readers=%d inFlight=%q snapshot=%+v", c.readers.Load(), c.InFlightOpID(), s.Snapshot())
 	}
 }
 

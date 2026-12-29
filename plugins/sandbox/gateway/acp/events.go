@@ -40,8 +40,6 @@ type Liveness struct {
 //   - ToolCalls: aggregated tool calls (merged by toolCallId)
 //   - Commands:  latest available_commands_update list
 type ChatResult struct {
-	// language is the language the record writes the platform's own words in.
-
 	Narration string        `json:"narration,omitempty"`
 	Thought   string        `json:"thought,omitempty"`
 	Plan      *ACPPlan      `json:"plan,omitempty"`
@@ -93,21 +91,14 @@ type ChatResult struct {
 	// planTools are ids of tool calls folded into Plan, so their later
 	// updates (which carry no title) do not surface as anonymous tools.
 	planTools map[string]bool
-	// Timeline is the open segment's thought / narration / tool steps in the
-	// order they arrived (AcpEvents reports it as one kind=timeline event).
-	Timeline []ChatStep `json:"-"`
-	// Steers is every input the turn took mid-flight, in order. Unlike the
-	// Timeline it is never capped or reset at a segment boundary.
+	// Keep every accepted steer in order, across segment boundaries.
 	Steers     []string               `json:"-"`
 	SteerItems []messageapi.SteerItem `json:"-"`
-	// A one-based index keeps the open message addressable past tool rows.
-	messageStep int
+	// Providers can stream chunks of the same message across tool calls.
+	messageOpen bool
 	messageID   string
 
-	// Prompt / ImageCount / StartedAt / EndedAt describe the request side of
-	// the turn. Stamped by the runtime after the turn so the persisted
-	// transcript carries the question; never part of AcpEvents() (live
-	// streaming must not resend the prompt on every chunk).
+	// The runtime records the prompt and timing separately from streamed events.
 	Prompt     string    `json:"-"`
 	ImageCount int       `json:"-"`
 	StartedAt  time.Time `json:"-"`
@@ -130,17 +121,8 @@ func (r *ChatResult) sealSegment() {
 	r.Segments = append(r.Segments, ChatSegment{Thought: r.Thought, Narration: r.Narration})
 	r.Thought = ""
 	r.Narration = ""
-	r.messageStep = 0
+	r.messageOpen = false
 	r.messageID = ""
-	// Only the open row has a timeline; steers move on to it so the user's
-	// input survives the boundary.
-	var steers []ChatStep
-	for _, st := range r.Timeline {
-		if st.Kind == messageapi.AcpPartSteer {
-			steers = append(steers, st)
-		}
-	}
-	r.Timeline = steers
 }
 
 // VisibleText is the whole reply the turn showed: the narration of each
@@ -301,63 +283,6 @@ func isToolKind(k ACPSessionUpdate) bool {
 	return false
 }
 
-// AcpEvents flattens an aggregated ChatResult into the ordered AcpEvent
-// timeline (thought → plan → tool calls → narration, then the interleaved
-// kind=timeline steps of the open row) the session and sandbox UIs render. Single conversion shared by the live turn, the sandbox event-log
-// reader, and the interactive console — there is one source of truth for the
-// event log: the sandbox itself.
-func (r *ChatResult) AcpEvents() []messageapi.AcpEvent {
-	if r == nil {
-		return nil
-	}
-	var ev []messageapi.AcpEvent
-	t := 0
-	for _, seg := range r.Segments {
-		if seg.Thought != "" {
-			ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindThought, Text: seg.Thought})
-			t++
-		}
-		if seg.Narration != "" {
-			ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindMessage, Text: seg.Narration})
-			t++
-		}
-		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindSegment})
-		t++
-	}
-	if r.Thought != "" {
-		// ReAct chat, the timeline, and hard-refresh seed all consume this
-		// event: keep the full Thought so UIs never see …(truncated).
-		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindThought, Text: r.Thought})
-		t++
-	}
-	if r.Plan != nil && len(r.Plan.Entries) > 0 {
-		var lines []string
-		for _, e := range r.Plan.Entries {
-			lines = append(lines, "- ["+string(e.Status)+"] "+e.Content)
-		}
-		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindPlan, Text: strings.Join(lines, "\n")})
-		t++
-	}
-	for _, tc := range r.ToolCalls {
-		title := tc.Title
-		if title == "" {
-			title = tc.ID
-		}
-		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindToolCall, Title: title, Status: tc.Status})
-		t++
-	}
-	if r.Narration != "" {
-		// Same as Thought: the visible reply is the full narration, including
-		// text longer than the old 8000-byte cap.
-		ev = append(ev, messageapi.AcpEvent{T: t, Kind: messageapi.AcpKindMessage, Text: r.Narration})
-		t++
-	}
-	if tl := r.timelineEvent(t); tl != nil {
-		ev = append(ev, *tl)
-	}
-	return ev
-}
-
 func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *ChatResult) {
 	if result == nil || flat == nil {
 		return
@@ -370,8 +295,7 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 	case kind == acpUpdateThought:
 		if t := extractContentText(flat["content"]); t != "" {
 			result.Thought += t
-			result.addText(messageapi.AcpPartThought, t)
-			result.messageStep = 0
+			result.messageOpen = false
 		}
 	case kind == acpUpdatePlan:
 		if entries := extractPlanEntries(flat); len(entries) > 0 {
@@ -448,7 +372,6 @@ func applyToolCall(flat map[string]any, result *ChatResult) {
 		RawOutput:  rawOut,
 		DurationMs: duration,
 	})
-	result.addTool(len(result.ToolCalls) - 1)
 }
 
 func extractContentText(v any) string {

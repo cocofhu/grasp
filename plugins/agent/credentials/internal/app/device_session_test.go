@@ -34,8 +34,7 @@ func connectDeviceTest(t *testing.T, c *CredentialService, url string) {
 func TestGitHubDeviceReplicaHandoff(t *testing.T) {
 	ctx := t.Context()
 	a, creds, gh, clock := newDeviceFlowFixture(t, "cid")
-	b := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
-	b.SetBaseURLs(gh.server.URL, gh.server.URL)
+	b := NewGitHubDeviceFlowService(creds, func() string { return "cid" }, gh.server.URL, gh.server.URL)
 	b.SetClock(clock.now)
 	start, err := a.Start(ctx, "alice", "example", "")
 	if err != nil {
@@ -136,8 +135,7 @@ func checkDeviceHandoff(t *testing.T, driver config.DatabaseDriver) {
 		if err := creds.BindSecretsKey(ctx); err != nil {
 			t.Fatal(err)
 		}
-		svc := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
-		svc.SetBaseURLs(gh.server.URL, gh.server.URL)
+		svc := NewGitHubDeviceFlowService(creds, func() string { return "cid" }, gh.server.URL, gh.server.URL)
 		svc.SetClock(clock.now)
 		return svc
 	}
@@ -289,9 +287,8 @@ func TestDeviceRecoverStagedGitHubLogin(t *testing.T) {
 		}
 		// Simulate a crash on either side of the SQL commit, before cleanup.
 		clock.add(deviceLease + time.Second)
-		peer := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
+		peer := NewGitHubDeviceFlowService(creds, func() string { return "cid" }, gh.server.URL, gh.server.URL)
 		peer.SetClock(clock.now)
-		peer.SetBaseURLs(gh.server.URL, gh.server.URL)
 		out, err := peer.Poll(ctx, "alice", start.SessionID)
 		if err != nil || out.Status != GitHubDeviceAuthorized || out.Credential.ID != sess.request.Result.NewID {
 			t.Fatal("resume", out.Status, err)
