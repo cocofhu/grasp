@@ -328,8 +328,9 @@ describe('reactArtifactPreview helpers', () => {
           activeTab: !hasDesktop && (activeTab === 'browser' || activeTab === 'computer') ? REACT_STAGE_TAB_GRID : activeTab,
           fixedOpen: hasDesktop ? ['ide', 'browser', 'computer', 'log', 'terminal'] : ['ide', 'log', 'terminal'],
         }
-        const memory = 'ss-unit-run-memory-' + activeTab
-        const storage = 'ss-unit-run-storage-' + activeTab
+        const key = encodeURIComponent(activeTab)
+        const memory = 'ss-unit-run-memory-' + key
+        const storage = 'ss-unit-run-storage-' + key
         saveStageOpenState(memory, state)
         sessionStorage.removeItem('grasp.reactStageOpen:' + memory)
         sessionStorage.setItem('grasp.reactStageOpen:' + storage, JSON.stringify(state))
