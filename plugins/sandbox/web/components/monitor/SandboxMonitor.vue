@@ -32,7 +32,30 @@ function localTime(ms: number) {
 }
 const start = ref(localTime(Date.now() - 3600000))
 const end = ref(localTime(Date.now()))
-const stats = computed(() => data.value?.summary[metric.value])
+// During a rolling upgrade older servers may still include a previous
+// instance's last value in the summary. Match the newest sample time.
+const latestAt = computed(() => Math.max(data.value?.points.at(-1)?.at ?? 0,
+  ...Object.values(data.value?.summary ?? {}).map(stat => stat.lastAt)))
+function current(name: string) {
+  const stat = data.value?.summary[name]
+  return stat && stat.lastAt >= latestAt.value ? stat : undefined
+}
+function isStale(name: string) {
+  const stat = current(name)
+  return stat && Date.now() - stat.lastAt > 45000
+}
+const stats = computed(() => {
+  const window = data.value
+  const name = metric.value
+  if (!window || window.summary[name]) return window?.summary[name]
+  // A missing current value does not erase the measured part of the range.
+  const history = window.points.flatMap(point => point.values[name] ?? [])
+  if (!history.length) return
+  const peak = history.reduce((a, b) => b.peak > a.peak ? b : a)
+  const duration = history.reduce((n, p) => n + p.duration, 0)
+  const total = history.reduce((n, p) => n + p.avg * p.duration, 0)
+  return { avg: duration ? total / duration : history[0].avg, duration, peak: peak.peak, peakAt: peak.peakAt }
+})
 const color = computed(() => palette[metrics.indexOf(metric.value)])
 const fmt = (v?: number, key = metric.value) => {
   if (v == null) return '—'
@@ -141,8 +164,8 @@ const chart = computed(() => {
           @click="compact ? emit('navigate', 'sandbox.monitor') : metric = name">
           <span>{{ labels(name) }}</span>
           <strong v-if="loading" class="app-skeleton__block h-6 w-14" />
-          <strong v-else>{{ fmt(data?.summary[name]?.last, name) }}</strong>
-          <small v-if="data?.summary[name] && !interval && Date.now() - data.summary[name].lastAt > 45000">{{ labels('stale') }}</small>
+          <strong v-else>{{ fmt(current(name)?.last, name) }}</strong>
+          <small v-if="!interval && isStale(name)">{{ labels('stale') }}</small>
         </button>
         <button v-if="compact" :aria-label="labels('title')" @click="emit('navigate', 'sandbox.monitor')"><Icon name="chevron-right" :size="16" /></button>
       </div>
