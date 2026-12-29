@@ -16,7 +16,7 @@ const NOTIFICATION_POLL_MS = 15_000
 
 export type SessionNotificationItem = NotificationListItem
 
-/** Older servers sent the session state directly. Unrecognized states carry no success signal. */
+/** A completed notification means the session closed, including a manual close. */
 export function notificationStatus(status: unknown) {
   if (status === 'completed' || status === 'closed') return 'completed'
   if (status === 'failed' || status === 'error') return 'failed'

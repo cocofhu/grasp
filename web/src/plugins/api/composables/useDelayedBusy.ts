@@ -91,7 +91,7 @@ export function createDelayedBusy(options: DelayedBusyOptions = {}): DelayedBusy
       busy.value = true
       hideQueued = false
       if (showUi.value) {
-        // Already visible (e.g. overlapping refresh): keep UI, restart minVisible clock.
+        // An overlapping load restarts the minimum visibility interval.
         const min = minVisible()
         if (minVisibleTimer) {
           clearTimeout(minVisibleTimer)

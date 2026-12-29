@@ -411,13 +411,6 @@ export interface ConversationList {
   usedSandboxes?: number
 }
 
-/** @deprecated Retained for Web plugins. New conversations select a project and workspace. */
-export interface RepoChoice {
-  repositoryId: string
-  /** Empty uses the repository's default branch. */
-  branch?: string
-}
-
 export interface ConversationCreateBody {
   expectedShared?: boolean
   parentSessionId?: string

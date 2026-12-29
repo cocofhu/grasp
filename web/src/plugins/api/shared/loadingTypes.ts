@@ -1,8 +1,5 @@
-/** Shared loading mode: first paint vs background refresh vs button submit. */
-export type LoadingMode = 'initial' | 'refresh' | 'submit'
-
-/** @deprecated Kept for existing Web plugins. Refresh feedback belongs to the requesting page. */
-export type RefreshIntent = 'user_initiated' | 'silent_poll'
+/** Loading indicators for initial loads and form submissions. */
+export type LoadingMode = 'initial' | 'submit'
 
 /**
  * Terminal states after a load attempt. These must not impersonate each other:
@@ -12,13 +9,11 @@ export type LoadingTerminalState = 'success' | 'empty' | 'error' | 'cancelled'
 
 export const DEFAULT_SHOW_AFTER_MS: Record<LoadingMode, number> = {
   initial: 200,
-  refresh: 200,
   submit: 0,
 }
 
 export const DEFAULT_MIN_VISIBLE_MS: Record<LoadingMode, number> = {
   initial: 300,
-  refresh: 300,
   submit: 0,
 }
 
