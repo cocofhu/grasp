@@ -76,7 +76,8 @@ func startBlockingTurn(t *testing.T, b *Bridge, opID string) {
 }
 
 func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	tmpDir := t.TempDir()
+	t.Setenv("TMPDIR", tmpDir)
 	sess := &steerSess{blockingSess: blockingSess{stubSess: stubSess{id: "s1"}}}
 	b := newTestBridge(sess)
 	c := dialBridge(t, b)
@@ -123,7 +124,7 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 		t.Fatalf("agent input = %q", steered)
 	}
 	for _, file := range []string{"pic/shot.png", "note/notes.txt"} {
-		path := filepath.Join(os.TempDir(), "sbx-attach", file)
+		path := filepath.Join(tmpDir, "sbx-attach", file)
 		data, err := os.ReadFile(path)
 		if !strings.Contains(steered[0], path) || err != nil || string(data) != "hi" {
 			t.Fatalf("steered file %s: %q %v", path, data, err)

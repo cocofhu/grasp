@@ -16,18 +16,6 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
-// EnsureRunning restores the newest successful point before publishing a
-// running environment. It never falls back to an older point on corruption.
-//
-// Deprecated: use EnsureRunningByName for preview requests or Wake for an explicit wake.
-func (s *Service) EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
-	observed, err := s.Get(id)
-	if err != nil {
-		return nil, false, err
-	}
-	return s.ensureObserved(ctx, observed)
-}
-
 func (s *Service) ensureObserved(ctx context.Context, observed *sandboxrecord.Resident) (*gateway.Sandbox, bool, error) {
 	unlock, err := s.lockSandboxRecovery(ctx, observed.ID)
 	if err != nil {
