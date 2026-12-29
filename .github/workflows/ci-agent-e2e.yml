@@ -111,7 +111,9 @@ jobs:
           build-args: |
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
-          cache-from: type=gha,scope=sandbox-image
+          cache-from: |
+            type=gha,scope=sandbox-image
+            type=gha,scope=sandbox-cli-tools
       - name: Install platform wire doubles and verify every native CLI
         run: |
           set -o pipefail
