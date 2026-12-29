@@ -18,7 +18,7 @@ var ErrInvalidArtifactQuery = attachments.ErrInvalidQuery
 
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
-	attachments.ToolActions
+	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
 	CanGetArtifact(ctx context.Context, sessionID string, ref ArtifactRef, byReference bool) error
 	ReadablePage(ctx context.Context, sessionID string, query ArtifactQuery) ([]attachments.Artifact, string, error)
 	DescribeFile(context.Context, ArtifactRef) (attachments.Artifact, error)

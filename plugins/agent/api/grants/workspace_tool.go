@@ -1,6 +1,6 @@
 package grants
 
-// WorkspaceToolKind identifies the independently grantable workspace tools.
+// WorkspaceToolKind identifies current session tools and retired audit names.
 //
 //grasp:enum
 type WorkspaceToolKind string
@@ -11,14 +11,16 @@ const (
 	WorkspaceToolSendMessage   WorkspaceToolKind = ToolSendMessage
 	WorkspaceToolGetMessages   WorkspaceToolKind = ToolGetMessages
 
+	// Historical names remain identifiable but are never grantable.
 	WorkspaceToolCreate  WorkspaceToolKind = ToolWorkspaceCreate
 	WorkspaceToolHandoff WorkspaceToolKind = ToolAgentHandoff
 	WorkspaceToolTargets WorkspaceToolKind = ToolListHandoffTargets
 	WorkspaceToolShare   WorkspaceToolKind = ToolShareArtifact
 )
 
-// HandoffPromptLimit is the maximum number of Unicode code points in a task.
+// HandoffPromptLimit is the maximum number of Unicode code points in a message.
 const HandoffPromptLimit = 2048
 
-// HandoffArtifactLimit bounds the version metadata and grants per admission.
+// Deprecated: HandoffArtifactLimit described the retired handoff request.
+// send_message accepts text only.
 const HandoffArtifactLimit = 16

@@ -23,7 +23,8 @@ type AdmissionBinding struct {
 // HandoffAdmission accompanies the proposed append only. Neither the
 // receiving worker nor its transcript inherits the source's authorization.
 type HandoffAdmission struct {
-	Origin    turnqueue.PlatformTarget
+	Origin turnqueue.PlatformTarget
+	// Keep this wire field so peers reject legacy file grants explicitly.
 	Artifacts []attachments.FileRef
 	Route     string
 }

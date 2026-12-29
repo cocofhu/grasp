@@ -151,9 +151,7 @@ func TestArtifactSharing(t *testing.T) {
 	withArtifactDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, _ *fileSaveTrace) {
 		s := newSharing(t, db)
 		ctx := t.Context()
-		if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); err != nil {
-			t.Fatal(err)
-		}
+		s.request(t, "PUT", "A", 2, "/B", 204, "")
 		if _, err := s.put(ctx, 3); err != nil {
 			t.Fatal(err)
 		}
@@ -171,13 +169,9 @@ func TestArtifactSharing(t *testing.T) {
 		s.assertRead(t, "B", 0, false, false)
 		s.pin(t, "user", messageapi.ConversationMessageRoleUser, messageapi.ConversationMessageStatusUnset, "ctx")
 		s.assertRead(t, "B", 2, false, true)
-		if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); err != nil {
-			t.Fatal(err)
-		}
+		s.request(t, "PUT", "A", 2, "/B", 204, "")
 		s.assertRead(t, "B", 2, true, true)
-		if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, true); err != nil {
-			t.Fatal(err)
-		}
+		s.request(t, "DELETE", "A", 2, "/B", 204, "")
 		s.assertRead(t, "B", 2, false, true)
 		s.request(t, "GET", "B", 2, "", 200, "only v2")
 		if err := s.service.SetShare(ctx, "alice", "A", "C", s.ref, false); err != nil {
@@ -199,14 +193,12 @@ func (s *sharing) checkScope(t *testing.T) {
 	t.Helper()
 	ctx := t.Context()
 	for _, target := range []string{"A", "user", "project", "deleted", "internal", "missing", ""} {
-		if s.service.SetShare(ctx, "alice", "A", target, s.ref, false) == nil || s.service.ShareArtifact(ctx, "A", "test-A", target, s.ref, false) == nil {
+		if s.service.SetShare(ctx, "alice", "A", target, s.ref, false) == nil {
 			t.Errorf("allowed %q", target)
 		}
 	}
 	if s.service.SetShare(ctx, "bob", "A", "B", s.ref, true) == nil ||
 		s.service.SetShare(ctx, "alice", "B", "C", s.ref, false) == nil ||
-		s.service.ShareArtifact(ctx, "B", "test-B", "C", s.ref, false) == nil ||
-		s.service.ShareArtifact(ctx, "A", "invalid", "C", s.ref, false) == nil ||
 		s.service.SetShare(tenant.Bind(ctx, tenant.Principal{TenantID: "other", Subject: "alice"}), "alice", "A", "C", s.ref, false) == nil {
 		t.Fatal("accepted invalid scope or onward share")
 	}
@@ -219,11 +211,6 @@ func (s *sharing) checkScope(t *testing.T) {
 			t.Fatalf("opened v%d", n)
 		}
 	}
-	s.project.changed = true
-	if s.service.ShareArtifact(ctx, "A", "test-A", "C", s.ref, false) == nil {
-		t.Fatal("stale turn")
-	}
-	s.project.changed = false
 	var count int64
 	if err := s.db.Model(&conversationschema.ConversationMessage{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("sent messages: %d %v", count, err)
@@ -232,9 +219,14 @@ func (s *sharing) checkScope(t *testing.T) {
 
 func (s *sharing) request(t *testing.T, method, id string, rev int, suffix string, want int, text string) {
 	t.Helper()
+	s.requestAs(t, "alice", method, id, rev, suffix, want, text)
+}
+
+func (s *sharing) requestAs(t *testing.T, user, method, id string, rev int, suffix string, want int, text string) {
+	t.Helper()
 	router := gin.New()
 	cfg := httpapi.Config{
-		Artifacts: s.service, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Artifacts: s.service, User: func(*gin.Context) (string, bool) { return user, true },
 		Session: func(*gin.Context, string) (conversationapi.SessionRecord, bool) {
 			return conversationapi.SessionRecord{}, true
 		},
@@ -250,9 +242,12 @@ func (s *sharing) request(t *testing.T, method, id string, rev int, suffix strin
 	path := "/conversations/" + id + "/artifacts"
 	if rev != 0 {
 		path += fmt.Sprintf("/%s/versions/%d", s.ref.ID, rev)
-		if suffix == "" {
+		switch suffix {
+		case "":
 			path += "/download?revision=3"
-		} else {
+		case "/shares":
+			path += suffix
+		default:
 			path += "/shares" + suffix
 		}
 	}
@@ -290,6 +285,34 @@ func (s *sharing) checkHTTP(t *testing.T) {
 	s.request(t, "GET", "B", 2, "", 404, "")
 }
 
+func TestArtifactSharePageWithoutAssistantPermissions(t *testing.T) {
+	s := newSharing(t, databasetest.TemporarySQLite(t))
+	records := conversation.NewRecords(s.db)
+	module, err := artifact.New(artifact.Inputs{
+		DB: s.db, ArtifactPins: records, ArtifactSessions: records.ArtifactSessions, LockSession: records.LockSession,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No assistant permission provider or turn is installed. Only the page
+	// user can manage grants, even if the route has already loaded a session.
+	s.service = module.API()
+	if err := s.service.ShareArtifact(t.Context(), "A", "test-A", "B", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
+		t.Fatalf("accepted a grant without a permission provider: %v", err)
+	}
+	s.requestAs(t, "bob", "PUT", "A", 2, "/B", 404, "")
+	s.request(t, "GET", "A", 2, "/shares", 200, "[]")
+	s.request(t, "GET", "B", 2, "", 404, "")
+	s.request(t, "PUT", "A", 2, "/B", 204, "")
+	s.requestAs(t, "bob", "GET", "A", 2, "/shares", 404, "")
+	s.requestAs(t, "bob", "DELETE", "A", 2, "/B", 404, "")
+	s.request(t, "GET", "A", 2, "/shares", 200, `["B"]`)
+	s.request(t, "GET", "B", 2, "", 200, "only v2")
+	s.request(t, "DELETE", "A", 2, "/B", 204, "")
+	s.request(t, "GET", "A", 2, "/shares", 200, "[]")
+	s.request(t, "GET", "B", 2, "", 404, "")
+}
+
 func TestArtifactShareConcurrentOverwrite(t *testing.T) {
 	db, err := databasetest.OpenWithFiles(config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}, t.TempDir())
 	if err != nil {
@@ -309,7 +332,7 @@ func TestArtifactShareConcurrentOverwrite(t *testing.T) {
 				}
 				return
 			}
-			if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); err != nil {
+			if err := s.service.SetShare(ctx, "alice", "A", "B", s.ref, false); err != nil {
 				t.Error(err)
 			}
 		})
@@ -413,6 +436,35 @@ func TestArtifactShareTools(t *testing.T) {
 	if body := call("list_artifacts", "B", nil, false); body != `{"items":[]}` {
 		t.Fatal(body)
 	}
+}
+
+// Go callers may still implement the former turn-based permission contract.
+// This adapter is deliberately absent from the MCP store and tool registry.
+func TestArtifactShareLegacyAdapter(t *testing.T) {
+	s := newSharing(t, databasetest.TemporarySQLite(t))
+	ctx := t.Context()
+	for _, target := range []string{"A", "user", "project", "deleted", "internal", "missing", ""} {
+		if err := s.service.ShareArtifact(ctx, "A", "test-A", target, s.ref, false); err == nil {
+			t.Errorf("allowed %q", target)
+		}
+	}
+	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); err != nil {
+		t.Fatal(err)
+	}
+	s.assertRead(t, "B", 2, true, false)
+	if s.service.ShareArtifact(ctx, "B", "test-B", "C", s.ref, false) == nil ||
+		s.service.ShareArtifact(ctx, "A", "invalid", "C", s.ref, false) == nil {
+		t.Fatal("accepted onward share or invalid grant")
+	}
+	s.project.changed = true
+	if s.service.ShareArtifact(ctx, "A", "test-A", "C", s.ref, false) == nil {
+		t.Fatal("stale turn")
+	}
+	s.project.changed = false
+	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, true); err != nil {
+		t.Fatal(err)
+	}
+	s.assertRead(t, "B", 0, false, false)
 	if err := s.db.Model(&artifactschema.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", s.ref.ID, 2).Update("creator_chat_id", "another-chat").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +489,7 @@ func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Revision != 1 || rows[1].Revision != 2 {
 		t.Fatalf("independent revisions: %+v %v", rows, err)
 	}
-	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", first, true); err != nil {
+	if err := s.service.SetShare(ctx, "alice", "A", "B", first, true); err != nil {
 		t.Fatal(err)
 	}
 	s.assertRead(t, "B", 2, true, false)

@@ -39,6 +39,8 @@ func (s serviceAdapter) participants(ctx context.Context, ids ...string) (map[st
 
 // ShareArtifact verifies the tool before taking any SQL locks. Only the
 // original live turn can change a version created by this Chat.
+//
+// Deprecated: retained for Go callers. Page sharing uses SetShare.
 func (s serviceAdapter) ShareArtifact(ctx context.Context, sessionID, token, target string, ref attachments.FileRef, revoke bool) error {
 	if s.permission == nil || token == "" || s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolShareArtifact) != nil {
 		return attachments.ErrNotFound
@@ -58,38 +60,6 @@ func (s serviceAdapter) ShareArtifact(ctx context.Context, sessionID, token, tar
 
 func createdBy(source conversationapi.Session, chat string, a artifactschema.Artifact) bool {
 	return source.Status == sessionstate.Running && chat != "" && chat == source.ChatID && a.CreatorChatID == chat && a.SessionID == source.ID
-}
-
-// HandoffSharing uses the same direct, revocable grants as share_artifact.
-// Admission already holds the session namespace locks in canonical order.
-func (s *ArtifactService) HandoffSharing(pins conversationapi.ArtifactPins) attachments.HandoffSharing {
-	return func(ctx context.Context, id, chat, target string, refs []attachments.FileRef) error {
-		if !database.InTransaction(ctx) {
-			return attachments.ErrNotFound
-		}
-		sessions, err := (serviceAdapter{store: s, pins: pins}).participants(ctx, id, target)
-		if err != nil {
-			return err
-		}
-		source := sessions[id]
-		if !peers(source, sessions[target]) {
-			return attachments.ErrNotFound
-		}
-		versions, err := s.versionBatch(ctx, refs)
-		if err != nil {
-			return err
-		}
-		for _, ref := range refs {
-			a, ok := versions[ref]
-			if !ok || !createdBy(source, chat, a) {
-				return attachments.ErrNotFound
-			}
-			if err := grantVersion(s.db.For(ctx).WithContext(ctx), source, target, a); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 }
 
 // A skipped insert is only a success when the exact share already exists.

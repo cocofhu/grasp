@@ -177,6 +177,11 @@ func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	} {
 		checkProductGET(t, profile, api, path, slices.Contains(profile.Plugins, owner))
 	}
+	const shares = "/api/conversations/{id}/artifacts/{artifactId}/versions/{rev}/shares"
+	withArtifacts := slices.Contains(profile.Plugins, "artifact")
+	checkProductGET(t, profile, api, shares, withArtifacts)
+	checkProductOperation(t, profile, api, "PUT", shares+"/{target}", withArtifacts)
+	checkProductOperation(t, profile, api, "DELETE", shares+"/{target}", withArtifacts)
 	const changes = "/api/conversations/{id}/changes"
 	selected := slices.Contains(profile.Plugins, "workspace-changes")
 	checkProductGET(t, profile, api, changes+"/{snapshotId}/files/{fileId}", selected)

@@ -18,7 +18,6 @@ import (
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
@@ -285,21 +284,38 @@ func TestExistingHandoffRequiresEligibleTarget(t *testing.T) {
 	if _, failed := f.s.SendMessageTool(t.Context(), call); !failed {
 		t.Fatal("unbound handoff accepted")
 	}
-	args["artifacts"] = []any{map[string]any{"artifactId": "item", "revision": json.Number("1")}}
-	if _, failed := f.s.SendMessageTool(ctx, call); !failed {
-		t.Fatal("missing plugin accepted")
-	}
-	f.s.SetHandoffSharing(func(context.Context, string, string, string, []attachments.FileRef) error {
-		t.Fatal("missing share grant")
-		return nil
-	})
-	if _, failed := f.s.SendMessageTool(ctx, call); !failed {
-		t.Fatal("share grant not checked")
-	}
 	setGrants(t, f.s, grantsapi.ToolListSessions)
 	f.call(t, f.host, f.target.ID, "revoked", true)
 	if f.gate.count() != 0 {
 		t.Fatal("denied input dispatched")
+	}
+}
+
+func TestSendMessageRejectsArtifactsBeforeAdmission(t *testing.T) {
+	f := newHandoffEntry(t, false)
+	ctx, _, err := f.s.platform.BindCall(t.Context(), f.source.ID, f.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{
+		"requestId": "review-2", "sessionId": f.target.ID, "message": "review",
+		"artifacts": []any{map[string]any{"artifactId": "item", "revision": json.Number("1")}},
+	}
+	call := toolapi.Invocation{SessionID: f.source.ID, Token: f.token, Arguments: args}
+	if text, failed := f.s.SendMessageTool(ctx, call); !failed || text != badSessionInput {
+		t.Fatalf("unexpected response to an extra field: %q, failed=%v", text, failed)
+	}
+	if rows, err := f.s.Messages(f.target.ID, f.target.UserID); err != nil || len(rows) != 0 {
+		t.Fatalf("rejected input left %d messages: %v", len(rows), err)
+	}
+	if total, _ := pendingTurnCount(t, f.s, f.target.ID); total != 0 || f.gate.count() != 0 {
+		t.Fatalf("rejected input left %d pending turns, %d dispatches", total, f.gate.count())
+	}
+	// A rejected request must leave the idempotency key available.
+	f.call(t, f.host, f.target.ID, "review-2", false)
+	waitFor(t, "valid message", f.s.findQueue(f.target.ID).Idle)
+	if f.gate.count() != 1 {
+		t.Fatalf("expected one dispatch, got %d", f.gate.count())
 	}
 }
 

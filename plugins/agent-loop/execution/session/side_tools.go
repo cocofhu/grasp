@@ -190,7 +190,7 @@ func (s *Service) SendMessageTool(ctx context.Context, call toolapi.Invocation) 
 		return badSessionInput, true
 	}
 	turn := &conversationTurn{ClientMessageID: key, Text: in["message"], RequestDigest: digest}
-	target, err := s.appendHandoff(ctx, a.source, in["sessionId"], turn, nil)
+	target, err := s.appendHandoff(ctx, a.source, in["sessionId"], turn)
 	if err != nil {
 		return "message not accepted: check session, pending review and requestId", true
 	}
