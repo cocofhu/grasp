@@ -465,11 +465,19 @@ func TestArtifactShareLegacyAdapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.assertRead(t, "B", 0, false, false)
-	if err := s.db.Model(&artifactschema.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", s.ref.ID, 2).Update("creator_chat_id", "another-chat").Error; err != nil {
+
+	// Overwrite the live version before changing the archived creator.
+	if _, err := s.put(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.service.ShareArtifact(t.Context(), "A", "test-A", "B", s.ref, false); err == nil {
-		t.Fatal("foreign incarnation shared")
+	write := s.db.Model(&artifactschema.ArtifactVersion{}).
+		Where("artifact_id = ? AND revision = ?", s.ref.ID, s.ref.Revision).
+		Update("creator_chat_id", "another-chat")
+	if write.Error != nil || write.RowsAffected != 1 {
+		t.Fatalf("expected one archived version, got %d: %v", write.RowsAffected, write.Error)
+	}
+	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
+		t.Fatalf("foreign incarnation: %v", err)
 	}
 }
 
