@@ -62,6 +62,8 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 侧聊]
 
 ## 会话与沙箱 {#lifecycle}
 
+新建主聊或侧聊时，传入非空 `title` 即可指定名称。省略时，Grasp 会在第一条文字消息开始执行时，取用户正文的首句作为标题，最多 60 个字符。使用 `/skill` 时只取技能名后的正文。只有附件或命令没有正文时先保留默认名称。Grasp 按事件顺序采用 Agent 返回的第一个有效会话名，跳过占位名和首句回显。手动改名后不再自动更新。Grasp 不会额外请求模型起名。
+
 `POST /api/conversations/{id}/close` 只关闭当前会话。用 `POST /api/conversations/{id}/restart` 在原工作区重启已关闭或失败的会话。
 
 同一项目的会话共享一个 `sandboxId`。用 `PUT /api/sandboxes/{sandboxId}/keep-alive` 和 `{"keepAlive":true}` 阻止自动回收。显式停止和唤醒分别使用 `POST /api/sandboxes/{sandboxId}/stop` 与 `POST /api/sandboxes/{sandboxId}/wake`。这些操作影响整个项目。

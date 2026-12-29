@@ -135,7 +135,22 @@ func (s *Service) CreateSessionTool(ctx context.Context, call toolapi.Invocation
 		return "could not create side chat: check agent, model and requestId", true
 	}
 	s.workspaceChanged(parent.ID)
-	return sessionResult(map[string]any{"sessionId": row.ID, "title": row.Title, "status": row.Status})
+	// Replays can reveal a later name only through the same projection
+	// as list_sessions. A newly created child is absent from that snapshot.
+	title := a.creationTitle(row, args.Title)
+	return sessionResult(map[string]any{"sessionId": row.ID, "title": title, "status": row.Status})
+}
+
+func (a sessionAccess) creationTitle(row *conversationapi.Session, requested string) string {
+	for _, visible := range a.rows {
+		if visible.ID == row.ID {
+			return visible.Title
+		}
+	}
+	if strings.TrimSpace(requested) == "" {
+		return row.AgentName
+	}
+	return row.Title
 }
 
 type sessionSummary struct {
@@ -157,7 +172,13 @@ func (s *Service) ListSessionsTool(ctx context.Context, call toolapi.Invocation)
 	}
 	rows := a.rows
 	if !a.main() {
-		rows = []conversationapi.Session{a.rows[0], *a.source}
+		// Use the discovery projection for the caller too, never the
+		// full user-facing record used to authorize the request.
+		i := slices.IndexFunc(rows, func(row conversationapi.Session) bool { return row.ID == a.source.ID })
+		if i < 1 {
+			return sessionDenied, true
+		}
+		rows = []conversationapi.Session{a.rows[0], rows[i]}
 	}
 	ids := make([]string, len(rows))
 	for i, row := range rows {

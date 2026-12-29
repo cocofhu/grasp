@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"slices"
 
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -34,6 +35,10 @@ func (p *Reply) Add(raw json.RawMessage) {
 func (p *Reply) Text() string {
 	return p.r.VisibleText()
 }
+
+// SessionTitles returns candidates in wire order, separate from assistant
+// text. The conversation owner has the inputs needed to reject echoes.
+func (p *Reply) SessionTitles() []string { return slices.Clone(p.r.sessionTitles) }
 
 // Steers is the input the turn took mid-flight, in order.
 func (p *Reply) Steers() []string {

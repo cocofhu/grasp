@@ -54,10 +54,19 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 	db := s.db.For(ctx).WithContext(ctx)
 	avatar := sessionavatar.Random()
 	row.AvatarShape, row.AvatarColor = avatar.Shape, avatar.Color
-	if key == "" {
-		return db.Create((*conversationschema.Conversation)(row)).Error
+	create := func(tx *gorm.DB) error {
+		if err := tx.Create((*conversationschema.Conversation)(row)).Error; err != nil || !row.AutoTitle {
+			return err
+		}
+		return tx.Create(&conversationschema.ConversationAutoTitle{SessionID: row.ID}).Error
+	}
+	if key == "" && !row.AutoTitle {
+		return create(db)
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
+		if key == "" {
+			return create(tx)
+		}
 		if err := reserveCreation(tx, key, row.CreateDigest); err != nil {
 			return err
 		}
@@ -70,7 +79,7 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 		if bound.RowsAffected != 1 {
 			return creationConflict()
 		}
-		return tx.Create((*conversationschema.Conversation)(row)).Error
+		return create(tx)
 	})
 }
 
@@ -128,8 +137,20 @@ func (s *Records) UpdatePresentation(ctx context.Context, id, user string, patch
 		changes["avatar_shape"] = patch.Avatar.Shape
 		changes["avatar_color"] = patch.Avatar.Color
 	}
-	return ownedSessions(s.db.For(ctx).WithContext(ctx), user).
-		Where("id = ? AND workspace_deleted = ?", id, false).Updates(changes).Error
+	db := s.db.For(ctx).WithContext(ctx)
+	update := func(tx *gorm.DB) error {
+		owned := ownedSessions(tx, user).Where("id = ? AND workspace_deleted = ?", id, false)
+		if err := owned.Session(&gorm.Session{}).Updates(changes).Error; err != nil || patch.Title == nil {
+			return err
+		}
+		// The session write serializes against the turn lock. Even saving
+		// the same text explicitly must retire automatic naming.
+		return tx.Where("session_id IN (?)", owned.Select("id")).Delete(&conversationschema.ConversationAutoTitle{}).Error
+	}
+	if patch.Title == nil {
+		return update(db)
+	}
+	return db.Transaction(update)
 }
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
@@ -169,6 +190,9 @@ func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, delet
 		if err := tx.Delete(&conversationschema.ConversationSender{}, "session_id = ?", id).Error; err != nil {
 			return err
 		}
+	}
+	if err := tx.Delete(&conversationschema.ConversationAutoTitle{}, "session_id = ?", id).Error; err != nil {
+		return err
 	}
 	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {
 		return err

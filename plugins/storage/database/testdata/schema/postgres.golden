@@ -224,6 +224,13 @@ table "conversation_attachments"
   index "idx_conversation_attachments_release_at" ("release_at") unique=false
   index "idx_conversation_attachments_session_id" ("session_id") unique=false
 
+table "conversation_auto_titles"
+  column "has_text" type="boolean" nullable=false default="false"
+  column "session_id" type="character varying(64)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  primary key ("session_id", "tenant_id")
+  index "conversation_auto_titles_pkey" ("session_id", "tenant_id") unique=true
+
 table "conversation_creation_keys"
   column "digest" type="character varying(64)" nullable=false default=none
   column "pending_digest" type="character varying(64)" nullable=true default=none

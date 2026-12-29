@@ -108,6 +108,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 	if err != nil {
 		return conversationturn.SavedUser{}, err
 	}
+	var titleSourceID string
 	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: messageapi.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
@@ -147,6 +148,11 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 			userMsg = stored
 			return nil
 		}
+		if changed, err := applyFirstTitle(tx, sessionID, input.TitleText()); err != nil {
+			return err
+		} else if changed {
+			titleSourceID = row.SourceSessionID
+		}
 		updates := map[string]any{"last_active_at": &started, "history_revision": gorm.Expr("history_revision + 1")}
 		session := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID)
 		if row.ContextResetPending != "" {
@@ -155,7 +161,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		}
 		return session.Updates(updates).Error
 	})
-	return conversationturn.SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References}, err
+	return conversationturn.SavedUser{ID: userMsg.ID, ContextID: userMsg.ContextID, References: userMsg.References, TitleSourceID: titleSourceID}, err
 }
 
 // ClaimRestoredContext binds a reset created by the wake that followed
@@ -228,13 +234,19 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 	}
 	reply.Files = append(reply.Files, deliveries...)
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := lockTurnSession(tx, sessionID); err != nil {
+		var session conversationschema.Conversation
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id", "title", "chat_id", "chat_version", "workspace_deleted").
+			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
 		if err := s.checkTerminal(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
+			return err
+		}
+		if err := applyNativeTitle(tx, &session, out); err != nil {
 			return err
 		}
 		if out.Status != messageapi.ConversationMessageStatusOK {

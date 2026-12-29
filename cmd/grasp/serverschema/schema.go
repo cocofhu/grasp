@@ -31,7 +31,8 @@ func ProjectUpgradeSources() map[string][]string {
 		"2eb8502ca7032e76954d054422bb5e6f9ec82702cb3c05000a4819baa596450a": additions,
 	}
 	for product, missing := range sources {
-		sources[product] = append(missing, "conversation_senders", "preview_shot_cleanups", "preview_access_grants")
+		sources[product] = append(missing, "conversation_senders", "preview_shot_cleanups", "preview_access_grants", "conversation_auto_titles")
 	}
+	sources["2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"] = []string{"conversation_auto_titles"}
 	return sources
 }

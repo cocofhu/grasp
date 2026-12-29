@@ -170,7 +170,7 @@ func sessionChanged(a, b *conversationapi.Session) bool {
 }
 
 func settingsChanged(a, b *conversationapi.Session) bool {
-	return a != nil && b != nil && (a.CurrentConfigurationID != b.CurrentConfigurationID ||
+	return a != nil && b != nil && (a.Title != b.Title || a.CurrentConfigurationID != b.CurrentConfigurationID ||
 		a.CurrentModelID != b.CurrentModelID || a.CurrentReasoningEffort != b.CurrentReasoningEffort ||
 		a.CurrentServiceTier != b.CurrentServiceTier)
 }

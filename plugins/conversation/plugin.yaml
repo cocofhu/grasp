@@ -40,6 +40,7 @@ tables:
   - chat_receipts
   - chat_stream_frames
   - conversation_attachments
+  - conversation_auto_titles
   - conversation_creation_keys
   - conversation_messages
   - conversation_senders

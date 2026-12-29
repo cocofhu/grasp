@@ -59,6 +59,9 @@ func (s *Service) PatchSession(ctx context.Context, id, user string, patch conve
 	if err != nil {
 		return conversationapi.SessionRecord{}, err
 	}
+	if row.SourceSessionID != "" && row.Title != updated.Title {
+		s.workspaceChanged(row.SourceSessionID)
+	}
 	return conversationrecords.PresentSession(updated), nil
 }
 
