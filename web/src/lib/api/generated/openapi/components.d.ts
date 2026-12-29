@@ -2014,7 +2014,7 @@ export interface components {
         TaskSpaceInput: {
             /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
             branch?: string;
-            /** @description Reject a draft-derived workspace with HTTP 409 if the project sharing policy changed. */
+            /** @description Reject workspace creation with HTTP 409 if the project sharing policy changed. */
             expectedShared?: boolean;
             name: string;
             /** @description Omit to use the project's default repository selection. An explicit empty list prepares an empty directory. */

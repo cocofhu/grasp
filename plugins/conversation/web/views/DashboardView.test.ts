@@ -112,6 +112,8 @@ describe('project dashboard', () => {
     vi.mocked(conversationApi.createConversation).mockResolvedValueOnce({ ...chat, shared: true })
     await wrapper.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
+    const workspace = vi.mocked(projectsApi.createSpace).mock.calls[0]![1]
+    expect(workspace.name).toBe(`${i18n.global.t('projects.newTask')} ${workspace.requestId.slice(0, 8)}`)
     expect(projectsApi.createSpace).toHaveBeenCalledWith('notes', expect.objectContaining({ expectedShared: true }))
     expect(conversationApi.createConversation).toHaveBeenCalledWith(expect.objectContaining({ expectedShared: true }))
     expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('chat', expect.objectContaining({ text: 'Private draft' }))
@@ -132,6 +134,12 @@ describe('project dashboard', () => {
     await flushPromises()
     expect(projectsApi.createSpace).toHaveBeenCalledWith('notes', expect.objectContaining({ expectedShared: false }))
     expect(conversationApi.createConversation).toHaveBeenCalledTimes(phase === 'space' ? 0 : 1)
+    if (phase === 'chat') {
+      // The workspace POST already succeeded. Its name becomes visible on a grant
+      // even though the subsequent chat POST returned a sharing conflict.
+      const firstWrite = vi.mocked(projectsApi.createSpace).mock.calls[0]![1]
+      expect(firstWrite.name).not.toContain('Keep private')
+    }
     expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
     expect((wrapper.get('[data-testid="home-input"]').element as HTMLTextAreaElement).value).toBe('Keep private')
     expect(wrapper.get('[data-testid="home-send"]').attributes('disabled')).toBeDefined()
@@ -263,8 +271,10 @@ describe('project dashboard', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('Check this')
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
+    const workspace = vi.mocked(projectsApi.createSpace).mock.calls[0]![1]
     expect(projectsApi.createSpace).toHaveBeenCalledWith('shop', {
-      name: 'Check this', requestId: expect.any(String), expectedShared: false,
+      name: `${i18n.global.t('projects.newTask')} ${workspace.requestId.slice(0, 8)}`,
+      requestId: expect.any(String), expectedShared: false,
     })
     expect(conversationApi.createConversation).toHaveBeenCalledWith(
       expect.objectContaining({

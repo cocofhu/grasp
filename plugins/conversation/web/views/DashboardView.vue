@@ -159,8 +159,10 @@ async function submit() {
       ? { ...previous, pending: true, error: '' }
       : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
   if (!targetId.value && !request.workspace) {
-    const label = request.snapshot.text.trim().split(/\r?\n/, 1)[0] || t('nav.dashboard')
-    request.workspace = { name: Array.from(label).slice(0, 32).join(''), requestId: newClientMessageId() }
+    // A workspace and its branches can become visible before chat creation
+    // succeeds. Keep the draft out of project metadata, even on a retry.
+    const requestId = newClientMessageId()
+    request.workspace = { name: `${t('projects.newTask')} ${requestId.slice(0, 8)}`, requestId }
   }
   restored.value = request.id
   homeSubmissions.set(key, request)

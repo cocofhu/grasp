@@ -140,7 +140,7 @@ TaskSpaceInput:
   properties:
     requestId: {type: string, format: uuid}
     name: {type: string, minLength: 1, maxLength: 160}
-    expectedShared: {type: boolean, description: Reject a draft-derived workspace with HTTP 409 if the project sharing policy changed.}
+    expectedShared: {type: boolean, description: Reject workspace creation with HTTP 409 if the project sharing policy changed.}
     branch: {type: string, description: New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name.}
     repos:
       type: array

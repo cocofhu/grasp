@@ -290,31 +290,39 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
-test('a project shared in another tab requires confirmation before the first message', async ({ page }) => {
+for (const grantAt of ['workspace', 'chat'] as const) {
+  test(`a project shared in another tab during ${grantAt} creation requires confirmation`, async ({ page }) => {
+    await checkSharingChange(page, grantAt)
+  })
+}
+
+async function checkSharingChange(page: Page, grantAt: 'workspace' | 'chat') {
   await mockInstallationApi(page)
   let collaborative = false
-  const spaces: Array<{ requestId: string; expectedShared: boolean }> = []
+  const spaces: Array<{ requestId: string; name: string; expectedShared: boolean }> = []
+  const project = { ...shop, spaces: [...shop.spaces] }
+  const changed = { status: 409, json: { code: 'request_conflict', params: { reason: 'projectSharingChanged' } } }
   const chats: Array<{ expectedShared: boolean }> = []
   const messages: string[] = []
   await routeApi(page, '**/api/agents', (route) => route.fulfill({ json: [{ name: 'Assistant' }] }))
   await routeApi(page, '**/api/projects', (route) =>
-    route.fulfill({ json: { projects: [{ ...shop, collaborative }] } }),
+    route.fulfill({ json: { projects: [{ ...project, collaborative }] } }),
   )
   await routeApi(page, '**/api/projects/shop/spaces', (route) => {
     const input = route.request().postDataJSON()
     spaces.push(input)
-    // Simulate a grant between the last project refresh and the first write.
-    collaborative = true
-    if (input.expectedShared !== collaborative) {
-      return route.fulfill({
-        status: 409, json: { code: 'request_conflict', params: { reason: 'projectSharingChanged' } },
-      })
-    }
-    return route.fulfill({ json: { ...root, id: 'new', taskId: 'new-task', name: input.name } })
+    if (grantAt === 'workspace') collaborative = true
+    if (input.expectedShared !== collaborative) return route.fulfill(changed)
+    const space = { ...root, id: 'new', taskId: 'new-task', name: input.name }
+    project.spaces.push(space)
+    return route.fulfill({ json: space })
   })
   await routeApi(page, '**/api/conversations', (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
-    chats.push(route.request().postDataJSON())
+    const input = route.request().postDataJSON()
+    chats.push(input)
+    if (grantAt === 'chat') collaborative = true
+    if (input.expectedShared !== collaborative) return route.fulfill(changed)
     return route.fulfill({ json: {
       id: 'team', projectId: shop.id, shared: collaborative, spaceId: 'new', taskId: 'new-task',
       agentName: 'Assistant', status: 'running', title: 'Draft', userId: 'installation-config-test',
@@ -338,14 +346,22 @@ test('a project shared in another tab requires confirmation before the first mes
   await confirm.click()
   await expect(send).toBeEnabled()
   expect(spaces).toHaveLength(1)
-  expect(chats).toHaveLength(0)
+  expect(spaces[0]!.expectedShared).toBe(false)
+  expect(spaces[0]!.name).toBe(`新任务 ${spaces[0]!.requestId.slice(0, 8)}`)
+  expect(chats).toHaveLength(grantAt === 'chat' ? 1 : 0)
+  expect(JSON.stringify({ spaces, chats, project })).not.toContain('Private draft')
   expect(messages).toHaveLength(0)
   await send.click()
   await expect.poll(() => messages).toEqual(['Private draft'])
-  expect(spaces.map((request) => request.expectedShared)).toEqual([false, true])
-  expect(spaces[0]?.requestId).toBe(spaces[1]?.requestId)
-  expect(chats).toEqual([expect.objectContaining({ expectedShared: true })])
-})
+  if (grantAt === 'workspace') {
+    expect(spaces).toHaveLength(2)
+    expect(spaces[1]).toEqual({ ...spaces[0], expectedShared: true })
+    expect(chats).toEqual([expect.objectContaining({ expectedShared: true })])
+  } else {
+    expect(spaces).toHaveLength(1)
+    expect(chats.map((request) => request.expectedShared)).toEqual([false, true])
+  }
+}
 
 test('project expansion preserves the draft and another workspace opens normally without resending', async ({ page }) => {
   await mockInstallationApi(page)
@@ -374,7 +390,7 @@ test('project expansion preserves the draft and another workspace opens normally
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [project] } }))
   await routeApi(page, '**/api/projects/shop/spaces', (route) => {
     const input = route.request().postDataJSON()
-    expect(input).toEqual({ name: 'Inspect totals', requestId: expect.any(String), expectedShared: false })
+    expect(input).toEqual({ name: `新任务 ${input.requestId.slice(0, 8)}`, requestId: expect.any(String), expectedShared: false })
     const task = { ...root, name: input.name,taskId:'totals', id: 'independent' }
     project.spaces.push(task)
     return route.fulfill({ json: task })
@@ -463,7 +479,7 @@ test('project expansion preserves the draft and another workspace opens normally
     await expect(page.getByTestId('project-chat-source')).toBeVisible()
     const workspace = page.getByTestId('space-toggle-independent')
     const chat = page.getByTestId('project-chat-source')
-    await expect(workspace).toHaveText('Inspect totals')
+    await expect(workspace).toHaveText(/^新任务 [0-9a-f]{8}$/)
     await expect(chat.locator('.chat-title')).toHaveText('Inspect totals')
     await expect(chat).toHaveAttribute('title', /Inspect totals/)
     const label = await workspace.locator('.space-title').boundingBox()

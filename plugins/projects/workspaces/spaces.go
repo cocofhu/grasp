@@ -93,7 +93,7 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	}
 	defer unlock()
 	// Membership changes also advance the revision checked by AddSpace.
-	// Never publish a draft-derived name under a stale sharing policy.
+	// Avoid creating a workspace when the user must first confirm a new audience.
 	if in.ExpectedShared != nil {
 		enabled, err := s.CollaborationEnabled(ctx, project.ID)
 		if err != nil {

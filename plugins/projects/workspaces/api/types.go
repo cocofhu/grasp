@@ -154,7 +154,7 @@ var ErrSharingChanged = apperr.New(http.StatusConflict, apperr.RequestConflict, 
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in the idempotency digest.
 type SpaceInput struct {
-	// The dashboard derives the workspace name from the first line of a draft.
+	// Checked before workspace creation in the dashboard submission flow.
 	ExpectedShared *bool `json:"expectedShared,omitempty"`
 	Isolated       bool  `json:"-"`
 	// HandoffDigest binds the full task before checkout. Only the internal
