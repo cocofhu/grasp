@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
@@ -128,6 +132,90 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	}
 	if res.KPI.Total != 250 {
 		t.Fatalf("expected KPI total unchanged at 250, got %d", res.KPI.Total)
+	}
+}
+
+func TestUnknownModelMappingPricesReportsWithoutChangingTheLedger(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	reports := testStats(db)
+	ledger := queries.ReaderFor(db)
+	profile := installation.New(db)
+	if _, err := pricing.Save(reports.Pricing, pricing.Table{
+		Currency: "USD", Models: map[string]pricing.ModelPrice{"priced": {Input: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const unknown = tokens.TokenUsageModelUnknown
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	seedLedger(t, db,
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "conversation", SessionID: "chat", ModelKey: unknown, InputTokens: 1_000_000},
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "conversation", SessionID: "chat", ModelKey: "priced", InputTokens: 2_000_000},
+	)
+	global := func(t *testing.T, key string) GlobalTokenStatsResult {
+		t.Helper()
+		result, err := reports.GlobalTokenStats(t.Context(), GlobalTokenStatsQuery{
+			Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, ModelKey: key,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for _, tc := range []struct {
+		name     string
+		alias    *string
+		wantRows int
+		cost     float64
+		unpriced int64
+	}{
+		{"unset", nil, 2, 4, 1_000_000},
+		{"same model", aliasPtr(" priced "), 1, 6, 0},
+		{"missing price", aliasPtr("unpriced"), 2, 4, 1_000_000},
+		{"cleared", aliasPtr(""), 2, 4, 1_000_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.alias != nil {
+				if _, err := profile.Update(installationapi.InstallationPatch{UnknownModelDisplayName: tc.alias}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			all := global(t, "")
+			if len(all.ModelRanking) != tc.wantRows || all.KPI.Total != 3_000_000 ||
+				all.KPI.UnpricedTotal != tc.unpriced || !approxEqual(all.KPI.Cost, tc.cost) {
+				t.Fatalf("global: %+v, ranking: %+v", all.KPI, all.ModelRanking)
+			}
+			raw := global(t, unknown)
+			if raw.KPI.Total != 1_000_000 || len(raw.ModelRanking) != 1 {
+				t.Fatalf("original filter: %+v", raw)
+			}
+			if tc.alias == nil || *tc.alias == "" {
+				if m := raw.ModelRanking[0]; !m.Unknown || m.ModelKey != unknown || m.Name != "" {
+					t.Fatalf("unmapped: %+v", m)
+				}
+			} else {
+				key := raw.ModelRanking[0].ModelKey
+				wantFiltered := int64(1_000_000)
+				if key == "priced" {
+					wantFiltered = 3_000_000
+				}
+				if key != strings.TrimSpace(*tc.alias) || global(t, key).KPI.Total != wantFiltered {
+					t.Fatalf("mapped filter: %+v", raw.ModelRanking)
+				}
+			}
+			info, err := ReadConversationTask(t.Context(), ledger, reports.Pricing, "chat")
+			if err != nil {
+				t.Fatal(err)
+			}
+			u := info.Usage
+			if len(u.ByModel) != 2 || u.ByModel[unknown].InputTokens != 1_000_000 || u.ByModel["priced"].InputTokens != 2_000_000 ||
+				u.Total != all.KPI.Total || u.UnpricedTotal != tc.unpriced || u.Cost == nil || !approxEqual(*u.Cost, tc.cost) {
+				t.Fatalf("session: %+v", u)
+			}
+			rows, err := ledger.Events(t.Context(), api.EventFilter{}, api.EventCursor{})
+			if err != nil || len(rows) != 2 || rows[0].ModelKey != unknown || rows[1].ModelKey != "priced" {
+				t.Fatalf("stored rows changed: %+v %v", rows, err)
+			}
+		})
 	}
 }
 
