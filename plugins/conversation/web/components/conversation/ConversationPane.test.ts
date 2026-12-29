@@ -204,6 +204,47 @@ describe('ConversationPane', () => {
     }
   })
 
+  it.runIf(getFeatures().reference?.sources.some(source => source.kind === 'conversation'))(
+    'links shared chats for everyone and keeps private mentions reusable without a broken link for members',
+    async () => {
+      const auth = useAuth()
+      const previousUser = auth.user.value
+      const previous = sessionState.value
+      const originalTurns = turns.value
+      auth.setUser({ username: 'bob', expiresAt: '' })
+      sessionState.value = { ...previous, shared: true, userId: 'alice' }
+      turns.value = turnsFromMessages([{
+        id: 'sent', sessionId: 's1', role: 'user', content: 'Read @Design', sender: 'alice', createdAt: '',
+        references: [
+          { kind: 'conversation', target: 'conversation-old', title: 'Design', messages: 2 },
+          { kind: 'conversation', target: 'conversation-notes', title: 'Notes' },
+          { kind: 'conversation', target: 'conversation-team-review', title: 'Review' },
+        ],
+      }], () => '', 'Tool')
+      const wrapper = mountPane(pages)
+      const chips = () => wrapper.findAll('[data-testid="conversation-reference-chip"]')
+      const links = () => chips().map(chip => chip.attributes('href')).filter(Boolean).sort()
+      try {
+        await flushPromises()
+        expect(links()).toEqual(['/conversations/conversation-team-review'])
+        const personal = chips().filter(chip => !chip.attributes('href'))
+        expect(personal.map(chip => chip.text()).sort()).toEqual(['Design', 'Notes'])
+        for (const chip of personal) {
+          expect(chip.attributes('draggable')).toBe('true')
+          expect(chip.attributes('title')).toContain(catalogText(pages, 'pages.conversation.reference.privateChat'))
+        }
+        auth.setUser({ username: 'alice', expiresAt: '' })
+        await flushPromises()
+        expect(links()).toEqual(['/conversations/conversation-notes', '/conversations/conversation-old', '/conversations/conversation-team-review'])
+      } finally {
+        wrapper.unmount()
+        turns.value = originalTurns
+        sessionState.value = previous
+        auth.setUser(previousUser)
+      }
+    },
+  )
+
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {

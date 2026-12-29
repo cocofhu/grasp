@@ -802,6 +802,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 
           <ConversationTurns
             :turns="turns"
+            :shared-chat-links-only="session.shared && session.userId !== user?.username"
             :default-repo="defaultRepo"
             :online="link === 'open'"
             :preparing="phase === 'preparing'"

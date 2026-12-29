@@ -14,6 +14,7 @@ import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 
 const props = defineProps<{
   turns: readonly ConversationTurn[]
+  sharedChatLinksOnly?: boolean
   defaultRepo?: string
   online?: boolean
   preparing?: boolean
@@ -43,9 +44,11 @@ const featurePlugins = getFeatures()
         <div v-if="turn.sender" class="truncate text-right text-xs font-medium text-txt2" :title="turn.sender" data-testid="project-chat-sender">{{ turn.sender }}</div>
         <slot name="attachments" :turn="turn" />
         <div v-if="asideReferences(turn).length" class="flex flex-wrap justify-end gap-1.5" data-testid="conversation-turn-references">
-          <ReferenceChipHost v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r" :default-repo="defaultRepo" link />
+          <ReferenceChipHost v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r"
+            :default-repo="defaultRepo" :shared-chat-links-only="sharedChatLinksOnly" link />
         </div>
-        <ChatUserMessage v-if="turn.text || turn.annotations?.length" :text="turn.text" :annotations="turn.annotations" :created-at="turn.createdAt" :references="turn.references" :default-repo="defaultRepo" />
+        <ChatUserMessage v-if="turn.text || turn.annotations?.length" :text="turn.text" :annotations="turn.annotations"
+          :created-at="turn.createdAt" :references="turn.references" :default-repo="defaultRepo" :shared-chat-links-only="sharedChatLinksOnly" />
       </div>
     </div>
     <div v-else class="min-w-0 space-y-3">
