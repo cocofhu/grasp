@@ -78,26 +78,6 @@ func TestDispatchPlanToolAndUpdate(t *testing.T) {
 	}
 }
 
-func TestAcpEventsOrdering(t *testing.T) {
-	r := &ChatResult{
-		Thought:   "th",
-		Plan:      &ACPPlan{Entries: []ACPPlanEntry{{Content: "c", Status: "done"}}},
-		ToolCalls: []ACPToolCall{{ID: "t1", Title: "run", Status: "completed"}},
-		Narration: "final",
-	}
-	ev := r.AcpEvents()
-	if len(ev) != 4 {
-		t.Fatalf("event count = %d", len(ev))
-	}
-	if ev[0].Kind != "thought" || ev[1].Kind != "plan" || ev[2].Kind != "tool_call" || ev[3].Kind != "message" {
-		t.Errorf("event ordering = %+v", ev)
-	}
-	var nilRes *ChatResult
-	if nilRes.AcpEvents() != nil {
-		t.Error("nil result should yield nil events")
-	}
-}
-
 func TestExtractContentText(t *testing.T) {
 	if got := extractContentText("plain"); got != "plain" {
 		t.Errorf("string = %q", got)
@@ -125,112 +105,18 @@ func TestTruncateTextEvents(t *testing.T) {
 	}
 }
 
-func TestAcpEventsThoughtFullTextNoTruncate(t *testing.T) {
-	checkThoughtBoundary(t)
-	// Thought >8000 bytes stays full (plan g1.2 / g2.1). Chinese sample stays valid UTF-8.
-	longThought := strings.Repeat("思考需要完整保留到结尾。", 400) + "思考结尾END"
-	if len(longThought) <= 8000 {
-		t.Fatalf("thought sample too short: %d bytes", len(longThought))
-	}
-	evLongThought := (&ChatResult{Thought: longThought}).AcpEvents()
-	if len(evLongThought) != 1 || evLongThought[0].Kind != "thought" || evLongThought[0].Text != longThought {
-		t.Fatalf("thought >8000 must equal full text, got %d bytes", len(evLongThought[0].Text))
-	}
-	if !utf8.ValidString(evLongThought[0].Text) {
-		t.Fatal("long thought invalid UTF-8")
-	}
-	if strings.Contains(evLongThought[0].Text, "…(truncated)") || strings.Contains(evLongThought[0].Text, "...(truncated)") {
-		t.Fatal("long thought must not contain truncated suffix")
-	}
-	// Message >8000 is full text, not the old 8000-byte truncation (plan g1.2 / g2.1).
-	longMsg := strings.Repeat("回复需要完整保留到结尾。", 400) + "结尾标记END"
-	if len(longMsg) <= 8000 {
-		t.Fatalf("message sample too short: %d bytes", len(longMsg))
-	}
-	evMsg := (&ChatResult{Narration: longMsg}).AcpEvents()
-	if len(evMsg) != 1 || evMsg[0].Kind != "message" {
-		t.Fatalf("expected 1 message event, got %+v", evMsg)
-	}
-	if evMsg[0].Text != longMsg {
-		t.Fatalf("message text must equal full Narration (%d bytes), got %d", len(longMsg), len(evMsg[0].Text))
-	}
-	if !utf8.ValidString(evMsg[0].Text) {
-		t.Fatal("message invalid UTF-8")
-	}
-	if strings.Contains(evMsg[0].Text, "…(truncated)") || strings.Contains(evMsg[0].Text, "...(truncated)") {
-		t.Fatal("message must not contain truncated suffix")
-	}
-	exactMsg := strings.Repeat("m", 8000)
-	evExactMsg := (&ChatResult{Narration: exactMsg}).AcpEvents()
-	if len(evExactMsg) != 1 || evExactMsg[0].Text != exactMsg {
-		t.Fatal("exactly-8000 message must be unchanged")
-	}
-	evShortMsg := (&ChatResult{Narration: "short"}).AcpEvents()
-	if len(evShortMsg) != 1 || evShortMsg[0].Kind != "message" || evShortMsg[0].Text != "short" {
-		t.Fatalf("short message = %+v", evShortMsg)
-	}
-	// Sealed segment narration is also full (plan g1.2).
-	sealed := &ChatResult{Thought: longThought, Narration: longMsg}
-	sealed.sealSegment()
-	var sealedMsg, sealedThought string
-	for _, e := range sealed.AcpEvents() {
-		switch e.Kind {
-		case "message":
-			sealedMsg = e.Text
-		case "thought":
-			sealedThought = e.Text
+func TestLongRepliesPreserveTextAcrossSegments(t *testing.T) {
+	for _, text := range []string{"short", strings.Repeat("m", 8000), strings.Repeat("中文", 12000) + "END"} {
+		var result ChatResult
+		thoughtChunk(&result, text)
+		msgChunk(&result, text)
+		result.sealSegment()
+		thoughtChunk(&result, text)
+		msgChunk(&result, text)
+		if result.Thought != text || result.Segments[0].Thought != text || result.VisibleText() != text+"\n\n"+text || !utf8.ValidString(result.VisibleText()) {
+			t.Fatalf("lost content at %d bytes", len(text))
 		}
 	}
-	if sealedMsg != longMsg || sealedThought != longThought {
-		t.Fatalf("sealed segment must keep full narration and thought, msg=%d thought=%d", len(sealedMsg), len(sealedThought))
-	}
-}
-
-func checkThoughtBoundary(t *testing.T) {
-	t.Helper()
-	// plan coverage: g1.1 / g2.2 — Thought >4000 bytes must equal full text,
-	// with no …(truncated) / ...(truncated) suffix (Chinese UTF-8 sample).
-	sample := eventsChineseBoundarySample()
-	if len(sample) <= 4000 {
-		t.Fatalf("sample too short for boundary test: %d bytes", len(sample))
-	}
-	ev := (&ChatResult{Thought: sample}).AcpEvents()
-	if len(ev) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(ev))
-	}
-	if ev[0].Kind != "thought" {
-		t.Fatalf("kind = %q want thought", ev[0].Kind)
-	}
-	if ev[0].Text != sample {
-		t.Fatalf("thought text must equal full Thought (%d bytes), got %d bytes", len(sample), len(ev[0].Text))
-	}
-	if !utf8.ValidString(ev[0].Text) {
-		t.Fatalf("AcpEvents invalid UTF-8: %q", ev[0].Text)
-	}
-	if strings.Contains(ev[0].Text, "…(truncated)") || strings.Contains(ev[0].Text, "...(truncated)") {
-		t.Fatalf("thought must not contain truncated suffix: %q", ev[0].Text[len(ev[0].Text)-32:])
-	}
-	// Exactly 4000 bytes: still full, no suffix.
-	exact := strings.Repeat("a", 4000)
-	evExact := (&ChatResult{Thought: exact}).AcpEvents()
-	if len(evExact) != 1 || evExact[0].Text != exact {
-		t.Fatalf("exactly-4000 thought must be unchanged")
-	}
-	// Short thought unchanged.
-	evShort := (&ChatResult{Thought: "short"}).AcpEvents()
-	if len(evShort) != 1 || evShort[0].Text != "short" {
-		t.Fatalf("short thought = %q", evShort[0].Text)
-	}
-	// Empty thought: no thought event.
-	if len((&ChatResult{}).AcpEvents()) != 0 {
-		t.Fatalf("empty ChatResult should yield no events")
-	}
-}
-
-func eventsChineseBoundarySample() string {
-	prefix := strings.Repeat("我需要深入分析这个问题，首先阅读上游产物，然后检查 server/plugins/sandbox/records/events.go 中的 truncateText 实现。关键发现：当 Agent 输出较长中文思考文本时，", 20)
-	suffix := "保所有中文字符在截断边界处保持完整，避免出现 U+FFFD 替换字符。接下来将统一替换 4 处风险点并补充单测。"
-	return prefix + "确" + suffix
 }
 
 func TestDispatchFrameIgnoresBarePayload(t *testing.T) {
@@ -249,16 +135,12 @@ func TestACPClientHelpers(t *testing.T) {
 	if c.host != "127.0.0.1" || c.port != 8765 {
 		t.Fatalf("client = %+v", c)
 	}
-	c.WithSession("/root/workspace", nil).WithIdleTimeout(time.Second)
-	if c.cwd != "/root/workspace" || c.idleTimeout != time.Second {
+	c.WithSession("/root/workspace", nil).WithIdleTimeoutFunc(func() time.Duration { return time.Second })
+	if c.cwd != "/root/workspace" || c.agentIdle() != time.Second {
 		t.Errorf("session/idle not set: %+v", c)
 	}
 	if c.IsConnected() || c.SessionID() != "" {
 		t.Error("fresh client should be disconnected")
-	}
-	// Cancel while disconnected errors.
-	if err := c.Cancel(); err == nil {
-		t.Error("cancel while disconnected should error")
 	}
 }
 

@@ -36,7 +36,9 @@ func renderTools(plugins []buildmanifest.Plugin) ([]byte, []byte, error) {
 	}
 	fmt.Fprintf(&web, "%sexport const TOOL_GROUPS = [\n", generated)
 	for _, group := range []string{"collaboration", "conversation", "artifacts", "files"} {
-		// Stable group keys keep the panel's icon contract independent of the build.
+		if len(groups[group]) == 0 {
+			continue
+		}
 		fmt.Fprintf(&web, "  { key: '%s', tools: [%s] },\n", group, strings.Join(quoted(groups[group]), ", "))
 	}
 	web.WriteString("] as const\n")

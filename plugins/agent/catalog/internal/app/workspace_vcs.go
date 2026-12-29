@@ -32,7 +32,6 @@ const (
 var (
 	ErrVcsRevisionMiss = apperr.New(http.StatusNotFound, agentcodes.VCSRevisionNotFound, "revision not found", nil)
 	ErrVcsGitFailed    = apperr.New(http.StatusInternalServerError, agentcodes.VCSFailed, "workspace version record failed", nil)
-	ErrVcsNoChanges    = git.ErrEmptyCommit
 )
 
 // WorkspaceVcsService manages sidecar Git repos for agent workspace trees via go-git.

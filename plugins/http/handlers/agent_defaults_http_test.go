@@ -3,10 +3,6 @@ package handlers_test
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
-	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
 
 func TestAgentHTTPHasNoGitAuthorization(t *testing.T) {
@@ -28,19 +24,9 @@ func TestAgentHTTPHasNoGitAuthorization(t *testing.T) {
 }
 
 func TestSharedWorkspaceCannotOverrideAgentModel(t *testing.T) {
-	h := newHarness(t)
+	h := newOnboardingHTTPHarness(t)
 	setSecretsKey(t)
 	seedOnboardingModel(t, h)
-	resolve := func(binding *modelrouting.AgentBinding) (string, error) {
-		cfg, err := modelcatalog.NewConfigurations(h.db).Get(binding.ConfigurationID)
-		if err != nil {
-			return "", err
-		}
-		_, err = lifecycletest.NewConnections(h.db).ResolveConfiguration(string(cfg.Backend), *binding)
-		return string(cfg.Backend), err
-	}
-	h.agents.SetModelConfigurationResolver(resolve)
-	h.agents.SetSharedAgent(h.sharedAgent)
 	w := h.do("PUT", "/api/installation/shared-agent-config", map[string]any{"env": map[string]string{"FEATURE": "keep", "ACP_BRIDGE_MODEL": "ignored"}})
 	if w.Code != 200 {
 		t.Fatalf("put = %d %s", w.Code, w.Body.String())

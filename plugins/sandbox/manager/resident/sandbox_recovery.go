@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"time"
 
-	"gorm.io/gorm"
-
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
@@ -159,24 +157,4 @@ func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {
 	if fresh, err := s.Get(id); err == nil && fresh.WorkspaceLeases.Writer == owner {
 		_ = s.pruneRecoveryPoints(ctx, fresh, s.keepRecoveryPoints())
 	}
-}
-
-// CancelSandbox records deletion intent before attempting external cleanup.
-// Its retained row is the durable retry queue if the gateway/store is down.
-func (s *Service) CancelSandbox(ctx context.Context, id uint) error {
-	if id == 0 {
-		return nil
-	}
-	pending, err := sandboxrecords.NewRecords(s.db).MarkCleanupPending(id)
-	if err != nil {
-		return err
-	}
-	if !pending {
-		return nil
-	}
-	err = s.Destroy(ctx, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	}
-	return err
 }

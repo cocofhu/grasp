@@ -50,7 +50,7 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 	// A retry after a failed operation starts a new response even on
 	// bridges that do not supply message IDs.
 	if f.Op == bridgeOpError && r != nil {
-		r.messageStep = 0
+		r.messageOpen = false
 	}
 	if f.Op != bridgeOpEvent {
 		return false
@@ -87,7 +87,7 @@ func (r *ChatResult) apply(f frame, usageModel string) bool {
 		// oneshot provider surfaces model/CLI failures as raw error_text frames
 		// before prompt_done{stopReason:failed}. Capture the body so React can
 		// show it instead of an empty agent bubble.
-		r.messageStep = 0
+		r.messageOpen = false
 		r.appendErrorText(ev.Text)
 	case bridgeEventUserSteer:
 		r.addSteer(f.Data)

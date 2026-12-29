@@ -4,5 +4,4 @@ export const TOOL_GROUPS = [
   { key: 'collaboration', tools: ["create_session", "list_sessions", "send_message", "get_messages", "set_preview", "pin_artifact"] },
   { key: 'conversation', tools: ["ask_question", "ask_form", "get_history", "read_reference"] },
   { key: 'artifacts', tools: ["list_artifacts", "get_artifact", "register_artifact", "send_artifact"] },
-  { key: 'files', tools: [] },
 ] as const

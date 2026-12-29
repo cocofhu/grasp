@@ -56,15 +56,14 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	agents := agentcatalogtest.New(t.TempDir())
 	shared := agentcatalogtest.NewShared(t.TempDir())
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	catalog := modelconfig.New(db, lifecycle.NewConnectionWriter(db))
 	connections, configurations := catalog.Connections, catalog.Configurations
-	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
+	agents := agentcatalogtest.NewWithOptions(t.TempDir(), agentcatalogtest.Options{ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
 		_, err := connections.ResolveConfiguration(backend, *binding)
 		return err
-	})
+	}})
 	h := &handlers.Handlers{
 		Credentials:         credentials,
 		ModelConnections:    connections,

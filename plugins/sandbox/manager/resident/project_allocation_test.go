@@ -84,7 +84,8 @@ func checkInFlightAllocation(t *testing.T, retry bool) {
 		t.Fatalf("quota reused: %v", err)
 	}
 	other.ReconcileOnStartup(ctx)
-	if guests, err := other.Manager().ListManaged(ctx); err != nil || len(guests) != 1 || guests[0].ID != same.Name {
+	inventory := other.Manager().ManagedInventory(ctx)
+	if guests, err := inventory.Guests, inventory.Err(); err != nil || len(guests) != 1 || guests[0].ID != same.Name {
 		t.Fatalf("allocation no longer unique: %v %v", guests, err)
 	}
 }
@@ -120,7 +121,8 @@ func TestLateAllocationChecksGatewayOwnership(t *testing.T) {
 				return nil
 			}
 			svc.startProject(row, "")
-			guests, err := svc.Manager().ListManaged(t.Context())
+			inventory := svc.Manager().ManagedInventory(t.Context())
+			guests, err := inventory.Guests, inventory.Err()
 			if err != nil || id == "" || (adopted && (len(guests) != 1 || guests[0].ID != id)) || (!adopted && len(guests) != 0) {
 				t.Fatalf("late create %q, adopted=%v, guests=%v, err=%v", id, adopted, guests, err)
 			}

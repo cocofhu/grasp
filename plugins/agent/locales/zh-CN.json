@@ -87,7 +87,6 @@
   "pages": {
     "onboarding": {
       "title": "第一次安装",
-      "titleRetry": "继续安装配置",
       "railCap": "配置步骤",
       "prev": "上一步",
       "next": "下一步",
@@ -96,7 +95,6 @@
       "generate": "生成配置",
       "generating": "正在生成…",
       "close": "关闭",
-      "emptyDesc": "配置凭据和模型，创建可独立使用的助手。",
       "steps": {
         "prefs": "偏好",
         "model": "配置编码工具",
@@ -340,7 +338,6 @@
         "discardTitle": "放弃未保存的修改?",
         "discardMessage": "「{name}」 有未保存修改,切换 Agent 将丢弃这些修改。",
         "discardConfirm": "放弃并切换",
-        "createTitle": "新建 Agent",
         "createLabel": "Agent 名称",
         "createPlaceholder": "字母 / 数字 / - / _",
         "renameTitle": "重命名 Agent",
@@ -496,8 +493,7 @@
         "groups": {
           "collaboration": "协作与预览",
           "conversation": "对话与上下文",
-          "artifacts": "会话产物",
-          "files": "文件传输"
+          "artifacts": "会话产物"
         }
       },
       "cliModel": {

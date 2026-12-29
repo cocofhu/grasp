@@ -22,7 +22,7 @@ const icons = {
   conversation: 'chat',
   artifacts: 'artifact',
   files: 'paperclip',
-} satisfies Record<(typeof TOOL_GROUPS)[number]['key'], IconName>
+} as const satisfies Record<string, IconName>
 
 const caps = computed(() => props.draft.capabilities)
 const issue = computed(() => validateCapabilities(caps.value))

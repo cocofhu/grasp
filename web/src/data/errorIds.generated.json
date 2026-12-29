@@ -151,7 +151,6 @@
   "name_required": "Projects.NameRequired",
   "name_taken": "Projects.NameTaken",
   "name_too_long": "Projects.NameTooLong",
-  "nonce": "Identity.Nonce",
   "notification_session_required": "Conversation.NotificationSessionRequired",
   "notifications_unavailable": "Conversation.NotificationsUnavailable",
   "onboarding_model_required": "Agent.OnboardingModelRequired",

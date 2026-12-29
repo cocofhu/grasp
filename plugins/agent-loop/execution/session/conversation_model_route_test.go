@@ -42,12 +42,6 @@ func routeSettingsFixture(t *testing.T) (*Service, conversationschema.Conversati
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	conversationFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
-		if binding.ConfigurationID == other.ID {
-			return string(other.Backend), nil
-		}
-		return "cursor", nil
-	})
 	if err := conversationFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -155,12 +149,6 @@ func TestConversationGroupQualifiedSelectionKeepsDefaultAndChoosesItsTool(t *tes
 	}
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding.ConfigurationIDs = []string{"sandbox-fixture", other.ID}
-	conversationFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
-		if binding.ConfigurationID == other.ID {
-			return string(other.Backend), nil
-		}
-		return "cursor", nil
-	})
 	if err := conversationFixtureAgentCatalog(base).Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -241,12 +229,6 @@ func TestConversationKeepsRouteWhenAgentDefaultChanges(t *testing.T) {
 	if err := db.Create(&newGroup).Error; err != nil {
 		t.Fatal(err)
 	}
-	conversationFixtureAgentCatalog(base).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
-		if binding.ConfigurationID == newGroup.ID {
-			return "claude_code", nil
-		}
-		return "cursor", nil
-	})
 	agent, _ := base.agents.Get("agentA")
 	agent.ModelBinding = &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: newGroup.ID, ConfigurationIDs: []string{newGroup.ID, "sandbox-fixture"}}
 	if err := conversationFixtureAgentCatalog(base).Save(agent); err != nil {

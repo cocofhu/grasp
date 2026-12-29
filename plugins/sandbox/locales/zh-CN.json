@@ -19,7 +19,7 @@
     "sandbox_not_running": "沙箱容器不在运行（状态：{status}）",
     "sandbox_recovery_failed": "沙箱恢复未完成，可重试：{detail}",
     "sandbox_service_unavailable": "沙箱服务暂不可用。",
-    "sandbox_workspace_busy": "沙箱仍在运行。请先处理待审批请求，等待回答交付和文件写入完成。如有正在使用的终端、桌面控制或 IDE 连接，请结束后重试。"
+    "sandbox_workspace_busy": "沙箱仍在使用中。请等待会话回复和文件写入完成，关闭正在使用的终端、释放桌面控制权或断开 IDE 连接后重试。"
   },
   "pages": {
     "sandboxes": {
@@ -204,7 +204,6 @@
           "unpricedTokens": "未计价 Token",
           "modelBackfill": "含配置补全",
           "incompleteUsage": "用量可能不完整",
-          "sandbox": "沙箱",
           "agent": "Agent",
           "repo": "仓库",
           "workdir": "工作目录",
@@ -212,7 +211,6 @@
           "emptyRepo": "空工作区"
         },
         "copy": "复制",
-        "copied": "已复制",
         "webIde": "浏览器 IDE"
       }
     },

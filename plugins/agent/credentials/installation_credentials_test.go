@@ -123,34 +123,22 @@ func TestInstallationCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 	}
 }
 
-func TestInstallationCredentialEnvKeysIgnoreEmptySlots(t *testing.T) {
+func TestInstallationCredentialReferencesUseIDsInsteadOfEnvironmentNames(t *testing.T) {
 	credentialtest.SetKey(t)
 	db := databasetest.TemporarySQLite(t)
-	_, err := createInstallationFixture(db, "Empty slots", "")
+	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	git, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "ghp"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	if _, err := s.List(); err != nil {
+	mcp, err := s.Create(credentialapi.CredentialInput{Purpose: "mcp", Type: "mcp", Name: "MCP", EnvKey: "MCP_TOKEN", Value: "service-token"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if keys := s.CredentialEnvKeys(); len(keys) != 0 {
-		t.Fatalf("empty default slots must not block Run env: %v", keys)
+	refs := s.ResolveReferences()
+	if len(refs) != 2 || refs["credential:"+git.ID] != "ghp" || refs["credential:"+mcp.ID] != "service-token" {
+		t.Fatal("expected only the two explicit credential references")
 	}
-	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "ghp"}); err != nil {
-		t.Fatal(err)
-	}
-	if keys := s.CredentialEnvKeys(); len(keys) != 0 {
-		t.Fatalf("Git key became a global environment binding: %v", keys)
-	}
-	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "mcp", Type: "mcp", Name: "MCP", EnvKey: "MCP_TOKEN", Value: "service-token"}); err != nil {
-		t.Fatal(err)
-	}
-	keys := s.CredentialEnvKeys()
-	if _, ok := keys["MCP_TOKEN"]; !ok || len(keys) != 1 {
-		t.Fatalf("generic credential should be protected: %v", keys)
-	}
-
 }
 
 func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {

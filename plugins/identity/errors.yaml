@@ -29,7 +29,6 @@ LastAdmin: {code: last_admin, kind: Conflict}
 MaintenanceConflict: {code: maintenance_conflict, kind: Conflict}
 MaintenanceUnavailable: {code: maintenance_unavailable, kind: Unavailable}
 ModelDisplayNameTooLong: {code: model_display_name_too_long, kind: InvalidArgument}
-Nonce: {code: nonce, kind: Unauthorized}
 SSHKeyExists: {code: ssh_key_exists, kind: AlreadyExists}
 SSHKeyIDInvalid: {code: ssh_key_id_invalid, kind: InvalidArgument}
 SSHKeyInvalid: {code: ssh_key_invalid, kind: InvalidArgument}

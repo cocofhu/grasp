@@ -31,7 +31,6 @@
     "maintenance_conflict": "平台在当前状态下无法执行维护。",
     "maintenance_unavailable": "平台维护服务暂不可用。",
     "model_display_name_too_long": "显示名最多 64 个字符，请缩短后再保存。",
-    "nonce": "请求未通过安全校验",
     "secret_placeholder_new_key": "新密钥或重命名的键不能使用打码占位值，请重新填写明文",
     "secret_placeholder_public_value": "取消 Secret 后不能保留打码值，请重新填写公开值",
     "setting_above_max": "{setting} 不能大于 {max}",
@@ -143,7 +142,6 @@
           "send_message": "发送侧边会话消息 {detail}",
           "get_messages": "读取会话消息 {detail}"
         },
-        "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} 失败 · {reason}"
       },
       "metaTitle": "平台信息",
@@ -246,7 +244,6 @@
       "keyPlaceholder": "粘贴 ~/.ssh/id_ed25519.pub 的完整内容",
       "empty": "还没有登记公钥",
       "emptyHint": "在本机运行 ssh-keygen -t ed25519 生成密钥，再把 .pub 文件的内容粘贴进来。",
-      "fingerprint": "指纹",
       "addedAt": "添加于 {time}",
       "lastUsed": "最近使用 {time}",
       "neverUsed": "尚未使用",

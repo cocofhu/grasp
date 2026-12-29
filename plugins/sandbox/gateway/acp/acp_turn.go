@@ -66,11 +66,6 @@ func (c *ACPClient) BridgeState() BridgeState {
 	return st
 }
 
-// TurnInFlight reports whether a chat is currently running on this client.
-func (c *ACPClient) TurnInFlight() bool {
-	return c.InFlightOpID() != ""
-}
-
 // InFlightOpID is the op runTurn stored for the chat currently on this client
 // (empty when none). It is set before the bridge's queue_state switches off
 // the previous turn.
@@ -81,22 +76,6 @@ func (c *ACPClient) InFlightOpID() string {
 func loadOpID(v *atomic.Value) string {
 	s, _ := v.Load().(string)
 	return s
-}
-
-// AbortRunning cancels whatever turn the bridge is running and waits for the
-// confirmation. When a chat of this client is in flight, its own loop owns the
-// event stream and finishes the turn, so only the cancel is sent.
-func (c *ACPClient) AbortRunning(wait time.Duration) bool {
-	if op := loadOpID(&c.turnOpID); op != "" {
-		return c.send(map[string]any{"op": "cancel", "opId": op, "epoch": c.operationEpoch(op)}) == nil
-	}
-	if !c.CancelTurnAndWait(c.BridgeState().RunningOpID, wait) {
-		return false
-	}
-	c.stateMu.Lock()
-	c.bridge.Desynced = false
-	c.stateMu.Unlock()
-	return true
 }
 
 func (c *ACPClient) setDesynced() {
@@ -394,16 +373,12 @@ func (c *ACPClient) abortTurn(result *ChatResult, reason string, cause error) (*
 	return result, cause
 }
 
-// CancelTurnAndWait asks the bridge to cancel turn opID (empty = whatever is
+// cancelTurnAndWait asks the bridge to cancel turn opID (empty = whatever is
 // running, plus the bridge queue) and waits up to wait for it to confirm: the
 // turn's prompt_done, a cancel_ack saying it was dequeued / already gone, or
 // the bridge reporting it is idle. Returns false when no confirmation arrived.
 // It consumes the client's event stream, so it must not run concurrently with
 // a chat on the same client.
-func (c *ACPClient) CancelTurnAndWait(opID string, wait time.Duration) bool {
-	return c.cancelTurnAndWait(opID, wait, nil)
-}
-
 func (c *ACPClient) cancelTurnAndWait(opID string, wait time.Duration, onFrame func(json.RawMessage)) bool {
 	if !c.IsConnected() {
 		return false
