@@ -50,6 +50,11 @@ type session struct {
 	// openTools are tool calls shown as running; a turn that ends before
 	// they report closes them as failed.
 	openTools map[string]bool
+	// childMu orders child callbacks with endTurn. Never hold mu in callbacks.
+	childMu sync.Mutex
+	// Session IDs live across prompts. A replayed session.created cannot
+	// establish a new relationship in the next prompt.
+	seenChildren map[string]bool
 	// unstarted are child sessions created but not yet reporting a status,
 	// by creation time: a background task returns before its child turns
 	// busy, and /session/status does not list it until then.
@@ -69,7 +74,8 @@ type modelRef struct {
 // activeTurn is the running turn as seen through events. A turn spans every
 // prompt posted into it: the first, then each steer.
 type activeTurn struct {
-	done chan struct{}
+	children map[string]*childSession
+	done     chan struct{}
 	// since is when the turn started, in the server's millisecond clock.
 	since     int64
 	posted    int
@@ -95,7 +101,7 @@ func newSession(srv *server, opts provider.OpenOptions, env []string, onEvent fu
 	return &session{
 		srv: srv, opts: opts, env: env, onEventFrame: onEvent, cleanup: cleanup, cwd: opts.Cwd, fsRoot: fsRoot,
 		roles: map[string]string{}, parts: map[partKey]*partState{}, cumUsage: map[string]provider.TokenUsage{},
-		openTools: map[string]bool{}, unstarted: map[string]time.Time{}, done: make(chan struct{}),
+		seenChildren: map[string]bool{}, openTools: map[string]bool{}, unstarted: map[string]time.Time{}, done: make(chan struct{}),
 	}
 }
 
@@ -504,6 +510,8 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, interrupted boo
 // endTurn detaches the turn, so late events of an aborted run stay out of
 // the transcript, settles its parts and closes the tool calls it left running.
 func (s *session) endTurn() {
+	s.childMu.Lock()
+	defer s.childMu.Unlock()
 	s.mu.Lock()
 	t := s.turn
 	s.turn = nil
@@ -518,6 +526,13 @@ func (s *session) endTurn() {
 	s.mu.Unlock()
 	if t != nil && t.reported {
 		s.checkpointSteps(t)
+	}
+	if t != nil {
+		for id, child := range t.children {
+			if child.status == "running" {
+				s.emitChild(provider.SubagentEvent{ID: id, RunID: child.runID, Status: "unknown"})
+			}
+		}
 	}
 	sort.Strings(open)
 	for _, id := range open {

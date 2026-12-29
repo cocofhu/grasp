@@ -246,7 +246,10 @@ func runFakeAppServer() {
 			if msg.Params.ThreadID == "child-1" && f.childActive() {
 				status = "inProgress"
 			}
-			reply(map[string]any{"data": []any{map[string]any{"id": msg.Params.ThreadID + "-turn", "status": status}}})
+			reply(map[string]any{"data": []any{map[string]any{
+				"id": msg.Params.ThreadID + "-turn", "status": status, "rootTurnId": f.lastTurn,
+				"items": []any{map[string]any{"type": "agentMessage", "text": "checked", "phase": "final_answer"}},
+			}}})
 		case "turn/interrupt":
 			if msg.Params.ThreadID == "child-1" {
 				f.childOff = msg.Params.TurnID == "child-1-turn"
@@ -368,6 +371,12 @@ func (f *fakeServer) play(text string) {
 		}
 		f.item("item/completed", map[string]any{"type": "subAgentActivity", "id": "call_1", "kind": kind,
 			"agentThreadId": child, "agentPath": "/root/helper"})
+		if strings.Contains(text, "reused") {
+			for i, activity := range []string{"completed", "interacted", "completed"} {
+				f.item("item/completed", map[string]any{"type": "subAgentActivity", "id": fmt.Sprintf("step-%d", i), "kind": activity,
+					"agentThreadId": child, "agentPath": "/root/helper"})
+			}
+		}
 		f.complete("completed", "")
 	case strings.Contains(text, "spawn"):
 		f.childStubborn = strings.Contains(text, "stubborn")

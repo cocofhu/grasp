@@ -69,6 +69,13 @@ type activeTurn struct {
 	streamed map[string]bool
 	usage    turnUsage
 	errText  string
+	// Child callbacks finish before prompt_done. They never hold session.mu.
+	childrenMu     sync.Mutex
+	childrenClosed bool
+	children       map[string]childRun
+	childNames     map[string]string
+	activities     map[childActivity]bool
+	collabs        map[string]map[string]string
 }
 
 type turnEnd struct {
@@ -565,6 +572,7 @@ func (s *session) threadActive(ctx context.Context, threadID string) (bool, erro
 	}
 	var out struct {
 		Thread struct {
+			childThread
 			Status struct {
 				Type string `json:"type"`
 			} `json:"status"`
@@ -573,12 +581,16 @@ func (s *session) threadActive(ctx context.Context, threadID string) (bool, erro
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return false, err
 	}
+	if out.Thread.ID == threadID {
+		s.noteChildName(out.Thread.childThread)
+	}
 	return out.Thread.Status.Type == "active", nil
 }
 
 // finishTurn settles usage and stop reason, emits prompt_done and returns the
 // error contract the bridge expects for each cancel cause.
 func (s *session) finishTurn(ctx context.Context, t *activeTurn, end turnEnd) (provider.TurnResult, error) {
+	s.finishChildren(ctx, t, end.status == "completed")
 	// Late notifications for this turn may still be applied under s.mu.
 	s.mu.Lock()
 	samples, errText := t.usage, t.errText

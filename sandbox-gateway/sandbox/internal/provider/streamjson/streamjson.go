@@ -70,16 +70,17 @@ func (d *codec) NewTurnParser(provider.OpenOptions) oneshot.LineParser {
 	if d.c.AgentName == provider.Gemini {
 		return d
 	}
-	return &turnParser{codec: d}
+	return &turnParser{codec: d, tasks: d.newTasks()}
 }
 
 type turnParser struct {
 	codec   *codec
+	tasks   *claudeTasks
 	hasText bool
 }
 
 func (p *turnParser) ParseLine(line []byte) oneshot.ParseResult {
-	result := p.codec.ParseLine(line)
+	result := p.codec.parseLine(line, p.tasks)
 	for _, message := range result.Msgs {
 		if message.Kind == oneshot.KindText && strings.TrimSpace(message.Text) != "" {
 			p.hasText = true
@@ -245,6 +246,7 @@ type contentBlock struct {
 	// ToolUseID correlates a tool_result back to its tool_use; the block uses
 	// `tool_use_id`, not `id`.
 	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
 	Content   json.RawMessage `json:"content"`
 }
 
@@ -327,61 +329,50 @@ func (u *wireUsage) UnmarshalJSON(b []byte) error {
 }
 
 type streamEvent struct {
-	Type       string               `json:"type"`
-	Subtype    string               `json:"subtype"`
-	SessionID  string               `json:"session_id"`
-	Model      string               `json:"model"`
-	Text       string               `json:"text"` // top-level text (e.g. thinking deltas)
-	Message    *message             `json:"message"`
-	Usage      *wireUsage           `json:"usage"`
-	ModelUsage map[string]wireUsage `json:"modelUsage"`
-	Result     string               `json:"result"`
-	IsError    bool                 `json:"is_error"`
-	NumTurns   *int                 `json:"num_turns"`
-	StopReason string               `json:"stop_reason"`
+	ParentToolUseID string               `json:"parent_tool_use_id"`
+	AgentID         string               `json:"agent_id"`
+	ToolUseResult   json.RawMessage      `json:"tool_use_result"`
+	Type            string               `json:"type"`
+	Subtype         string               `json:"subtype"`
+	SessionID       string               `json:"session_id"`
+	Model           string               `json:"model"`
+	Text            string               `json:"text"` // top-level text (e.g. thinking deltas)
+	Message         *message             `json:"message"`
+	Usage           *wireUsage           `json:"usage"`
+	ModelUsage      map[string]wireUsage `json:"modelUsage"`
+	Result          string               `json:"result"`
+	IsError         bool                 `json:"is_error"`
+	NumTurns        *int                 `json:"num_turns"`
+	StopReason      string               `json:"stop_reason"`
 	// IsReplay marks a stdin user message echoed by --replay-user-messages.
 	IsReplay bool `json:"isReplay"`
 }
 
 func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
+	return d.parseLine(line, d.newTasks())
+}
+
+func (d *codec) parseLine(line []byte, tasks *claudeTasks) oneshot.ParseResult {
 	if d.c.AgentName == provider.Gemini {
 		return parseGeminiLine(line)
 	}
 	var ev streamEvent
 	if err := json.Unmarshal(line, &ev); err != nil {
-		log.Printf("streamjson: skip non-json line: %v (snippet=%q)", err, truncateForLog(line, 120))
+		log.Printf("streamjson: skip invalid event: %v", err)
 		return oneshot.ParseResult{}
+	}
+	// A forwarded frame has no authority over the parent session, usage,
+	// steering receipts, or terminal state, even when its call is unknown.
+	if ev.ParentToolUseID != "" {
+		return tasks.childFrame(ev.ParentToolUseID, ev)
+	}
+	if tasks != nil && ev.Type == "system" && strings.HasPrefix(ev.Subtype, "task_") {
+		return tasks.systemFrame(line)
 	}
 	var res oneshot.ParseResult
 	res.SessionID = ev.SessionID
 	res.TracksSessionUsage = d.c.AgentName == provider.CodeBuddy
 	res.TracksModelUsage = d.c.AgentName == provider.ClaudeCode
-
-	addUsage := func(u *wireUsage, model string, inclusiveInput bool) {
-		if u == nil || !u.reported {
-			return
-		}
-		if model == "" {
-			model = "default"
-		}
-		if res.Usage == nil {
-			res.Usage = map[string]provider.TokenUsage{}
-		}
-		res.Usage[model] = provider.TokenUsage{
-			InputTokens:      u.InputTokens,
-			OutputTokens:     u.OutputTokens,
-			CacheReadTokens:  u.CacheReadTokens,
-			CacheWriteTokens: u.CacheCreationTokens,
-		}
-		// CodeBuddy's assistant/flat counters include cached input; its
-		// modelUsage counters are already disjoint. Qwen exposes inclusive
-		// input via total_tokens == input_tokens + output_tokens.
-		if inclusiveInput || u.TotalTokens > 0 && u.TotalTokens == u.InputTokens+u.OutputTokens {
-			value := res.Usage[model]
-			value.InputTokens = max(value.InputTokens-value.CacheReadTokens-value.CacheWriteTokens, 0)
-			res.Usage[model] = value
-		}
-	}
 
 	switch ev.Type {
 	case "thinking":
@@ -391,93 +382,137 @@ func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
 			res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindThinking, Text: ev.Text})
 		}
 	case "assistant":
-		if ev.Message == nil {
-			break
-		}
-		for _, b := range ev.Message.Content {
-			switch b.Type {
-			case "text":
-				if b.Text != "" {
-					res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindText, Text: b.Text})
-				}
-			case "thinking", "redacted_thinking":
-				if t := b.thinkingText(); t != "" {
-					res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindThinking, Text: t})
-				}
-			case "tool_use":
-				res.Msgs = append(res.Msgs, oneshot.Msg{
-					Kind: oneshot.KindToolUse, ToolCallID: b.ID, ToolTitle: b.Name, RawInput: b.Input,
-				})
-			}
-		}
-		addUsage(ev.Message.Usage, ev.Message.Model, d.c.AgentName == provider.CodeBuddy)
-		res.UsagePartial = len(res.Usage) > 0
-		// Claude Code emits one assistant event per content block, each
-		// repeating the whole message's usage.
-		res.UsageMessageID = ev.Message.ID
+		d.parseAssistant(&res, ev, tasks)
 	case "user":
-		if ev.IsReplay {
-			res.UserMessagesConsumed = 1
-			break
-		}
-		if ev.Message == nil {
-			break
-		}
-		for _, b := range ev.Message.Content {
-			if b.Type == "tool_result" {
-				res.Msgs = append(res.Msgs, oneshot.Msg{
-					Kind: oneshot.KindToolResult, ToolCallID: b.resultID(), Text: extractText(b.Content),
-				})
-			}
-		}
+		parseUser(&res, ev, tasks)
 	case "result":
-		if d.c.AgentName == provider.CodeBuddy && ev.Usage != nil && ev.Usage.reported {
-			res.SessionUsage = &provider.TokenUsage{
-				InputTokens:      max(ev.Usage.InputTokens-ev.Usage.CacheReadTokens-ev.Usage.CacheCreationTokens, 0),
-				OutputTokens:     ev.Usage.OutputTokens,
-				CacheReadTokens:  ev.Usage.CacheReadTokens,
-				CacheWriteTokens: ev.Usage.CacheCreationTokens,
-			}
-		}
-		// Claude Code reports per-model totals. Other stream-json adapters
-		// can report a single aggregate usage object.
-		if len(ev.ModelUsage) > 0 {
-			for model, u := range ev.ModelUsage {
-				uu := u
-				addUsage(&uu, model, false)
-			}
-			// Claude Code's modelUsage runs over the whole session: --resume
-			// restores the counters of the last completed turn.
-			res.UsageIsSessionTotal = res.TracksModelUsage
-		} else if !res.TracksSessionUsage {
-			addUsage(ev.Usage, ev.Model, d.c.AgentName == provider.CodeBuddy)
-		}
-		// Native result totals already include the preceding assistant samples.
-		// Preserve those samples only when the terminal event reports no total.
-		res.UsageIsTotal = len(res.Usage) > 0
-		if ev.IsError || strings.HasPrefix(ev.Subtype, "error") {
-			res.StopReason = "failed"
-			if ev.NumTurns != nil && *ev.NumTurns == 0 {
-				// A failure before any turn ran (Claude Code rejecting --resume
-				// of a missing conversation) echoes the requested session id;
-				// it is not evidence that the session exists.
-				res.SessionID = ""
-			}
-			if ev.Result != "" {
-				res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindError, Text: ev.Result})
-			}
-		} else if ev.StopReason == "refusal" || ev.Subtype == "refusal" {
-			res.StopReason = "refusal"
-			text := ev.Result
-			if text == "" {
-				text = "Agent refused the request"
-			}
-			res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindError, Text: text})
-		} else {
-			res.StopReason = "end_turn"
-		}
+		d.parseResult(&res, ev)
 	}
 	return res
+}
+
+func addUsage(res *oneshot.ParseResult, u *wireUsage, model string, inclusiveInput bool) {
+	if u == nil || !u.reported {
+		return
+	}
+	if model == "" {
+		model = "default"
+	}
+	if res.Usage == nil {
+		res.Usage = map[string]provider.TokenUsage{}
+	}
+	res.Usage[model] = provider.TokenUsage{
+		InputTokens:      u.InputTokens,
+		OutputTokens:     u.OutputTokens,
+		CacheReadTokens:  u.CacheReadTokens,
+		CacheWriteTokens: u.CacheCreationTokens,
+	}
+	// CodeBuddy's assistant/flat counters include cached input; its
+	// modelUsage counters are already disjoint. Qwen exposes inclusive
+	// input via total_tokens == input_tokens + output_tokens.
+	if inclusiveInput || u.TotalTokens > 0 && u.TotalTokens == u.InputTokens+u.OutputTokens {
+		value := res.Usage[model]
+		value.InputTokens = max(value.InputTokens-value.CacheReadTokens-value.CacheWriteTokens, 0)
+		res.Usage[model] = value
+	}
+}
+
+func (d *codec) parseAssistant(res *oneshot.ParseResult, ev streamEvent, tasks *claudeTasks) {
+	if ev.Message == nil {
+		return
+	}
+	for _, b := range ev.Message.Content {
+		switch b.Type {
+		case "text":
+			if b.Text != "" {
+				res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindText, Text: b.Text})
+			}
+		case "thinking", "redacted_thinking":
+			if t := b.thinkingText(); t != "" {
+				res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindThinking, Text: t})
+			}
+		case "tool_use":
+			if tasks != nil && tasks.start(res, b) {
+				continue
+			}
+			res.Msgs = append(res.Msgs, oneshot.Msg{
+				Kind: oneshot.KindToolUse, ToolCallID: b.ID, ToolTitle: b.Name, RawInput: b.Input,
+			})
+		}
+	}
+	addUsage(res, ev.Message.Usage, ev.Message.Model, d.c.AgentName == provider.CodeBuddy)
+	res.UsagePartial = len(res.Usage) > 0
+	// Claude Code emits one assistant event per content block, each
+	// repeating the whole message's usage.
+	res.UsageMessageID = ev.Message.ID
+}
+
+func parseUser(res *oneshot.ParseResult, ev streamEvent, tasks *claudeTasks) {
+	if ev.IsReplay {
+		res.UserMessagesConsumed = 1
+		return
+	}
+	if ev.Message == nil {
+		return
+	}
+	for _, b := range ev.Message.Content {
+		if b.Type == "tool_result" {
+			if tasks != nil && tasks.result(res, b, ev) {
+				continue
+			}
+			res.Msgs = append(res.Msgs, oneshot.Msg{
+				Kind: oneshot.KindToolResult, ToolCallID: b.resultID(), Text: extractText(b.Content),
+			})
+		}
+	}
+}
+
+func (d *codec) parseResult(res *oneshot.ParseResult, ev streamEvent) {
+	if d.c.AgentName == provider.CodeBuddy && ev.Usage != nil && ev.Usage.reported {
+		res.SessionUsage = &provider.TokenUsage{
+			InputTokens:      max(ev.Usage.InputTokens-ev.Usage.CacheReadTokens-ev.Usage.CacheCreationTokens, 0),
+			OutputTokens:     ev.Usage.OutputTokens,
+			CacheReadTokens:  ev.Usage.CacheReadTokens,
+			CacheWriteTokens: ev.Usage.CacheCreationTokens,
+		}
+	}
+	// Claude Code reports per-model totals. Other stream-json adapters
+	// can report a single aggregate usage object.
+	if len(ev.ModelUsage) > 0 {
+		for model, u := range ev.ModelUsage {
+			uu := u
+			addUsage(res, &uu, model, false)
+		}
+		// Claude Code's modelUsage runs over the whole session: --resume
+		// restores the counters of the last completed turn.
+		res.UsageIsSessionTotal = res.TracksModelUsage
+	} else if !res.TracksSessionUsage {
+		addUsage(res, ev.Usage, ev.Model, d.c.AgentName == provider.CodeBuddy)
+	}
+	// Native result totals already include the preceding assistant samples.
+	// Preserve those samples only when the terminal event reports no total.
+	res.UsageIsTotal = len(res.Usage) > 0
+	if ev.IsError || strings.HasPrefix(ev.Subtype, "error") {
+		res.StopReason = "failed"
+		if ev.NumTurns != nil && *ev.NumTurns == 0 {
+			// A failure before any turn ran (Claude Code rejecting --resume
+			// of a missing conversation) echoes the requested session id;
+			// it is not evidence that the session exists.
+			res.SessionID = ""
+		}
+		if ev.Result != "" {
+			res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindError, Text: ev.Result})
+		}
+	} else if ev.StopReason == "refusal" || ev.Subtype == "refusal" {
+		res.StopReason = "refusal"
+		text := ev.Result
+		if text == "" {
+			text = "Agent refused the request"
+		}
+		res.Msgs = append(res.Msgs, oneshot.Msg{Kind: oneshot.KindError, Text: text})
+	} else {
+		res.StopReason = "end_turn"
+	}
 }
 
 // extractText flattens a tool_result content payload (string or block array).
