@@ -38,7 +38,7 @@ func TestInterruptedReleaseRetriesPendingGatewayBeforeRestore(t *testing.T) {
 			if fresh.Status != "stopped" || fresh.RecoveryPhase != "" || stops != 2 {
 				t.Fatalf("retry did not finish release: status=%s phase=%s stops=%d", fresh.Status, fresh.RecoveryPhase, stops)
 			}
-			if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err != nil {
+			if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err != nil {
 				t.Fatal(err)
 			}
 			if driver != "e2b" && len(f.exec.restoredArchives()) != 1 {

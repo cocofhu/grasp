@@ -577,16 +577,6 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, launch desktopLaun
 	return page, nil
 }
 
-// EnsureSandboxVNC starts /usr/local/bin/vnc-preview.sh inside the sandbox (over
-// SSH) when CDP/websockify are not yet reachable (idempotent).
-func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName string) error {
-	launch, err := s.resolveDesktop(ctx, sandboxName)
-	if err != nil {
-		return err
-	}
-	return s.ensureVNC(ctx, launch)
-}
-
 func (s *Service) ensureVNC(ctx context.Context, launch desktopLaunch) error {
 	sandboxName := launch.name
 	checkReady := func() bool {

@@ -18,6 +18,8 @@ import (
 
 // EnsureRunning restores the newest successful point before publishing a
 // running environment. It never falls back to an older point on corruption.
+//
+// Deprecated: use EnsureRunningByName for preview requests or Wake for an explicit wake.
 func (s *Service) EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error) {
 	observed, err := s.Get(id)
 	if err != nil {

@@ -159,7 +159,8 @@ func TestSweepDuringArchiveVerificationDoesNotChangeRevision(t *testing.T) {
 	b := newSandboxService(t, f.db, &dockerState{})
 	b.mgr = a.mgr
 	b.SetBackupStore(f.store)
-	row := f.stop(t)
+	f.stop(t)
+	name := f.recovery(t).Name
 	orig := a.resumeGuest
 	var observed bool
 	a.resumeGuest = func(ctx context.Context, target sandboxops.ResumeTarget, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
@@ -182,7 +183,7 @@ func TestSweepDuringArchiveVerificationDoesNotChangeRevision(t *testing.T) {
 		}
 		return orig(ctx, target, prepare)
 	}
-	_, _, err := a.EnsureRunning(t.Context(), row.SandboxID)
+	err := a.EnsureRunningByName(t.Context(), name)
 	if !observed {
 		t.Fatal("no verification")
 	}

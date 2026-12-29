@@ -54,10 +54,13 @@ type Capacity interface {
 	CountOccupied(ctx context.Context) (int64, error)
 	InsertAdmitted(ctx context.Context, resident *sandboxrecord.Resident) error
 	ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error)
-	ReserveRecovery(id uint) error
 	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
-	ReleaseRecovery(id uint) error
 	ReleaseOwnedRecovery(id uint, owner string) error
+
+	// Deprecated: use ReserveRecoveryInTransaction after checking the writer and quota.
+	ReserveRecovery(id uint) error
+	// Deprecated: use ReleaseOwnedRecovery to reject a stale writer.
+	ReleaseRecovery(id uint) error
 }
 
 type StartLeases interface {

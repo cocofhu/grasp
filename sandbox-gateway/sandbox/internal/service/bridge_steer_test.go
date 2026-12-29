@@ -3,6 +3,8 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -81,7 +83,10 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 	startBlockingTurn(t, b, "op-A")
 	readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_begin" })
 
-	images := []PromptImage{{Data: "aGk=", MimeType: "image/png"}, {Data: "aGk=", MimeType: "text/plain", Name: "notes.txt"}}
+	images := []PromptImage{
+		{Ref: "blob:pic", Data: "aGk=", MimeType: "image/png", Name: "shot.png"},
+		{Ref: "blob:note", Data: "aGk=", MimeType: "text/plain", Name: "notes.txt"},
+	}
 	var acceptedAt time.Time
 	sess.beforeReply = func() { acceptedAt = time.Now() }
 	started := time.Now()
@@ -116,6 +121,13 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 	sess.mu.Unlock()
 	if len(steered) != 1 || !strings.HasPrefix(steered[0], "also check tests") || !strings.Contains(steered[0], "notes.txt") {
 		t.Fatalf("agent input = %q", steered)
+	}
+	for _, file := range []string{"pic/shot.png", "note/notes.txt"} {
+		path := filepath.Join(os.TempDir(), "sbx-attach", file)
+		data, err := os.ReadFile(path)
+		if !strings.Contains(steered[0], path) || err != nil || string(data) != "hi" {
+			t.Fatalf("steered file %s: %q %v", path, data, err)
+		}
 	}
 }
 

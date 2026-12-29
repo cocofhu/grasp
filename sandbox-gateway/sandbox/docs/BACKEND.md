@@ -192,7 +192,7 @@ internal/
   provider/           # 与具体 CLI 协议解耦的 Session/Provider 抽象（不引入任何 CLI）
     acpx/             # 长驻 transport：把 acp.Panel 适配为 provider.Session
     oneshot/          # one-shot transport 引擎：每轮起进程 + resume + 统一事件 mapper
-    streamjson/       # codec：Anthropic 风格 stream-json（NDJSON，支持 -p 值/stdin 原文/stdin 信封三种投喂）
+    streamjson/       # codec：Gemini 用 -p 传文本，Claude Code 和 CodeBuddy 用 stdin 传 NDJSON 文本及后续输入，附件均引用已落盘路径
     opencodejson/     # codec：run --format json 事件流（type + 嵌套 part，含 token 用量）
     copilot/          # codec：dotted 事件（assistant.message* / tool.execution_complete + 合成 result）
     openclaw/         # codec：单个整块 JSON 结果文档（payloads + meta.agentMeta），NDJSON 兜底

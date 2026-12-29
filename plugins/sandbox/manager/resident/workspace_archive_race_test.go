@@ -133,7 +133,7 @@ func checkRetryAgainstRunningGuest(t *testing.T, action string) {
 	}
 	switch action {
 	case "wake":
-		if _, warm, err := f.sbx.EnsureRunning(ctx, id); err != nil || !warm {
+		if _, warm, err := f.sbx.ensureObserved(ctx, f.observedByName(t, row.Name)); err != nil || !warm {
 			t.Fatalf("did not keep original guest on wake: warm=%v err=%v", warm, err)
 		}
 	case "stop":
@@ -226,7 +226,7 @@ func TestReleaseLosesArchiveWithOriginalStillRunning(t *testing.T) {
 		}
 	}
 	f.fg.SetStatus(row.Name, "running")
-	if _, warm, err := f.sbx.EnsureRunning(ctx, id); err != nil || !warm {
+	if _, warm, err := f.sbx.ensureObserved(ctx, f.observedByName(t, row.Name)); err != nil || !warm {
 		t.Fatalf("failed to return to live guest: warm=%v err=%v", warm, err)
 	}
 	if r := f.recovery(t); r.RecoveryPhase != "" || !r.RecoveryPoints[0].Deleting {

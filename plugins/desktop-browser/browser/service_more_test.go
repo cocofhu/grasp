@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,10 +29,10 @@ func TestSessionPageTouchAndStart(t *testing.T) {
 	sess.Close()
 }
 
-func TestEnsureSandboxVNCAlreadyReady(t *testing.T) {
-	s, d, _ := newFakeService(Config{})
-	ctx := context.Background()
-	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
+func TestOpenInSandboxVNCAlreadyReady(t *testing.T) {
+	s, d, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
+	defer s.Stop()
+	if _, err := s.OpenInSandbox(t.Context(), testViewer("sb"), allowViewer, "about:blank"); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -42,15 +43,15 @@ func TestEnsureSandboxVNCAlreadyReady(t *testing.T) {
 	}
 }
 
-func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
-	s, d, _ := newFakeService(Config{})
+func TestOpenInSandboxVNCStartsThenReady(t *testing.T) {
+	s, d, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	calls := 0
 	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		calls++
 		return calls >= 2
 	}
-	ctx := context.Background()
-	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
+	defer s.Stop()
+	if _, err := s.OpenInSandbox(t.Context(), testViewer("sb"), allowViewer, "about:blank"); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -61,14 +62,14 @@ func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 	}
 }
 
-func TestEnsureSandboxVNCTimeout(t *testing.T) {
-	s, _, _ := newFakeService(Config{})
+func TestOpenInSandboxVNCTimeout(t *testing.T) {
+	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	s.readyProbe = func(context.Context, desktopLaunch) bool { return false }
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	err := s.EnsureSandboxVNC(ctx, "sb")
-	if err == nil {
-		t.Fatal("expected timeout/not ready error")
+	defer s.Stop()
+	if viewer, err := s.OpenInSandbox(ctx, testViewer("sb"), allowViewer, "about:blank"); viewer != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("opened a desktop before readiness: %v %v", viewer, err)
 	}
 }
 
@@ -108,13 +109,14 @@ func TestOpenInSandboxMissingArgs(t *testing.T) {
 }
 
 func TestSetReadyProbeOverride(t *testing.T) {
-	s, d, _ := newFakeService(Config{})
+	s, d, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	called := 0
 	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		called++
 		return true
 	}
-	if err := s.EnsureSandboxVNC(context.Background(), "sb"); err != nil {
+	defer s.Stop()
+	if _, err := s.OpenInSandbox(t.Context(), testViewer("sb"), allowViewer, "about:blank"); err != nil {
 		t.Fatal(err)
 	}
 	if called == 0 {
