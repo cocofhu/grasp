@@ -245,7 +245,11 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
   })
   await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 390, height: 844 })
+  // The Vite entry loads the conversation asynchronously after navigation.
+  const historyRequest = page.waitForRequest(request =>
+    new URL(request.url()).pathname === `/api/conversations/${session.id}/messages`)
   await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await historyRequest
   const transcript = page.getByTestId('conversation-transcript')
   await expect(page.getByTestId('conversation-history-loading')).toBeVisible()
   await expect(page.getByTestId('conversation-input')).toBeDisabled()
@@ -257,7 +261,10 @@ test('mobile Conversation shows pending history and fetches thumbnails as the re
   await expect(transcript.getByAltText('result')).toHaveAttribute('loading', 'lazy')
   await expect(transcript.getByText('End of reply')).toBeInViewport()
   releaseImage()
-  await expect.poll(() => transcript.getByAltText('result').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+  // Finish loading the bottom image before scrolling away from the live tail.
+  const result = transcript.getByAltText('result')
+  await result.evaluate((image: HTMLImageElement) => image.decode())
+  await expect.poll(() => result.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
   await expect(transcript.getByText('End of reply')).toBeInViewport()
   await expect.poll(() => media.has('/api/blobs/recent')).toBe(true)
   expect(media.has('/api/blobs/old')).toBe(false)

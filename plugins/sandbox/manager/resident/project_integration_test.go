@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -98,30 +100,35 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	svc, fs := open()
 	id, loc := createNestedWorkspace(t, ctx, svc, fs, manager)
-	chat := func(name string, backend clicatalog.Backend) conversationschema.Conversation {
-		agent := agentapi.Agent{Name: name, AcpBackend: backend, ModelBinding: sandboxtest.FixtureModelBinding()}
+	chat := func(agent agentapi.Agent) conversationschema.Conversation {
+		t.Helper()
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString()}
+		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: agent.Name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.BindChat(ctx, fixtureBinding(&c), agent, ""); err != nil {
-			t.Fatalf("bind %s: %v", name, err)
+			t.Fatalf("bind %s: %v", agent.Name, err)
 		}
 		return c
 	}
-	a, b := chat("writer", clicatalog.BackendCodex), chat("reviewer", clicatalog.BackendOpenCode)
-	verifySharedCheckout(t, ctx, svc, a, b)
+	writer := agentapi.Agent{Name: "writer", AcpBackend: clicatalog.BackendCodex, ModelBinding: sandboxtest.FixtureModelBinding()}
+	reviewer := agentapi.Agent{Name: "reviewer", AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
+	a, b := chat(writer), chat(reviewer)
+	verifySharedCheckout(t, ctx, svc, a, b, writer, reviewer)
 	generation := svc.SessionClient(b.ID).WorkerGeneration()
 	svc.disconnectSessions(id)
 	svc, _ = open()
-	var replay strings.Builder
-	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, err = svc.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, generation), "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
-	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
+	recovery := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, generation), "continue", 3)
+	var replay projectTurnEvents
+	_, err = svc.ResumeTurn(recovery, fixtureBinding(&b), reviewer, "continue", nil, replay.record)
+	if err != nil || !replay.contains("verified-continue") || replay.contains("verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
+	}
+	if err := replay.confirm(recovery, svc, b, reviewer, "continue"); err != nil {
+		t.Fatal(err)
 	}
 	t.Log("fresh server recovered only the completed operation without resending")
 	verifyColdProject(t, ctx, svc, id, loc, open)
@@ -168,29 +175,56 @@ func createNestedWorkspace(t *testing.T, ctx context.Context, svc *Service, fs *
 	return id, loc
 }
 
-func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b conversationschema.Conversation) {
+type projectTurnEvents []json.RawMessage
+
+func (events *projectTurnEvents) record(raw json.RawMessage) {
+	*events = append(*events, slices.Clone(raw))
+}
+
+func (events projectTurnEvents) contains(text string) bool {
+	return slices.ContainsFunc(events, func(raw json.RawMessage) bool { return strings.Contains(string(raw), text) })
+}
+
+func (events projectTurnEvents) confirm(ctx context.Context, svc *Service, c conversationschema.Conversation, agent agentapi.Agent, turn string) error {
+	position := gateway.FinalPosition(turn, events)
+	if position == 0 {
+		return fmt.Errorf("%s: missing completion event", turn)
+	}
+	return svc.ConfirmTurn(ctx, fixtureBinding(&c), agent, "reply:"+turn, position)
+}
+
+func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b conversationschema.Conversation, writer, reviewer agentapi.Agent) {
 	t.Helper()
-	turn := func(c conversationschema.Conversation, step string) error {
-		var events strings.Builder
-		_, _, err := svc.RunChat(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, svc.SessionClient(c.ID).WorkerGeneration()), step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+	turn := func(c conversationschema.Conversation, agent agentapi.Agent, step string, epoch int64) error {
+		turnCtx := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, svc.SessionClient(c.ID).WorkerGeneration()), step, epoch)
+		var events projectTurnEvents
+		_, _, err := svc.RunChat(turnCtx, fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, events.record)
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(events.String(), "verified-"+step) {
+		if !events.contains("verified-" + step) {
 			return fmt.Errorf("missing expected reply for %s", step)
 		}
-		return nil
+		if step == "continue" {
+			// Simulate a restart after completion but before the final receipt.
+			return nil
+		}
+		return events.confirm(turnCtx, svc, c, agent, step)
 	}
 	out := make(chan error, 2)
-	go func() { out <- turn(a, "write") }()
-	go func() { out <- turn(b, "read") }()
+	go func() { out <- turn(a, writer, "write", 1) }()
+	go func() { out <- turn(b, reviewer, "read", 1) }()
 	if err := errors.Join(<-out, <-out); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.CloseChat(ctx, fixtureBinding(&a)); err != nil {
 		t.Fatal(err)
 	}
-	if err := turn(b, "continue"); err != nil {
+	// Confirmation releases the operation stream. Prepare the next turn.
+	if _, err := svc.BindChat(ctx, fixtureBinding(&b), reviewer, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := turn(b, reviewer, "continue", 2); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("concurrent writers both saw the other CLI's uncommitted changes, reviewer continued after closing writer")
@@ -218,8 +252,9 @@ func verifyColdProject(t *testing.T, ctx context.Context, svc *Service, id uint,
 			t.Fatalf("%s after recovery: %q %v", rel, content, err)
 		}
 	}
-	if content, err := sb.ReadFile(ctx, "web/tracked"); err != nil || strings.TrimSpace(string(content)) != "base" {
-		t.Fatal("modified parent checkout")
+	parent := path.Join(path.Dir(sb.WorkspaceDir), "source", "web", "tracked")
+	if content, err := sb.ReadFile(ctx, parent); err != nil || strings.TrimSpace(string(content)) != "base" {
+		t.Fatalf("parent checkout after recovery: %q %v", content, err)
 	}
 	t.Log("cold restore validated all Git identities, worktree paths, tracked edits and untracked files")
 }

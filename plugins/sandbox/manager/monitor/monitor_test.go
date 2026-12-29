@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,5 +100,55 @@ func TestReleaseOnlyOwnedLease(t *testing.T) {
 		if server.Exists(key) != handoff {
 			t.Fatalf("incorrect lease after handoff=%v", handoff)
 		}
+	}
+}
+
+func TestLatestSampleDoesNotInheritDisk(t *testing.T) {
+	ctx := t.Context()
+	m := New(databasetest.TemporarySQLite(t), "tenant", "redis://"+miniredis.RunT(t).Addr(), nil)
+	defer func() { _ = m.cache.Close() }()
+	key := m.prefix + "app"
+	if err := m.cache.Set(ctx, key+":lease", "active", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Both boots are in the same ten-second bucket. An aggregated point
+	// still has disk history even when the replacement cannot report it.
+	end := time.Now().UnixMilli() / 10000 * 10000
+	put := func(at int64, boot string, seq int64, values map[string]float64) {
+		t.Helper()
+		sample := link.MetricSample{Version: 1, Boot: boot, Sequence: seq, At: at, Millis: 5000, Values: values}
+		raw, err := json.Marshal(sample)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := appendSample.Run(ctx, m.cache, []string{key + ":lease", key, key + ":" + boot + ":" + strconv.FormatInt(seq, 10)}, "active", at, raw, 0).Int(); err != nil || n != 1 {
+			t.Fatalf("append sample: %d, %v", n, err)
+		}
+	}
+	first, next := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	put(end-9000, first, 1, map[string]float64{"cpu": 12, "disk": 88, "diskBytes": 88, "diskLimit": 100})
+	put(end-4000, next, 1, map[string]float64{"cpu": 17})
+	for _, span := range []time.Duration{15 * time.Minute, 6 * time.Hour} {
+		view, err := m.Read(ctx, "app", end-span.Milliseconds(), end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(view.Points) != 1 || view.Points[0].Values["disk"].Peak != 88 || view.Summary["cpu"].Last != 17 {
+			t.Fatalf("lost history or current CPU: %+v", view)
+		}
+		for _, k := range []string{"disk", "diskBytes", "diskLimit"} {
+			if _, ok := view.Summary[k]; ok {
+				t.Errorf("%s: previous boot leaked %s into the current summary", span, k)
+			}
+		}
+	}
+	put(end+1000, next, 2, map[string]float64{"cpu": 20, "disk": 0, "diskBytes": 0, "diskLimit": 64})
+	view, err := m.Read(ctx, "app", end-900000, end+2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk, ok := view.Summary["disk"]
+	if !ok || disk.Last != 0 || disk.Peak != 88 || disk.Average != 44 {
+		t.Errorf("missing zero or lost historical peak: %+v", disk)
 	}
 }

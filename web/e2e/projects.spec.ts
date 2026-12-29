@@ -280,7 +280,13 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(sidebar.getByTestId('project-chat-qa')).toHaveCount(0)
   await expect(sidebar).not.toContainText('独立')
   await expect(sidebar.getByTestId('project-chat-reviewer').locator('.conversation-dot--busy')).toBeVisible()
-  expect((await link.locator('.chat-title').boundingBox())!.x).toBeGreaterThan((await heading.locator('.space-title').boundingBox())!.x+16)
+  // The mobile drawer translates both titles while opening. Measure them in the same frame.
+  await expect.poll(() => sidebar.evaluate(root => {
+    const chat = root.querySelector('[data-testid="project-chat-intro"] .chat-title')
+    const task = root.querySelector('[data-testid="space-toggle-mobile"] .space-title')
+    if (!chat || !task) return 0
+    return chat.getBoundingClientRect().left - task.getBoundingClientRect().left
+  })).toBeGreaterThan(16)
   await sidebar.getByTestId('space-expand-mobile').click()
   await expect(link).toHaveCount(0)
   await expect(heading).toBeVisible()
@@ -1171,9 +1177,58 @@ test('monitor uses the selected interval and displays server peak values', async
   await page.goto('/installation-config.html?view=/project&lang=en')
   await page.getByRole('button', { name: 'Resource usage', exact: true }).first().click()
   await expect(page.getByText('40.0%')).toBeVisible()
+  const disk = page.getByRole('button', { name: /Workspace disk/ })
+  await expect(disk.locator('strong')).toHaveText('—')
   await page.getByRole('button', { name: '1h', exact: true }).click()
   await expect(page.getByText('97.0%')).toBeVisible()
   await expect(page.locator('.chart canvas').first()).toBeVisible()
+  await disk.click()
+  await expect(page.locator('.chart.empty-row')).toBeVisible()
+})
+
+test('a replacement sandbox shows only current metrics and retains the previous disk history', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics**', route => {
+    const params = new URL(route.request().url()).searchParams
+    const to = Number(params.get('to')) || Date.now()
+    const from = Number(params.get('from')) || to - 900000
+    const stat = (v: number, age: number) => ({
+      avg: v, peak: v, min: v, last: v, peakAt: to - age, lastAt: to - age, duration: 10000, count: 1,
+    })
+    const cpu = stat(17, 5000)
+    const early = { ...stat(40, 35000), duration: 5000 }
+    const disk = stat(88, 25000)
+    const resumed = to - from === 21600000
+    const latest = resumed ? { cpu, disk: stat(0, 5000) } : { cpu }
+    // The one-hour window simulates an older server during a rolling upgrade.
+    const summary = to - from === 3600000
+      ? { cpu, disk: { ...disk, min: 40, avg: 72, duration: 15000, count: 2 } }
+      : latest
+    const points = [
+      { at: early.lastAt, values: { disk: early } },
+      { at: disk.lastAt, values: { disk } },
+      { at: cpu.lastAt, values: latest },
+    ]
+    return route.fulfill({ json: { from, to, step: 10000, summary, points } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const disk = page.getByRole('button', { name: /Workspace disk/ }).first()
+  await expect(disk.locator('strong')).toHaveText('—')
+  await page.getByRole('button', { name: 'Resource usage', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: /CPU/ })).toContainText('17.0%')
+  await expect(disk.locator('strong')).toHaveText('—')
+  await disk.click()
+  await expect(page.locator('.monitor .stats b').nth(1)).toHaveText('88.0%')
+  await expect(page.locator('.monitor .stats b').first()).toHaveText('72.0%')
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+  await page.getByRole('button', { name: '1h', exact: true }).click()
+  await expect(page.locator('.monitor .stats b').first()).toHaveText('72.0%')
+  await expect(disk.locator('strong')).toHaveText('—')
+  await expect(disk.locator('small')).toHaveCount(0)
+  await page.getByRole('button', { name: '6h', exact: true }).click()
+  await expect(disk.locator('strong')).toHaveText('0.0%')
 })
 
 test('project services keep the shell between tabs and distinguish health from process state', async ({ page }) => {

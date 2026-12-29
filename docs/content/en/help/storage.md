@@ -129,6 +129,10 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | Gateway database | `grasp_gateway` in the Docker example. Back up `SBGW_STATE_KEY` separately for encrypted deployments. |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
-Pause writes and capture the database, object versions and Gateway state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.
+Pause writes and capture the databases, object versions and Gateway state at the same recovery point. Keep a separate record of subsequent access changes and project deletions, including project IDs, times and affected accounts. Keep those records outside the rollback scope.
+
+1. Isolate user traffic and stop the old controllers. Restore the databases and objects to the same point in time. Check the inventory under the target prefix. Overwriting objects in place can leave newer objects behind.
+2. An older backup can restore revoked access and deleted projects. Reconcile the intended state against the independent records. Use normal management actions to reapply necessary revocations and deletions. Check project IDs and the impact summary before deleting. Keep the installation isolated if you cannot verify the intended state.
+3. Restart the service. Verify that former members no longer have access and deleted projects remain absent. Check message history, downloads, Agent revisions and workspace recovery before admitting user traffic.
 
 Start with an empty database and a fresh S3 namespace. This release provides no import from an older deployment.

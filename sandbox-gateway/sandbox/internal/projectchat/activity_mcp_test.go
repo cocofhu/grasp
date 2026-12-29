@@ -56,6 +56,11 @@ func TestWorkspaceJobsBelowCLI(t *testing.T) {
 			if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
 				t.Fatalf("workspace task was missed: %v", err)
 			}
+			// In a container the runtime can be PID 1 and adopt detached jobs.
+			live[1] = true
+			if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
+				t.Fatalf("workspace task was missed with the runtime as PID 1: %v", err)
+			}
 		})
 	}
 }
