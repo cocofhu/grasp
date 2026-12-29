@@ -34,6 +34,20 @@ func merge(dst map[string]api.Statistic, p api.MetricPoint) {
 	}
 }
 
+// Keep the window statistics only for metrics observed in the last sample.
+// Historical inputs may already be rollups, with a different LastAt per key.
+func keepLatest(summary map[string]api.Statistic, last api.MetricPoint) {
+	at := last.At
+	for _, stat := range last.Values {
+		at = max(at, stat.LastAt)
+	}
+	for key := range summary {
+		if stat, ok := last.Values[key]; !ok || stat.LastAt < at {
+			delete(summary, key)
+		}
+	}
+}
+
 const (
 	metricCpu         = "cpu"
 	metricCores       = "cores"
