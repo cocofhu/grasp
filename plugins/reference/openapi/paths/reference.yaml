@@ -31,6 +31,10 @@
       - {$ref: '#/components/parameters/ReferenceStateQuery'}
       - {$ref: '#/components/parameters/ReferencePageQuery'}
       - {name: projectId, in: query, description: Target project for conversation mentions before the first message, schema: {type: string}}
+      - name: targets
+        in: query
+        description: Restrict conversation candidates to the exact IDs in a draft before creating its workspace or chat.
+        schema: {type: array, maxItems: 5, items: {type: string}}
       - {name: agent, in: query, description: Selected Agent name, schema: {type: string}}
       - {name: repositories, in: query, description: Comma-separated repository IDs, schema: {type: string}}
     responses:

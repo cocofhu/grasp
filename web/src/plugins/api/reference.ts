@@ -38,7 +38,7 @@ export type ReferenceRequest = <T>(path: string, init?: RequestInit) => Promise<
 export type ReferenceClient = {
   scoped(request: ReferenceRequest): ScopedReferenceSearch
   session: ScopedReferenceSearch
-  launch<T>(params: ReferenceSearchParams & LaunchScope, signal?: AbortSignal): Promise<ReferenceSearchResult<T>>
+  launch<T>(params: ReferenceSearchParams & LaunchScope & { targets?: string[] }, signal?: AbortSignal): Promise<ReferenceSearchResult<T>>
 }
 
 export type ReferenceFeature = {

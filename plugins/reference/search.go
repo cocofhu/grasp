@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/reference/api"
 )
 
 // SearchReferences uses the saved chat's project and repository scope.
@@ -21,6 +22,9 @@ func (m *module) SearchReferences(ctx context.Context, id, user string, q chatre
 // searches the repositories picked for the launch, with the chosen agent's
 // credential.
 func (m *module) SearchLaunchReferences(ctx context.Context, user, agentName string, repositoryIDs []string, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+	if len(q.Targets) > maxReferences {
+		return chatref.SearchResult{}, api.TooManyReferences(maxReferences)
+	}
 	if projectID := strings.TrimSpace(q.ProjectID); q.Lane == chatref.SearchLaneConversation && projectID != "" {
 		scope, err := m.scopes.LaunchConversationScope(ctx, user, projectID)
 		if err != nil {

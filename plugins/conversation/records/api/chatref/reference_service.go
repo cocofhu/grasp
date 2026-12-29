@@ -38,7 +38,8 @@ func SharedProject(ctx context.Context) string {
 }
 
 type ReferenceSearchQuery struct {
-	ProjectID string // Launch only. Saved sessions resolve their own project.
+	ProjectID string   // Launch only. Saved sessions resolve their own project.
+	Targets   []string // Optional exact conversation IDs from a launch draft.
 	Lane      SearchLane
 	Query     string
 	Kinds     []string

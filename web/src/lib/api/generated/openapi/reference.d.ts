@@ -73,6 +73,8 @@ export interface operations {
                 page?: components["parameters"]["ReferencePageQuery"];
                 /** @description Target project for conversation mentions before the first message */
                 projectId?: string;
+                /** @description Restrict conversation candidates to the exact IDs in a draft before creating its workspace or chat. */
+                targets?: string[];
                 /** @description Selected Agent name */
                 agent?: string;
                 /** @description Comma-separated repository IDs */

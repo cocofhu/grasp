@@ -82,9 +82,12 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 	return projectInstructions(rows), true
 }
 
-func (s referenceIndex) ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int) ([]api.ReferenceCandidate, error) {
+func (s referenceIndex) ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int, targets ...string) ([]api.ReferenceCandidate, error) {
 	db := referenceSessions(ctx, s.records.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
 		Where("id <> ?", skipID)
+	if len(targets) > 0 {
+		db = db.Where("id IN ?", targets)
+	}
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"
 		if db.Name() == postgresDialectName {

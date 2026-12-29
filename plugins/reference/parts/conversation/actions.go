@@ -53,7 +53,7 @@ func conversationActions(sessions conversationapi.ReferenceIndex, history conver
 
 func searchSessions(ctx context.Context, sessions conversationapi.ReferenceIndex, scope chatref.ReferenceScope, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	page := max(q.Page, 1)
-	rows, err := sessions.ReferenceCandidates(ctx, scope.UserID, scope.SessionID, q.Query, page)
+	rows, err := sessions.ReferenceCandidates(ctx, scope.UserID, scope.SessionID, q.Query, page, q.Targets...)
 	if err != nil {
 		return chatref.SearchResult{}, err
 	}

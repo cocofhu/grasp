@@ -176,6 +176,15 @@ func TestProjectMentionsBeforeAndAfterFirstMessage(t *testing.T) {
 			!slices.ContainsFunc(items, func(c chatref.ConversationCandidate) bool { return c.Target == row.ID }) {
 			t.Fatalf("%s launch candidates: %+v", actor, items)
 		}
+		draft := q
+		draft.Targets = []string{id, "outside", "missing"}
+		res, err = plugins.Searcher().SearchLaunchReferences(ctx, actor, "agentA", nil, draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if selected := res.Items.([]chatref.ConversationCandidate); len(selected) != 1 || selected[0].Target != id {
+			t.Fatalf("%s selected project chats: %+v", actor, selected)
+		}
 		res, err = plugins.Searcher().SearchReferences(ctx, row.ID, actor, chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation, ProjectID: "other"})
 		if err != nil {
 			t.Fatal(err)

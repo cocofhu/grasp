@@ -577,6 +577,7 @@
         "manage": "管理 Agent"
       },
       "home": {
+        "invalidReference": "当前项目无法引用「{title}」，请移除该引用或重新选择会话。",
         "noAgent": "请先选择一个 Agent"
       },
       "link": {
