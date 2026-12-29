@@ -680,12 +680,6 @@
         "plan": "Plan"
       }
     },
-    "selectionChat": {
-      "crossField": "Select text within one field",
-      "empty": "Nothing is selected",
-      "toolbar": "Selection actions",
-      "add": "Add to Chat"
-    },
     "commentPins": {
       "inspectTitle": "Inspect / annotate element",
       "placeholder": "Comment on this element…",

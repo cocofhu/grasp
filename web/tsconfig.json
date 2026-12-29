@@ -24,8 +24,6 @@
       "@novnc/*": ["./node_modules/@novnc/*"],
       "echarts/*": ["./node_modules/echarts/*"],
       "vue-echarts": ["./node_modules/vue-echarts"],
-      "html-to-image": ["./node_modules/html-to-image"],
-      "jspdf": ["./node_modules/jspdf"],
       "mermaid": ["./node_modules/mermaid"],
       "monaco-editor/*": ["./node_modules/monaco-editor/*"],
       "playwright": ["./node_modules/playwright"],

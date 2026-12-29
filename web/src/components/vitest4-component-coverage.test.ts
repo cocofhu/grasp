@@ -63,7 +63,7 @@ describe('component shallow mount coverage (vitest 4 remapping)', () => {
     const pinia = createPinia()
 
     let mounted = 0
-    const skip = /MermaidDiagram|NovncPreviewPanel|HtmlPreview/
+    const skip = /NovncPreviewPanel|HtmlPreview/
     for (const [path, load] of Object.entries(loaders)) {
       if (skip.test(path)) continue
       const mod = (await load()) as { default: Component }

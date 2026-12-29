@@ -96,9 +96,7 @@ describe('isJsonArtifact', () => {
 })
 
 describe('ArtifactPreview JSON branch contract', () => {
-  it('non-reserved JSON artifacts use parseJsonState HTML, never markdown', () => {
-    // Ordinary JSON stays on the source-highlight path. Reserved structured names
-    // (e.g. plan.json) are routed to StructuredArtifactView by resolveArtifactPreviewBranch.
+  it('JSON artifacts use parseJsonState HTML, never markdown', () => {
     const a = { kind: 'json' as const, name: 'data.json' }
     expect(isJsonArtifact(a)).toBe(true)
     const state = parseJsonState('{"title":"x"}')

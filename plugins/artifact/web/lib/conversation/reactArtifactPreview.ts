@@ -56,7 +56,7 @@ export function resolveStageRemoteKind(opts: {
 }
 
 // Artifact names are exact session keys. Only an entirely blank name is absent.
-export function exactArtifactName(value: unknown): string {
+function exactArtifactName(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : ''
 }
 
@@ -189,36 +189,12 @@ export type StageCardThumb =
   | { kind: 'text'; title: string; summary: string }
   | { kind: 'html'; html: string }
 
-const FRIENDLY_NAME_KEYS: Record<string, string> = {
-  'plan.json': 'common.artifactLabels.plan',
-  'clarified_requirement.json': 'common.artifactLabels.clarifiedRequirement',
-  'research.json': 'common.artifactLabels.research',
-  'root_cause.json': 'common.artifactLabels.rootCause',
-  'test_result.json': 'common.artifactLabels.testResult',
-  'review.json': 'common.artifactLabels.review',
-  'implementation_result.json': 'common.artifactLabels.implementationResult',
-  'merge_request.json': 'common.artifactLabels.mergeRequest',
-  'preflight.json': 'common.artifactLabels.preflight',
-}
-
-/** i18n key for reserved product display names; null → keep technical file name. */
-export function artifactFriendlyNameKey(name: string | null | undefined): string | null {
-  const base = exactArtifactName(name)
-  if (!base) return null
-  if (FRIENDLY_NAME_KEYS[base]) return FRIENDLY_NAME_KEYS[base]
-  return null
-}
-
-export function artifactTechnicalDisplayName(name: string | null | undefined): string {
-  return exactArtifactName(name)
-}
-
 function nonemptyText(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
 }
 
-/** Root-level title/summary from known contract JSON; either field is enough. */
-export function parseStructuredArtifactSummary(content: string | null | undefined): {
+/** Read optional title and summary fields for a JSON thumbnail. */
+function parseJsonSummary(content: string | null | undefined): {
   title: string
   summary: string
 } | null {
@@ -255,7 +231,7 @@ function stripTags(html: string): string {
  * Light HTML peep for visual preview pages: title/h1 + meta description / banner p.
  * Returns null when neither title nor summary can be extracted.
  */
-export function extractVisualHtmlSummary(html: string | null | undefined): {
+function extractVisualHtmlSummary(html: string | null | undefined): {
   title: string
   summary: string
 } | null {
@@ -308,7 +284,7 @@ export function buildStageCardThumb(
   if (wantsTextSummaryThumb(artifact)) {
     const peep =
       artifact.kind === 'json'
-        ? parseStructuredArtifactSummary(body)
+        ? parseJsonSummary(body)
         : extractVisualHtmlSummary(body)
     if (peep && (artifact.kind === 'json' || peep.summary || /<title[ >]/i.test(body))) {
       return { kind: 'text', title: peep.title, summary: peep.summary }
@@ -350,10 +326,6 @@ type StageOpenState = {
 const STAGE_OPEN_PREFIX = 'grasp.reactStageOpen:'
 const stageOpenMemory = new Map<string, StageOpenState>()
 
-export function stageOpenStateStorageKey(sessionId?: string | null): string {
-  return `${STAGE_OPEN_PREFIX}${String(sessionId || '').trim()}`
-}
-
 function copyStageOpenState(state: StageOpenState): StageOpenState {
   const fixedOpen = normalizeFixedOpen(state.fixedOpen)
   const next: StageOpenState = {
@@ -388,7 +360,7 @@ function restoredTabId(value: unknown): string {
 export function loadStageOpenState(sessionId?: string | null): StageOpenState | null {
   const rid = String(sessionId || '').trim()
   if (!rid) return null
-  const key = stageOpenStateStorageKey(rid)
+  const key = STAGE_OPEN_PREFIX + rid
   const mem = stageOpenMemory.get(key)
   if (mem) return copyStageOpenState(mem)
   if (typeof sessionStorage === 'undefined') return null
@@ -419,7 +391,7 @@ export function saveStageOpenState(
 ): void {
   const rid = String(sessionId || '').trim()
   if (!rid) return
-  const key = stageOpenStateStorageKey(rid)
+  const key = STAGE_OPEN_PREFIX + rid
   const next = copyStageOpenState(state)
   stageOpenMemory.set(key, next)
   if (typeof sessionStorage === 'undefined') return
@@ -472,21 +444,4 @@ export function restoreStageOpenState(
     novncOpen: !!saved.novncOpen,
     fixedOpen,
   })
-}
-
-/** Test-only: clear stage open session keys. Optional needle limits which keys are removed. */
-export function resetStageOpenStateForTests(needle?: string): void {
-  const match = String(needle || '').trim()
-  for (const key of [...stageOpenMemory.keys()]) {
-    if (!match || key.includes(match)) stageOpenMemory.delete(key)
-  }
-  if (typeof sessionStorage === 'undefined') return
-  const keys: string[] = []
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const k = sessionStorage.key(i)
-    if (!k?.startsWith(STAGE_OPEN_PREFIX)) continue
-    if (match && !k.includes(match)) continue
-    keys.push(k)
-  }
-  for (const k of keys) sessionStorage.removeItem(k)
 }

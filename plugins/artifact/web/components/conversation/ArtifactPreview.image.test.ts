@@ -53,7 +53,6 @@ function mountPreview(shareToken = '') {
       stubs: {
         Icon: true,
         HtmlPreview: true,
-        StructuredArtifactView: true,
         AppModal: {
           props: ['open', 'title'],
           template: '<div v-if="open" data-testid="zoom-modal"><slot /><slot name="footer" /></div>',

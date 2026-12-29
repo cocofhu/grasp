@@ -4,10 +4,6 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import { fmtTime } from '@/plugins/api/shared/format'
 import { sessionSectionTitle } from '../../lib/conversation/artifactGroups'
-import {
-  artifactFriendlyNameKey,
-  artifactTechnicalDisplayName,
-} from '../../lib/conversation/reactArtifactPreview'
 import { downloadZip } from '@/plugins/api/shared/downloadZip'
 import { api } from '../../lib/api/api'
 import { useToast } from '@/plugins/api/composables/useToast'
@@ -83,24 +79,11 @@ function effectiveSearch(): string {
   return props.serverSearch ? props.search.trim() : artFilter.value.trim()
 }
 
-function artifactFriendlyName(a: Artifact): string {
-  const key = artifactFriendlyNameKey(a.name)
-  return key ? t(key) : ''
-}
-
-function artifactDisplayName(a: Artifact): string {
-  return artifactFriendlyName(a) || artifactTechnicalDisplayName(a.name)
-}
-
 function matchArt(a: Artifact, label: string): boolean {
   if (props.serverSearch) return true
   const q = artFilter.value.trim().toLowerCase()
   if (!q) return true
-  return (
-    a.name.toLowerCase().includes(q) ||
-    artifactFriendlyName(a).toLowerCase().includes(q) ||
-    label.toLowerCase().includes(q)
-  )
+  return a.name.toLowerCase().includes(q) || label.toLowerCase().includes(q)
 }
 
 const headerCount = computed(() => {
@@ -338,9 +321,9 @@ watch(
                 <Icon :name="kindIcon[a.kind] || 'doc'" :size="16" />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="artifact-file-name" :title="a.name">{{ artifactDisplayName(a) }}</div>
+                <div class="artifact-file-name" :title="a.name">{{ a.name }}</div>
                 <div class="artifact-file-meta">
-                  <span v-if="artifactFriendlyName(a)">{{ artifactTechnicalDisplayName(a.name) }} · </span>{{ fmtTime(a.createdAt).slice(5) }}
+                  {{ fmtTime(a.createdAt).slice(5) }}
                 </div>
               </div>
             </button>
@@ -367,9 +350,8 @@ watch(
             <Icon :name="kindIcon[a.kind] || 'doc'" :size="16" />
           </div>
           <div class="min-w-0 flex-1">
-            <div class="artifact-file-name" :title="a.name">{{ artifactDisplayName(a) }}</div>
+            <div class="artifact-file-name" :title="a.name">{{ a.name }}</div>
             <div class="artifact-file-meta">
-              <span v-if="artifactFriendlyName(a)">{{ artifactTechnicalDisplayName(a.name) }} · </span>
               {{ fmtTime(a.createdAt).slice(5) }}
             </div>
           </div>

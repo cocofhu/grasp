@@ -27,7 +27,7 @@ it('assembles selected plugins without a browser and resolves every label in bot
   for (const language of ['zh-CN', 'en'] as const) {
     const messages = await loadLocaleMessages(language)
     for (const [owner, keys] of Object.entries({
-      artifact: ['pages.product', 'pages.plan', 'pages.reactArtifactStage', 'common.artifactLabels', 'errors.artifact_record_not_found'],
+      artifact: ['pages.artifactPreview.downloadRawTitle', 'pages.artifactList', 'pages.reactArtifactStage', 'errors.artifact_record_not_found'],
       reference: ['common.referenceDrop', 'errors.github_rate_limited'],
       agent: ['common.routing', 'common.effort', 'pages.installation.credentials', 'pages.installation.sharedAgent', 'pages.settingsOverview.modelStatus'],
       'ssh-gateway': ['pages.sshKeys.gatewayOff', 'pages.sshKeys.adminsOnly', 'pages.sshKeys.howTo', 'pages.conversation.sandboxInfo.ide'],

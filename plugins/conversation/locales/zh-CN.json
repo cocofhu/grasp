@@ -680,12 +680,6 @@
         "plan": "计划"
       }
     },
-    "selectionChat": {
-      "crossField": "请在同一字段内划选",
-      "empty": "没有可用选区",
-      "toolbar": "选区操作",
-      "add": "添加到聊天"
-    },
     "commentPins": {
       "inspectTitle": "检查 / 标注此元素",
       "placeholder": "评论此元素…",

@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => {
     base: '/',
     plugins: [vue(), pluginModules(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
-      dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'jspdf', 'html-to-image', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
+      dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
       alias: {
         '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url)),
