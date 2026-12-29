@@ -19,8 +19,8 @@ import (
 // Cursor does, and says so in the reply. A steer containing "decline" is handed back; one
 // containing "wait" stays unanswered until the run ends and is then handed
 // back, as Cursor does with input a run ends without; one containing "silent"
-// is never answered. The slow-start cases hold the send response until cancel
-// so the test can stop the prompt during startup.
+// is never answered. For a slow start the test controls when the SDK returns
+// a handle. Cancelling before that point cannot cancel the run.
 func TestFakeBridge(t *testing.T) {
 	if os.Getenv("GRASP_FAKE_CURSOR_BRIDGE") == "" {
 		return
@@ -176,20 +176,25 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 			f.delta(map[string]any{"type": "text-delta", "text": "steered:" + text})
 			f.end(map[string]any{"status": "finished", "usage": fakeUsage})
 		}
+	case "release_start":
+		if f.starting == nil {
+			f.reject(cmd, "no pending send")
+			return
+		}
+		if f.starting["text"] == "slow start rejected" {
+			f.reject(f.starting, "send rejected for "+os.Getenv("CURSOR_API_KEY"))
+			f.mu.Lock()
+			f.running = false
+			f.mu.Unlock()
+		} else {
+			f.reply(f.starting, map[string]any{"runId": "run-1"})
+		}
+		f.starting = nil
+		f.reply(cmd, nil)
 	case "cancel":
 		if f.starting != nil {
-			switch f.starting["text"] {
-			case "slow start hangs":
-				return
-			case "slow start rejected":
-				f.reject(f.starting, "send rejected")
-				f.mu.Lock()
-				f.running = false
-				f.mu.Unlock()
-			default:
-				f.reply(f.starting, map[string]any{"runId": "run-1"})
-			}
-			f.starting = nil
+			f.reply(cmd, false)
+			return
 		}
 		f.mu.Lock()
 		running := f.running
@@ -199,6 +204,15 @@ func (f *fakeBridge) handle(cmd map[string]any) {
 			f.end(map[string]any{"status": "cancelled", "checkpointed": false})
 		}
 	case "close":
+		if f.starting != nil && f.starting["text"] == "slow start close" {
+			const delay = 150 * time.Millisecond
+			budgetMs, _ := cmd["startTimeoutMs"].(float64)
+			if budgetMs >= float64(delay.Milliseconds()) {
+				time.Sleep(delay)
+				f.reply(f.starting, map[string]any{"runId": "run-1"})
+				f.end(map[string]any{"status": "cancelled", "checkpointed": false})
+			}
+		}
 		f.reply(cmd, nil)
 		os.Exit(0)
 	}
