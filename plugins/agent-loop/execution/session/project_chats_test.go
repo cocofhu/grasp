@@ -110,8 +110,8 @@ func TestProjectChatDelegationAndHistory(t *testing.T) {
 	if _, err := s.DeleteChats(ctx, row.ID, "bob"); err == nil {
 		t.Fatal("member deletion")
 	}
-	if _, err := s.QueueTurn(row.ID, "bob", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "pin", References: []chatref.ReferenceInput{{Kind: "conversation", Target: old.ID}}}); err == nil {
-		t.Fatal("member referenced a private chat")
+	if _, err := s.QueueTurn(row.ID, "bob", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "pin", References: []chatref.ReferenceInput{{Kind: "conversation", Target: "missing"}}}); err == nil {
+		t.Fatal("member referenced a missing chat")
 	}
 	input := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "start"}
 	a, err := s.QueueTurn(row.ID, "bob", input)

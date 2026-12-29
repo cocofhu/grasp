@@ -27,9 +27,10 @@ export const REFERENCE_DRAG_TYPE = 'application/x-grasp-reference'
 
 export type ReferenceDropOutcome = 'ok' | 'off' | 'taken' | 'full' | 'self' | 'unsupported'
 
+type LaunchScope = { agent: string; repositories: string[]; projectId?: string }
 export type ReferenceScope =
   | { sessionId: string }
-  | { agent: string; repositories: string[] }
+  | LaunchScope
 
 export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
 export type ScopedReferenceSearch = <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) => Promise<ReferenceSearchResult<T>>
@@ -37,7 +38,7 @@ export type ReferenceRequest = <T>(path: string, init?: RequestInit) => Promise<
 export type ReferenceClient = {
   scoped(request: ReferenceRequest): ScopedReferenceSearch
   session: ScopedReferenceSearch
-  launch<T>(params: ReferenceSearchParams & { agent: string; repositories: string[] }, signal?: AbortSignal): Promise<ReferenceSearchResult<T>>
+  launch<T>(params: ReferenceSearchParams & LaunchScope, signal?: AbortSignal): Promise<ReferenceSearchResult<T>>
 }
 
 export type ReferenceFeature = {

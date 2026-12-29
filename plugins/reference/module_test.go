@@ -21,6 +21,9 @@ func missingSource(context.Context, i18n.Tag, string, string) (chatref.Reference
 }
 
 func (p projectFixture) ReferenceScopes() chatref.ReferenceScopes { return p }
+func (p projectFixture) LaunchConversationScope(_ context.Context, user, projectID string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{UserID: user, SharedProjectID: projectID}, p.denied
+}
 func (p projectFixture) SessionReferenceScope(id, user string) (chatref.ReferenceScope, error) {
 	return chatref.ReferenceScope{SessionID: id, UserID: user}, p.denied
 }

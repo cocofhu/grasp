@@ -8,9 +8,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
-// SearchReferences lists @ candidates for session id. Sessions are the
-// user's own, matched by title only; GitHub stays on the session's repos
-// except for exact targets.
+// SearchReferences uses the saved chat's project and repository scope.
 func (m *module) SearchReferences(ctx context.Context, id, user string, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
 	scope, err := m.scopes.SessionReferenceScope(id, user)
 	if err != nil {
@@ -23,6 +21,13 @@ func (m *module) SearchReferences(ctx context.Context, id, user string, q chatre
 // searches the repositories picked for the launch, with the chosen agent's
 // credential.
 func (m *module) SearchLaunchReferences(ctx context.Context, user, agentName string, repositoryIDs []string, q chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+	if projectID := strings.TrimSpace(q.ProjectID); q.Lane == chatref.SearchLaneConversation && projectID != "" {
+		scope, err := m.scopes.LaunchConversationScope(ctx, user, projectID)
+		if err != nil {
+			return chatref.SearchResult{}, err
+		}
+		return m.search(scope.WithinProject(ctx), scope, q)
+	}
 	scope, err := m.launchScope(user, agentName, repositoryIDs)
 	if err != nil {
 		return chatref.SearchResult{}, err

@@ -69,7 +69,7 @@ func TestSharedHistoryPairsEachProjectWithItsExecutionOwnerBeforePaging(t *testi
 	}
 }
 
-func TestSharedChatRelationsExcludePrivateAndUnrelatedConversations(t *testing.T) {
+func TestProjectMentionsIncludeEarlierChatsWithoutChangingOtherRelations(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	records := store.NewRecords(db)
 	const main, side = messageapi.ProjectIDPrefix + "main", messageapi.ProjectIDPrefix + "side"
@@ -84,13 +84,18 @@ func TestSharedChatRelationsExcludePrivateAndUnrelatedConversations(t *testing.T
 	}
 	source := api.Session(rows[0])
 	ctx := chatref.ReferenceScope{SharedProjectID: source.ProjectID}.WithinProject(t.Context())
-	for _, hidden := range []string{rows[2].ID, rows[3].ID, rows[4].ID} {
+	if _, err := records.ReadReferenceTarget(ctx, source.UserID, rows[2].ID); err != nil {
+		t.Fatalf("old chat in the same project: %v", err)
+	}
+	for _, hidden := range []string{rows[3].ID, rows[4].ID} {
 		if _, err := records.ReadReferenceTarget(ctx, source.UserID, hidden); !errors.Is(err, api.ErrReferenceTargetNotFound) {
 			t.Fatalf("reference to %q: %v", hidden, err)
 		}
 	}
 	candidates, err := store.NewReferenceIndex(records).ReferenceCandidates(ctx, source.UserID, main, "", 1)
-	if err != nil || len(candidates) != 1 || candidates[0].ID != side {
+	if err != nil || len(candidates) != 2 ||
+		!slices.ContainsFunc(candidates, func(c api.ReferenceCandidate) bool { return c.ID == side }) ||
+		!slices.ContainsFunc(candidates, func(c api.ReferenceCandidate) bool { return c.ID == rows[2].ID }) {
 		t.Fatalf("references: %v %v", candidates, err)
 	}
 	for name, scope := range map[string]any{

@@ -23,8 +23,8 @@ type ReferenceScope struct {
 
 type projectScopeKey struct{}
 
-// WithinProject limits installed reference sources to an authorized project's
-// shared sessions. The project always comes from a saved Conversation.
+// WithinProject binds the project resolved by the server for a shared chat
+// or an authorized launch. Each source applies its own visibility rules.
 func (s ReferenceScope) WithinProject(ctx context.Context) context.Context {
 	if s.SharedProjectID == "" {
 		return ctx
@@ -38,11 +38,12 @@ func SharedProject(ctx context.Context) string {
 }
 
 type ReferenceSearchQuery struct {
-	Lane  SearchLane
-	Query string
-	Kinds []string
-	State string
-	Page  int
+	ProjectID string // Launch only. Saved sessions resolve their own project.
+	Lane      SearchLane
+	Query     string
+	Kinds     []string
+	State     string
+	Page      int
 }
 
 type ReferenceReadRequest struct {
@@ -62,8 +63,9 @@ type ReferenceDisplay struct {
 	GitHubGuide bool
 }
 
-// ReferenceScopes resolves the caller's existing session.
+// ReferenceScopes resolves the caller's saved session or launch project.
 type ReferenceScopes interface {
+	LaunchConversationScope(ctx context.Context, user, projectID string) (ReferenceScope, error)
 	SessionReferenceScope(id, user string) (ReferenceScope, error)
 }
 

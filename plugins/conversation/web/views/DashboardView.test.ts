@@ -13,6 +13,7 @@ import { resetProjects, useProjects } from '@plugins/projects/web/contracts/useP
 import type { Project, Space } from '@plugins/projects/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import ConversationModelSelect from '../components/conversation/ConversationModelSelect.vue'
+import ChatComposer from '../components/chat/ChatComposer.vue'
 import DashboardView from './DashboardView.vue'
 import ProjectTree from '@plugins/projects/web/contracts/ProjectTree.vue'
 import ProjectManager from '@plugins/projects/web/contracts/ProjectManager.vue'
@@ -96,12 +97,14 @@ afterEach(() => {
 describe('project dashboard', () => {
   it('waits for confirmation after sharing changes while editing, including after navigation', async () => {
     const first = await render()
+    expect(first.wrapper.getComponent(ChatComposer).props('scope')).not.toHaveProperty('projectId', 'notes')
     await first.wrapper.get('[data-testid="home-input"]').setValue('Private draft')
     first.wrapper.unmount()
     const updated = structuredClone(projects)
     updated[0]!.collaborative = true
     vi.mocked(projectsApi.listProjects).mockResolvedValue({ projects: updated })
     const { wrapper } = await render()
+    expect(wrapper.getComponent(ChatComposer).props('scope')).toMatchObject({ projectId: 'notes' })
     expect(wrapper.get('[data-testid="home-send"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-testid="home-input"]').trigger('keydown', { key: 'Enter' })
     expect(projectsApi.createSpace).not.toHaveBeenCalled()

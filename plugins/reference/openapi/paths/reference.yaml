@@ -30,6 +30,7 @@
       - {$ref: '#/components/parameters/ReferenceKindQuery'}
       - {$ref: '#/components/parameters/ReferenceStateQuery'}
       - {$ref: '#/components/parameters/ReferencePageQuery'}
+      - {name: projectId, in: query, description: Target project for conversation mentions before the first message, schema: {type: string}}
       - {name: agent, in: query, description: Selected Agent name, schema: {type: string}}
       - {name: repositories, in: query, description: Comma-separated repository IDs, schema: {type: string}}
     responses:

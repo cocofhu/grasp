@@ -108,3 +108,32 @@ it.runIf(hasGitHub)('waits for retryAfterMs and replaces the partial page on ret
     vi.useRealTimers()
   }
 })
+
+it.runIf(getFeatures().reference?.sources.some(source => source.lane === 'conversation'))('clears project mentions when switching projects with identical repositories', async () => {
+  vi.useFakeTimers()
+  const client = getFeatures().reference!.client
+  const calls: string[] = []
+  const search = vi.spyOn(client, 'launch').mockImplementation(async ({ lane, projectId }) => {
+    if (lane !== 'conversation') return { lane, items: [] }
+    calls.push(projectId ?? '')
+    return { lane, items: [{ kind: 'conversation', target: projectId, title: 'Design ' + projectId, status: 'running' }] }
+  })
+  const scope = { agent: 'coder', repositories: ['web'], projectId: 'shop' }
+  const view = mount(Picker, {
+    props: { scope, query: 'Design', initialTab: 'conversation', taken: [], full: false },
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false })], stubs: { teleport: true } },
+  })
+  try {
+    await vi.advanceTimersByTimeAsync(500)
+    expect(view.text()).toContain('Design shop')
+    await view.setProps({ scope: { ...scope, projectId: 'notes' } })
+    expect(view.text()).not.toContain('Design shop')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(view.text()).toContain('Design notes')
+    expect(calls).toEqual(['shop', 'notes'])
+  } finally {
+    view.unmount()
+    search.mockRestore()
+    vi.useRealTimers()
+  }
+})

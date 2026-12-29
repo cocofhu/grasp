@@ -112,10 +112,12 @@ describe('api req helpers', () => {
   it.skipIf(withoutReference)('scopes reference searches to the launch repositories or a specific conversation', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ lane: 'github', items: [] })))
     const client = getFeatures().reference!.client
-    await client.launch({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
+    await client.launch({ lane: 'conversation', q: 'chat', agent: 'coder', projectId: 'shop & co', repositories: [] })
+    await client.launch({ lane: 'github', q: 'fix', agent: 'coder', projectId: 'shop & co', repositories: ['web', 'api'] })
     await client.session('s/1', { lane: 'github', q: 'fix', kind: 'github_issue', state: 'open', page: 2 })
 
     expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method || 'GET', options?.body])).toEqual([
+      ['/api/conversations/references/search?lane=conversation&q=chat&agent=coder&projectId=shop+%26+co', 'GET', undefined],
       ['/api/conversations/references/search?lane=github&q=fix&agent=coder&repositories=web%2Capi', 'GET', undefined],
       ['/api/conversations/s%2F1/references/search?lane=github&q=fix&kind=github_issue&state=open&page=2', 'GET', undefined],
     ])

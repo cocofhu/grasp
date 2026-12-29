@@ -16,7 +16,7 @@
 - [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 Code Hosting 的 `Outputs.GitHub` 提供的 API 地址，安装该来源时才从 `hostingapi.RepositoryAccess` 绑定 GitHub 选择器。每次请求按当前仓库范围选择凭据。
 - [产物来源](parts/artifact/actions.go)通过 `attachments.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
-会话内和嵌入页面按当前用户与会话范围搜索，发起前按所选仓库搜索。会话候选只匹配本人会话的标题。
+共享项目的首页和会话内使用同一套会话候选。服务端核验项目执行权限后，按项目所有者和项目 ID 搜索标题，包括该项目中原有的个人会话。发送和固定历史时复用同一范围。个人会话仍可搜索本人的会话。GitHub 候选继续按仓库查询，产物候选仍按原会话可见性过滤。
 
 每次调用 `read_reference` 或下载时都校验工具授权和会话令牌。[历史查询](../agent-loop/history/internal/app/history.go) 在当前上下文的用户消息中按引用 ID 查找记录。插件按记录中的来源分派，读取时复核目标权限。仅选入产物来源时挂载下载路由。产物在准备时固定版本，摘录与分段下载共用该版本，请求参数无法改选新版。
 

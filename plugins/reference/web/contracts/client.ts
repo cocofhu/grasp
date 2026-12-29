@@ -21,6 +21,7 @@ export const client: ReferenceClient = {
   launch: (params, signal) => {
     const qs = referenceQuery(params)
     qs.set('agent', params.agent)
+    if (params.lane === 'conversation' && params.projectId) qs.set('projectId', params.projectId)
     if (params.repositories.length) qs.set('repositories', params.repositories.join(','))
     return req(`/conversations/references/search?${qs}`, { signal })
   },
