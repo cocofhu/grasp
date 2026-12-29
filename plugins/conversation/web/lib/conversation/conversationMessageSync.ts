@@ -1,3 +1,4 @@
+import { bindSubagents, mergeSubagents, subagentsCovered } from './subagents'
 import type { MessageReference, QueueSteerMark, Conversation } from '@/plugins/api/transport/apiTypes'
 import type { ArtifactAttachment, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
 import type { ConversationTurn } from './acpTurn'
@@ -79,7 +80,11 @@ export function bindTurnIdentity(turns: ConversationTurn[], activeId: string, se
   if (!local && activeId !== localId) return { turns, activeId }
   const live = turns.find(row => row.id === `live:${serverId}`)
   const draft = turns.find(row => row.id === `live:${localId}`)
-  const stream = live ?? (draft && { ...draft, id: `live:${serverId}`, turnId: serverId })
+  let stream = live ?? (draft && { ...draft, id: `live:${serverId}`, turnId: serverId })
+  if (stream && draft?.subagents?.length) {
+    const early = bindSubagents(draft.subagents, serverId)
+    stream = { ...stream, subagentViewId: localId, subagents: live?.subagents ? mergeSubagents(early, live.subagents) : early }
+  }
   // A mid-turn file delivery can persist a reply before the first queue
   // acknowledgement. Keep its position, folding it into the same stream.
   const reply = stream && savedReplyFor(turns, serverId)
@@ -144,12 +149,19 @@ function historyCoversLive(saved: ConversationTurn | undefined, live: Conversati
   // A committed successful answer can differ from the transient narration.
   // Stopped or failed turns may only store an outcome, so preserve their text.
   if (live.turnSeq && saved.finalized && !saved.status && saved.turnId === live.turnId) return true
+  // A stopped turn can persist just an outcome. Do not discard child
+  // transcripts already received by this viewer when that happens.
+  if (live.subagents?.length && !subagentsCovered(live.subagents, saved.subagents)) return false
+  if (live.error && !(saved.error || '').includes(live.error)) return false
+  if (live.status && live.status !== saved.status) return false
+  return timelineCoversLive(saved, live)
+}
+
+function timelineCoversLive(saved: ConversationTurn, live: ConversationTurn) {
   const text = saved.text.trim()
   const shown = live.text.trim()
   // Only the same turn's finalized reply can fill in a missing prefix.
   if (!text.startsWith(shown) && !(saved.finalized && live.turnId && saved.turnId === live.turnId && text.endsWith(shown))) return false
-  if (live.error && !(saved.error || '').includes(live.error)) return false
-  if (live.status && live.status !== saved.status) return false
   const thoughts = (turn: ConversationTurn) => turn.steps.flatMap((step) => step.kind === 'thought' ? [step.text] : []).join('')
   if (!thoughts(saved).startsWith(thoughts(live))) return false
   if (live.plan.length && !saved.plan.length) return false
@@ -196,6 +208,18 @@ function mergeReply(live: ConversationTurn, saved: ConversationTurn): Conversati
   // A stopped or failed reply may store less than was streamed. Its outcome
   // still belongs to this turn, even when we keep the longer local timeline.
   if (live.turnId && interrupted(saved, live.turnId)) {
+    // Missing child events can keep a live row even when history has a
+    // more complete parent. Move its steps and tool indexes together, once
+    // the stream has stopped accepting deltas.
+    if (!live.streaming && live.subagents?.length && timelineCoversLive(saved, live)) {
+      result.text = saved.text
+      result.thought = saved.thought
+      result.tools = saved.tools
+      result.steps = saved.steps
+      result.plan = saved.plan
+      result.messageId = saved.messageId
+      result.messageStep = saved.messageStep
+    }
     result.finalized = true
     result.status = saved.status
     if (saved.error) result.error = saved.error
@@ -206,6 +230,7 @@ function mergeReply(live: ConversationTurn, saved: ConversationTurn): Conversati
     const pending = live.files?.filter(file => !hasDelivery(saved.files, file)) ?? []
     result.files = [...saved.files, ...pending]
   }
+  if (saved.subagents?.length) result.subagents = mergeSubagents(live.subagents, saved.subagents)
   if (saved.questions?.length) result.questions = saved.questions
   if (saved.forms?.length) result.forms = saved.forms
   return result
@@ -230,6 +255,13 @@ function mergeTranscript(saved: ConversationTurn[], visible: ConversationTurn[],
         merged.push(mergeReply(live, row))
         continue
       }
+    }
+    // A finalized row replaces its live counterpart, including on later
+    // page refreshes. Only inherit the view identity of this exact reply.
+    const previous = owner && (existing.get(`live:${owner}`) ?? existing.get(row.id))
+    if (previous && previous.subagentViewId) {
+      merged.push({ ...row, subagentViewId: previous.subagentViewId })
+      continue
     }
     const key = row.id.slice(2)
     if (row.role !== 'user' || !remaining.delete(key)) {
@@ -264,7 +296,7 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
   const current = live.get(active)
   const reply = replies.get(active)
   const placeholder = active !== confirmedActive && !current?.steps.length && !current?.text && !current?.tools.length &&
-    !current?.plan.length && !current?.error && !current?.status &&
+    !current?.plan.length && !current?.subagents?.length && !current?.error && !current?.status &&
     (!current?.files?.length || historyCoversLive(reply, current))
   const deliveryOnly = reply?.files?.length && !reply.text && !reply.finalized
   const committed = current?.turnSeq && reply?.finalized && !reply.status && reply.turnId === active && historyCoversLive(reply, current)

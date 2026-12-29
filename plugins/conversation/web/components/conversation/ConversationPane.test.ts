@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardDrafts } from '../../contracts/sessionDrafts'
 beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
-import { turnsFromMessages } from '../../lib/conversation/acpTurn'
+import { applySubagent } from '../../lib/conversation/subagents'
+import { emptyAgentTurn, turnsFromMessages } from '../../lib/conversation/acpTurn'
+import { bindTurnIdentity, reconcileTranscript } from '../../lib/conversation/conversationMessageSync'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import type { ConversationResources, ConversationSandboxInfo } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
@@ -1223,5 +1225,152 @@ describe('ConversationPane', () => {
     currentModelId.value = ''
     vi.mocked(api.cliModels).mockResolvedValue({ models: [] } as never)
     resetCliCatalog()
+  })
+})
+
+describe('subagent transcripts', () => {
+  it('keeps the current turn separate from loaded history and reuses the timeline without a composer', async () => {
+    const latest = turn('parent2', 'agent', 'Parent answer')
+    const older = turn('parent1', 'agent', 'Earlier answer')
+    applySubagent(latest, { version: 1, id: 'shared', name: 'Check assets', status: 'completed', prompt: 'Compare paths', result: 'Use relative paths.', toolId: 't', toolTitle: 'Compare routes', toolStatus: 'completed', toolOutput: '200 OK' })
+    applySubagent(older, { version: 1, id: 'shared', name: 'Prior check', status: 'failed', result: 'No such file.' })
+    hasOlder.value = true
+    turns.value = [older, latest]
+    const wrapper = mountPane(pages, { ReviewShell: false, AgentTimeline: false })
+    try {
+      await flushPromises()
+      const rows = () => wrapper.findAll('[data-testid="subagent-row"]')
+      const detail = () => wrapper.get('[data-testid="subagent-chat"]')
+      const summaries = wrapper.findAll('[data-testid="subagents-inline"]')
+      expect(summaries).toHaveLength(2)
+      await summaries[1]!.trigger('click')
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0]!.text()).toContain('Check assets')
+      await wrapper.get('[data-testid="subagents-all"]').trigger('click')
+      expect(rows()).toHaveLength(2)
+      expect(wrapper.find('[data-testid="subagents-older"]').exists()).toBe(true)
+      await rows()[0]!.trigger('click')
+      expect(detail().text()).toContain('Compare paths')
+      expect(detail().get('[data-testid="conversation-agent-message"]').text()).toContain('Use relative paths.')
+      expect(detail().find('textarea, input, [contenteditable="true"]').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid="conversation-input"]')).toHaveLength(1)
+      await detail().get('[data-testid="agent-timeline-elapsed"]').trigger('click')
+      await detail().get('[data-testid="agent-tool-row-toggle"]').trigger('click')
+      expect(detail().get('[data-testid="agent-tool-output"]').text()).toBe('200 OK')
+      await detail().trigger('keydown', { key: 'Escape' })
+      expect(rows()).toHaveLength(2)
+      await rows()[1]!.trigger('click')
+      expect(detail().text()).toContain('No such file.')
+      expect(detail().find('[data-testid="agent-timeline-elapsed"]').exists()).toBe(false)
+      expect(detail().find('[data-chat-message-id]').exists()).toBe(false)
+      await detail().get('[data-testid="subagent-back"]').trigger('click')
+      await rows()[0]!.trigger('click')
+      expect(detail().get('[data-testid="agent-tool-output"]').text()).toBe('200 OK')
+      expect(wrapper.emitted('selectSide')?.every(args => args[0] === '')).toBe(true)
+      turns.value = []
+      await flushPromises()
+      expect(wrapper.find('[data-testid="subagent-chat"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="subagents-inline"]').exists()).toBe(false)
+    } finally {
+      hasOlder.value = false
+      turns.value = []
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps the switcher and return list scoped when opening another turn’s tab, with distinct labels', async () => {
+    const older = turn('before', 'agent', 'First reply')
+    const latest = turn('after', 'agent', 'Last reply')
+    for (const parent of [older, latest]) {
+      applySubagent(parent, { version: 1, id: 'shared', name: 'Check', status: 'running' })
+      applySubagent(parent, { version: 1, id: 'other', status: 'running' })
+    }
+    turns.value = [older, latest]
+    const wrapper = mountPane(pages, { ReviewShell: false, teleport: true })
+    try {
+      await flushPromises()
+      const summaries = wrapper.findAll('[data-testid="subagents-inline"]')
+      const rows = () => wrapper.findAll('[data-testid="subagent-row"]')
+      const tabs = () => wrapper.findAll('[data-testid="subagent-tab"]')
+      const options = () => wrapper.findAll('[data-testid="subagent-switch-option"]').map(item => item.text())
+      const unnamed = catalogText(pages, 'pages.conversation.subagents.unnamed')
+      await summaries[0]!.trigger('click')
+      expect(rows().map(row => row.text())).toEqual(['Check · 1', unnamed + ' · 1'])
+      await rows()[0]!.trigger('click')
+      await wrapper.get('[data-testid="subagent-switch-trigger"]').trigger('click')
+      expect(options()).toEqual(['Check · 1', unnamed + ' · 1'])
+      await wrapper.get('[data-testid="subagent-switch-trigger"]').trigger('click')
+      await summaries[1]!.trigger('click')
+      await rows()[0]!.trigger('click')
+      expect(tabs().map(tab => tab.text())).toEqual(['Check · 1', 'Check · 2'])
+      await tabs()[0]!.trigger('click')
+      await wrapper.get('[data-testid="subagent-back"]').trigger('click')
+      expect(rows().map(row => row.text())).toEqual(['Check · 1', unnamed + ' · 1'])
+      await tabs()[1]!.trigger('click')
+      await wrapper.get('[data-testid="subagent-switch-trigger"]').trigger('click')
+      expect(options()).toEqual(['Check · 2', unnamed + ' · 2'])
+      expect(wrapper.emitted('selectSide')?.every(args => args[0] === '')).toBe(true)
+    } finally {
+      turns.value = []
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps subagents launched from a side conversation scoped to that conversation', async () => {
+    const side = turn('side-turn', 'agent', 'Working')
+    applySubagent(side, { version: 1, id: 'checker', name: 'Review', status: 'running' })
+    turns.value = [side]
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    try {
+      await wrapper.setProps({ side: true })
+      await wrapper.get('[data-testid="subagents-inline"]').trigger('click')
+      await wrapper.get('[data-testid="subagent-row"]').trigger('click')
+      const status = () => wrapper.get('[data-testid="subagent-status"]').text()
+      expect(status()).toBe(catalogText(pages, 'pages.conversation.subagents.status.running'))
+      applySubagent(turns.value[0]!, { version: 1, id: 'checker', status: 'cancelled' })
+      await flushPromises()
+      expect(status()).toBe(catalogText(pages, 'pages.conversation.subagents.status.cancelled'))
+      await wrapper.get('[data-testid="subagent-back"]').trigger('click')
+      await wrapper.get('[data-testid="subagents-back"]').trigger('click')
+      expect(wrapper.find('[data-testid="subagents-list"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="conversation-input"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
+  })
+
+  it('keeps the open detail and its turn filter through a receipt and history refresh', async () => {
+    const draft = emptyAgentTurn('live:local', true)
+    const previous = emptyAgentTurn('a:reply:older', false)
+    applySubagent(previous, { version: 1, id: 'child', name: 'Older', status: 'completed', result: 'Past' })
+    applySubagent(draft, { version: 1, id: 'child', name: 'Active', status: 'running', prompt: 'Review' })
+    turns.value = [previous, draft]
+    const wrapper = mountPane(pages, { ReviewShell: false, AgentTimeline: false })
+    try {
+      await flushPromises()
+      await wrapper.findAll('[data-testid="subagents-inline"]')[1]!.trigger('click')
+      await wrapper.get('[data-testid="subagent-row"]').trigger('click')
+      const detail = () => wrapper.get('[data-testid="subagent-chat"]')
+      const original = detail().element
+      expect(detail().text()).toContain('Active')
+      turns.value = bindTurnIdentity(turns.value, 'local', { localId: 'local', serverId: 'server', started: true, images: [] }).turns
+      await flushPromises()
+      expect(detail().element).toBe(original)
+      const saved = { ...emptyAgentTurn('a:reply:server', false), turnId: 'server', finalized: true }
+      applySubagent(saved, { version: 1, id: 'child', name: 'Active', status: 'completed', result: 'Finished' })
+      for (let i = 0; i < 2; i++) {
+        turns.value = reconcileTranscript([previous, saved], turns.value, [], '', '').turns
+        await flushPromises()
+        expect(detail().element).toBe(original)
+        expect(detail().text()).toContain('Finished')
+      }
+      await wrapper.get('[data-testid="subagent-back"]').trigger('click')
+      expect(wrapper.findAll('[data-testid="subagent-row"]')).toHaveLength(1)
+      expect(wrapper.get('[data-testid="subagent-row"]').text()).toContain('Active')
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
   })
 })

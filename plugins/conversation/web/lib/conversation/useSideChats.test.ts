@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { sideParent, workspaceChats } from '../../contracts/sideChatTree'
-import { draftTab, useSideChats } from './useSideChats'
+import type { Subagent } from './subagents'
+import { draftTab, subagentsTab, useSideChats } from './useSideChats'
 
 const main = {
   id: 'main', projectId: 'project', taskId: 'task', spaceId: 'default', status: 'running',
@@ -139,4 +140,43 @@ describe('shared chats', () => {
       scope.stop()
     }
   })
+})
+
+it('keeps observed transcripts out of the route, persisted session IDs and workspace chat list', async () => {
+  const scope = effectScope()
+  const storage = 'grasp.sideTabs:' + main.id
+  const parent = ref<Conversation>(main)
+  const store = { sessions: ref([main, review]), loaded: ref(true) }
+  const agents = ref<Subagent[]>([review.id, 'two'].map(key => ({
+    key, id: key, name: 'Review', summary: '', status: 'running', turns: [],
+  })))
+  const requested = ref(review.id)
+  const select = vi.fn((id: string) => { requested.value = id })
+  const chats = scope.run(() => useSideChats(parent, store, () => requested.value, select, agents))!
+  try {
+    chats.open(subagentsTab)
+    await nextTick()
+    expect(chats.active.value).toBe(subagentsTab)
+    chats.openAgent('missing')
+    expect(chats.active.value).toBe(subagentsTab)
+    chats.openAgent(review.id)
+    const first = chats.active.value
+    expect(first).not.toBe(review.id)
+    expect(chats.selectedAgent.value?.key).toBe(review.id)
+    chats.openAgent('two')
+    expect(chats.active.value).not.toBe(first)
+    expect(chats.tabs.value).toEqual([review.id, subagentsTab, chats.active.value])
+    await nextTick()
+    expect(JSON.parse(sessionStorage.getItem(storage)!)).toEqual([review.id])
+    expect(select.mock.calls.every(([id]) => !id)).toBe(true)
+    expect(chats.rows.value).toEqual([review])
+    agents.value = []
+    await nextTick()
+    expect(chats.active.value).toBe(review.id)
+    expect(chats.tabs.value).toEqual([review.id])
+    expect(chats.selectedAgent.value).toBeUndefined()
+  } finally {
+    scope.stop()
+    sessionStorage.removeItem(storage)
+  }
 })
