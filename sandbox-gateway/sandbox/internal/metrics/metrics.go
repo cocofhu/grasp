@@ -84,7 +84,8 @@ func measure(prev counters, c counters, limit float64) map[string]float64 {
 func collect(prev counters) (counters, map[string]float64) {
 	c := counters{at: time.Now(), cpu: -1, rx: -1, tx: -1}
 	quota, used, capacity := -1.0, -1.0, -1.0
-	vm := os.Getenv("E2B_SANDBOX_ID") != ""
+	tmpfsWorkspace, container := os.LookupEnv(link.TmpfsWorkspaceEnv)
+	vm := !container && os.Getenv("E2B_SANDBOX_ID") != ""
 	if vm {
 		cpus := strings.Fields(strings.SplitN(read("/proc/stat"), "\n", 2)[0])
 		if len(cpus) >= 9 {
@@ -134,7 +135,9 @@ func collect(prev counters) (counters, map[string]float64) {
 	if workspace == "" {
 		workspace = "/root/workspace"
 	}
-	if vm || workspaceTmpfs(workspace, read("/proc/self/mountinfo")) {
+	// A private-looking bind mount can be shared with another container.
+	// Require both the launcher's approval and the guest's mount checks.
+	if vm || (tmpfsWorkspace == workspace && workspaceTmpfs(workspace, read("/proc/self/mountinfo"))) {
 		var fs syscall.Statfs_t
 		if syscall.Statfs(workspace, &fs) == nil {
 			addDisk(values, fs, vm)
@@ -143,10 +146,14 @@ func collect(prev counters) (counters, map[string]float64) {
 	return c, values
 }
 
-// A container can see a different device at the workspace while statfs still
-// counts the entire node. Only accept a whole tmpfs mounted at this path.
-// A bind of a subtree (including a PVC subPath) has a non-root mount root.
+// Encode the literal path once, as the kernel does in mountinfo. For
+// example, a literal backslash followed by 040 must not match a space.
+var mountPath = strings.NewReplacer("\\", "\\134", " ", "\\040", "\t", "\\011", "\n", "\\012")
+
+// A PVC subPath has a non-root mount root. Propagated mounts have
+// additional fields before the separator. Reject either and any aliases.
 func workspaceTmpfs(workspace, mounts string) bool {
+	workspace = mountPath.Replace(workspace)
 	var device string
 	uses := make(map[string]int)
 	for line := range strings.SplitSeq(mounts, "\n") {
@@ -159,7 +166,7 @@ func workspaceTmpfs(workspace, mounts string) bool {
 		if fields[4] != workspace {
 			continue
 		}
-		if device != "" || !ok || len(fields) < 6 || fields[3] != "/" || !strings.HasPrefix(after, "tmpfs ") {
+		if device != "" || !ok || len(fields) != 6 || fields[3] != "/" || !strings.HasPrefix(after, "tmpfs ") {
 			return false
 		}
 		device = fields[2]

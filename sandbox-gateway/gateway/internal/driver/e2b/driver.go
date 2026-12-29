@@ -302,6 +302,9 @@ func launchEnvironment(spec driver.Spec, a link.Agent) (map[string]string, error
 	if env == nil {
 		env = map[string]string{}
 	}
+	// The guest uses its VM filesystem. Never forward a container launch
+	// hint from the project's environment.
+	delete(env, link.TmpfsWorkspaceEnv)
 	if a.Key != "" {
 		if a.Binding() == "" || a.Instance != spec.ID || spec.WorkspaceDir == "" {
 			return nil, errors.New("invalid E2B Runner launch")

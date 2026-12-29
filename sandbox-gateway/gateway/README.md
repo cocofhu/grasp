@@ -26,6 +26,19 @@ the sandbox PVC. E2B snapshots include both directories. Recovery uses this save
 change. If the record is missing or corrupt, the gateway rejects recovery
 before releasing or replacing the workload.
 
+## Workspace disk metrics
+
+The container launcher owns `GRASP_RUNNER_TMPFS_WORKSPACE`. Docker supplies
+the exact eligible workspace path when the launch has no external volume or
+host configuration mount. Otherwise it supplies an empty value. Kubernetes
+always clears it because the workspace is a PVC subdirectory. Both drivers
+override project inputs. This setting does not create or replace a mount.
+
+The Runner also checks the mount root, mount propagation, aliases and
+filesystem type. An older Gateway without the hint leaves container disk
+metrics unavailable. Update the Gateway and recreate the sandbox to apply
+the launch settings. E2B continues to use the guest filesystem.
+
 ## API
 
 [Runner control protocol](docs/API.md)

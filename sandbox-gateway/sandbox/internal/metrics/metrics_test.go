@@ -48,7 +48,7 @@ func TestSubscriptionsShareSample(t *testing.T) {
 func TestWorkspaceDiskScope(t *testing.T) {
 	const (
 		workspace = "/root/workspace"
-		private   = "30 15 0:28 / /root/workspace rw,nosuid shared:8 - tmpfs tmpfs rw,size=65536k"
+		private   = "30 15 0:28 / /root/workspace rw,nosuid - tmpfs tmpfs rw,size=65536k"
 		root      = "15 1 0:20 / / rw - overlay overlay rw"
 	)
 	for _, tc := range []struct {
@@ -65,6 +65,8 @@ func TestWorkspaceDiskScope(t *testing.T) {
 		{"stacked", private + "\n" + private, false},
 		{"aliased tmpfs", "42 15 0:28 / /dev/shm rw - tmpfs tmpfs rw\n" + private, false},
 		{"malformed", "41 15 0:31 / /root/workspace rw", false},
+		{"propagated volume", "30 15 0:28 / /root/workspace rw master:155 - tmpfs tmpfs rw,size=65536k", false},
+		{"shared mount", "30 15 0:28 / /root/workspace rw shared:8 - tmpfs tmpfs rw,size=65536k", false},
 		{"private tmpfs", root + "\n" + private, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,5 +100,19 @@ func TestDiskSample(t *testing.T) {
 	addDisk(values, fs, false)
 	if len(values) != 0 {
 		t.Fatalf("invalid capacity: %v", values)
+	}
+}
+
+func TestWorkspaceMountEscapes(t *testing.T) {
+	for _, tc := range []struct{ dir, encoded string }{
+		{"/root/my workspace", "/root/my\\040workspace"},
+		{"/root/work\tspace", "/root/work\\011space"},
+		{"/root/work\nspace", "/root/work\\012space"},
+		{"/root/my\\040workspace", "/root/my\\134040workspace"},
+	} {
+		line := "30 15 0:28 / " + tc.encoded + " rw - tmpfs tmpfs rw,size=65536k"
+		if !workspaceTmpfs(tc.dir, line) || workspaceTmpfs(tc.encoded, line) {
+			t.Errorf("ambiguous mount point for %q", tc.dir)
+		}
 	}
 }

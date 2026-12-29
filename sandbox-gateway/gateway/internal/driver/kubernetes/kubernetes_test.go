@@ -19,6 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestNameAndHelpers(t *testing.T) {
@@ -671,12 +673,21 @@ func TestCreateImagePullSecretAndWorkspaceDir(t *testing.T) {
 func TestCreatePVCVolumeMounts(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
-	if _, err := d.Create(ctx, driver.Spec{ID: "vm1", Image: "img"}); err != nil {
+	if _, err := d.Create(ctx, driver.Spec{ID: "vm1", Image: "img", Env: map[string]string{link.TmpfsWorkspaceEnv: "/root/workspace"}}); err != nil {
 		t.Fatal(err)
 	}
 	dep, err := d.cs.AppsV1().Deployments("sandboxes").Get(ctx, "sbx-vm1", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	var disabled bool
+	for _, env := range dep.Spec.Template.Spec.Containers[0].Env {
+		if env.Name == link.TmpfsWorkspaceEnv {
+			disabled = env.Value == "" && env.ValueFrom == nil
+		}
+	}
+	if !disabled {
+		t.Fatal("PVC must override the private tmpfs hint from EnvFrom")
 	}
 	want := map[string]string{
 		"/root/workspace":   "workspace",
