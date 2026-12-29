@@ -74,12 +74,15 @@ type threadItem struct {
 	Summary []string `json:"summary"`
 	// collabAgentToolCall: the agents a collab tool targets and their last
 	// known status.
+	SenderThreadID    string   `json:"senderThreadId"`
 	ReceiverThreadIDs []string `json:"receiverThreadIds"`
 	AgentsStates      map[string]struct {
-		Status string `json:"status"`
+		Status  string `json:"status"`
+		Message string `json:"message"`
 	} `json:"agentsStates"`
 	// subAgentActivity (multi-agent v2): a subagent thread started or ended.
 	Kind          string `json:"kind"`
+	AgentPath     string `json:"agentPath"`
 	AgentThreadID string `json:"agentThreadId"`
 }
 
@@ -136,7 +139,18 @@ func (s *session) bindTurn(t *activeTurn, id string) {
 }
 
 func (s *session) applyNotification(n notification) {
+	if strings.HasPrefix(n.Method, "item/") {
+		s.applyItem(n)
+		return
+	}
 	switch n.Method {
+	case "thread/started":
+		var p struct {
+			Thread childThread `json:"thread"`
+		}
+		if json.Unmarshal(n.Params, &p) == nil {
+			s.noteChildName(p.Thread)
+		}
 	case "turn/completed":
 		var p struct {
 			ThreadID string `json:"threadId"`
@@ -176,6 +190,48 @@ func (s *session) applyNotification(n notification) {
 			t.total = &total
 			s.mu.Unlock()
 		}
+	case "turn/plan/updated":
+		var p struct {
+			turnRef
+			Plan []struct {
+				Step   string `json:"step"`
+				Status string `json:"status"`
+			} `json:"plan"`
+		}
+		_ = json.Unmarshal(n.Params, &p)
+		if s.currentTurn(p.turnRef) == nil {
+			return
+		}
+		entries := make([]any, 0, len(p.Plan))
+		for _, step := range p.Plan {
+			entries = append(entries, map[string]any{"content": step.Step, "status": planStatus(step.Status), "priority": "medium"})
+		}
+		s.emitUpdate(map[string]any{"sessionUpdate": "plan", "entries": entries})
+	case "error":
+		var p struct {
+			turnRef
+			Error     turnError `json:"error"`
+			WillRetry bool      `json:"willRetry"`
+		}
+		_ = json.Unmarshal(n.Params, &p)
+		if p.WillRetry {
+			log.Printf("codex: retryable error (app-server retries automatically): %s", p.Error.Message)
+			return
+		}
+		if t := s.currentTurn(p.turnRef); t != nil {
+			s.mu.Lock()
+			t.errText = p.Error.Message
+			s.mu.Unlock()
+		}
+	case "warning", "configWarning", "deprecationNotice":
+		// Advisory only (e.g. fallback metadata for a custom model); the turn
+		// is unaffected, so it never reaches the transcript as an error.
+		log.Printf("codex: %s %s", n.Method, truncate(string(n.Params), 300))
+	}
+}
+
+func (s *session) applyItem(n notification) {
+	switch n.Method {
 	case "item/reasoning/summaryPartAdded":
 		// Each summary part opens with its own **headline**; without a blank
 		// line the next part's headline runs into the previous paragraph.
@@ -219,7 +275,7 @@ func (s *session) applyNotification(n notification) {
 			turnRef
 			Item threadItem `json:"item"`
 		}
-		_ = json.Unmarshal(n.Params, &p)
+		err := json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
 		if t == nil {
 			return
@@ -228,51 +284,27 @@ func (s *session) applyNotification(n notification) {
 		streamed := t.streamed[p.Item.ID]
 		s.mu.Unlock()
 		if p.Item.Type == "collabAgentToolCall" || p.Item.Type == "subAgentActivity" {
+			if err != nil || !s.prepareChildItem(t, &p.Item, n.Method == "item/completed") {
+				return
+			}
 			s.trackSubagents(p.Item)
+			if p.ThreadID == s.threadID && p.TurnID == t.id {
+				s.childUpdates(t, p.Item)
+			}
 		}
 		if n.Method == "item/started" {
 			s.itemStarted(p.Item)
 		} else {
 			s.itemCompleted(p.Item, streamed)
 		}
-	case "turn/plan/updated":
-		var p struct {
-			turnRef
-			Plan []struct {
-				Step   string `json:"step"`
-				Status string `json:"status"`
-			} `json:"plan"`
-		}
-		_ = json.Unmarshal(n.Params, &p)
-		if s.currentTurn(p.turnRef) == nil {
-			return
-		}
-		entries := make([]any, 0, len(p.Plan))
-		for _, step := range p.Plan {
-			entries = append(entries, map[string]any{"content": step.Step, "status": planStatus(step.Status), "priority": "medium"})
-		}
-		s.emitUpdate(map[string]any{"sessionUpdate": "plan", "entries": entries})
-	case "error":
-		var p struct {
-			turnRef
-			Error     turnError `json:"error"`
-			WillRetry bool      `json:"willRetry"`
-		}
-		_ = json.Unmarshal(n.Params, &p)
-		if p.WillRetry {
-			log.Printf("codex: retryable error (app-server retries automatically): %s", p.Error.Message)
-			return
-		}
-		if t := s.currentTurn(p.turnRef); t != nil {
-			s.mu.Lock()
-			t.errText = p.Error.Message
-			s.mu.Unlock()
-		}
-	case "warning", "configWarning", "deprecationNotice":
-		// Advisory only (e.g. fallback metadata for a custom model); the turn
-		// is unaffected, so it never reaches the transcript as an error.
-		log.Printf("codex: %s %s", n.Method, truncate(string(n.Params), 300))
 	}
+}
+
+func (s *session) prepareChildItem(t *activeTurn, item *threadItem, completed bool) bool {
+	if item.SenderThreadID != "" && item.SenderThreadID != s.threadID || item.AgentThreadID == s.threadID {
+		return false
+	}
+	return item.Type != "collabAgentToolCall" || t.prepareCollab(item, completed)
 }
 
 // trackSubagents follows the agents this thread spawned: through the collab
@@ -283,15 +315,20 @@ func (s *session) applyNotification(n notification) {
 func (s *session) trackSubagents(item threadItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if item.Type == "subAgentActivity" && (item.Kind == "started" || item.Kind == "interacted") && item.AgentThreadID != "" {
+	if item.Type == "subAgentActivity" && (item.Kind == "started" || item.Kind == "interacted") && item.AgentThreadID != "" && item.AgentThreadID != s.threadID {
 		s.subagents[item.AgentThreadID] = true
 	}
-	if item.Tool == "spawnAgent" {
+	if item.startsChild() {
 		for _, id := range item.ReceiverThreadIDs {
-			s.subagents[id] = true
+			if id != "" && id != s.threadID {
+				s.subagents[id] = true
+			}
 		}
 	}
 	for id, state := range item.AgentsStates {
+		if id == "" || id == s.threadID {
+			continue
+		}
 		switch state.Status {
 		case "pendingInit", "running":
 			s.subagents[id] = true
@@ -382,6 +419,8 @@ func toolTitle(item threadItem) string {
 
 func toolInput(item threadItem) json.RawMessage {
 	switch {
+	case item.Type == "collabAgentToolCall":
+		return nil
 	case item.Type == "commandExecution" && item.Command != "":
 		b, _ := json.Marshal(map[string]string{"command": item.Command})
 		return b
@@ -400,6 +439,9 @@ func toolStatus(status string) string {
 }
 
 func toolOutput(item threadItem) string {
+	if item.Type == "collabAgentToolCall" {
+		return ""
+	}
 	if item.AggregatedOutput != nil && *item.AggregatedOutput != "" {
 		return *item.AggregatedOutput
 	}

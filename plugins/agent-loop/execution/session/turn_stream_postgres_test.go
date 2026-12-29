@@ -112,6 +112,7 @@ type deltaTrace struct {
 	text          []string
 	frames        []json.RawMessage
 	tools         int
+	children      int
 }
 
 func (d *deltaTrace) read(t *testing.T, ch <-chan turnqueue.Event, stopAt string) {
@@ -173,6 +174,8 @@ func (d *deltaTrace) add(t *testing.T, ev turnqueue.Event) string {
 		return content.Text
 	case "tool_call":
 		d.tools++
+	case "subagent_update":
+		d.children++
 	}
 	return ""
 }
@@ -184,8 +187,9 @@ func assertStreamReply(t *testing.T, s *Service, row *conversationapi.Session, t
 	if err != nil || len(rows) != 2 || rows[1].Content != strings.Join(want, "") || rows[1].TurnID != trace.turn || !slices.Equal(trace.text, want) {
 		t.Fatalf("trace=%+v rows=%+v err=%v", trace, rows, err)
 	}
-	// Each of these streams has a single contiguous run of message chunks.
-	saved := checkTurnArchive(t, trace.turn, trace.frames, rows[1].Events, trace.position-len(want)+1)
+	// A child observation between chunks splits the archived text runs
+	// without splitting the parent message.
+	saved := checkTurnArchive(t, trace.turn, trace.frames, rows[1].Events, trace.position-len(want)+1+trace.children)
 	if len(trace.frames) != trace.position || saved.Text() != strings.Join(trace.text, "") || len(saved.Tools()) != trace.tools {
 		t.Fatalf("saved text=%q tools=%v live=%+v", saved.Text(), saved.Tools(), trace)
 	}
@@ -210,7 +214,10 @@ func (f *suffixFixture) serve(t *testing.T, w http.ResponseWriter, r *http.Reque
 	defer func() { _ = conn.Close() }()
 	op := r.URL.Query().Get("operation")
 	var events []any
-	for _, text := range f.text {
+	for index, text := range f.text {
+		if index == f.cutAt+2 {
+			events = append(events, childObservation(op))
+		}
 		events = append(events, conversationChunk(op, "agent_message_chunk", text))
 	}
 	events = append(events,
@@ -323,7 +330,10 @@ func exerciseStreamResume(t *testing.T, transfer bool, before, after []string) {
 		cut()
 		waitFor(t, "retired lease holder", s.findQueue(row.ID).Idle)
 	}
-	end := len(want) + 2
+	end := len(want) + 3
+	if d.children != 1 || tail.children != 1 || replay.children != 1 {
+		t.Fatalf("child observation lost or duplicated: live=%d resumed=%d replay=%d", d.children, tail.children, replay.children)
+	}
 	if f.start.Load() != 1 || f.observe.Load() != 1 || d.tools != 1 || tail.tools != 1 || d.position != end || tail.position != end ||
 		!slices.Equal(tail.text, d.text[f.cutAt:]) || !reflect.DeepEqual(tail.frames, d.frames[f.cutAt:]) {
 		t.Fatalf("starts=%d observes=%d owner=%+v peer=%+v", f.start.Load(), f.observe.Load(), d, tail)

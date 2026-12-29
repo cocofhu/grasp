@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"backend/internal/provider"
 )
@@ -36,12 +35,15 @@ func (e *errorInfo) text() string {
 }
 
 type messageInfo struct {
-	ID       string     `json:"id"`
-	Role     string     `json:"role"`
-	ParentID string     `json:"parentID"`
-	Error    *errorInfo `json:"error"`
-	Time     struct {
-		Created int64 `json:"created"`
+	SessionID string     `json:"sessionID"`
+	Finish    string     `json:"finish"`
+	ID        string     `json:"id"`
+	Role      string     `json:"role"`
+	ParentID  string     `json:"parentID"`
+	Error     *errorInfo `json:"error"`
+	Time      struct {
+		Created   int64 `json:"created"`
+		Completed int64 `json:"completed"`
 	} `json:"time"`
 }
 
@@ -56,13 +58,17 @@ type tokens struct {
 }
 
 type toolState struct {
-	Status string          `json:"status"`
-	Input  json.RawMessage `json:"input"`
-	Output any             `json:"output"`
-	Error  any             `json:"error"`
+	Metadata json.RawMessage `json:"metadata"`
+	Status   string          `json:"status"`
+	Input    json.RawMessage `json:"input"`
+	Output   any             `json:"output"`
+	Error    any             `json:"error"`
 }
 
 type part struct {
+	SessionID string     `json:"sessionID"`
+	Synthetic bool       `json:"synthetic"`
+	Ignored   bool       `json:"ignored"`
 	ID        string     `json:"id"`
 	MessageID string     `json:"messageID"`
 	Type      string     `json:"type"`
@@ -84,9 +90,9 @@ type partState struct {
 // kept, so a part the server publishes again is not forwarded twice.
 var settledPart = &partState{}
 
-// onEvent handles one event of the server's stream. Only this session's
-// events shape the transcript; a child session (subagent) shows through the
-// parent's tool call.
+// onEvent routes the shared event stream. Only this session's messages
+// affect its transcript, usage and turn completion. Child sessions are
+// observed separately and only after their parent was verified.
 func (s *session) onEvent(raw json.RawMessage) {
 	var ev event
 	if err := json.Unmarshal(raw, &ev); err != nil {
@@ -94,44 +100,21 @@ func (s *session) onEvent(raw json.RawMessage) {
 		return
 	}
 	switch ev.Type {
-	case "message.updated":
-		var p struct {
-			SessionID string      `json:"sessionID"`
-			Info      messageInfo `json:"info"`
-		}
-		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id {
-			s.messageUpdated(p.Info)
-		}
-	case "message.part.updated":
-		var p struct {
-			SessionID string `json:"sessionID"`
-			Part      part   `json:"part"`
-		}
-		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id {
-			s.partUpdated(p.Part)
-		}
-	case "message.part.delta":
-		var p struct {
-			SessionID string `json:"sessionID"`
-			MessageID string `json:"messageID"`
-			PartID    string `json:"partID"`
-			Field     string `json:"field"`
-			Delta     string `json:"delta"`
-		}
-		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id && p.Field == "text" {
-			s.partDelta(p.MessageID, p.PartID, p.Delta)
-		}
+	case "message.updated", "message.part.updated", "message.part.delta":
+		s.onMessageEvent(ev)
 	case "session.created":
 		var p struct {
 			Info struct {
 				ID       string `json:"id"`
 				ParentID string `json:"parentID"`
+				Title    string `json:"title"`
+				Time     struct {
+					Created int64 `json:"created"`
+				} `json:"time"`
 			} `json:"info"`
 		}
-		if json.Unmarshal(ev.Properties, &p) == nil && p.Info.ParentID == s.id && p.Info.ID != "" {
-			s.mu.Lock()
-			s.unstarted[p.Info.ID] = time.Now()
-			s.mu.Unlock()
+		if json.Unmarshal(ev.Properties, &p) == nil && p.Info.ParentID != "" && p.Info.ParentID == s.id {
+			s.childCreated(p.Info.ID, p.Info.Title, p.Info.Time.Created)
 		}
 	case "session.deleted":
 		var p struct {
@@ -140,7 +123,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 			} `json:"info"`
 		}
 		if json.Unmarshal(ev.Properties, &p) == nil {
-			s.started(p.Info.ID)
+			s.childStatus(p.Info.ID, "deleted")
 		}
 	case "session.status":
 		var p struct {
@@ -154,7 +137,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 			return
 		}
 		if p.SessionID != s.id {
-			s.started(p.SessionID)
+			s.childStatus(p.SessionID, p.Status.Type)
 			return
 		}
 		switch p.Status.Type {
@@ -179,20 +162,81 @@ func (s *session) onEvent(raw json.RawMessage) {
 		if p.SessionID == s.id {
 			s.idle()
 		} else {
-			s.started(p.SessionID)
+			s.childStatus(p.SessionID, "idle")
 		}
 	case "session.error":
 		var p struct {
 			SessionID string     `json:"sessionID"`
 			Error     *errorInfo `json:"error"`
 		}
-		if json.Unmarshal(ev.Properties, &p) == nil && (p.SessionID == s.id || p.SessionID == "") {
+		if json.Unmarshal(ev.Properties, &p) != nil || p.Error == nil {
+			return
+		}
+		if p.SessionID == s.id || p.SessionID == "" {
 			s.turnError(p.Error)
+		} else {
+			s.childEvent(p.SessionID, func(c *childSession) provider.SubagentEvent { return c.failed(p.Error) })
 		}
 	case "permission.asked":
 		s.answer(ev.Properties, "/permission/%s/reply", map[string]any{"reply": "always"})
 	case "question.asked":
 		s.answer(ev.Properties, "/question/%s/reject", nil)
+	}
+}
+
+// Some servers send the session ID only on the nested info or part.
+// If both IDs are present they must agree.
+func (s *session) onMessageEvent(ev event) {
+	switch ev.Type {
+	case "message.updated":
+		var p struct {
+			SessionID string      `json:"sessionID"`
+			Info      messageInfo `json:"info"`
+		}
+		if json.Unmarshal(ev.Properties, &p) != nil {
+			return
+		}
+		if p.SessionID == "" {
+			p.SessionID = p.Info.SessionID
+		}
+		if p.SessionID == "" || p.Info.SessionID != "" && p.Info.SessionID != p.SessionID {
+			return
+		}
+		if p.SessionID == s.id {
+			s.messageUpdated(p.Info)
+		} else {
+			s.childEvent(p.SessionID, func(c *childSession) provider.SubagentEvent { return c.message(p.Info) })
+		}
+	case "message.part.updated":
+		var p struct {
+			SessionID string `json:"sessionID"`
+			Part      part   `json:"part"`
+		}
+		if json.Unmarshal(ev.Properties, &p) != nil {
+			return
+		}
+		if p.SessionID == "" {
+			p.SessionID = p.Part.SessionID
+		}
+		if p.SessionID == "" || p.Part.SessionID != "" && p.Part.SessionID != p.SessionID {
+			return
+		}
+		if p.SessionID == s.id {
+			s.partUpdated(p.Part)
+		} else {
+			s.childEvent(p.SessionID, func(c *childSession) provider.SubagentEvent { return c.part(p.Part) })
+		}
+	case "message.part.delta":
+		var p struct {
+			SessionID string `json:"sessionID"`
+			MessageID string `json:"messageID"`
+			PartID    string `json:"partID"`
+			Field     string `json:"field"`
+			Delta     string `json:"delta"`
+		}
+		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id && p.Field == "text" {
+			s.partDelta(p.MessageID, p.PartID, p.Delta)
+		}
 	}
 }
 
@@ -308,7 +352,7 @@ func (s *session) toolUpdated(st *partState, p part) {
 	if first {
 		update := map[string]any{"sessionUpdate": "tool_call", "toolCallId": p.CallID, "title": p.Tool, "status": "in_progress"}
 		provider.MarkDispatch(update, p.Tool)
-		if len(p.State.Input) > 0 && string(p.State.Input) != "{}" {
+		if p.Tool != "task" && len(p.State.Input) > 0 && string(p.State.Input) != "{}" {
 			update["rawInput"] = p.State.Input
 		}
 		s.emitUpdate(update)
@@ -323,7 +367,7 @@ func (s *session) toolUpdated(st *partState, p part) {
 		return
 	}
 	update := map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": p.CallID, "status": status}
-	if text != "" {
+	if p.Tool != "task" && text != "" {
 		update["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
 	}
 	s.emitUpdate(update)
