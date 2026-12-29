@@ -1,3 +1,4 @@
+import { applySubagent, type Subagent } from './subagents'
 import { contentText, flattenUpdate, normalizeKind, steerText } from './acpUnpack'
 import { acpFailureText, appendAcpError } from './acpFailure'
 import { contextSlashCommand, type ContextCommand } from '../../contracts/chatCommands'
@@ -11,6 +12,7 @@ type PlanEntry = { content: string; status: string }
 
 /** The reply state one agent turn folds its acp-bridge frames into. */
 export type AcpReply = {
+  subagents?: Subagent[]
   text: string
   thought?: string
   tools: ReplyTool[]
@@ -152,7 +154,9 @@ export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, tool
   if (!ev || ev.type !== 'session_update' || !ev.update) return
   const u = flattenUpdate(ev.update)
   const kind = normalizeKind(u.sessionUpdate || u.session_update || u.type || u.kind || '')
-  if (kind === 'agent_message_chunk') {
+  if (kind === 'subagent_update') {
+    applySubagent(turn, u.subagent)
+  } else if (kind === 'agent_message_chunk') {
     addText(turn, contentText(u.content), field(u, 'messageId', 'message_id', 'itemId', 'item_id'))
   } else if (kind === 'agent_thought_chunk') {
     const s = contentText(u.content)

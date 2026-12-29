@@ -480,6 +480,32 @@
       "confirmShared": "Confirm shared project chat",
       "confirmPrivate": "Confirm private chat",
       "projectChat": "Project collaborators can read and continue this chat. The sandbox, admin configuration and usage are shared.",
+      "subagents": {
+        "title": "Subagents",
+        "unnamed": "Subagent",
+        "thisTurn": "This turn",
+        "all": "Show all",
+        "partial": "Loaded messages only",
+        "more": "Show {count} more",
+        "collapse": "Show less",
+        "switch": "Switch subagent",
+        "back": "Back to subagents",
+        "empty": "No messages available.",
+        "status": {
+          "running": "Running",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "unknown": "Unknown status"
+        },
+        "count": {
+          "running": "{count} running",
+          "completed": "{count} completed",
+          "failed": "{count} failed",
+          "cancelled": "{count} cancelled",
+          "unknown": "{count} unknown"
+        }
+      },
       "sideChat": {
         "search": "Search side chats",
         "noResults": "No matching side chats",

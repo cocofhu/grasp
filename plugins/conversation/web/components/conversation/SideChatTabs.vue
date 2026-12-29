@@ -6,14 +6,18 @@ import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
 import type { SidebarStage, StageTab } from '../../contracts/sidebar'
-import { draftTab, type SideChats } from '../../lib/conversation/useSideChats'
+import { draftTab, subagentsTab, type SideChats } from '../../lib/conversation/useSideChats'
+import { subagentAvatar } from './subagentDisplay'
 
 const props = defineProps<{ chats: SideChats; expanded: boolean; compact: boolean; unified?: boolean; stage?: SidebarStage }>()
 const emit = defineEmits<{ expand: []; back: [] }>()
-const { tabs, byId, titles, active, pending, unread, open, close, home, creatable } = props.chats
+const { tabs, byId, agentByTab, titles, active, pending, unread, open, close, home, creatable } = props.chats
 const { t } = useI18n()
 const bar = ref<HTMLElement>()
 const chatTabs = computed(() => tabs.value.map(id => {
+  const agent = agentByTab.value.get(id)
+  if (agent) return { id, agent, label: agent.name || t('pages.conversation.subagents.unnamed') }
+  if (id === subagentsTab) return { id, label: t('pages.conversation.subagents.title') }
   const row = byId.value.get(id)
   const label = row ? titles.value.get(id) || t('pages.conversation.untitled') : t('pages.conversation.sideChat.draftTitle')
   return { id, row, label }
@@ -53,20 +57,23 @@ watch(current, async () => {
       <Icon name="arrow-left" :size="16" />
     </button>
     <div class="flex min-w-0 items-center gap-1 overflow-x-auto" role="tablist" data-testid="react-artifact-tabs" @keydown="navigate">
-      <div v-for="{ id, row, label } in chatTabs" :key="'chat:' + id" class="tab" :class="{ selected: active === id }">
-        <button type="button" role="tab" :aria-selected="active === id" :data-testid="'side-chat-tab-' + id" :title="label"
+      <div v-for="{ id, row, agent, label } in chatTabs" :key="'chat:' + id" class="tab" :class="{ selected: active === id }">
+        <button type="button" role="tab" :aria-selected="active === id" :data-testid="agent ? 'subagent-tab' : 'side-chat-tab-' + id" :title="label"
           class="tab-body" @click="open(id)">
           <span class="relative inline-flex shrink-0">
-            <SessionAvatarIcon v-if="row?.avatar" :avatar="row.avatar" :size="17" />
+            <SessionAvatarIcon v-if="agent" :avatar="subagentAvatar(agent)" :size="17" />
+            <Icon v-else-if="id === subagentsTab" name="robot" :size="14" />
+            <SessionAvatarIcon v-else-if="row?.avatar" :avatar="row.avatar" :size="17" />
             <Icon v-else name="chat" :size="14" />
-            <span v-if="row" class="tab-status">
+            <span v-if="agent?.status === 'running'" class="tab-status size-1.5 bg-accent" />
+            <span v-else-if="row" class="tab-status">
               <span v-if="unread.has(id)" role="status" class="size-2 rounded-full bg-accent" :aria-label="t('pages.conversation.sideChat.unread')" />
               <ConversationStatusDot v-else :status="row.status" :busy="row.busy" />
             </span>
           </span>
           <span class="truncate">{{ label }}</span>
         </button>
-        <button type="button" class="tab-action !size-6" :disabled="id === draftTab && pending" :aria-label="t('pages.conversation.sideChat.closeTab', { title: label })" :data-testid="'side-chat-close-' + id" @click="close(id)">
+        <button type="button" class="tab-action !size-6" :disabled="id === draftTab && pending" :aria-label="t('pages.conversation.sideChat.closeTab', { title: label })" :data-testid="agent ? 'subagent-close' : 'side-chat-close-' + id" @click="close(id)">
           <Icon name="close" :size="12" />
         </button>
       </div>
@@ -101,7 +108,9 @@ watch(current, async () => {
       <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
       <template #default="{ close: dismiss }">
         <button v-for="chat in chatTabs" :key="'chat:' + chat.id" type="button" data-picker-opt @click="dismiss(); open(chat.id)">
-          <SessionAvatarIcon v-if="chat.row?.avatar" :avatar="chat.row.avatar" :size="17" />
+          <SessionAvatarIcon v-if="chat.agent" :avatar="subagentAvatar(chat.agent)" :size="17" />
+          <Icon v-else-if="chat.id === subagentsTab" name="robot" :size="15" />
+          <SessionAvatarIcon v-else-if="chat.row?.avatar" :avatar="chat.row.avatar" :size="17" />
           <Icon v-else name="chat" :size="15" />
           <span class="min-w-0 flex-1 truncate">{{ chat.label }}</span>
           <Icon v-if="chat.id === active" name="check" :size="15" />

@@ -6,11 +6,12 @@ import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationStatusDot from '../../contracts/ConversationStatusDot.vue'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
-import type { SideChats } from '../../lib/conversation/useSideChats'
+import SubagentSummary from './SubagentSummary.vue'
+import { subagentsTab, type SideChats } from '../../lib/conversation/useSideChats'
 
-const emit = defineEmits<{ remove: [row: Conversation] }>()
-const props = defineProps<{ chats: SideChats }>()
-const { rows, creatable, unread, open, active, tabs, titles } = props.chats
+const emit = defineEmits<{ remove: [row: Conversation]; agents: [] }>()
+const props = defineProps<{ chats: SideChats; partial?: boolean }>()
+const { agents, rows, creatable, unread, open, active, tabs, titles } = props.chats
 const { t } = useI18n()
 function matching(query: string) {
   return rows.value.filter(row => !query || (titles.value.get(row.id) || t('pages.conversation.untitled')).toLowerCase().includes(query))
@@ -19,7 +20,7 @@ function matching(query: string) {
 
 <template>
   <ConversationPickerShell
-    v-if="creatable || rows.length"
+    v-if="creatable || rows.length || agents.length"
     test-id="side-chat"
     class="side-chat-picker"
     :search-placeholder="t('pages.conversation.sideChat.search')"
@@ -39,6 +40,9 @@ function matching(query: string) {
     </template>
     <template #default="{ close, query }">
       <section data-testid="side-chat-card">
+        <div v-if="agents.length && (creatable || rows.length) && !query" class="px-2.5 py-1.5 text-xs text-txt3">
+          {{ t('pages.conversation.sideChat.title') }}
+        </div>
         <button v-if="creatable && !query" type="button" data-testid="side-chat-new" data-picker-opt @click="close(); open()">
           <Icon name="plus" :size="16" />
           {{ t('pages.conversation.sideChat.draftTitle') }}
@@ -67,6 +71,20 @@ function matching(query: string) {
             <Icon name="trash" :size="14" />
           </button>
         </div>
+        <template v-if="agents.length && !query">
+          <div class="px-2.5 py-1.5 text-xs text-txt3" :class="{ 'mt-2 border-t border-line': creatable || rows.length }">
+            {{ t('pages.conversation.subagents.title') }}
+            <span v-if="partial"> · {{ t('pages.conversation.subagents.partial') }}</span>
+          </div>
+          <SubagentSummary
+            menu
+            data-picker-opt
+            data-testid="subagents-open"
+            :aria-pressed="active === subagentsTab"
+            :agents="agents"
+            @click="close(); emit('agents')"
+          />
+        </template>
       </section>
     </template>
   </ConversationPickerShell>
