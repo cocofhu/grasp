@@ -84,6 +84,74 @@ type childActivity struct {
 	threadID, itemID, kind string
 }
 
+func (item threadItem) startsChild() bool {
+	return item.Tool == "spawnAgent" || item.Tool == "followupTask" || item.Tool == "sendInput"
+}
+
+func (t *activeTurn) collabTargets(item *threadItem) map[string]string {
+	runs := make(map[string]string)
+	for _, id := range item.ReceiverThreadIDs {
+		runs[id] = t.children[id].runID
+	}
+	for id := range item.AgentsStates {
+		runs[id] = t.children[id].runID
+	}
+	if len(runs) == 0 && item.Tool == "wait" {
+		for id, child := range t.children {
+			runs[id] = child.runID
+		}
+	}
+	return runs
+}
+
+// Bind each outstanding call to the runs it observed. A nil entry marks a
+// completed call, including calls for which only the completion was received.
+// Filter before both the stop/wait bookkeeping and the visible transcript.
+func (t *activeTurn) prepareCollab(item *threadItem, completed bool) bool {
+	t.childrenMu.Lock()
+	defer t.childrenMu.Unlock()
+	if item.ID == "" || t.childrenClosed {
+		return false
+	}
+	if t.collabs == nil {
+		t.collabs = make(map[string]map[string]string)
+	}
+	runs, seen := t.collabs[item.ID]
+	if seen && (runs == nil || !completed) {
+		return false
+	}
+	if !completed {
+		t.collabs[item.ID] = t.collabTargets(item)
+		// A wait can start with a snapshot from before the last dispatch.
+		if item.Tool == "wait" {
+			item.AgentsStates = nil
+		}
+	} else {
+		t.collabs[item.ID] = nil
+		if seen && item.Tool != "spawnAgent" {
+			for id := range item.AgentsStates {
+				if runs[id] != t.children[id].runID {
+					delete(item.AgentsStates, id)
+				}
+			}
+			item.ReceiverThreadIDs = slices.DeleteFunc(item.ReceiverThreadIDs, func(id string) bool {
+				run, bound := runs[id]
+				return bound && run != t.children[id].runID
+			})
+		}
+	}
+	// A dispatch acknowledgement can still contain the previous answer.
+	// Only an accepted dispatch wakes a thread. A subsequent wait supplies
+	// the outcome, and steering a running thread keeps its existing run.
+	if item.Tool == "sendInput" || item.Tool == "followupTask" {
+		item.AgentsStates = nil
+		if !completed || item.Status != "completed" {
+			item.ReceiverThreadIDs = nil
+		}
+	}
+	return true
+}
+
 // childUpdates handles only parent-reported relationships. An unrelated
 // thread's own notifications are never routed into the current turn.
 func (s *session) childUpdates(t *activeTurn, item threadItem) {
@@ -117,7 +185,7 @@ func (s *session) childUpdates(t *activeTurn, item threadItem) {
 			state := item.AgentsStates[id]
 			updates = append(updates, t.childUpdate(item, id, state.Status, state.Message))
 		}
-		if item.Tool == "spawnAgent" || item.Tool == "followupTask" {
+		if item.startsChild() {
 			for _, id := range item.ReceiverThreadIDs {
 				if _, ok := item.AgentsStates[id]; !ok {
 					updates = append(updates, t.childUpdate(item, id, "running", ""))
@@ -133,7 +201,7 @@ func (s *session) childUpdates(t *activeTurn, item threadItem) {
 func (t *activeTurn) childUpdate(item threadItem, id, status, message string) provider.SubagentEvent {
 	child, known := t.children[id]
 	activity := item.Type == "subAgentActivity"
-	start := item.Kind == "started" || item.Kind == "interacted" || item.Tool == "spawnAgent" || item.Tool == "followupTask"
+	start := item.Kind == "started" || item.Kind == "interacted" || item.startsChild()
 	if id == "" || !known && !activity && !start {
 		return provider.SubagentEvent{}
 	}

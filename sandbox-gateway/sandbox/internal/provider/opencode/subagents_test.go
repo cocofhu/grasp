@@ -195,3 +195,53 @@ func TestUnlinkedTaskStillHasPublicTitleAndOutcome(t *testing.T) {
 		t.Fatalf("raw task leaked: %s", raw)
 	}
 }
+
+func TestOpenCodeFollowupAfterIdleWithoutFinalMessage(t *testing.T) {
+	rec := &recorder{}
+	s := newSession(nil, provider.OpenOptions{}, nil, rec.add, nil)
+	s.id = "main"
+	s.turn = &activeTurn{since: 100}
+	for _, line := range []string{
+		`{"type":"session.created","properties":{"info":{"id":"kid","parentID":"main","title":"Inspect","time":{"created":101}}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"a1","role":"assistant","parentID":"u1","time":{"created":102}}}}`,
+		`{"type":"message.part.updated","properties":{"part":{"sessionID":"kid","messageID":"a1","type":"tool","callID":"oldtool","tool":"bash","state":{"status":"completed","metadata":{"exit":0}}}}}`,
+		`{"type":"session.idle","properties":{"sessionID":"kid"}}`,
+		`{"type":"session.status","properties":{"sessionID":"kid","status":{"type":"busy"}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"a1","role":"assistant","parentID":"u1","time":{"created":102}}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"a1","role":"assistant","parentID":"u1","finish":"tool-calls","time":{"created":102,"completed":104}}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"stale","role":"assistant","parentID":"stale","time":{"created":102}}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"a2","role":"assistant","parentID":"u2","time":{"created":130}}}}`,
+		`{"type":"message.part.updated","properties":{"part":{"sessionID":"kid","messageID":"a2","type":"text","id":"p2","text":"second answer"}}}`,
+		`{"type":"message.updated","properties":{"info":{"sessionID":"kid","id":"a2","role":"assistant","parentID":"u2","time":{"created":130,"completed":140},"finish":"stop"}}}`,
+	} {
+		s.onEvent(json.RawMessage(line))
+	}
+	got := rec.updates("subagent_update")
+	if len(got) != 5 {
+		t.Fatalf("expected the first task to stay idle until the next prompt: %v", got)
+	}
+	event := func(i int) map[string]any { return got[i]["subagent"].(map[string]any) }
+	if event(1)["toolId"] != "oldtool" || event(2)["status"] != "unknown" || event(2)["runId"] != nil ||
+		event(3)["runId"] != "u2" || event(3)["status"] != "running" || event(4)["runId"] != "u2" || event(4)["result"] != "second answer" {
+		t.Fatalf("unexpected follow-up after idle: %v", got)
+	}
+}
+
+func TestChildIdleAllowsLateResultAndMoreStepsForSamePrompt(t *testing.T) {
+	for _, next := range []string{"a1", "a2"} {
+		c := childSession{parentID: "u1", assistantID: "a1", status: "unknown", created: 102}
+		m := messageInfo{ID: next, ParentID: "u1", Role: "assistant"}
+		m.Time.Created = 102
+		if next != c.assistantID {
+			m.Time.Created++
+			if got := c.message(m); got.Status != "running" {
+				t.Fatalf("new step did not resume the task: %+v", got)
+			}
+		}
+		c.reply.observe("p1", "answer")
+		m.Finish, m.Time.Completed = "stop", 104
+		if got := c.message(m); got.Status != "completed" || got.Result != "answer" || c.runID != "" {
+			t.Fatalf("lost late result of %s: %+v, run %q", next, got, c.runID)
+		}
+	}
+}

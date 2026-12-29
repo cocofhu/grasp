@@ -72,6 +72,7 @@ type activeTurn struct {
 	children       map[string]childRun
 	childNames     map[string]string
 	activities     map[childActivity]bool
+	collabs        map[string]map[string]string
 	// baseline is the thread total before this turn's first model request;
 	// total the latest thread total.
 	baseline, total *tokenTotals

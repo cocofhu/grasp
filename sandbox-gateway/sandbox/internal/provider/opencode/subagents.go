@@ -135,6 +135,11 @@ func (s *session) childStatus(id, status string) {
 		case "idle", "deleted":
 			return c.change("unknown")
 		case "busy", "retry":
+			// After idle, only an assistant message identifies the prompt
+			// that resumed. Keep the previous run unknown until then.
+			if c.status == "unknown" && c.parentID != "" {
+				return provider.SubagentEvent{}
+			}
 			return c.change("running")
 		default:
 			return provider.SubagentEvent{}
@@ -153,7 +158,8 @@ func (c *childSession) message(m messageInfo) provider.SubagentEvent {
 	if m.Role != "assistant" || m.ID == "" || m.Time.Created > 0 && m.Time.Created < c.created {
 		return provider.SubagentEvent{}
 	}
-	if !c.active() {
+	newParent := m.ParentID != "" && c.parentID != "" && m.ParentID != c.parentID
+	if !c.active() || c.status == "unknown" && newParent {
 		// A new prompt can reuse an idle child. Require a fresh turn and
 		// timestamp rather than trusting a delayed busy or message replay.
 		if m.ParentID == "" || m.ParentID == c.parentID || m.ID == c.assistantID || m.Time.Created <= c.created {
@@ -161,6 +167,11 @@ func (c *childSession) message(m messageInfo) provider.SubagentEvent {
 		}
 		c.runID = m.ParentID
 		c.status = "unknown"
+	}
+	final := m.Finish == "stop" && m.Time.Completed != 0
+	if c.status == "unknown" && c.assistantID == m.ID && m.Error == nil && !final {
+		// Replaying the last model step after idle does not resume the run.
+		return provider.SubagentEvent{}
 	}
 	if c.assistantID != m.ID {
 		c.reply = childReply{}
@@ -173,7 +184,7 @@ func (c *childSession) message(m messageInfo) provider.SubagentEvent {
 	if m.Error != nil {
 		return c.failed(m.Error)
 	}
-	if m.Finish == "stop" && m.Time.Completed != 0 {
+	if final {
 		ev := c.change("completed")
 		ev.Result = strings.Join(c.reply.parts, "")
 		c.reply = childReply{}

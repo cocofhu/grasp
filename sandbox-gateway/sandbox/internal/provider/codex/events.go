@@ -284,7 +284,7 @@ func (s *session) applyItem(n notification) {
 		streamed := t.streamed[p.Item.ID]
 		s.mu.Unlock()
 		if p.Item.Type == "collabAgentToolCall" || p.Item.Type == "subAgentActivity" {
-			if err != nil || !s.validChildItem(p.Item) {
+			if err != nil || !s.prepareChildItem(t, &p.Item, n.Method == "item/completed") {
 				return
 			}
 			s.trackSubagents(p.Item)
@@ -300,8 +300,11 @@ func (s *session) applyItem(n notification) {
 	}
 }
 
-func (s *session) validChildItem(item threadItem) bool {
-	return (item.SenderThreadID == "" || item.SenderThreadID == s.threadID) && item.AgentThreadID != s.threadID
+func (s *session) prepareChildItem(t *activeTurn, item *threadItem, completed bool) bool {
+	if item.SenderThreadID != "" && item.SenderThreadID != s.threadID || item.AgentThreadID == s.threadID {
+		return false
+	}
+	return item.Type != "collabAgentToolCall" || t.prepareCollab(item, completed)
 }
 
 // trackSubagents follows the agents this thread spawned: through the collab
@@ -315,7 +318,7 @@ func (s *session) trackSubagents(item threadItem) {
 	if item.Type == "subAgentActivity" && (item.Kind == "started" || item.Kind == "interacted") && item.AgentThreadID != "" && item.AgentThreadID != s.threadID {
 		s.subagents[item.AgentThreadID] = true
 	}
-	if item.Tool == "spawnAgent" || item.Tool == "followupTask" {
+	if item.startsChild() {
 		for _, id := range item.ReceiverThreadIDs {
 			if id != "" && id != s.threadID {
 				s.subagents[id] = true
