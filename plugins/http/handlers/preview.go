@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
@@ -30,7 +31,7 @@ const (
 	opaqueOriginNull = "null"
 )
 
-// previewSession verifies the authenticated owner before exposing chat metadata.
+// previewSession resolves the current actor before exposing chat metadata.
 func (h *Handlers) previewSession(c *gin.Context) bool {
 	user, ok := h.conversationReady(c)
 	if !ok {
@@ -45,6 +46,9 @@ func (h *Handlers) previewSession(c *gin.Context) bool {
 
 func (h *Handlers) GetSessionPreview(c *gin.Context) {
 	if h.previewSession(c) {
+		if message.IsProjectChat(c.Param("id")) {
+			c.Header("Cache-Control", "private, no-store")
+		}
 		c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"))})
 	}
 }
@@ -103,6 +107,19 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	}
 
 	reg := h.lookupPreviewRegistration(sessionID, port)
+	shared := message.IsProjectChat(sessionID)
+	if shared {
+		cancel, allowed := h.authorizeProjectPreview(c, reg)
+		if !allowed {
+			if !c.IsAborted() {
+				projectAbsent(c)
+			}
+			return
+		}
+		defer cancel()
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("Referrer-Policy", "no-referrer")
+	}
 	app, ok := h.livePreviewUpstream(c, reg)
 	if !ok {
 		return
@@ -121,6 +138,10 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		stripPrivateReservedHeaders(resp.Header)
 		dropSessionSetCookie(resp.Header)
+		if shared {
+			resp.Header.Del("Cache-Control")
+			resp.Header.Del("Referrer-Policy")
+		}
 		resp.Header.Del("Access-Control-Allow-Origin")
 		resp.Header.Del("Access-Control-Allow-Credentials")
 		// App code must never run with the Grasp origin, even as a top-level tab.
@@ -261,6 +282,10 @@ func rewritePreviewResponse(prefix, headHTML string) func(*http.Response) error 
 		html = reRootAbsSgl.ReplaceAllString(html, sglRepl)
 
 		head := headHTML
+		if strings.HasPrefix(prefix, "/preview/"+message.ProjectIDPrefix) {
+			html = projectAssetHTML(html, prefix)
+			head += projectFetchShim
+		}
 		if (resp.Request == nil || resp.Request.URL.RequestURI() == "/") && !reHasBase.MatchString(html) {
 			head = `<base href="` + prefix + `">` + head
 		}
@@ -320,6 +345,10 @@ func writePreviewCORS(c *gin.Context) {
 	header.Set("Access-Control-Allow-Headers", allowed)
 }
 
+func reservedPreviewCookie(name string) bool {
+	return name == auth.CookieName || name == projectPreviewCookie
+}
+
 // dropSessionSetCookie keeps the app's cookies but never lets it set
 // cf_session, which would share this host with the workspace.
 func dropSessionSetCookie(header http.Header) {
@@ -327,7 +356,7 @@ func dropSessionSetCookie(header http.Header) {
 	header.Del("Set-Cookie")
 	for _, v := range values {
 		name, _, _ := strings.Cut(v, "=")
-		if strings.TrimSpace(name) != auth.CookieName {
+		if !reservedPreviewCookie(strings.TrimSpace(name)) {
 			header.Add("Set-Cookie", v)
 		}
 	}

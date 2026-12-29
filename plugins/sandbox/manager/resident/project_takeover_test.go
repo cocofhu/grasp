@@ -185,7 +185,7 @@ func TestProjectTakeoverRejectsOlderRequests(t *testing.T) {
 	if err := f.sbx.Wake(t.Context(), old.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.sbx.reclaimWorkspace(t.Context(), old.ID, live, false); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
+	if err := f.sbx.reclaimWorkspace(t.Context(), old.ID, reclaimRequest{observed: live}); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) || f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("old stop acquired a new guest: %v", err)
 	}
 }

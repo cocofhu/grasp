@@ -73,6 +73,8 @@ type Conversations interface {
 	Require(id, user string) (*api.Session, error)
 	Env(id, user string) ([]api.EnvEntry, error)
 	ListOwned(user string, activeOnly bool) ([]api.Session, error)
+	SharedSessionIDs(ctx context.Context, owner, project string) clause.Expression
+	ListVisible(ctx context.Context, user string, activeOnly bool, shared map[string]string) ([]api.Session, error)
 	// CountActiveForPlatform accepts a parenthesized single-column query of started session IDs.
 	CountActiveForPlatform(ctx context.Context, startedSessionIDs clause.Expression) (int64, error)
 }
@@ -144,6 +146,7 @@ type Queue interface {
 type Turns interface {
 	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(i18n.Tag, error) string, claim string) error
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
+	StopClaimedTurn(sessionID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
 	SaveQueuedUser(ctx context.Context, sessionID string, input conversationturn.UserTurn) error

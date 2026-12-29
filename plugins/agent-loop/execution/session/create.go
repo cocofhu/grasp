@@ -109,6 +109,9 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 			return nil, err
 		}
 	}
+	if err := s.setChatScope(ctx, row, loc, in.SourceSessionID); err != nil {
+		return nil, err
+	}
 	row.Repos = loc.SpaceRepos
 	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
 	row.CreateDigest = digest
@@ -128,6 +131,11 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	}
 	if first == nil {
 		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+			if in.SourceSessionID == "" {
+				if err := s.checkChatScope(txCtx, row); err != nil {
+					return err
+				}
+			}
 			return s.createEmptySession(txCtx, key, in.ParentSessionID, row)
 		})
 	} else {
@@ -161,7 +169,7 @@ func (s *Service) createEmptySession(ctx context.Context, key, parentID string, 
 		return s.CreateSessionWithKey(ctx, key, row)
 	}
 	parent, err := s.LoadContext(ctx, parentID)
-	if err != nil || parent.UserID != row.UserID || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
+	if err != nil || parent.UserID != row.UserID || messageapi.IsProjectChat(parent.ID) != messageapi.IsProjectChat(row.ID) || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
 		return errHandoffTarget
 	}
 	if err := s.LockHandoffSource(ctx, parent); err != nil {

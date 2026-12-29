@@ -13,6 +13,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
@@ -111,7 +112,7 @@ func (s *Service) ActivePreview(sessionID string) (*previewtypes.PreviewPort, er
 // Resolve transport information from current grants and Runner policy on each read.
 func (s *Service) visiblePreview(q *gorm.DB) (*previewtypes.PreviewPort, error) {
 	rec, err := s.findPreview(q)
-	if rec != nil && s.DirectPreview(rec.SessionID) {
+	if rec != nil && !message.IsProjectChat(rec.SessionID) && s.DirectPreview(rec.SessionID) {
 		rec.Mode = previewtypes.PreviewModeDirect
 		rec.DirectURL = s.addressesFor(rec.SandboxName).DirectURL(context.Background(), *rec)
 	}

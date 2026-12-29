@@ -182,7 +182,7 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 // List returns the user's sessions, newest activity first. status filters
 // to "active" (starting/running) when set.
 func (s *Service) List(ctx context.Context, user, status string) ([]ConversationView, error) {
-	rows, err := s.ListOwned(user, status == ConversationListFilterActive)
+	rows, err := s.visibleSessions(ctx, user, status == ConversationListFilterActive)
 	if err != nil {
 		return nil, err
 	}

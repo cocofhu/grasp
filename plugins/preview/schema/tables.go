@@ -45,7 +45,7 @@ type PreviewIssue struct {
 }
 
 func Tables() []any {
-	return []any{&SessionPreviewPort{}, &PreviewIssue{}, &PreviewShot{}, &PreviewPolicy{}}
+	return []any{&SessionPreviewPort{}, &PreviewIssue{}, &PreviewShot{}, &PreviewPolicy{}, &PreviewShotCleanup{}, &PreviewAccessGrant{}}
 }
 
 // PreviewShot links a private image set to a single registration.
@@ -64,4 +64,20 @@ type PreviewShot struct {
 type PreviewPolicy struct {
 	ProjectID string `gorm:"size:36;primaryKey"`
 	Disabled  bool
+}
+
+// PreviewShotCleanup tracks an uncommitted upload or a retired thumbnail.
+type PreviewShotCleanup struct {
+	FileID      string `gorm:"size:64;primaryKey"`
+	ProjectID   string `gorm:"size:36;index"`
+	DeleteAfter int64  `gorm:"index"`
+}
+
+// PreviewAccessGrant scopes an opaque browser cookie to one registration
+// and a live installation login. Only digests are stored.
+type PreviewAccessGrant struct {
+	Digest         string `gorm:"size:64;primaryKey"`
+	RegistrationID uint   `gorm:"index"`
+	LoginID        string `gorm:"size:64"`
+	ExpiresAt      int64  `gorm:"index"`
 }

@@ -22,11 +22,20 @@ const { projects, home, selection, manager, editingIcon, refresh, error, loading
 const initialized = ref(false)
 const shared = ref<Project[]>([])
 const sharedController = new AbortController()
+let generation = 0
 async function refreshShared() {
+  const stamp = ++generation
   try {
-    shared.value = await api.sharedProjects(sharedController.signal)
+    const rows = await api.sharedProjects(sharedController.signal)
+    if (stamp !== generation || sharedController.signal.aborted) return
+    shared.value = rows
+    if (initialized.value) {
+      const grants = new Set(rows.filter(p => p.execution).map(p => p.id))
+      const current = projects.value.filter(p => p.shared)
+      if (current.length !== grants.size || current.some(p => !grants.has(p.id))) void refresh()
+    }
   } catch {
-    shared.value = []
+    if (stamp === generation) shared.value = []
   }
 }
 let interval: number | undefined
@@ -38,10 +47,15 @@ const requested = computed(() => {
   const id = route.query.project
   return typeof id === 'string' && id.trim() ? id : null
 })
-const project = computed(() => requested.value == null ? home.value : [...projects.value, ...shared.value].find(p => p.id === requested.value))
-const isOwner = computed(() => !!project.value && projects.value.some(p => p.id === project.value?.id))
-const choices = computed(() => [...projects.value, ...shared.value].map(p => ({
-  value: p.id, label: shared.value.includes(p) ? p.name + ' · ' + t('projects.members.shared') : p.name,
+// Metadata-only and executable projects share a single entry in the hub.
+// A revoked grant must disappear even if the sidebar's list is still stale.
+const available = computed(() => [...projects.value.filter(p => !p.shared), ...shared.value])
+const project = computed(() => available.value.find(p => p.id === (requested.value ?? home.value?.id)))
+const isOwner = computed(() => !!project.value && projects.value.some(p => !p.shared && p.id === project.value?.id))
+const canExecute = computed(() => isOwner.value || (!!project.value?.execution &&
+  projects.value.some(p => p.id === project.value?.id && p.execution)))
+const choices = computed(() => available.value.map(p => ({
+  value: p.id, label: p.shared ? p.name + ' · ' + t('projects.members.shared') : p.name,
 })))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
 const shell = getFeatures().widgets('projects.shell')[0]
@@ -53,7 +67,7 @@ function closeShell() {
   shellOpen.value = false
   void nextTick(() => shellButton.value?.focus())
 }
-watch([() => project.value?.id, isOwner], () => {
+watch([() => project.value?.id, canExecute], () => {
   shellOpen.value = false
   expanded.value = false
 })
@@ -63,7 +77,7 @@ const widgets = [
   defineProjectTab({
     id: 'projects.previews', titleKey: 'projects.shots.title', order: 20, icon: 'stage-browser',
     component: defineAsyncComponent(() => import('./ProjectPreviews.vue')),
-    visible: context => !!context.owner && selectedPlugins.has('preview'),
+    visible: context => !!context.canExecute && selectedPlugins.has('preview'),
   }),
   defineProjectTab({
     id: 'projects.members', titleKey: 'projects.members.title', order: 80, icon: 'users',
@@ -75,7 +89,7 @@ const widgets = [
   }),
   ...getFeatures().widgets(projectTabsTarget),
 ]
-const extensions = computed(() => projectTabs(widgets, { owner: isOwner.value, projectId: project.value?.id ?? '' }))
+const extensions = computed(() => projectTabs(widgets, { owner: isOwner.value, canExecute: canExecute.value, projectId: project.value?.id ?? '' }))
 const tabs = computed(() => [
   { key: 'overview', title: t('projects.hub.overview'), icon: 'dashboard', order: 10 },
   ...extensions.value.map(item => ({ key: item.id, title: t(item.titleKey), icon: item.icon, order: item.order })),
@@ -88,9 +102,9 @@ onMounted(async () => {
   interval = window.setInterval(refreshShared, 15000)
   initialized.value = true
 })
-watch([initialized, requested, project], () => {
+watch([initialized, requested, project, canExecute], () => {
   if (!initialized.value || route.path !== '/project' || !project.value) return
-  if (isOwner.value) selection.value = project.value.id
+  if (canExecute.value) selection.value = project.value.id
   if (requested.value == null) {
     void router.replace({ path: '/project', query: { ...route.query, project: project.value.id } })
   }
@@ -160,7 +174,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
         </div>
         <AppSelect v-if="shared.length" class="max-w-[40%]" :model-value="project.id" :options="choices"
           :aria-label="t('projects.pick')" @update:model-value="router.push({ path: '/project', query: { project: $event } })" />
-        <button v-if="isOwner && shell" ref="shellButton" class="shell-button" :aria-pressed="shellOpen"
+        <button v-if="canExecute && shell" ref="shellButton" class="shell-button" :aria-pressed="shellOpen"
           @click="shellOpen ? closeShell() : shellOpen = true">
           <Icon name="terminal" :size="16" />{{ t('projects.shellLabel.title') }}
         </button>
@@ -180,6 +194,9 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
           <div ref="viewport" class="viewport scroll-area">
             <div class="content" :class="{ overview: tab === 'overview' }">
               <template v-if="tab === 'overview'">
+                <p v-if="project.collaborative" class="col-span-full text-sm text-txt2" data-testid="shared-project-notice">
+                  {{ t('projects.members.sharedNote') }}
+                </p>
                 <component v-for="widget in summaries" :key="widget.id" :is="widget.component" class="col-span-full"
                   compact :project-id="project.id" @navigate="navigate" />
                 <section>
@@ -189,7 +206,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                   </div>
                   <div class="panel">
                     <div v-if="!repos.length" class="empty-row">{{ t('projects.hub.empty') }}</div>
-                    <button v-for="r in repos" :disabled="!isOwner" :key="r.repositoryId" class="repo list-row"
+                    <button v-for="r in repos" :disabled="!canExecute" :key="r.repositoryId" class="repo list-row"
                       @click="manager = { kind: 'inspect', projectId: project.id, spaceId: project.defaultSpaceId }">
                       <span class="repo-icon"><Icon name="git" :size="18" /></span>
                       <strong class="truncate" :title="r.name">{{ r.name }}</strong>
@@ -201,13 +218,13 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                 <section>
                   <div class="section-heading">
                     <h2>{{ t('projects.hub.spaces') }} <span class="total">{{ project.spaces.length }}</span></h2>
-                    <AppButton v-if="isOwner" class="compact-button" icon="plus" @click="manager = { kind: 'workspace', projectId: project.id }">{{ t('projects.newWorkspace') }}</AppButton>
+                    <AppButton v-if="canExecute" class="compact-button" icon="plus" @click="manager = { kind: 'workspace', projectId: project.id }">{{ t('projects.newWorkspace') }}</AppButton>
                   </div>
                   <div class="panel workspaces">
                     <div class="space-grid column-labels">
                       <span>{{ t('projects.spaceName') }}</span><span class="branch">{{ t('projects.hub.branch') }}</span><span class="repo-count">{{ t('projects.repositories') }}</span>
                     </div>
-                    <button v-for="s in project.spaces" :disabled="!isOwner" :key="s.id" class="space-grid space-row"
+                    <button v-for="s in project.spaces" :disabled="!canExecute" :key="s.id" class="space-grid space-row"
                       @click="manager = { kind: 'inspect', projectId: s.projectId, spaceId: s.id }">
                       <span class="workspace-name">
                         <Icon name="folder" :size="17" />
@@ -225,10 +242,10 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                 </section>
 
               </template>
-              <ProjectTabPanel v-else-if="pluginTab" :key="pluginTab.id" :tab="pluginTab" :project-id="project.id" @home="navigate('overview')" />
+              <ProjectTabPanel v-else-if="pluginTab" :key="pluginTab.id" :tab="pluginTab" :project-id="project.id" :owner="isOwner" :can-execute="canExecute" @home="navigate('overview')" />
             </div>
           </div>
-          <component v-if="shellOpen && shell && isOwner" :is="shell.component" :key="project.id" :project-id="project.id"
+          <component v-if="shellOpen && shell && canExecute" :is="shell.component" :owner="isOwner" :key="project.id" :project-id="project.id"
             :expanded="expanded" @expand="expanded = !expanded" @close="closeShell" />
         </div>
     </div>

@@ -57,6 +57,9 @@ Project:
     id: {type: string, format: uuid}
     name: {type: string}
     defaultSpaceId: {type: string, format: uuid}
+    shared: {type: boolean, description: The project belongs to another account.}
+    execution: {type: boolean, description: The owner granted this member shared execution access.}
+    collaborative: {type: boolean, description: New conversations are visible to members with execution access.}
     setupScripts: {type: object, additionalProperties: {type: string}}
     spaces:
       type: array
@@ -294,6 +297,7 @@ ProjectRoster:
         properties:
           username: {type: string}
           role: {type: string, enum: [owner, admin, developer, viewer]}
+          execution: {type: boolean, description: Explicit permission to share execution and project conversations.}
           joinedAt: {type: string, format: date-time}
 ProjectMemberChange:
   type: object
@@ -303,6 +307,8 @@ ProjectMemberChange:
     revision: {type: integer, format: int64}
     username: {type: string}
     role: {type: string, enum: [admin, developer, viewer]}
+    checkOnly: {type: boolean, description: Check whether the exact account name can be added without changing membership. Omit role and all mutation fields.}
+    execution: {type: boolean, description: Only the owner may grant execution to an admin or developer. Omitted or false revokes execution.}
     remove: {type: boolean}
 AddProjectRepository:
   type: object
@@ -338,6 +344,9 @@ ProjectPreviews:
           domain: {type: string}
           port: {type: integer}
           running: {type: boolean}
+          healthy:
+            type: boolean
+            description: Last recorded local app probe result. Omitted for inactive or unverified registrations and external URLs. Reading the catalog never probes the app.
           thumbnail:
             type: object
             properties:
@@ -387,6 +396,11 @@ ProjectService:
     repositoryId: {type: string}
     directory: {type: string}
     command: {type: string, maxLength: 2048}
+    shared: {type: boolean, default: false, description: Allow members with project execution permission to run this definition and read its logs.}
+    environmentRef:
+      type: string
+      enum: ['', sandbox.env]
+      description: Select only approved non-secret application mode values from sandbox.env.
     port: {type: integer, minimum: 0, maximum: 65535}
     healthPath: {type: string}
     revision: {type: integer}
@@ -399,6 +413,7 @@ ProjectServiceInput:
     service: {$ref: '#/components/schemas/ProjectService'}
     action: {type: string, enum: [save, start, stop, logs, status, remove]}
     cursor: {type: integer}
+    logRunId: {type: string, description: Optional historical run within the same service definition.}
 ProjectServiceReply:
   type: object
   required: [service, available, unknown, running, ready, failed, log, next, gap]
@@ -412,6 +427,16 @@ ProjectServiceReply:
     log: {type: string}
     next: {type: integer}
     gap: {type: boolean}
+    modesUnavailable: {type: boolean}
+    recentRuns:
+      type: array
+      maxItems: 3
+      items:
+        type: object
+        required: [runId, version]
+        properties:
+          runId: {type: string}
+          version: {type: integer}
 ProjectLifecycleRequest:
   type: object
   required: [action]
@@ -436,6 +461,8 @@ ProjectLifecycleView:
     repositories: {type: integer}
     sessions: {type: integer}
     otherSessions: {type: integer}
+    isolatedSpaces: {type: integer, description: Isolated copies included in the workspace count.}
+    busySpaces: {type: integer, description: Workspaces with unfinished checkout or setup or removal.}
     services: {type: integer}
     points: {type: integer}
     running: {type: boolean}

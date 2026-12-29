@@ -4,7 +4,14 @@ type Translate = (key: string, named?: Record<string, unknown>) => string
 
 /** Localizes a typed Conversation / repository API error by its code, else its message. */
 export function conversationErrorText(e: unknown, t: Translate, te: (key: string) => boolean, locale = 'zh-CN'): string {
-  return apiErrorText(e as ErrorBody | null, String(e || ''), { t, te, locale })
+  const body = e as ErrorBody | null
+  if (errorCode(body) === 'session_busy') {
+    const reason = (body?.params as { reason?: unknown } | undefined)?.reason
+    if (reason === 'recovery' || (!reason && body?.message === 'workspace recovery in progress')) return t('errors.session_recovering')
+    if (reason === 'closing') return t('pages.conversation.busyClosing')
+    if (reason === 'pending') return t('pages.conversation.busyPending')
+  }
+  return apiErrorText(body, String(e || ''), { t, te, locale })
 }
 
 export function isSandboxLimitError(e: unknown): boolean {

@@ -21,6 +21,7 @@ const box = vi.hoisted(() => ({
     title: string
     agentName: string
     status: string
+    shared?: boolean
     workspaceDeleted?: boolean
     projectId: string
     repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
@@ -175,6 +176,25 @@ function turn(id: string, role: ConversationTurn['role'], text: string): Convers
 }
 
 describe('ConversationPane', () => {
+  it('labels the author of a saved project message and displays the shared audience', async () => {
+    const previous = sessionState.value
+    const originalTurns = turns.value
+    sessionState.value = { ...previous, shared: true }
+    turns.value = turnsFromMessages([{
+      id: 'member', sessionId: 's1', role: 'user', content: 'continue', sender: 'bob', createdAt: '',
+    }], () => '', 'Tool')
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="project-chat-notice"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="project-chat-sender"]').text()).toBe('bob')
+    } finally {
+      wrapper.unmount()
+      turns.value = originalTurns
+      sessionState.value = previous
+    }
+  })
+
   it('provides the active workspace to composer widgets and hides them when it disappears', async () => {
     const previous = sessionState.value
     const registry = vi.spyOn(features, 'getFeatures').mockReturnValue({

@@ -52,3 +52,44 @@ func (s *Service) purgeShots(ctx context.Context, query *gorm.DB) error {
 		return nil
 	}).Error
 }
+
+// RetireProject invalidates public addresses and authenticated browser grants
+// together. Purges retain durable file references until storage confirms removal.
+func (s *Service) RetireProject(ctx context.Context, project string, sessions []string, purge bool) error {
+	db := s.db.WithContext(ctx)
+	if len(sessions) > 0 {
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			query := tx.Model(&previewschema.SessionPreviewPort{}).Where("session_id IN ?", sessions)
+			if err := tx.Where("registration_id IN (?)", query.Select("id")).Delete(&previewschema.PreviewAccessGrant{}).Error; err != nil {
+				return err
+			}
+			if !purge {
+				return tx.Model(&previewschema.SessionPreviewPort{}).Where("session_id IN ?", sessions).
+					Updates(map[string]any{"expose_key": nil, "healthy": false}).Error
+			}
+			return tx.Where("session_id IN ?", sessions).Delete(&previewschema.SessionPreviewPort{}).Error
+		}); err != nil {
+			return err
+		}
+	}
+	if !purge {
+		return nil
+	}
+	if err := s.purgeShots(ctx, db.Where("project_id = ?", project)); err != nil {
+		return err
+	}
+	if s.blobs != nil {
+		if err := s.sweepDue(ctx, db.Where("project_id = ?", project)); err != nil {
+			return err
+		}
+	}
+	var pending int64
+	if err := db.Model(&previewschema.PreviewShotCleanup{}).Where("project_id = ?", project).Count(&pending).Error; err != nil {
+		return err
+	}
+	if pending > 0 {
+		// Unpublished files can still be in flight until their grace period expires.
+		return errShot
+	}
+	return db.Where("project_id = ?", project).Delete(&previewschema.PreviewPolicy{}).Error
+}

@@ -7,6 +7,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -17,10 +19,26 @@ func ownedSessions(db *gorm.DB, owner string) *gorm.DB {
 	return db.Model(&conversationschema.Conversation{}).Where("user_id = ?", owner)
 }
 
+func referenceSessions(ctx context.Context, db *gorm.DB, owner string) *gorm.DB {
+	q := ownedSessions(db, owner)
+	if project := chatref.SharedProject(ctx); project != "" {
+		q = q.Where("project_id = ? AND id LIKE ?", project, messageapi.ProjectIDPrefix+"%")
+	}
+	return q
+}
+
+// SharedSessionIDs limits project summaries to the same audience as the chat.
+// Never expose the owner's private or unrelated usage through this subquery.
+func (s *Records) SharedSessionIDs(ctx context.Context, owner, project string) clause.Expression {
+	q := ownedSessions(s.db.For(ctx).WithContext(ctx), owner).Select("id").
+		Where("project_id = ? AND project_id <> '' AND id LIKE ?", project, messageapi.ProjectIDPrefix+"%")
+	return gorm.Expr("(?)", q)
+}
+
 // ArtifactSessions supplies just the session ID and title for the owner's
 // catalog. Retained histories keep their files. Internal sessions stay private.
 func (s *Records) ArtifactSessions(ctx context.Context, user string) clause.Expression {
-	query := ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+	query := referenceSessions(ctx, s.db.For(ctx).WithContext(ctx), user).
 		Select("id", "title").Where("user_id <> ''")
 	return gorm.Expr("(?)", query)
 }
@@ -33,7 +51,13 @@ func (s *Records) HandoffCandidates(ctx context.Context, source *api.Session, af
 		return nil, nil
 	}
 	var rows []conversationschema.Conversation
-	err := ownedSessions(s.db.For(ctx).WithContext(ctx), source.UserID).
+	q := ownedSessions(s.db.For(ctx).WithContext(ctx), source.UserID)
+	if messageapi.IsProjectChat(source.ID) {
+		q = q.Where("id LIKE ?", messageapi.ProjectIDPrefix+"%")
+	} else {
+		q = q.Where("id NOT LIKE ?", messageapi.ProjectIDPrefix+"%")
+	}
+	err := q.
 		Where("project_id = ? AND sandbox_id = ?", source.ProjectID, source.SandboxID).
 		Where("status = ? AND workspace_deleted = ? AND closed_at IS NULL", sessionstate.Running, false).
 		Where("id <> ? AND id > ? AND chat_id <> '' AND space_id <> ''", source.ID, after).
@@ -50,6 +74,9 @@ func (s *Records) PreviewSessions(ctx context.Context, owner, project, space str
 	q := ownedSessions(s.db.For(ctx).WithContext(ctx), owner).
 		Select("id", "title", "space_id", "updated_at", "sandbox_id", "status").
 		Where("user_id <> '' AND project_id = ?", project)
+	if messageapi.OnlyProjectChats(ctx) {
+		q = q.Where("id LIKE ?", messageapi.ProjectIDPrefix+"%")
+	}
 	if space != "" {
 		q = q.Where("space_id = ?", space)
 	}

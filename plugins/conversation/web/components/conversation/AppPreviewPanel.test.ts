@@ -99,6 +99,24 @@ describe.runIf(selectedPlugins.has('desktop-browser'))('AppPreviewPanel with des
     }
   })
 
+  it('isolates the shared chat preview from the project desktop', async () => {
+    const sessionId = 'conversation-team-test'
+    const port = { sessionId, kind: 'port', port: 5173, proxyUrl: '/preview/conversation-team-test/5173/', healthy: true }
+    const wrapper = mountPanel({ sessionId, registeredPreview: port, residentSandboxId: 42 })
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      const frame = wrapper.get('[data-testid="app-preview-proxy"]')
+      expect(frame.attributes('src')).toBe(port.proxyUrl)
+      expect(frame.attributes('sandbox')).not.toContain('allow-same-origin')
+      await wrapper.setProps({ registeredPreview: null })
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('shows the Agent desktop before any preview is registered', async () => {
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
     const wrapper = mountPanel()

@@ -422,10 +422,10 @@ func (c sshCreds) runInputOnClient(ctx context.Context, timeout time.Duration, c
 // the old docker-exec PTY: the terminal handler reads/writes the combined
 // stream and resizes the window; Close/Wait end the session.
 type SSHTerminal struct {
-	client *ssh.Client
-	sess   *ssh.Session
-	stdin  io.WriteCloser
-	stdout io.Reader
+	forward *SSHForward
+	sess    *ssh.Session
+	stdin   io.WriteCloser
+	stdout  io.Reader
 }
 
 // Read returns terminal output (merged stdout/stderr via the PTY).
@@ -450,13 +450,18 @@ func (t *SSHTerminal) Wait() error {
 	return t.sess.Wait()
 }
 
+// Limit bounds the transport lifetime by the caller's external lease.
+func (t *SSHTerminal) Limit(until time.Time) error {
+	return t.forward.Limit(until)
+}
+
 // Close tears down the session and the underlying connection.
 func (t *SSHTerminal) Close() error {
 	if t.sess != nil {
 		_ = t.sess.Close()
 	}
-	if t.client != nil {
-		return t.client.Close()
+	if t.forward != nil {
+		return t.forward.Close()
 	}
 	return nil
 }
@@ -477,6 +482,8 @@ func (s *Sandbox) DialSSH(ctx context.Context) (*SSHForward, error) {
 
 // openTerminal starts an interactive login shell with a PTY over SSH.
 func (c sshCreds) openTerminal(ctx context.Context, dir string) (*SSHTerminal, error) {
+	var forward SSHForward
+	c.forward = &forward
 	cli, err := c.dial(ctx)
 	if err != nil {
 		return nil, err
@@ -509,7 +516,8 @@ func (c sshCreds) openTerminal(ctx context.Context, dir string) (*SSHTerminal, e
 		return nil, fmt.Errorf("stdout pipe: %w", err)
 	}
 	sess.Stderr = nil // merged into the PTY stdout
-	t := &SSHTerminal{client: cli, sess: sess, stdin: stdin, stdout: stdout}
+	forward.Client = cli
+	t := &SSHTerminal{forward: &forward, sess: sess, stdin: stdin, stdout: stdout}
 	if err := startTerminalShell(sess, dir); err != nil {
 		_ = t.Close()
 		return nil, fmt.Errorf("start shell: %w", err)

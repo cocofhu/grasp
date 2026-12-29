@@ -42,7 +42,7 @@ function toggle() {
 }
 async function compose() {
   if (!space.ready || space.removalPending) {
-    manage(space.removalPending ? 'delete' : 'inspect')
+    manage(space.removalPending && !project.shared ? 'delete' : 'inspect')
     return
   }
   collapsed.value.delete(space.id)
@@ -94,7 +94,7 @@ function manage(kind: 'inspect' | 'delete') {
         v-else
         type="button"
         class="space-name"
-        @keydown.f2.prevent="!space.removalPending && (editingSpace = true)"
+        @keydown.f2.prevent="!project.shared && !space.removalPending && (editingSpace = true)"
         :aria-label="name"
         :aria-current="route.query?.space === space.id ? 'page' : undefined"
         :title="spacePath(project, space)"
@@ -124,7 +124,7 @@ function manage(kind: 'inspect' | 'delete') {
           {{ t('projects.collaborate') }}
         </button>
         <button
-          v-if="!space.removalPending"
+          v-if="!project.shared && !space.removalPending"
           type="button"
           data-picker-opt
           :data-testid="'rename-task-' + space.id"
@@ -139,7 +139,7 @@ function manage(kind: 'inspect' | 'delete') {
         >
           <Icon name="info" :size="15" />{{ t('projects.inspect') }}
         </button>
-        <template v-if="space.id !== project.defaultSpaceId">
+        <template v-if="!project.shared && space.id !== project.defaultSpaceId">
           <button
             type="button"
             data-picker-opt
@@ -236,6 +236,7 @@ function manage(kind: 'inspect' | 'delete') {
             <button
               type="button"
               data-picker-opt
+              v-if="!project.shared"
               :data-testid="'chat-delete-' + row.id"
               class="chat-delete"
               @click="close(false); store.requestDelete(row)"

@@ -96,6 +96,8 @@ type Conversation struct {
 // ConversationMessage is one persisted turn of a Conversation. Agent turns keep the raw
 // ACP frames so the UI can replay thoughts and tool calls.
 type ConversationMessage struct {
+	// Sender is populated in one batch for shared transcript pages.
+	Sender string `gorm:"-" json:"sender,omitempty"`
 	// Transcript writes serialize on the session. Database order is stable
 	// across controllers, including when their wall clocks disagree.
 	Sequence  uint64                           `gorm:"primaryKey;autoIncrement" json:"-"`
@@ -140,6 +142,15 @@ type ConversationAttachment struct {
 	ReleaseAt *time.Time `gorm:"index"`
 }
 
+// ConversationSender stores the authenticated author separately from the
+// execution account. Old private conversations need no backfill.
+type ConversationSender struct {
+	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	SessionID string `gorm:"primaryKey;size:64"`
+	MessageID string `gorm:"primaryKey;size:191"`
+	Username  string `gorm:"not null;size:191"`
+}
+
 func Tables() []any {
-	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}, &ConversationAttachment{}}
+	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}, &ConversationAttachment{}, &ConversationSender{}}
 }

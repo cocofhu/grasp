@@ -15,7 +15,7 @@
     "queue_order_incomplete": "The queue has changed. Refresh it before reordering the messages.",
     "queue_order_required": "Provide the new order of the queued messages.",
     "reference_scope_unavailable": "Reference search is unavailable for this preview.",
-    "session_busy": "Wait for the current reply to finish before stopping the session.",
+    "session_busy": "This chat is busy. Try again shortly.",
     "session_close_required": "Close the session before deleting it.",
     "session_closed": "The session is closed. Restart it first.",
     "session_error": "The sandbox is unavailable. Restart the session.",
@@ -498,6 +498,9 @@
       "close": "Close"
     },
     "conversation": {
+      "busyClosing": "The chat is closing. Try again shortly.",
+      "busyPending": "The chat still has unfinished work. Try again shortly.",
+      "projectChat": "Project collaborators can read and continue this chat. The sandbox, admin configuration and usage are shared.",
       "sideChat": {
         "search": "Search side chats",
         "noResults": "No matching side chats",

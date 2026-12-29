@@ -66,6 +66,7 @@ func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 		sessions = append(sessions, r)
 		if i < 27 {
 			rec := previewtypes.PreviewPort{SessionID: r.ID, Port: 3000, SandboxName: "box", RegisteredAt: time.Now()}
+			rec.Healthy = i == 4
 			if i == 0 {
 				rec.URL = "https://example.org/path?secret=private"
 				rec.Port = 0
@@ -89,6 +90,18 @@ func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 	items, total, err := s.ProjectPreviews(ctx, "alice", "p", "", 0, true)
 	if err != nil || total != 25 || len(items) != 24 || items[0].SessionID != "s026" || items[0].Thumbnail == nil || items[0].Thumbnail.Version != "v1" || lookups != 1 {
 		t.Fatal(total, items, lookups, err)
+	}
+	for _, item := range items {
+		switch item.SessionID {
+		case "s003", "s004":
+			if item.Healthy == nil || *item.Healthy != (item.SessionID == "s004") {
+				t.Fatal("wrong saved probe status", item)
+			}
+		default:
+			if item.Healthy != nil {
+				t.Fatal("inactive preview reported a live probe", item)
+			}
+		}
 	}
 	items, total, err = s.ProjectPreviews(ctx, "alice", "p", "", 24, true)
 	if err != nil || total != 25 || len(items) != 1 || items[0].Domain != "example.org" || items[0].Thumbnail != nil {

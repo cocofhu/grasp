@@ -241,6 +241,9 @@ func (s *Service) sessionSandboxRunning(ctx context.Context, row *conversationap
 
 func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {
 	s.projects, s.env = projects, env
+	if s.References != nil {
+		s.References.SetSessionAccess(s.Require)
+	}
 	if s.backend == nil && env != nil {
 		s.backend = projectBackend{s}
 	}

@@ -5,6 +5,7 @@
     operationId: getSessionPreview
     tags: [preview]
     summary: Read the session's current preview registration
+    description: Members with execution access can read shared project chats. Existing private chats remain visible only to their owners.
     security: [{InstallationSession: []}]
     responses:
       '200':
@@ -93,6 +94,13 @@
       '500': {$ref: '#/components/responses/PreviewFeedbackWriteFailed'}
       '503': {$ref: '#/components/responses/PreviewFeedbackUnavailable'}
 /preview/{sessionId}/{port}/{path}:
+  description: |
+    Shared project previews require HTTPS or loopback and a signed-in account with
+    execution access to the project. For a sandboxed frame, the authenticated
+    document sets a short-lived Secure HttpOnly cookie limited to that registration's
+    mount. Asset requests recheck the session, membership and current registration.
+    This cookie cannot authorize navigation, another preview or other Grasp APIs.
+    A missing grant or revoked permission makes the preview unavailable.
   servers: [{url: /}]
   parameters:
     - {name: sessionId, in: path, required: true, schema: {type: string}}
@@ -246,7 +254,8 @@
   get:
     operationId: getPreviewThumbnail
     tags: [preview]
-    summary: Get the current private preview thumbnail
+    summary: Get the current preview thumbnail
+    description: Available to the chat owner and members with execution access to this shared project chat.
     security: [{InstallationSession: []}]
     parameters:
       - {name: v, in: query, required: true, schema: {type: string}}
@@ -262,7 +271,8 @@
   delete:
     operationId: clearPreviewThumbnail
     tags: [preview]
-    summary: Clear the current private preview thumbnail
+    summary: Clear the current preview thumbnail
+    description: Available to the chat owner and members with execution access to this shared project chat.
     security: [{InstallationSession: []}]
     responses:
       '200':
@@ -279,7 +289,8 @@
   post:
     operationId: refreshPreviewThumbnail
     tags: [preview]
-    summary: Refresh the current private preview thumbnail
+    summary: Refresh the current preview thumbnail
+    description: Available to the chat owner and members with execution access to this shared project chat.
     security: [{InstallationSession: []}]
     responses:
       '200':

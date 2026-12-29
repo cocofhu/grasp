@@ -11,9 +11,11 @@ Register app previews and user feedback for an authenticated chat. HTTP and MCP 
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
+- `PreviewAccessGrant`
 - `PreviewIssue`
 - `PreviewPolicy`
 - `PreviewShot`
+- `PreviewShotCleanup`
 - `SessionPreviewPort`
 <!-- END GENERATED: owned tables -->
 
@@ -31,11 +33,13 @@ The [plugin](plugin.go) provides [feedback](api/feedback.go) during registration
 
 ## Invariants
 
-A registration replaces only its own session’s entry in one transaction. Port registrations require a reachable service and an independent listener. The desktop opens the entry only after commit. The selected chat determines Agent permissions. The browser controls the preview interface language. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
+A registration replaces only its own session’s entry in one transaction. Port registrations require a reachable service and an independent listener. Private sessions can open the desktop after commit. Project conversations use a sandboxed frame and a login-bound asset grant instead of an anonymous location. Their registrations never move the shared desktop browser. The selected chat determines Agent permissions. The browser controls the preview interface language. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
 
 ## In-process state
 
 Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. For each request the [application transport](application.go) resolves the pool-qualified sandbox and current launch. The probe and HTTP or WebSocket request open independent Application streams on that launch. Each dial checks that the registration ID, chat, sandbox and port still match. The loopback authority is only used in HTTP headers. External URLs stay in the browser. The stored proxy URL includes the app entry path and query. The current Runner policy supplies the standalone origin. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
+
+A capture worker claims a registration by attempt ID and lease expiry. After an interrupted capture, another controller can claim the same expired attempt without recreating a cleared row. Each persistent blob has a cleanup entry before its first write. Publication removes those entries in the same transaction that retires the previous image set. Cleanup retries run independently of project page reads.
 
 ## Tests
 

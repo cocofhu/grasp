@@ -12,6 +12,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -163,6 +164,11 @@ func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, delet
 	}
 	if err := tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ?", id).Update("release_at", time.Now()).Error; err != nil {
 		return err
+	}
+	if messageapi.IsProjectChat(id) {
+		if err := tx.Delete(&conversationschema.ConversationSender{}, "session_id = ?", id).Error; err != nil {
+			return err
+		}
 	}
 	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {
 		return err

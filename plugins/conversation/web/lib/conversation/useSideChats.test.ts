@@ -14,6 +14,15 @@ const sibling = { ...main, id: 'legacy', createdAt: '2026-01-02T00:00:00Z' }
 const copy: Conversation = { ...review, id: 'copy', workspaceKind: 'isolated', spaceId: 'other' }
 
 describe('shared chats', () => {
+  it('keeps a private chat apart from a shared thread on the same checkout', () => {
+    const shared = { ...sibling, shared: true }
+    const child = { ...review, sourceSessionId: shared.id, shared: true }
+    const rows = [main, child, shared]
+    expect(workspaceChats(rows)).toEqual([{ main, sides: [] }, { main: shared, sides: [child] }])
+    expect(sideParent(child, rows)).toBe(shared)
+    expect(sideParent(shared, rows)).toBeUndefined()
+  })
+
   it('groups each checkout independently of task, lifecycle and list order', () => {
     const handoff = { ...copy, id: 'child', sourceSessionId: copy.id }
     const rows = [handoff, sibling, review, { ...main, status: 'closed' as const }, copy]

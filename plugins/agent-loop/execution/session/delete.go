@@ -24,7 +24,7 @@ func (s *Service) Delete(ctx context.Context, id, user string) error {
 // DeleteChats takes the full membership from storage, independent of the
 // history cap in the sidebar. Closing a chat alone never cascades.
 func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, error) {
-	row, err := s.Require(id, user)
+	row, err := s.Records.Require(id, user)
 	if err != nil {
 		return nil, err
 	}

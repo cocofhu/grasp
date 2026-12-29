@@ -10,6 +10,16 @@
 
 [项目绑定](records/api/record/resident.go)同时核对项目 ID 和项目所有者。创建和恢复会话时由 Projects 提供可信的归属，不能用客户端传入的所有者覆盖。会话、预览和工作区操作共用这项核对，各入口还须验证自身的会话状态、工作区范围或运行租约。
 
+## 项目成员使用终端与服务
+
+项目所有者和有执行权限的成员可以在项目内打开 Shell。只读成员不能连接。普通沙箱列表、唤醒、停止、归档、SSH 和 IDE 仍由所有者管理。成员只能查询指定项目的终端目标并接入已运行的原实例，不能借此查看所有者的其他沙箱。关闭聊天后，信息面板分别显示聊天状态和真实的沙箱运行状态。所有者可在沙箱列表调整运行实例的保活设置。
+
+[终端鉴权](../http/handlers/sandbox_terminal_access.go)在 WebSocket 升级前核对项目、成员、工作区和目标实例。授权成员的终端在建立连接后、每次输入前和空闲期间每 3 秒重新核对，授权失效、实例替换或核对失败会关闭连接。重连重新鉴权，不重放输入。[终端租约](manager/resident/sandbox_ops_terminal.go)与 SSH 共用跨节点活动记录，关闭终端释放租约。活动终端、用户接管桌面和运行中的服务会阻止自动休眠和项目归档。归档时在取得写租约后复查跨节点终端连接，桌面接管与续期也必须避开写租约。只看画面或指标不占用接管权限。
+
+服务定义默认仅所有者可见，旧配置沿用这一默认值。所有者可在服务表单中选择允许有执行权限的成员使用。获准成员可查看状态和本配置的运行日志，启停和重启保存的版本。只有所有者可以新增、编辑、删除服务定义和调整可见性。服务接口对其他成员隐藏命令与环境配置引用，启动时按持久化的版本和运行 ID 核对，仅执行已保存的命令并记录操作者。Shell 仍能访问共享系统用户能读取的文件，服务输出也可能含有敏感内容。仅向可信成员授予执行权限。
+
+内置桌面和浏览器 MCP 使用[会话标识](manager/resident_config.go)和[沙箱内操作锁](../../sandbox-gateway/sandbox/internal/desktop/input.go)协调输入，详见[桌面协议](../../sandbox-gateway/sandbox/docs/PROTOCOL.md)。同项目共享文件、桌面和 Chromium 登录状态。独立工作区不会隔离浏览器数据。
+
 ## 启动包
 
 创建和恢复沙箱时，服务端将 Git 凭据目录、可选的配置目录和运行包写入安装专属的 S3 `bootstrap/` 目录。已有相同摘要的对象也要校验长度和 SHA-256。所有对象准备好后，服务端在沙箱记录中一次提交本次启动的下载授权。只有授权更新恰好写入一行且事务提交成功，服务端才会返回引用。授权有效期为 30 分钟。原副本退出后，本池 Gateway 可以经内部只读入口 `/internal/bootstrap/<ref>` 向其他副本读取同一份内容。每次读取都核对业务归属、有效期、撤权和摘要。
@@ -67,8 +77,18 @@ Runner 在实例内每 10 秒采一次，最多保留最近 12 份样本。Linux
 
 Redis 按安装与项目分区，保留最近 1 小时原始点。SQL 按 UTC 保存 1 分钟、5 分钟和 30 分钟聚合，分别保留 1 天、7 天和 30 天。按有效时长加权，保留原始峰值时间。旧安装先离线执行 `grasp upgrade-projects`，部署更新后的 Gateway、Runtime 和控制面。
 
-### Project services
+在仓库根目录模拟 100 和 1,000 个 Runner 同时重连。每个发送一条新样本并重发一次，随后读取两次历史。测试用 SQLite 和 miniredis 校验去重和三个聚合周期，报告整批耗时、请求组耗时的第 95 百分位、分配量和 Redis 连接数。该测试不含生产网络、真实容器采样、截图、服务日志和聊天并发。
 
-Owners can save foreground commands for ready checkouts. The Runner starts them with a small environment and optional PORT, without injecting the control connection environment. Use the provider's credential handling. Never paste credentials into the definition. Defaults are private to the owner. The newest run has a bounded 64 KiB in-memory log with best-effort masking. A replacement Runner cannot replay old output. Refresh after an uncertain response. Services need the matching Runner and Gateway and do not adopt processes opened by hand. A live supervised process or interactive terminal vetoes automatic idle recovery. No service is automatically restarted.
+```bash
+GOMAXPROCS=3 go test ./plugins/sandbox/manager/monitor -run '^$' -bench '^BenchmarkProjectMetricsBurst$' -benchtime=1x -benchmem -count=1
+```
 
-Once a sandbox is fully stopped or removed, owners can edit or remove a service definition without waking it. Editing an offline service clears its previous run receipt. A service with an uncertain live process, pending cleanup or an ongoing recovery keeps its receipt until the Runner can confirm the state. Remove dependent service definitions before deleting a workspace.
+## 项目服务
+
+所有者可为已就绪的工作区和仓库保存前台启动命令。服务列表只收录平台管理的进程，手动启动的应用继续按原有预览授权访问。定义保存在既有的 JSON 字段中。启动、停止和读取日志使用运行 ID 核对进程归属。收到不确定的结果后，先刷新核对运行状态，服务不会自动重启。
+
+Runner 默认仅传入基础环境和可选的 `PORT`。所有者可选择引用 `sandbox.env` 中的应用运行模式。每次启动时，控制面和 Runner 只接受 `NODE_ENV`、`APP_ENV`、`RAILS_ENV`、`RACK_ENV`，有效值为 `development`、`production`、`test`、`staging`、`preview`。定义只保存引用。匹配值为空或 Runner 不支持该能力时禁用这类启动。其他配置、凭据和控制连接的环境变量不会通过该引用传入。请勿在命令或日志中写入密钥。
+
+每个服务可在日志选择器中查看当前和之前最多三次同一配置的运行记录。每次最多保留最近 64 KiB 的输出，按独立游标读取并对常见敏感字段做尽力遮盖。该次运行结束 1 小时后清除日志。日志只在 Runner 内存中保存，轮转、过期或更换 Runner 可能造成缺口。旧 Runner 仍提供最近一次运行日志。编辑服务后，新运行不继承此前日志。把私有服务改为共享不会向成员开放原私有日志。成员查看日志时每 5 秒重查可见性。
+
+编辑运行中的定义前请先停止服务。沙箱已完全停止或移除时，可直接编辑和移除定义，无需唤醒。离线编辑会清除旧运行回执。执行状态不明、清理未完成或恢复中的服务保留原回执，等待 Runner 核实状态。移除工作区前须先移除引用该工作区的服务定义。

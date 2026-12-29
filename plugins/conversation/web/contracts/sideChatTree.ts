@@ -16,7 +16,7 @@ export function workspaceChats(rows: readonly Conversation[]): ChatGroup[] {
   const spaces = new Map<string, Conversation[]>()
   for (const row of rows) {
     const key = row.projectId && row.spaceId
-      ? JSON.stringify([row.projectId, row.spaceId, !!row.workspaceDeleted])
+      ? JSON.stringify([row.projectId, row.spaceId, !!row.workspaceDeleted, !!row.shared])
       : row.id
     const group = spaces.get(key)
     if (group) group.push(row)

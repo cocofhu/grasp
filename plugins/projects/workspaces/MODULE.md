@@ -37,6 +37,11 @@ The sandbox owner supplies a temporary lease for Git operations.
   drop failed repositories, including the last one. Only a new task checkout can specify a
   starting ref. Reallocation uses the confirmed root checkouts. A failed
   checkout must never prevent allocation of a guest to repair the selection.
+- [ExecutionOwner](execution.go) resolves the active project's canonical
+  owner for an authenticated actor with a current execution grant.
+  SharedExecutionProjects limits chat queries to executable projects from
+  other owners. CollaborationEnabled determines sharing at publication.
+  Existing private sessions retain their original visibility.
 - Resolve requires a project ID. It returns relative directories and separates
   project clone inputs from the workspace's selected repositories. Callers
   check readiness before use.
@@ -74,6 +79,17 @@ The sandbox owner supplies a temporary lease for Git operations.
 - Creation binds the project to the authenticated actor. [Project access](internal/store/access.go)
   scopes lookups and creation keys by owner. Conditional project writes keep
   the original owner and check the revision or the catalog lease.
+- Only the owner grants execution to an admin or developer. Existing roles
+  remain metadata-only until the owner opts in. The grant is persisted
+  alongside the role in ProjectMember. Shared views omit setup scripts,
+  logs and credentials. An executing member can still read files accessible
+  to the sandbox user. Owner-only configuration and deletion continue to
+  require the original owner. A legacy chat owned by a different account
+  blocks permanent project deletion.
+- Member changes, setup changes and lifecycle transitions are audited in
+  the writing transaction. Lifecycle decisions use one operation ID across
+  retries and controller changes. Denials are recorded after rollback.
+  Never include script text, confirmation values or session titles.
 - Resolve returns the persisted project owner for sandbox allocation. Session
   admission checks the actor against the project again in the caller's
   transaction and confirms the owner still matches the resolved binding.

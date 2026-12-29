@@ -37,7 +37,8 @@ func (s *Service) CheckServiceDependencies(ctx context.Context, id string, space
 }
 
 func validDefinition(d sandboxapi.ProjectService) bool {
-	return strings.TrimSpace(d.Name) != "" && len(d.Name) <= 100 && strings.TrimSpace(d.Command) != "" && len(d.Command) <= 2048 &&
+	return (d.EnvironmentRef == "" || d.EnvironmentRef == sandboxapi.SandboxModeEnvironment) &&
+		strings.TrimSpace(d.Name) != "" && len(d.Name) <= 100 && strings.TrimSpace(d.Command) != "" && len(d.Command) <= 2048 &&
 		filepath.IsLocal(d.Directory) && len(d.Directory) <= 256 && len(d.HealthPath) <= 256 &&
 		(d.Port == 0 && d.HealthPath == "" || d.Port > 0 && d.Port <= 65535 && (link.Target{Service: link.Application, Port: uint16(d.Port)}).Valid() && (d.HealthPath == "" || strings.HasPrefix(d.HealthPath, "/")))
 }
@@ -58,12 +59,26 @@ func prepareServiceDefinition(d *sandboxapi.ProjectService, count int, resolve f
 func (s *Service) ProjectService(ctx context.Context, user, id string, in sandboxapi.ServiceInput, resolve func(string, string) (string, error)) (sandboxapi.ServiceReply, error) {
 	var reply sandboxapi.ServiceReply
 	invalid := sandboxrecords.ErrServiceChanged
+	if in.Actor == "" {
+		in.Actor = user
+	}
+	if s.blockedProject(ctx, user, id) || in.Actor != user && (in.Action == sandboxapi.ServiceSave || in.Action == sandboxapi.ServiceRemove) {
+		return reply, invalid
+	}
 	store := sandboxrecords.NewServices(s.db)
 	list, err := store.List(ctx, id)
 	if err != nil {
 		return reply, err
 	}
 	row := findService(list, in.Service.ID)
+	// Only the persisted definition grants access. A newly shared edit
+	// must never publish logs produced by the previous private definition.
+	if in.Actor != user && (!row.Shared || in.Action == sandboxapi.ServiceLogs && row.RunVersion != row.Revision) {
+		return reply, sandboxapi.ErrServiceNotShared
+	}
+	if in.LogRunID != "" && in.Action != sandboxapi.ServiceLogs {
+		return reply, invalid
+	}
 	save := in.Action == sandboxapi.ServiceSave
 	if row.ID != in.Service.ID || row.Revision != in.Service.Revision || row.RunID != in.Service.RunID || row.ID == "" && !save {
 		return reply, invalid
@@ -142,14 +157,21 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 	defer stop()
 
 	q := link.ManagedRequest{ServiceID: row.ID, RunID: row.RunID, Port: row.Port, HealthPath: row.HealthPath, Logs: in.Action == sandboxapi.ServiceLogs, Cursor: in.Cursor}
+	if in.LogRunID != row.RunID {
+		q.LogRunID = in.LogRunID
+	}
 	observed, ok := s.observeService(ctx, name, q, row, in.Action)
 	if !ok {
 		reply.Unknown = true
 		return reply, nil
 	}
 	reply.Available = true
+	if row.EnvironmentRef != "" {
+		q.Modes = link.ManagedModes(s.env)
+		reply.ModesUnavailable = row.EnvironmentRef != sandboxapi.SandboxModeEnvironment || !observed.SupportsModes || len(q.Modes) == 0
+	}
 	if in.Action == sandboxapi.ServiceStart {
-		if observed.Running {
+		if observed.Running || reply.ModesUnavailable {
 			return reply, invalid
 		}
 		repo, err := resolve(row.SpaceID, row.RepositoryID)
@@ -160,7 +182,7 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 		row.RunVersion = row.Revision + 1
 		row.Epoch = observed.Epoch
 		row.Allocation = name
-		if err = sandboxrecords.NewServices(s.db).Save(ctx, user, id, &row, false); err != nil {
+		if err = sandboxrecords.NewServices(s.db).Save(ctx, in.Actor, id, &row, false); err != nil {
 			return reply, err
 		}
 		reply.Service = row.ProjectService
@@ -180,9 +202,19 @@ func (s *Service) runServiceAction(ctx context.Context, user, id string, in sand
 	reply.Running = observed.Running
 	reply.Ready = observed.Ready
 	reply.Failed = observed.Failed
-	reply.Log = observed.Log
-	reply.Gap = observed.Gap
-	reply.Next = observed.Next
+	if in.Actor == user || reply.Service.RunVersion == reply.Service.Revision {
+		for _, run := range observed.RecentRuns {
+			reply.RecentRuns = append(reply.RecentRuns, sandboxapi.ServiceRun{RunID: run.RunID, Version: run.Version})
+		}
+	}
+	if q.Logs && q.LogRunID != "" && observed.LogRunID != q.LogRunID {
+		// A legacy Runner may have answered with the current run's log.
+		reply.Gap = true
+	} else {
+		reply.Log = observed.Log
+		reply.Gap = observed.Gap
+		reply.Next = observed.Next
+	}
 	return reply, nil
 }
 

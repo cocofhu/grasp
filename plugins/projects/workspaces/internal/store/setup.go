@@ -8,20 +8,26 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // SaveSetupConfig fences simultaneous Git catalog changes on other replicas.
-func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
-	change := projectRevision(s.dbFor(ctx), project).
-		Select("SetupScripts", "Revision").Updates(&Project{SetupScripts: project.SetupScripts, Revision: project.Revision + 1})
-	if change.Error != nil {
-		return change.Error
+func (s *Store) SaveSetupConfig(ctx context.Context, project *Project, record func(context.Context) error) error {
+	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		change := projectRevision(tx, project).
+			Select("SetupScripts", "Revision").Updates(&Project{SetupScripts: project.SetupScripts, Revision: project.Revision + 1})
+		if change.Error != nil {
+			return change.Error
+		}
+		if change.RowsAffected != 1 {
+			return changed()
+		}
+		return record(database.WithTx(ctx, tx))
+	})
+	if err == nil {
+		project.Revision++
 	}
-	if change.RowsAffected != 1 {
-		return changed()
-	}
-	project.Revision++
-	return nil
+	return err
 }
 
 // UpdateSetup serializes per-repository transitions with checkout publication.

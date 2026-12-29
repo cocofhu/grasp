@@ -128,6 +128,11 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]convers
 	if hasMore && len(rows) > 1 && rows[0].Role == messageapi.ConversationMessageRoleAssistant {
 		rows = rows[1:]
 	}
+	if messageapi.IsProjectChat(id) && len(rows) > 0 {
+		if err := s.attachSenders(id, rows); err != nil {
+			return nil, false, err
+		}
+	}
 	return rows, hasMore, nil
 }
 
@@ -207,19 +212,44 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 // ListOwned always includes active sessions. The history limit is independent
 // so archiving a large workspace cannot evict another project's live chats.
 func (s *Records) ListOwned(user string, activeOnly bool) ([]api.Session, error) {
-	db := s.db.For(context.Background())
+	return s.ListVisible(context.Background(), user, activeOnly, nil)
+}
+
+// ListVisible applies all of the actor's project grants before limiting history.
+// Pair every project with its owner, including in the derived MySQL subquery.
+func (s *Records) ListVisible(ctx context.Context, user string, activeOnly bool, shared map[string]string) ([]api.Session, error) {
+	db := s.db.For(ctx).WithContext(ctx)
+	visible := func() *gorm.DB {
+		if user == "" || len(shared) == 0 {
+			return ownedSessions(db, user)
+		}
+		pairs := make([][]any, 0, len(shared))
+		for project, owner := range shared {
+			if project != "" && owner != "" {
+				pairs = append(pairs, []any{project, owner})
+			}
+		}
+		if len(pairs) == 0 {
+			return ownedSessions(db, user)
+		}
+		return db.Model(&conversationschema.Conversation{}).Where("(user_id = ? OR (id LIKE ? AND (project_id, user_id) IN ?))", user, messageapi.ProjectIDPrefix+"%", pairs)
+	}
 	active := []sessionstate.Status{sessionstate.Starting, sessionstate.Running, sessionstate.Closing}
-	q := ownedSessions(db, user)
+	q := visible()
 	if activeOnly {
 		q = q.Where("status IN ?", active)
 	} else {
 		// MySQL needs a derived table around a limited IN subquery.
-		recent := ownedSessions(db, user).Select("id").Where("status NOT IN ?", active).
+		recent := visible().Select("id").Where("status NOT IN ?", active).
 			Order("updated_at DESC, id").Limit(200)
 		q = q.Where("(status IN ? OR id IN (?))", active, db.Table("(?) AS history", recent).Select("id"))
 	}
 	var rows []conversationschema.Conversation
 	err := q.Order("updated_at DESC, id").Find(&rows).Error
+	// Exact-match the keys even on case-insensitive database collations.
+	rows = slices.DeleteFunc(rows, func(r conversationschema.Conversation) bool {
+		return r.UserID != user && (r.UserID == "" || !messageapi.IsProjectChat(r.ID) || shared[r.ProjectID] != r.UserID)
+	})
 	return sessionsFromRows(rows), err
 }
 
@@ -232,4 +262,29 @@ func sessionsFromRows(rows []conversationschema.Conversation) []api.Session {
 		sessions[i] = api.Session(rows[i])
 	}
 	return sessions
+}
+
+// attachSenders reads authors only for messages on the authorized page.
+func (s *Records) attachSenders(id string, rows []conversationschema.ConversationMessage) error {
+	index := make(map[string]int)
+	ids := make([]string, 0, len(rows))
+	for i := range rows {
+		if rows[i].Role == messageapi.ConversationMessageRoleUser {
+			index[rows[i].ID] = i
+			ids = append(ids, rows[i].ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var authors []conversationschema.ConversationSender
+	if err := s.connection().Where("session_id = ? AND message_id IN ?", id, ids).Find(&authors).Error; err != nil {
+		return err
+	}
+	for _, v := range authors {
+		if i, ok := index[v.MessageID]; ok && v.SessionID == id {
+			rows[i].Sender = v.Username
+		}
+	}
+	return nil
 }

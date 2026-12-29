@@ -75,7 +75,7 @@ func (s *Service) finishClose(ctx context.Context, pending *conversationapi.Sess
 	// Serialize cancellation of the in-memory queue with both manual and
 	// background release. A stale snapshot must never cancel a new turn.
 	if _, busy := s.releasing.LoadOrStore(pending.ID, struct{}{}); busy {
-		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing")
+		return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing", map[string]any{"reason": "closing"})
 	}
 	defer s.releasing.Delete(pending.ID)
 	row, err := s.Load(pending.ID)
@@ -152,12 +152,12 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "only closed or failed sessions can restart")
 	}
 	if c := s.lookup(id); c != nil && !c.sess.Ready() {
-		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing")
+		return nil, conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "session is still closing", map[string]any{"reason": "closing"})
 	}
 	if pending, err := s.runtime.PendingStore().HasPending(row.ID); err != nil {
 		return nil, err
 	} else if pending {
-		return nil, conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "previous session has unfinished work")
+		return nil, conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "previous session has unfinished work", map[string]any{"reason": "pending"})
 	}
 	if _, err := s.selection.Agent(row); err != nil {
 		return nil, err

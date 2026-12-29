@@ -7,6 +7,7 @@ export type ConversationTurn = ChatMessageMetadata & AcpReply & {
   id: string
   turnId?: string
   role: 'user' | 'agent' | 'system'
+  sender?: string
   steps: ReplyStep[]
   streaming: boolean
   /** A saved agent reply with an explicit outcome, unlike a mid-turn delivery. */
@@ -51,6 +52,7 @@ export function turnsFromMessages(messages: ConversationMessage[], label: ToolLa
         id: `u:${m.id}`,
         role: 'user',
         text: m.content,
+        sender: m.sender,
         tools: [],
         steps: [],
         plan: [],

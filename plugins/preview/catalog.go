@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"time"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
@@ -30,8 +31,10 @@ func (s *Service) ProjectPreviews(ctx context.Context, owner, project, space str
 		Registration, SandboxID                       uint
 		Status                                        sessionstate.Status
 		Port                                          int
+		Healthy                                       bool
+		RegisteredAt                                  time.Time
 	}
-	err := q.Select("session_preview_ports.id AS registration, session_id, external_url, label, port, visible.title, visible.space_id, visible.sandbox_id, visible.status").
+	err := q.Select("session_preview_ports.id AS registration, session_id, external_url, label, port, healthy, registered_at, visible.title, visible.space_id, visible.sandbox_id, visible.status").
 		Order("visible.updated_at DESC, visible.id").Offset(offset).Limit(24).Scan(&rows).Error
 	if err != nil {
 		return nil, 0, err
@@ -61,15 +64,22 @@ func (s *Service) ProjectPreviews(ctx context.Context, owner, project, space str
 			if addr, err := url.Parse(r.ExternalURL); err == nil {
 				item.Domain = addr.Hostname()
 			}
-		} else if enabled {
-			shot := shots[r.Registration]
-			item.Thumbnail = &shot
+		} else {
+			if enabled {
+				shot := shots[r.Registration]
+				item.Thumbnail = &shot
+			}
 			if r.Status == sessionstate.Running && r.SandboxID != 0 {
 				if _, ok := running[r.SandboxID]; !ok {
 					bound, ok := s.binding(ctx, r.SessionID, owner)
 					running[r.SandboxID] = ok && bound.ID == r.SandboxID && bound.Running
 				}
 				item.Running = running[r.SandboxID]
+				// Registration probes a local app before saving it. Legacy entries
+				// without that record must not imply a failed check.
+				if item.Running && !r.RegisteredAt.IsZero() && r.Port > 0 {
+					item.Healthy = &r.Healthy
+				}
 			}
 		}
 		items = append(items, item)

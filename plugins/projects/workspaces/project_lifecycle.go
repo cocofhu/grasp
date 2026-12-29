@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
@@ -63,11 +65,8 @@ type lifecyclePlan struct {
 	resources projectstate.ResourceImpact
 }
 
-func busyTree(sp store.TaskSpace, now int64) bool {
-	if sp.DeletedAt.Valid {
-		return false
-	}
-	if sp.RemovalID != "" || sp.CheckoutUntil > now || len(sp.QueuedScripts) > 0 {
+func busyTree(sp store.TaskSpace, now time.Time) bool {
+	if sp.RemovalID != "" || sp.CheckoutUntil > now.Unix() || len(sp.QueuedScripts) > 0 {
 		return true
 	}
 	for _, r := range sp.Repos {
@@ -78,7 +77,7 @@ func busyTree(sp store.TaskSpace, now int64) bool {
 	return false
 }
 
-func (s *Service) projectPlan(ctx context.Context, p store.Project, action projectstate.LifecycleAction, now int64) (lifecyclePlan, error) {
+func (s *Service) projectPlan(ctx context.Context, p store.Project, action projectstate.LifecycleAction, now time.Time) (lifecyclePlan, error) {
 	var plan lifecyclePlan
 	if s.sessions == nil {
 		return plan, unavailable()
@@ -106,18 +105,24 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 	if err != nil {
 		return plan, err
 	}
-	if v.OtherSessions > 0 || v.Members > 1 && action == projectstate.DeleteProject {
+	// Only project-owned sessions enter the cleanup plan. A record still
+	// owned by another account cannot be included in the owner's consent.
+	if v.OtherSessions > 0 {
 		v.Blockers = append(v.Blockers, "team")
 	}
-	busy := p.GitCatalogUntil > now
 	for _, row := range rows {
 		plan.spaces = append(plan.spaces, row.ID)
 		if !row.DeletedAt.Valid {
 			v.Spaces++
+			if row.Kind == workspaceapi.WorkspaceIsolated {
+				v.IsolatedSpaces++
+			}
+			if busyTree(row, now) {
+				v.BusySpaces++
+			}
 		}
-		busy = busy || busyTree(row, now)
 	}
-	if busy {
+	if v.BusySpaces > 0 || p.GitCatalogUntil > now.UnixMilli() {
 		v.Blockers = append(v.Blockers, "workspace")
 	}
 	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces)
@@ -137,7 +142,7 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 }
 
 func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in projectstate.LifecycleRequest, now time.Time) (lifecyclePlan, error) {
-	plan, err := s.projectPlan(ctx, p, in.Action, now.UnixMilli())
+	plan, err := s.projectPlan(ctx, p, in.Action, now)
 	if err != nil {
 		return plan, err
 	}
@@ -182,11 +187,24 @@ func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in proj
 	return plan, nil
 }
 
-func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projectstate.LifecycleRequest) (projectstate.LifecycleView, error) {
+func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projectstate.LifecycleRequest) (result projectstate.LifecycleView, err error) {
+	// Only a server-issued operation ID may be associated with a failure.
+	var operation string
+	defer func() {
+		if err != nil {
+			s.auditRejection(ctx, user, id, "project.lifecycle", operation)
+		}
+	}()
 	var empty projectstate.LifecycleView
+	if user == "" || s.activeAccount != nil && s.activeAccount(ctx, user) != nil {
+		return empty, lookupError(gorm.ErrRecordNotFound)
+	}
 	previous, err := s.store.Lifecycle(ctx, user, id)
 	if err != nil {
 		return empty, err
+	}
+	if previous.Operation != "" && (previous.Owner != user || previous.ProjectID != id) {
+		return empty, lookupError(gorm.ErrRecordNotFound)
 	}
 	if previous.Operation != "" && !previous.Pending && previous.Action == in.Action &&
 		(in.Confirmation == previous.Confirmation || in.Resume == previous.Operation) {
@@ -198,6 +216,9 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	p, err := s.store.Owned(ctx, user, id)
 	if err != nil {
 		return empty, lookupError(err)
+	}
+	if p.Owner != user || p.ID != id {
+		return empty, lookupError(gorm.ErrRecordNotFound)
 	}
 	now, err := s.store.Now(ctx)
 	if err != nil {
@@ -222,30 +243,41 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	if in.Resume == "" && plan.view.Confirmation != in.Confirmation {
 		return empty, conflict("project scope changed")
 	}
-	return s.applyLifecycle(ctx, plan, previous)
+	operation = previous.Operation
+	if !previous.Pending {
+		operation = uuid.NewString()
+	}
+	return s.applyLifecycle(ctx, plan, previous, operation)
 }
 
-func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previous store.ProjectLifecycle) (projectstate.LifecycleView, error) {
+func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previous store.ProjectLifecycle, operation string) (projectstate.LifecycleView, error) {
 	p := plan.project
 	r := previous
 	if !previous.Pending {
-		r = store.ProjectLifecycle{ProjectID: p.ID, Owner: p.Owner, Name: p.Name, RequestID: p.RequestID, Operation: uuid.NewString(), Action: plan.view.Action, Confirmation: plan.view.Confirmation}
+		r = store.ProjectLifecycle{ProjectID: p.ID, Owner: p.Owner, Name: p.Name, RequestID: p.RequestID, Operation: operation, Action: plan.view.Action, Confirmation: plan.view.Confirmation}
 	}
 	r.HadGuest = r.HadGuest || plan.resources.Allocated
 	r.Lease = uuid.NewString()
 	err := s.store.BeginLifecycle(ctx, p, &r, previous.Operation, func(tx context.Context) error {
+		if s.activeAccount != nil && s.activeAccount(tx, p.Owner) != nil {
+			return lookupError(gorm.ErrRecordNotFound)
+		}
 		now, err := s.store.Now(tx)
 		if err != nil {
 			return err
 		}
-		current, err := s.projectPlan(tx, p, r.Action, now.UnixMilli())
+		current, err := s.projectPlan(tx, p, r.Action, now)
 		if err != nil {
 			return err
 		}
 		if current.scope != plan.scope || len(current.view.Blockers) > 0 || plan.view.Expires <= now.UnixMilli() {
 			return conflict("project scope changed")
 		}
-		return nil
+		step := "start"
+		if previous.Pending {
+			step = "resume"
+		}
+		return s.recordAccess(tx, api.AccessEvent{Actor: p.Owner, ProjectID: p.ID, Action: "project.lifecycle." + string(r.Action) + "." + step, Operation: r.Operation})
 	})
 	if err != nil {
 		return projectstate.LifecycleView{}, err
@@ -269,7 +301,9 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	err = s.executeLifecycle(work, plan)
 	finish, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer done()
-	if saveErr := s.store.FinishLifecycle(finish, r, err != nil); saveErr != nil {
+	if saveErr := s.store.FinishLifecycle(finish, r, err != nil, func(tx context.Context) error {
+		return s.recordAccess(tx, api.AccessEvent{Actor: p.Owner, ProjectID: p.ID, Action: "project.lifecycle." + string(r.Action) + ".finish", Operation: r.Operation, Failed: err != nil})
+	}); saveErr != nil {
 		return projectstate.LifecycleView{}, saveErr
 	}
 	r.Pending = err != nil

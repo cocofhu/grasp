@@ -71,6 +71,19 @@ export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayS
   }
 }
 
+/** A finished chat has its own restart action. The project badge still
+ * reports the allocation shared by any other chats in the same project. */
+export function sandboxStatusBadge(session: Pick<Conversation, 'sandbox' | 'status'>, display: SandboxDisplayState) {
+  if (session.status !== 'closed' && session.status !== 'closing') return display
+  const sb = session.sandbox
+  if (sb?.status === 'error' || sb?.containerStatus === 'error') return state('error')
+  if (sb?.status === 'stopped' || sb?.containerStatus === 'stopped' || sb?.containerStatus === 'exited') return state('paused')
+  if (sb?.status === 'resuming') return state('waking')
+  if (sb?.status === 'creating' || sb?.status === 'pulling') return state('preparing')
+  if (sb?.status === 'running' && (!sb.containerStatus || sb.containerStatus === 'running')) return state('running')
+  return { kind: 'unknown', tone: 'idle' } as const
+}
+
 /** How idle reclaim applies to the sandbox right now. */
 export type SandboxReclaim = 'countdown' | 'exempt' | 'keepAlive' | 'connected' | 'none'
 

@@ -249,6 +249,9 @@ onBeforeUnmount(() => {
         @focusout="attentive = false"
         @input="typingTick++"
       >
+        <p v-if="(targetId ? target : home)?.collaborative" class="mb-2 px-2 text-xs text-txt2" data-testid="project-chat-audience">
+          {{ t('pages.conversation.projectChat') }}
+        </p>
         <ChatComposer
           :draft="draft"
           :picks="[]"

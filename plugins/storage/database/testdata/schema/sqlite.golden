@@ -260,6 +260,14 @@ table "conversation_messages"
   index "idx_conversation_messages_turn_id" ("turn_id") unique=false
   index "uidx_message_id" ("id", "tenant_id") unique=true
 
+table "conversation_senders"
+  column "message_id" type="TEXT" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "tenant_id" type="TEXT" nullable=false default=none
+  column "username" type="TEXT" nullable=false default=none
+  primary key ("tenant_id", "session_id", "message_id")
+  index "sqlite_autoindex_conversation_senders_1" ("tenant_id", "session_id", "message_id") unique=true
+
 table "conversations"
   column "agent_name" type="TEXT" nullable=true default=none
   column "applied_configuration_id" type="TEXT" nullable=true default=none
@@ -445,6 +453,16 @@ table "notification_reads"
   primary key ("id")
   index "idx_notif_read_user_session" ("username", "session_id") unique=true
 
+table "preview_access_grants"
+  column "digest" type="TEXT" nullable=true default=none
+  column "expires_at" type="INTEGER" nullable=true default=none
+  column "login_id" type="TEXT" nullable=true default=none
+  column "registration_id" type="INTEGER" nullable=true default=none
+  primary key ("digest")
+  index "idx_preview_access_grants_expires_at" ("expires_at") unique=false
+  index "idx_preview_access_grants_registration_id" ("registration_id") unique=false
+  index "sqlite_autoindex_preview_access_grants_1" ("digest") unique=true
+
 table "preview_issues"
   column "body" type="TEXT" nullable=true default=none
   column "created_at" type="datetime" nullable=true default=none
@@ -463,6 +481,15 @@ table "preview_policies"
   column "project_id" type="TEXT" nullable=true default=none
   primary key ("project_id")
   index "sqlite_autoindex_preview_policies_1" ("project_id") unique=true
+
+table "preview_shot_cleanups"
+  column "delete_after" type="INTEGER" nullable=true default=none
+  column "file_id" type="TEXT" nullable=true default=none
+  column "project_id" type="TEXT" nullable=true default=none
+  primary key ("file_id")
+  index "idx_preview_shot_cleanups_delete_after" ("delete_after") unique=false
+  index "idx_preview_shot_cleanups_project_id" ("project_id") unique=false
+  index "sqlite_autoindex_preview_shot_cleanups_1" ("file_id") unique=true
 
 table "preview_shots"
   column "attempt" type="TEXT" nullable=true default=none

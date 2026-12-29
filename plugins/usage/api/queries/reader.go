@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/usage/api"
@@ -72,4 +73,8 @@ func (r *Reader) SourceTotals(ctx context.Context) ([]api.SourceTotal, error) {
 
 func (r *Reader) SessionUsage(ctx context.Context, sessionID string) (api.UsageByModel, error) {
 	return query.SessionUsage(ctx, r.db.For(ctx), sessionID)
+}
+
+func (r *Reader) ProjectUsage(ctx context.Context, sessionIDs clause.Expression) (api.UsageByModel, error) {
+	return query.ProjectUsage(ctx, r.db.For(ctx), sessionIDs)
 }

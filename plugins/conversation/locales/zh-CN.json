@@ -15,7 +15,7 @@
     "queue_order_incomplete": "队列已变化，请刷新后再调整消息顺序。",
     "queue_order_required": "请提供排队消息的新顺序。",
     "reference_scope_unavailable": "此预览无法搜索引用。",
-    "session_busy": "请等待当前回复结束后再停止",
+    "session_busy": "会话暂时忙碌，请稍后重试。",
     "session_close_required": "请先关闭会话再删除",
     "session_closed": "会话已关闭，请先重新启动",
     "session_error": "沙箱不可用，请重新启动会话",
@@ -498,6 +498,9 @@
       "close": "关闭"
     },
     "conversation": {
+      "busyClosing": "会话正在关闭，请稍后重试。",
+      "busyPending": "会话还有未完成的任务，请稍后重试。",
+      "projectChat": "项目协作者可查看并接着聊，共用沙箱、管理员配置和用量。",
       "sideChat": {
         "search": "搜索当前主会话下的侧聊",
         "noResults": "没有匹配的侧聊",

@@ -44,7 +44,7 @@ export interface paths {
         };
         /**
          * List sandboxes with their latest gateway status
-         * @description A failed gateway status listing leaves the records visible with unknown container status.
+         * @description A failed gateway status listing leaves the records visible with unknown container status. Without a filter the response only includes owned sandboxes.
          */
         get: operations["listSandboxes"];
         put?: never;
@@ -414,7 +414,10 @@ export interface operations {
     };
     listSandboxes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Limit results to the shell target of one executable project. Only ID, project ID and status carry data in the scoped response. */
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -432,6 +435,7 @@ export interface operations {
             };
             401: components["responses"]["SandboxReadFailure"];
             403: components["responses"]["SandboxReadFailure"];
+            404: components["responses"]["SandboxReadFailure"];
             500: components["responses"]["SandboxReadFailure"];
         };
     };
@@ -625,7 +629,9 @@ export interface operations {
     connectSandboxTerminal: {
         parameters: {
             query?: {
-                /** @description Start in the saved working directory of this owned conversation on the requested sandbox. Omit for a standalone login shell. */
+                /** @description Authorize the shell for this project only. Members require an active execution grant and a running sandbox. */
+                projectId?: string;
+                /** @description Start in the saved working directory of an authorized conversation on the requested sandbox. Must match projectId if both are supplied. */
                 sessionId?: string;
             };
             header?: never;

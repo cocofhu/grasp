@@ -14,6 +14,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -144,6 +145,9 @@ func (s *Service) newChat(id string) *conversationChat {
 			return sid, running
 		},
 		Steer: func(ctx context.Context, sid uint, target string, item *conversationTurn, claim func() bool) turnqueue.SteerResult {
+			if err := s.checkSender(ctx, id, item); err != nil {
+				return turnqueue.SteerRejected
+			}
 			ctx = gateway.WithSteerIntent(ctx, target, item.ID)
 			return s.steerSandboxTurn(ctx, id, sid, item.Text, item.Images, claim)
 		},
@@ -187,7 +191,15 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 	if input.ClientMessageID == "" {
 		return ack, false, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId is required", nil)
 	}
-	turn.RequestDigest, err = conversationops.ContentDigest(input)
+	var request any = input
+	if messageapi.IsProjectChat(row.ID) {
+		turn.Sender = user
+		request = struct {
+			Actor string
+			Input conversationopsapi.TurnInput
+		}{user, input}
+	}
+	turn.RequestDigest, err = conversationops.ContentDigest(request)
 	if err != nil {
 		return ack, false, err
 	}
@@ -216,7 +228,7 @@ func (s *Service) LockWorkspaceAdmission(ctx context.Context, sandboxID uint) er
 	}
 	err := s.residentRecords.LockWorkspaceAdmission(ctx, sandboxID)
 	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
-		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress")
+		return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "workspace recovery in progress", map[string]any{"reason": "recovery"})
 	}
 	return err
 }
@@ -245,12 +257,15 @@ func (s *Service) saveAdmission(ctx context.Context, id string, b conversationop
 	} else if err := s.checkAdmission(ctx, id, b); err != nil {
 		return err
 	}
+	if err := s.checkSender(ctx, id, q); err != nil {
+		return err
+	}
 	return s.SaveQueuedUser(ctx, id, userInput(q))
 }
 
 func userInput(q *conversationTurn) conversationturn.UserTurn {
 	return conversationturn.UserTurn{
-		Admitted: q.ClientMessageID != "", ID: q.ID, Claim: q.Claim, Text: q.Text, Images: q.Images,
+		Sender: q.Sender, Admitted: q.ClientMessageID != "", ID: q.ID, Claim: q.Claim, Text: q.Text, Images: q.Images,
 		Annotations: q.Annotations, References: q.References,
 	}
 }
@@ -264,6 +279,9 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
 		PrepareReferences: func(ctx context.Context, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
+			if err := s.checkProjectReferences(ctx, row, inputs); err != nil {
+				return nil, err
+			}
 			return s.References.Prepare(ctx, row, inputs)
 		},
 		Enqueue: s.runtime.Enqueue,

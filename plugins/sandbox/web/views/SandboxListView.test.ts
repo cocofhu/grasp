@@ -18,6 +18,7 @@ const hasDesktop = selectedPlugins.has('desktop-browser')
 const apiMocks = vi.hoisted(() => ({
   listSandboxes: vi.fn(),
   getSandbox: vi.fn(),
+  setSandboxKeepAlive: vi.fn(),
   cleanupSandboxes: vi.fn(),
 }))
 
@@ -29,6 +30,7 @@ vi.mock('@plugins/sandbox/web/contracts/client', async () => {
       ...actual.api,
       listSandboxes: apiMocks.listSandboxes,
       getSandbox: apiMocks.getSandbox,
+      setSandboxKeepAlive: apiMocks.setSandboxKeepAlive,
       cleanupSandboxes: apiMocks.cleanupSandboxes,
     },
   }
@@ -157,6 +159,22 @@ describe('SandboxListView cleanup', () => {
 })
 
 describe('SandboxListView platform links', () => {
+  it('lets the owner manage keep-alive after the last chat closes', async () => {
+    const detail = { ...DETAIL, recoveryKind: 'snapshot' }
+    apiMocks.getSandbox.mockResolvedValueOnce(detail)
+    apiMocks.setSandboxKeepAlive.mockResolvedValueOnce({ ...detail, keepAlive: true })
+    const { wrapper } = mountList()
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text().includes('详情'))!.trigger('click')
+    await flushPromises()
+    const control = wrapper.get('[data-testid="sandbox-detail-keep-alive"]')
+    await control.trigger('click')
+    await flushPromises()
+    expect(apiMocks.setSandboxKeepAlive).toHaveBeenCalledWith(7, true)
+    expect(control.attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('uses the correct Grasp paths and hides private connection details', async () => {
     const { wrapper } = mountList('zh-CN')
     await flushPromises()

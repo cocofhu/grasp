@@ -22,7 +22,7 @@ const busy = ref(false)
 const error = ref(false)
 const typed = ref('')
 const review = ref<Operation>()
-const fields = ['members', 'spaces', 'repositories', 'sessions', 'otherSessions', 'services', 'points'] as const
+const fields = ['members', 'spaces', 'isolatedSpaces', 'busySpaces', 'repositories', 'sessions', 'otherSessions', 'services', 'points'] as const
 const actions = ['archive', 'delete'] as const
 
 function request(id: string, input: Input) {
@@ -102,9 +102,10 @@ onMounted(archives)
       <dl v-if="!review.pending">
         <div v-for="key in fields" :key="key">
           <dt>{{ t('projects.life.' + key) }}</dt>
-          <dd>{{ review[key] }}</dd>
+          <dd>{{ review[key] ?? "—" }}</dd>
         </div>
       </dl>
+      <p v-if="review.action === 'delete' && review.members > 1" class="danger">{{ t('projects.life.teamDelete') }}</p>
       <p v-if="review.running">{{ t('projects.life.running') }}</p>
       <p v-for="reason in review.blockers" :key="reason" class="danger" role="alert">{{ t('projects.life.' + (reason === 'sessions' ? 'activeSessions' : reason)) }}</p>
       <component v-if="wake && review.action === 'delete' && review.blockers.includes('checkout')"

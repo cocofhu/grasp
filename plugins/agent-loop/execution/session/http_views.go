@@ -52,7 +52,7 @@ func (s *Service) PatchSession(ctx context.Context, id, user string, patch conve
 		title = truncRunes(title, 60)
 		patch.Title = &title
 	}
-	if err := s.UpdatePresentation(ctx, row.ID, user, patch); err != nil {
+	if err := s.UpdatePresentation(ctx, row.ID, row.UserID, patch); err != nil {
 		return conversationapi.SessionRecord{}, err
 	}
 	updated, err := s.requireWritable(row.ID, user)
@@ -64,7 +64,11 @@ func (s *Service) PatchSession(ctx context.Context, id, user string, patch conve
 
 // MessagePage returns a bounded window of saved messages, oldest first.
 func (s *Service) MessagePage(id, user, before string, limit int) (conversationapi.MessagePage, error) {
-	rows, more, err := s.ReadMessagePage(id, user, before, limit)
+	row, err := s.Require(id, user)
+	if err != nil {
+		return conversationapi.MessagePage{}, err
+	}
+	rows, more, err := s.ReadMessagePage(row.ID, row.UserID, before, limit)
 	if err != nil {
 		return conversationapi.MessagePage{}, err
 	}

@@ -52,7 +52,10 @@ func serveOpenFile(c *gin.Context, file attachments.File, download bool) {
 	} else {
 		c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
 	}
-	c.Header("Cache-Control", "private, no-cache")
+	// A shared session may already require no-store for a delegated read.
+	if c.Writer.Header().Get("Cache-Control") == "" {
+		c.Header("Cache-Control", "private, no-cache")
+	}
 	if file.SHA256 != "" {
 		c.Header("ETag", "\""+file.SHA256+"\"")
 	}

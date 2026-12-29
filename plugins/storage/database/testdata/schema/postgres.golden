@@ -262,6 +262,14 @@ table "conversation_messages"
   index "idx_conversation_messages_turn_id" ("turn_id") unique=false
   index "uidx_message_id" ("id", "tenant_id") unique=true
 
+table "conversation_senders"
+  column "message_id" type="character varying(191)" nullable=false default=none
+  column "session_id" type="character varying(64)" nullable=false default=none
+  column "tenant_id" type="character varying(32)" nullable=false default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("tenant_id", "session_id", "message_id")
+  index "conversation_senders_pkey" ("tenant_id", "session_id", "message_id") unique=true
+
 table "conversations"
   column "agent_name" type="text" nullable=true default=none
   column "applied_configuration_id" type="text" nullable=true default=none
@@ -452,6 +460,16 @@ table "notification_reads"
   index "idx_notif_read_user_session" ("username", "session_id") unique=true
   index "notification_reads_pkey" ("id") unique=true
 
+table "preview_access_grants"
+  column "digest" type="character varying(64)" nullable=false default=none
+  column "expires_at" type="bigint" nullable=true default=none
+  column "login_id" type="character varying(64)" nullable=true default=none
+  column "registration_id" type="bigint" nullable=true default=none
+  primary key ("digest")
+  index "idx_preview_access_grants_expires_at" ("expires_at") unique=false
+  index "idx_preview_access_grants_registration_id" ("registration_id") unique=false
+  index "preview_access_grants_pkey" ("digest") unique=true
+
 table "preview_issues"
   column "body" type="text" nullable=true default=none
   column "created_at" type="timestamp with time zone" nullable=true default=none
@@ -470,6 +488,15 @@ table "preview_policies"
   column "project_id" type="character varying(36)" nullable=false default=none
   primary key ("project_id")
   index "preview_policies_pkey" ("project_id") unique=true
+
+table "preview_shot_cleanups"
+  column "delete_after" type="bigint" nullable=true default=none
+  column "file_id" type="character varying(64)" nullable=false default=none
+  column "project_id" type="character varying(36)" nullable=true default=none
+  primary key ("file_id")
+  index "idx_preview_shot_cleanups_delete_after" ("delete_after") unique=false
+  index "idx_preview_shot_cleanups_project_id" ("project_id") unique=false
+  index "preview_shot_cleanups_pkey" ("file_id") unique=true
 
 table "preview_shots"
   column "attempt" type="character varying(36)" nullable=true default=none

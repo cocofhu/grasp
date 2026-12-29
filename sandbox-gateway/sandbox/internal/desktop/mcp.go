@@ -23,6 +23,7 @@ import (
 
 // MCPServer is the desktop MCP (stdio, newline-delimited JSON-RPC 2.0).
 type MCPServer struct {
+	Chat     string
 	Paths    Paths
 	Control  *ControlStore
 	Runner   Runner
@@ -350,8 +351,12 @@ func (s *MCPServer) Call(ctx context.Context, name string, rawArgs json.RawMessa
 	if !s.Paths.Available() {
 		return errResult(i18n.T(i18n.DesktopMissing))
 	}
-	if mutating[name] && s.Control != nil && s.Control.Read().Holder == HolderUser {
-		return errResult(i18n.T(i18n.DesktopUserControl))
+	if mutating[name] && s.Control != nil {
+		release, err := s.Control.beginInput(s.Chat)
+		if err != nil {
+			return errResult(err.Error())
+		}
+		defer release()
 	}
 	timeout := s.Timeout
 	if timeout <= 0 {

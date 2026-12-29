@@ -35,10 +35,10 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 	}
 	for _, id := range ids {
 		if s.runtime.ConversationRecoveryPending(id) {
-			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still recovering")
+			return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "session is still recovering", map[string]any{"reason": "recovery"})
 		}
 		if c := s.lookup(id); c != nil && !c.sess.Ready() {
-			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
+			return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping", map[string]any{"reason": "closing"})
 		}
 	}
 	return checkPendingWriters(database.NewHandle(s.db).For(ctx).WithContext(ctx), ids)
@@ -49,7 +49,7 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 func checkPendingWriters(db *gorm.DB, ids []string) error {
 	pending, err := turnqueue.HasAnyPending(db, ids)
 	if err == nil && pending {
-		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
+		return conversationErrParams(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping", map[string]any{"reason": "closing"})
 	}
 	return err
 }

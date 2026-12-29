@@ -43,7 +43,7 @@ func CheckSessionStatus(status sessionstate.Status) error {
 		return apperr.New(http.StatusConflict, conversationcodes.SessionError, "sandbox is unavailable; restart the session", nil)
 	}
 	if status == sessionstate.Closing {
-		return apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "session is closing", nil)
+		return apperr.New(http.StatusConflict, conversationcodes.SessionBusy, "session is closing", map[string]any{"reason": "closing"})
 	}
 	return nil
 }

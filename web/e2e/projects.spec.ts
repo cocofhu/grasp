@@ -1215,3 +1215,32 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
   expect(reviews).toBe(2)
   expect(confirmed).toBe(false)
 })
+
+test('shared project history identifies both authors and survives a reload', async ({ page }) => {
+  await mockInstallationApi(page)
+  const chat = {
+    id: 'conversation-team-demo', projectId: shop.id, spaceId: root.id, taskId: root.taskId,
+    title: 'Review', userId: 'owner', agentName: 'Assistant', status: 'running', shared: true,
+    createdAt: '2026-12-29T00:00:00Z', updatedAt: '2026-12-29T00:04:00Z',
+  }
+  const messages = ['owner', 'developer'].flatMap((sender, index) => [
+    { id: 'm' + index, sessionId: chat.id, role: 'user', sender, content: 'Step ' + index, createdAt: chat.createdAt },
+    { id: 'a' + index, sessionId: chat.id, role: 'assistant', turnId: 'm' + index, content: 'Done', status: 'ok', createdAt: chat.updatedAt },
+  ])
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/conversations**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [chat] } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages, hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    return route.fulfill({ json: chat })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'team', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await page.goto('/installation-config.html?view=/conversations/' + chat.id)
+  await expect(page.getByTestId('project-chat-notice')).toBeVisible()
+  await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
+  await page.reload()
+  await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
+})

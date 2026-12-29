@@ -669,6 +669,9 @@ const featurePlugins = getFeatures()
       </template>
 
       <template #sidebar>
+      <div v-if="session.shared && !embedded" class="conversation-banner" data-testid="project-chat-notice">
+        <Icon name="users" :size="13" />{{ t('pages.conversation.projectChat') }}
+      </div>
       <div v-if="link === 'reconnecting'" class="conversation-banner" role="status">
         <Icon name="spinner" :size="12" />{{ t('pages.conversation.link.reconnecting') }}
       </div>
@@ -745,6 +748,7 @@ const featurePlugins = getFeatures()
             </div>
             <div v-else-if="turn.role === 'user'" class="flex justify-end" :data-chat-message-id="turn.id">
               <div class="min-w-0 max-w-[88%] space-y-1.5">
+                <div v-if="turn.sender" class="truncate text-right text-xs font-medium text-txt2" :title="turn.sender" data-testid="project-chat-sender">{{ turn.sender }}</div>
                 <div v-if="turn.images?.length" class="flex flex-wrap justify-end gap-1.5">
                   <template v-for="(im, ii) in turn.images" :key="`${ii}:${im.ref || ''}`">
                     <LazyMedia

@@ -88,6 +88,7 @@ ConversationRecord:
     workspaceDeleted: {type: boolean}
     id:
       type: string
+    shared: {type: boolean, description: Shared with current project collaborators}
     userId:
       type: string
     title:
@@ -147,6 +148,7 @@ ConversationSavedMessage:
   - content
   - createdAt
   properties:
+    sender: {type: string, description: Authenticated author of a message in a project chat}
     id:
       type: string
     sessionId:
@@ -451,6 +453,7 @@ ConversationView:
     sourceSessionId: {type: string}
     workspaceDeleted: {type: boolean}
     id: {type: string}
+    shared: {type: boolean, description: Shared with current project collaborators}
     userId: {type: string}
     title: {type: string}
     avatar: {$ref: '#/components/schemas/SessionAvatar'}
@@ -574,6 +577,7 @@ ConversationTaskInfo:
   required: [usage]
   properties:
     usage: {$ref: '#/components/schemas/ConversationTaskUsage'}
+    projectUsage: {$ref: '#/components/schemas/ConversationTaskUsage'}
 ConversationTaskUsage:
   type: object
   required: [inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, total, reported, incomplete, currency]

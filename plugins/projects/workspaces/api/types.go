@@ -69,7 +69,17 @@ const (
 	IconImage  ProjectIconType = "image"
 )
 
+// AccessEvent contains only server-selected labels, stable identifiers and
+// the result. Commands, request bodies and credentials stay outside audit.
+type AccessEvent struct {
+	Actor, ProjectID, Action, Operation string
+	Failed                              bool
+}
+
 type Project struct {
+	Shared         bool              `json:"shared,omitempty"`
+	Execution      bool              `json:"execution,omitempty"`
+	Collaborative  bool              `json:"collaborative,omitempty"`
 	Icon           *ProjectIcon      `json:"icon,omitempty"`
 	Revision       int64             `json:"revision"`
 	SetupScripts   map[string]string `json:"setupScripts,omitempty"`

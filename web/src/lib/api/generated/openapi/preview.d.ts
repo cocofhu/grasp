@@ -15,7 +15,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the session's current preview registration */
+        /**
+         * Read the session's current preview registration
+         * @description Members with execution access can read shared project chats. Existing private chats remain visible only to their owners.
+         */
         get: operations["getSessionPreview"];
         put?: never;
         post?: never;
@@ -79,11 +82,17 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get the current private preview thumbnail */
+        /**
+         * Get the current preview thumbnail
+         * @description Available to the chat owner and members with execution access to this shared project chat.
+         */
         get: operations["getPreviewThumbnail"];
         put?: never;
         post?: never;
-        /** Clear the current private preview thumbnail */
+        /**
+         * Clear the current preview thumbnail
+         * @description Available to the chat owner and members with execution access to this shared project chat.
+         */
         delete: operations["clearPreviewThumbnail"];
         options?: never;
         head?: never;
@@ -103,7 +112,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refresh the current private preview thumbnail */
+        /**
+         * Refresh the current preview thumbnail
+         * @description Available to the chat owner and members with execution access to this shared project chat.
+         */
         post: operations["refreshPreviewThumbnail"];
         delete?: never;
         options?: never;

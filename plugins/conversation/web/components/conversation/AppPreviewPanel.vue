@@ -34,6 +34,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const NovncPreviewPanel = getFeatures().desktop?.panel
+// The project desktop belongs to all members. A shared chat must render
+// the registered application without navigating or taking over that desktop.
+const useDesktop = computed(() => !!NovncPreviewPanel && !props.sessionId.startsWith('conversation-team-'))
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -53,7 +56,7 @@ const sandboxId = ref<number | null>(null)
 /** creating/pulling keep the empty poll; absent and ready stop it. */
 const sandboxPhase = ref<'creating' | 'pulling' | 'ready' | 'absent' | null>(null)
 /** Something to show: the Agent's desktop, or the active preview. */
-const hasScreen = computed(() => (!!NovncPreviewPanel && sandboxId.value != null) || preview.value != null)
+const hasScreen = computed(() => (useDesktop.value && sandboxId.value != null) || preview.value != null)
 const previewLabel = computed(() => {
   const p = preview.value
   if (!p) return ''
@@ -130,7 +133,7 @@ async function loadPreview(opts?: { silent?: boolean }) {
   try {
     const [r] = await Promise.all([
       api.sessionPreview(props.sessionId, { signal: loadAbort.signal }),
-      NovncPreviewPanel && loadSandbox(gen),
+      useDesktop.value && loadSandbox(gen),
     ])
     if (gen !== loadGen) return
     preview.value = r.preview ?? null
@@ -174,7 +177,7 @@ watch(
   () => [props.registeredPreview, props.residentSandboxId] as const,
   ([registered, id]) => {
     if (registered === undefined) return
-    if (NovncPreviewPanel) applySandboxView(id ? { id } : null)
+    if (useDesktop.value) applySandboxView(id ? { id } : null)
     preview.value = registered
   },
   { immediate: true },
@@ -244,7 +247,7 @@ const issueDirectTicket = computed(() => {
       class="rounded-md border border-line bg-elevated p-4 text-xs text-txt3"
       data-testid="app-preview-empty"
     >
-      {{ t(NovncPreviewPanel ? 'pages.appPreview.noPorts' : 'pages.appPreview.noRegistration') }}
+      {{ t(useDesktop ? 'pages.appPreview.noPorts' : 'pages.appPreview.noRegistration') }}
     </div>
     <template v-if="hasScreen">
       <div
@@ -257,7 +260,7 @@ const issueDirectTicket = computed(() => {
           :title="previewLabel"
         />
         <NovncPreviewPanel
-          v-if="NovncPreviewPanel && sandboxId != null"
+          v-if="useDesktop && NovncPreviewPanel && sandboxId != null"
           v-show="!urlTabActive"
           :sandbox-id="sandboxId"
           :target-port="activePort ?? undefined"
@@ -276,7 +279,7 @@ const issueDirectTicket = computed(() => {
             />
           </template>
         </NovncPreviewPanel>
-        <template v-else-if="!NovncPreviewPanel && activePort && preview">
+        <template v-else-if="!useDesktop && activePort && preview">
           <DirectPreviewLauncher
             v-if="activeDirectUrl"
             :key="activeDirectUrl"

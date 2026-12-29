@@ -6,7 +6,7 @@
     security: [{InstallationSession: []}]
     responses:
       '200':
-        description: Projects owned by the account, newest first. Listing creates no projects or sandboxes.
+        description: Owned projects, newest first, then shared projects with execution access. Listing creates no projects or sandboxes.
         content:
           application/json:
             schema:
@@ -309,7 +309,7 @@
   get:
     operationId: sharedProjects
     tags: [projects]
-    summary: Visible metadata without execution access
+    summary: Visible metadata and execution flags for shared projects
     security: [{InstallationSession: []}]
     responses:
       '200':
@@ -347,7 +347,7 @@
   post:
     operationId: changeProjectMember
     tags: [projects]
-    summary: Change a project grant at a known revision
+    summary: Check a candidate or change a project grant at a known revision
     security: [{InstallationSession: []}]
     requestBody:
       required: true
@@ -356,7 +356,7 @@
           schema: {$ref: '#/components/schemas/ProjectMemberChange'}
     responses:
       '200':
-        description: Success
+        description: For checkOnly the ok flag reports availability. Otherwise it confirms the change.
         content:
           application/json:
             schema: {type: object, required: [ok], properties: {ok: {type: boolean}}}
@@ -399,7 +399,7 @@
   get:
     operationId: listProjectPreviews
     tags: [projects]
-    summary: List visible registered previews by session
+    summary: List previews visible to the project owner or shared-session previews for authorized collaborators
     security: [{InstallationSession: []}]
     parameters:
       - {name: spaceId, in: query, schema: {type: string}}
@@ -423,7 +423,7 @@
   patch:
     operationId: changePreviewPolicy
     tags: [projects]
-    summary: Change private project screenshots
+    summary: Change automatic screenshot policy as the project owner
     security: [{InstallationSession: []}]
     requestBody:
       required: true

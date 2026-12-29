@@ -16,7 +16,7 @@ func (m *module) SearchReferences(ctx context.Context, id, user string, q chatre
 	if err != nil {
 		return chatref.SearchResult{}, err
 	}
-	return m.search(ctx, scope, q)
+	return m.search(scope.WithinProject(ctx), scope, q)
 }
 
 // SearchLaunchReferences lists candidates before a session exists: GitHub

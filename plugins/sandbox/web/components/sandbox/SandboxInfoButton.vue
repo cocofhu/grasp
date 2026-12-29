@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { getFeatures } from '@/plugins/api/features'
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
 import { fmtCost } from '@plugins/conversation/web/contracts/tokenAnalyticsShared'
@@ -14,7 +15,7 @@ import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
-import { SANDBOX_WORKSPACE, sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '../../contracts/sandboxDisplayState'
+import { SANDBOX_WORKSPACE, sandboxDisplayState, sandboxLifecycle, sandboxStatusBadge, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { formatRemaining } from './idleCountdown'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
@@ -41,6 +42,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { user } = useAuth()
+const canManage = computed(() => !props.readonly && !props.session.workspaceDeleted &&
+  (!props.session.shared || props.session.userId === user.value?.username))
 const connectors = getFeatures().widgets('sandbox.connect')
 const connectionLabels = getFeatures().widgets('sandbox.connections')
 
@@ -71,7 +75,8 @@ const display = computed(() => sandboxDisplayState({
   queued: props.queued,
 }))
 const lifecycle = computed(() => sandboxLifecycle(props.session))
-const stateLabel = computed(() => t(`pages.conversation.sandboxInfo.state.${display.value.kind}`))
+const badge = computed(() => sandboxStatusBadge(props.session, display.value))
+const stateLabel = computed(() => t(`pages.conversation.sandboxInfo.state.${badge.value.kind}`))
 const environmentRunning = computed(() => display.value.kind === 'running' || display.value.kind === 'busy')
 
 const duration = computed(() => {
@@ -106,7 +111,7 @@ const kindText = computed(() => {
   if (lifecycle.value.kind === 'files') return t('pages.conversation.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
-const keepAliveVisible = computed(() => !props.readonly && props.session.status === 'running' && !!props.session.sandboxId && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
+const keepAliveVisible = computed(() => canManage.value && environmentRunning.value && props.session.status === 'running' && !!props.session.sandboxId && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
   if (!backupAt) return ''
@@ -124,7 +129,7 @@ const repoText = computed(() => {
 
 const actionLabel = computed(() => display.value.action ? t(`pages.conversation.sandboxInfo.action.${display.value.action}`) : '')
 const actionIcon = computed(() => display.value.action === 'wake' ? 'play' : 'refresh')
-const webIdeUrl = computed(() => environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
+const webIdeUrl = computed(() => canManage.value && environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
   ? sandboxApi.sandboxIdeUrl(sandboxId.value, props.session.workDir)
   : '')
 
@@ -311,17 +316,20 @@ function onIDELaunch() {
               </p>
             </div>
             <span class="sandbox-info-status">
-              <span class="sandbox-info-dot" :data-tone="display.tone" data-testid="sandbox-info-dot" aria-hidden="true" />
+              <span class="sandbox-info-dot" :data-tone="badge.tone" data-testid="sandbox-info-dot" aria-hidden="true" />
               <span data-testid="sandbox-info-state">{{ stateLabel }}</span>
             </span>
           </header>
+          <p v-if="session.status === 'closed' || session.status === 'closing'" class="sandbox-info-note mt-2" data-testid="sandbox-info-chat-status">
+            {{ t(session.status === 'closed' ? 'pages.conversation.sandboxInfo.chatClosed' : 'pages.conversation.sandboxInfo.chatClosing') }}
+          </p>
           <p v-if="display.step" class="sandbox-info-note mt-2">{{ t(`pages.conversation.sandboxInfo.step.${display.step}`) }}</p>
           <p v-if="display.kind === 'error' && (session.error || session.sandbox?.error)" class="mt-2 break-words text-xs text-err" data-testid="sandbox-info-error">
             {{ session.error || session.sandbox?.error }}
           </p>
 
           <div class="sandbox-info-connect">
-            <template v-if="sandboxId > 0 && !readonly">
+            <template v-if="sandboxId > 0 && canManage">
               <component
                 v-for="item in connectors"
                 :is="item.component"
@@ -389,7 +397,7 @@ function onIDELaunch() {
             {{ t('pages.conversation.sandboxInfo.details.title') }}
           </button>
           <AppButton
-            v-if="!readonly && display.action"
+            v-if="!readonly && !session.workspaceDeleted && display.action"
             size="sm"
             variant="primary"
             :icon="actionIcon"
@@ -416,6 +424,14 @@ function onIDELaunch() {
                     <span v-else class="sandbox-info-note">{{ t(taskInfoFailed ? 'common.loading.failed' : 'common.loading.inProgress') }}</span>
                     <span v-if="taskInfo?.usage.incomplete" class="sandbox-info-note block">{{ t('pages.conversation.sandboxInfo.details.incompleteUsage') }}</span>
                   </dd>
+                  <template v-if="taskInfo?.projectUsage">
+                    <dt>{{ t('pages.conversation.sandboxInfo.details.projectTokens') }}</dt>
+                    <dd class="tabular-nums" data-testid="sandbox-info-project-tokens">
+                      <SandboxTokenTooltip v-if="taskInfo.projectUsage.reported" :usage="taskInfo.projectUsage" />
+                      <span v-else class="sandbox-info-note">{{ t('pages.chatMessageInfo.notReported') }}</span>
+                      <span v-if="taskInfo.projectUsage.incomplete" class="sandbox-info-note block">{{ t('pages.conversation.sandboxInfo.details.incompleteUsage') }}</span>
+                    </dd>
+                  </template>
                   <dt>{{ t('pages.conversation.sandboxInfo.details.taskValue') }}</dt>
                   <dd class="tabular-nums" data-testid="sandbox-info-task-value">
                     <TruncatedTextTooltip

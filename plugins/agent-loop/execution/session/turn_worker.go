@@ -111,6 +111,16 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 		err := c.commitResult(ctx, q, q.ResumeStartedAt, *q.PendingResult)
 		return ctx.Err() != nil, err
 	}
+	if q.Sender != "" {
+		guarded, release := c.svc.watchSender(ctx, c.id, q)
+		defer release()
+		ctx = guarded
+		if ctx.Err() != nil && q.ResumeStartedAt.IsZero() {
+			return true, c.retryTurnStore(ctx, q, func() error {
+				return c.svc.StopClaimedTurn(c.id, q.ID, q.Claim)
+			})
+		}
+	}
 	if !q.ResumeStartedAt.IsZero() {
 		return c.resumeTurn(ctx, q)
 	}

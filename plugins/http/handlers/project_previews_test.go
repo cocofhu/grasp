@@ -16,6 +16,13 @@ import (
 
 type previewProjects struct{ ProjectRoutes }
 
+func (previewProjects) ExecutionOwner(_ context.Context, actor, project string) (string, error) {
+	if project == "shop" {
+		return actor, nil
+	}
+	return "", context.Canceled
+}
+
 func (previewProjects) List(context.Context, string) ([]projectapi.Project, error) {
 	return []projectapi.Project{{ID: "shop"}}, nil
 }

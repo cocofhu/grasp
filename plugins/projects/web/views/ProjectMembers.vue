@@ -20,15 +20,20 @@ type Role = Exclude<Member['role'], 'owner'>
 const roster = ref<Roster>()
 const search = ref('')
 const name = ref('')
+const candidate = ref<'checking' | 'available' | 'unavailable' | ''>('')
+const duplicate = computed(() => roster.value?.members.some(m => m.username === name.value))
 const role = ref<Role>('viewer')
-const removal = ref(false)
+const operation = ref<'add' | 'remove' | 'access'>('add')
+const execution = ref(false)
+const canGrant = computed(() => roster.value?.role === 'owner' && role.value !== 'viewer')
+const action = computed(() => operation.value === 'access' ? (execution.value ? 'enable' : 'disable') : operation.value)
 const saving = ref(false)
 const dialog = ref(false)
 const error = ref('')
 const canAdd = computed(() => ['admin', 'owner'].includes(roster.value?.role ?? ''))
 const editable = (m: Member) => canAdd.value && m.role !== 'owner' && (m.role !== 'admin' || roster.value?.role === 'owner')
 const options = computed(() => ['viewer', 'developer', ...(roster.value?.role === 'owner' ? ['admin'] : [])]
-  .map(value => ({ value, label: t('projects.members.' + value) })))
+  .map(value => ({ value, label: t('projects.members.' + value), hint: t('projects.members.' + value + 'Hint') })))
 const filtered = computed(() => roster.value?.members.filter(m => m.username.toLowerCase().includes(search.value.trim().toLowerCase())))
 const controller = new AbortController()
 let timer: number | undefined
@@ -54,22 +59,38 @@ onBeforeUnmount(() => {
   controller.abort()
   window.clearInterval(timer)
 })
-function open(target = '') {
+function open(mode: typeof operation.value, target?: Member) {
   version++
-  removal.value = !!target
-  name.value = target
-  role.value = 'viewer'
+  candidate.value = ''
+  operation.value = mode
+  name.value = target?.username ?? ''
+  role.value = target && target.role !== 'owner' ? target.role : 'viewer'
+  execution.value = mode === 'access' && !target?.execution
   dialog.value = true
 }
-async function save(username: string, next?: string) {
+async function checkAccount() {
+  const r = roster.value
+  const username = name.value
+  if (!r || !username || duplicate.value || saving.value || candidate.value === 'checking') return
+  const attempt = ++version
+  candidate.value = 'checking'
+  try {
+    const { ok } = await api.changeMember(props.projectId, { revision: r.revision, username, checkOnly: true })
+    if (attempt === version && username === name.value) candidate.value = ok ? 'available' : 'unavailable'
+  } catch {
+    if (attempt === version && username === name.value) candidate.value = 'unavailable'
+  }
+}
+async function save(username: string, next?: string, run = false) {
   const r = roster.value
   if (saving.value || !r || !username) return
   saving.value = true
   error.value = ''
   try {
-    await api.changeMember(props.projectId, { revision: r.revision, username, ...(next ? { role: next as Role } : { remove: true }) })
+    await api.changeMember(props.projectId, { revision: r.revision, username, ...(next ? { role: next as Role, ...(run && next !== 'viewer' && r.role === 'owner' && { execution: true }) } : { remove: true }) })
     if (controller.signal.aborted) return
     if (username === r.actor) {
+      await refresh()
       await router.replace('/project')
       return
     }
@@ -94,7 +115,7 @@ async function save(username: string, next?: string) {
           <Icon name="search" :size="15" />
           <input v-model="search" type="search" :placeholder="t('projects.members.search')" :aria-label="t('projects.members.search')" />
         </label>
-        <AppButton v-if="canAdd" class="compact-button" icon="plus" @click="open()">{{ t('projects.members.add') }}</AppButton>
+        <AppButton v-if="canAdd" class="compact-button" icon="plus" @click="open('add')">{{ t('projects.members.add') }}</AppButton>
       </div>
       <div class="panel">
         <table>
@@ -114,12 +135,17 @@ async function save(username: string, next?: string) {
               </div></td>
               <td class="date">{{ new Date(m.joinedAt).toLocaleDateString() }}</td>
               <td>
-                <AppSelect v-if="editable(m)" class="role-select" :disabled="saving" :model-value="m.role" :options="options"
-                  :aria-label="m.username + ' ' + t('projects.members.role')" variant="ghost" @update:model-value="save(m.username, $event)" />
+                <AppSelect v-if="editable(m)" class="role-select" :menu-min-width="300" :disabled="saving" :model-value="m.role" :options="options"
+                  :aria-label="m.username + ' ' + t('projects.members.role')" variant="ghost" @update:model-value="save(m.username, $event, m.execution)" />
                 <span v-else class="role-start owner">{{ t('projects.members.' + m.role) }}</span>
+                <button v-if="roster.role === 'owner' && (m.role === 'admin' || m.role === 'developer')"
+                  class="access" :data-testid="'project-access-' + m.username" :disabled="saving"
+                  :aria-label="m.username + ' ' + t(m.execution ? 'projects.members.disable' : 'projects.members.enable')"
+                  @click="open('access', m)">{{ t(m.execution ? 'projects.members.disable' : 'projects.members.enable') }}</button>
+                <span v-else-if="m.execution" class="access">{{ t('projects.members.enabled') }}</span>
               </td>
               <td><button v-if="editable(m) || (m.username === roster.actor && m.role !== 'owner')" class="remove" :disabled="saving"
-                :aria-label="t(m.username === roster.actor ? 'projects.members.leave' : 'projects.members.remove') + ' ' + m.username" @click="open(m.username)">
+                :aria-label="t(m.username === roster.actor ? 'projects.members.leave' : 'projects.members.remove') + ' ' + m.username" @click="open('remove', m)">
                 <Icon :name="m.username === roster.actor ? 'logout' : 'trash'" :size="16" />
               </button></td>
             </tr>
@@ -128,19 +154,39 @@ async function save(username: string, next?: string) {
         <div v-if="!filtered?.length" class="empty-row">{{ t('projects.members.none') }}</div>
       </div>
       <p class="mt-3 text-xs text-txt3">{{ t('projects.members.note') }}</p>
-      <AppModal :open="dialog" :title="t(removal ? 'projects.members.remove' : 'projects.members.add')" :width="460"
+      <AppModal :open="dialog" :title="t('projects.members.' + action)" :width="460"
         trap-focus close-on-esc :close-label="t('projects.members.cancel')" @close="dialog = false">
-        <p v-if="removal">{{ t('projects.members.confirm', { name }) }}</p>
+        <p v-if="operation === 'remove'">{{ t('projects.members.confirm', { name }) }}</p>
+        <div v-else-if="operation === 'access'" class="space-y-3">
+          <strong class="break-all">{{ name }}</strong>
+          <p>{{ t(execution ? 'projects.members.risk' : 'projects.members.revoke') }}</p>
+        </div>
         <div v-else class="grid gap-3">
-          <input class="input" v-model.trim="name" autocomplete="off" :placeholder="t('projects.members.user')" :aria-label="t('projects.members.user')" />
+          <div class="flex items-center gap-2">
+            <input class="input min-w-0 flex-1" v-model.trim="name" autocomplete="off" maxlength="191"
+              :placeholder="t('projects.members.user')" :aria-label="t('projects.members.user')" @input="candidate = ''" @keydown.enter.prevent="checkAccount" />
+            <AppButton variant="ghost" :disabled="saving || !name || duplicate || candidate === 'checking'"
+              data-testid="check-project-member" @click="checkAccount">{{ t('projects.members.check') }}</AppButton>
+          </div>
+          <p v-if="candidate || duplicate" role="status" class="text-xs text-txt2">
+            {{ t('projects.members.' + (duplicate ? 'unavailable' : candidate)) }}
+          </p>
           <AppSelect v-model="role" :options="options" :aria-label="t('projects.members.role')" />
-          <p class="text-xs text-txt3">{{ t('projects.members.note') }}</p>
+          <template v-if="canGrant">
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="execution" type="checkbox" class="accent-accent" data-testid="grant-execution" />
+              {{ t('projects.members.enable') }}
+            </label>
+            <p class="text-xs leading-relaxed text-txt2">{{ t('projects.members.risk') }}</p>
+          </template>
+          <p v-else class="text-xs text-txt3">{{ t('projects.members.note') }}</p>
         </div>
         <template #footer>
           <AppButton variant="ghost" @click="dialog = false">{{ t('projects.members.cancel') }}</AppButton>
-          <AppButton :disabled="saving || !name || (!removal && roster.members.some(m => m.username === name))"
-            :variant="removal ? 'danger' : 'primary'" @click="save(name, removal ? undefined : role)">
-            {{ t(removal ? 'projects.members.remove' : 'projects.members.add') }}
+          <AppButton :disabled="saving || !name || (operation === 'add' && (duplicate || candidate === 'checking' || candidate === 'unavailable'))"
+            data-testid="confirm-project-member"
+            :variant="operation === 'remove' ? 'danger' : 'primary'" @click="save(name, operation === 'remove' ? undefined : role, execution)">
+            {{ t('projects.members.' + action) }}
           </AppButton>
         </template>
       </AppModal>
@@ -179,6 +225,8 @@ td.date { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nu
 .role-start, .role-select :deep(.app-select-trigger) { padding-inline-start: var(--role-pad); border: 0; }
 .owner, .role-select :deep(.app-select-trigger) { font-size: 14px; color: rgb(var(--c-txt2)); }
 .role-select { max-width: 102px; }
+.access { display: block; margin: 0 var(--role-pad) 4px; font-size: 12px; color: var(--teal); text-align: left; }
+button.access:hover { text-decoration: underline; }
 .remove { display: inline-grid; place-items: center; width: 34px; height: 34px; color: var(--muted); border-radius: 7px; }
 .remove:hover { color: var(--danger); background: rgb(var(--c-err) / .07); }
 @container (max-width: 560px) {

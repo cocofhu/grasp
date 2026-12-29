@@ -15,6 +15,7 @@ import (
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -418,7 +419,15 @@ func (h *Handlers) serveConversationChat(c *gin.Context, user string, socketUpgr
 		writeError(c, err)
 		return
 	}
+	var renew func() bool
+	if message.IsProjectChat(id) {
+		renew = func() bool {
+			_, err := h.Conversation.SessionRecord(id, user)
+			return err == nil
+		}
+	}
 	chatsocket.Socket{
+		Renew:    renew,
 		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
 		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
 		Write: writeChatJSON, Cancel: func(input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error) {

@@ -18,10 +18,18 @@ After starting an app, an agent with `set_preview` permission can register it th
 - For an already deployed environment, register its `url` directly rather than running a reverse proxy inside the sandbox.
 - A new registration replaces this chat's active preview only. Other chats retain their selections.
 - Register front-end pages only. The page communicates with its own backend API and database; registering backend ports disables front-end element picking, and internal sandbox service ports are rejected.
-- Once a port is registered, the browser inside the sandbox desktop navigates to that page, allowing the agent to test it in the same browser via the `chrome-devtools` MCP.
+- Private chat registrations can open a page on the sandbox desktop. Shared chats use separate preview frames so registering an app leaves the shared desktop in place.
 - External URLs load directly in an iframe without server-side probing; cross-origin pages cannot be annotated.
 
 The agent can pin a static HTML file from this chat with `pin_artifact(artifact_id, revision?)`. Supplying a revision keeps that version on display after edits. The app preview stays available. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
+
+## Find previews in a project {#project-previews}
+
+Open **Previews** and filter by workspace. Select a card to open the app or its chat title to return to the conversation. Project admins and developers with execution access can see shared chat previews. Existing private chat previews remain in their owners’ catalogs.
+
+Cards show the last recorded app check and screenshot time. Reading the list or loading an image leaves a sleeping sandbox asleep. **Retry** downloads the failed image again. **Retake screenshot** captures a new image in a separate browser. The project owner can turn off automatic screenshots.
+
+Shared previews require sign-in and HTTPS or a loopback address. Browsers that block third-party cookies may prevent some resources from loading. If new resources stop loading after five minutes, reopen the preview.
 
 ## Open the preview {#open}
 
