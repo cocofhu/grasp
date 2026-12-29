@@ -280,7 +280,13 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(sidebar.getByTestId('project-chat-qa')).toHaveCount(0)
   await expect(sidebar).not.toContainText('独立')
   await expect(sidebar.getByTestId('project-chat-reviewer').locator('.conversation-dot--busy')).toBeVisible()
-  expect((await link.locator('.chat-title').boundingBox())!.x).toBeGreaterThan((await heading.locator('.space-title').boundingBox())!.x+16)
+  // The mobile drawer translates both titles while opening. Measure them in the same frame.
+  await expect.poll(() => sidebar.evaluate(root => {
+    const chat = root.querySelector('[data-testid="project-chat-intro"] .chat-title')
+    const task = root.querySelector('[data-testid="space-toggle-mobile"] .space-title')
+    if (!chat || !task) return 0
+    return chat.getBoundingClientRect().left - task.getBoundingClientRect().left
+  })).toBeGreaterThan(16)
   await sidebar.getByTestId('space-expand-mobile').click()
   await expect(link).toHaveCount(0)
   await expect(heading).toBeVisible()
