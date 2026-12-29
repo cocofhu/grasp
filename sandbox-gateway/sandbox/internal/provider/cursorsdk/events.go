@@ -21,11 +21,12 @@ type event struct {
 
 // update is one SDK interaction update.
 type update struct {
-	Type     string    `json:"type"`
-	Text     string    `json:"text"`
-	CallID   string    `json:"callId"`
-	ToolCall *toolCall `json:"toolCall"`
-	Usage    *sdkUsage `json:"usage"`
+	Type       string      `json:"type"`
+	Text       string      `json:"text"`
+	CallID     string      `json:"callId"`
+	ToolCall   *toolCall   `json:"toolCall"`
+	TaskUpdate *taskUpdate `json:"taskUpdate"`
+	Usage      *sdkUsage   `json:"usage"`
 }
 
 type toolCall struct {
@@ -66,7 +67,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 func (s *session) onUpdate(u update) {
 	s.mu.Lock()
 	t := s.turn
-	if t == nil {
+	if t == nil || t.ended {
 		s.mu.Unlock()
 		return
 	}
@@ -85,42 +86,64 @@ func (s *session) onUpdate(u update) {
 		if u.Usage != nil {
 			t.calls = t.calls.Plus(u.Usage.tokens())
 		}
+	case "tool-call-delta":
+		if task := t.tasks[u.CallID]; task != nil && u.TaskUpdate != nil {
+			out = task.onDelta(u.CallID, u.TaskUpdate, s.env)
+		}
 	case "tool-call-started":
-		if u.ToolCall != nil && u.CallID != "" {
-			s.openToolLocked(u.CallID)
-			title, input := toolTitleInput(u.ToolCall)
-			out = map[string]any{"sessionUpdate": "tool_call", "toolCallId": u.CallID, "title": title, "status": "in_progress"}
-			if u.ToolCall.Type == "mcp" {
-				provider.MarkDispatch(out, u.ToolCall.mcpArgs().ToolName)
-			}
-			if len(input) > 0 && string(input) != "null" && string(input) != "{}" {
-				out["rawInput"] = input
-			}
-		}
+		out = s.startToolLocked(t, u)
 	case "tool-call-completed":
-		if u.ToolCall != nil && u.CallID != "" {
-			s.closeToolLocked(u.CallID)
-			text, failed := toolResult(u.ToolCall)
-			status := "completed"
-			if failed {
-				status = "failed"
-			}
-			out = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": u.CallID, "status": status}
-			if u.ToolCall.Type == "mcp" && provider.ExternalAction(u.ToolCall.mcpArgs().ToolName) != "" && u.ToolCall.Result != nil && u.ToolCall.Result.Status == "success" {
-				out["rawOutput"] = u.ToolCall.Result.Value
-			}
-			if ms := toolDuration(u.ToolCall); ms > 0 {
-				out["durationMs"] = ms
-			}
-			if text != "" {
-				out["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
-			}
-		}
+		out = s.finishToolLocked(t, u)
 	}
 	s.mu.Unlock()
 	if out != nil {
 		s.emitUpdate(out)
 	}
+}
+
+func (s *session) startToolLocked(t *activeTurn, u update) map[string]any {
+	if u.ToolCall == nil || u.CallID == "" {
+		return nil
+	}
+	s.openToolLocked(u.CallID)
+	if u.ToolCall.Type == "task" {
+		return t.startTask(u.CallID, u.ToolCall, s.env)
+	}
+	title, input := toolTitleInput(u.ToolCall)
+	out := map[string]any{"sessionUpdate": "tool_call", "toolCallId": u.CallID, "title": title, "status": "in_progress"}
+	if u.ToolCall.Type == "mcp" {
+		provider.MarkDispatch(out, u.ToolCall.mcpArgs().ToolName)
+	}
+	if len(input) > 0 && string(input) != "null" && string(input) != "{}" {
+		out["rawInput"] = input
+	}
+	return out
+}
+
+func (s *session) finishToolLocked(t *activeTurn, u update) map[string]any {
+	if u.ToolCall == nil || u.CallID == "" {
+		return nil
+	}
+	s.closeToolLocked(u.CallID)
+	if u.ToolCall.Type == "task" || t.tasks[u.CallID] != nil {
+		return t.finishTask(u.CallID, u.ToolCall, s.env)
+	}
+	text, failed := toolResult(u.ToolCall)
+	status := "completed"
+	if failed {
+		status = "failed"
+	}
+	out := map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": u.CallID, "status": status}
+	if u.ToolCall.Type == "mcp" && provider.ExternalAction(u.ToolCall.mcpArgs().ToolName) != "" && u.ToolCall.Result != nil && u.ToolCall.Result.Status == "success" {
+		out["rawOutput"] = u.ToolCall.Result.Value
+	}
+	if ms := toolDuration(u.ToolCall); ms > 0 {
+		out["durationMs"] = ms
+	}
+	if text != "" {
+		out["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
+	}
+	return out
 }
 
 type mcpArguments struct {
@@ -265,10 +288,14 @@ func flatText(raw json.RawMessage) string {
 }
 
 func clipText(s string) string {
-	if len(s) <= maxToolResultText {
+	return clipTextAt(s, maxToolResultText)
+}
+
+func clipTextAt(s string, limit int) string {
+	if len(s) <= limit {
 		return s
 	}
-	cut := maxToolResultText
+	cut := limit
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
