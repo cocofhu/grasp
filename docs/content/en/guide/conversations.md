@@ -11,6 +11,10 @@ keywords: [Conversation, chat, terminal, IDE, preview, switch model, restore, at
 
 Select a project at the bottom of the sidebar and choose **New request**. Sending the first message creates a task and its default workspace. Repositories are optional. Draft text, attachments and references stay with each conversation.
 
+In a shared chat, type `@` to reference another conversation in the same project, including a personal chat the owner started before enabling collaboration. Members can reuse a personal chat’s reference without opening the original chat. The assistant can read the referenced history and may quote it in the shared chat.
+
+If a pasted or restored draft refers to a chat outside the project, the composer keeps your draft and identifies the unavailable reference before creating a workspace or chat. Remove the reference or use `@` to choose another chat, then send again.
+
 ## Select a model and collaborate in a side chat {#switch-model}
 
 Expand a task with the arrow to see its main chats. The first chat uses the task’s default [workspace](/en/guide/workspaces/). Sending another first message from the task page creates a separate copy.
