@@ -75,17 +75,18 @@ func TestOpenInSandboxDialAndTabFailures(t *testing.T) {
 	}
 }
 
-func TestEnsureSandboxVNCExecFailsStillProbes(t *testing.T) {
-	s, d, _ := newFakeService(Config{})
+func TestOpenInSandboxVNCExecFailsStillProbes(t *testing.T) {
+	s, d, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 	d.execErr = errors.New("exec failed")
 	calls := 0
 	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		calls++
-		return calls >= 3 // first Ensure check false, then after exec loop true
+		return calls >= 3 // first readiness check false, then after exec loop true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
+	defer s.Stop()
+	if _, err := s.OpenInSandbox(ctx, testViewer("sb"), allowViewer, "about:blank"); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -196,7 +197,7 @@ func TestResolveDesktopRejectsUnboundPublishedEndpoints(t *testing.T) {
 	}
 	for _, addr := range []string{"10.88.0.12:16080", "10.88.0.12", ""} {
 		s, _ := newResolverService(map[string]string{"cdp": "10.88.0.12:9222", "novnc": addr})
-		if err := s.EnsureSandboxVNC(t.Context(), "sb"); !errors.Is(err, ErrInternalEndpointMissing) {
+		if _, err := s.OpenInSandbox(t.Context(), testViewer("sb"), allowViewer, "about:blank"); !errors.Is(err, ErrInternalEndpointMissing) {
 			t.Fatalf("unbound novnc %q accepted: %v", addr, err)
 		}
 	}

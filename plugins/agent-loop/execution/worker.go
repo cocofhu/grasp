@@ -75,9 +75,8 @@ type Turn struct {
 	// QueuedFor identifies a declined steer that should run normally.
 	// Its progress badge expires as soon as that active turn changes.
 	QueuedFor string `json:",omitempty"`
-	// A handoff commits the user row with its queue entry, before dispatch.
-	// A non-nil pointer also identifies the initial empty context on restore.
-	HandoffContextID *string `json:",omitempty"`
+	// Only the persisted queue decoder can supply an already recorded input.
+	recordedContext *string
 }
 
 // ResumingTurn protects an already dispatched prompt or saved result while
@@ -87,17 +86,17 @@ func (q *Turn) ResumingTurn() bool {
 }
 
 // Dispatched returns the checkpoint to publish before a prompt may leave
-// this controller. Neither an ordinary turn nor a handoff can replay it.
+// this controller. A recovered worker must not replay it.
 func (q Turn) Dispatched() Turn {
-	q.Preparing, q.RecoverInput, q.HandoffContextID = false, false, nil
+	q.Preparing, q.RecoverInput, q.recordedContext = false, false, nil
 	return q
 }
 
 // joinsRunningTurn reports whether the turn is plain input the running turn
-// can take as is. A recorded handoff, commands, references and preview picks
+// can take as is. Recorded inputs, commands, references and preview picks
 // each need a turn of their own.
 func (q *Turn) joinsRunningTurn() bool {
-	return !q.CancelOnResume && q.HandoffContextID == nil && q.Command.Name == "" &&
+	return !q.CancelOnResume && q.recordedContext == nil && q.Command.Name == "" &&
 		len(q.References) == 0 && len(q.Annotations) == 0
 }
 
@@ -120,7 +119,7 @@ func validateTurnOrder(items []*Turn) error {
 		if i > 0 && (item.ResumingTurn() || item.CancelOnResume) {
 			return recoveringTurn()
 		}
-		if i > 0 && item.HandoffContextID != nil {
+		if i > 0 && item.recordedContext != nil {
 			return apperr.New(http.StatusConflict, apperr.RequestConflict, "the queued handoff must remain first", nil)
 		}
 	}
@@ -167,7 +166,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			// A dispatched prompt can lose its first cancellation acknowledgement.
 			// A takeover must observe and cancel that same operation.
-			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
+			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.recordedContext != nil || q.Command.ChangesContext() {
 				return q, false
 			}
 			marked := *q

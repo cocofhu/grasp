@@ -141,7 +141,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
-	if q.HandoffContextID != nil {
+	if _, recorded := q.RecordedInput(); recorded {
 		// Recovery can read an unfinished input just before the old worker
 		// commits cancellation. Recheck after claiming the FIFO. From here
 		// on, the old worker cannot pass the claim check in StopPreparingInput.
@@ -166,8 +166,8 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
-			if q.HandoffContextID != nil {
-				return conversationops.SavedTurn{ID: q.ID, ContextID: *q.HandoffContextID}, nil
+			if saved, recorded := q.RecordedInput(); recorded {
+				return saved, nil
 			}
 			var row conversationturn.SavedUser
 			err := c.retryTurnStore(ctx, q, func() error {

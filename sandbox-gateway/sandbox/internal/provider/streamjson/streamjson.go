@@ -44,8 +44,6 @@ type Config struct {
 	BaseArgs   []string // fixed args after --output-format, e.g. ["--verbose"]
 	// PromptMode selects prompt delivery (default PromptArg).
 	PromptMode PromptMode
-	// WorkspaceFlag, when set, pins the workspace: `<flag> <cwd>`.
-	WorkspaceFlag string
 	// ResumeFlag is the flag used to resume a prior session (e.g. "--resume").
 	ResumeFlag string
 	// ModelFlag is the flag used to pin a model (e.g. "--model"); empty => omit.
@@ -105,25 +103,9 @@ func (d *codec) Bin() string              { return d.c.Bin }
 func (d *codec) Runtime() string          { return d.c.Runtime }
 func (d *codec) ConfigRoot() string       { return d.c.ConfigRoot }
 func (d *codec) ReportsUsage() bool       { return true }
-func (d *codec) PromptViaStdin() bool     { return d.c.PromptMode != PromptArg }
-
-// SupportsImages reports whether this codec can carry image attachments.
-// Only PromptStdinJSON (Claude-family --input-format stream-json) can embed
-// Anthropic image content blocks; argv / raw-stdin modes cannot.
-func (d *codec) SupportsImages() bool { return d.c.PromptMode == PromptStdinJSON }
 
 // TurnInput reports whether the CLI takes steering envelopes mid-turn.
 func (d *codec) TurnInput() bool { return d.c.PromptMode == PromptStdinJSON }
-
-// StdinBytes is the payload written to stdin when PromptViaStdin is true. For
-// PromptStdinJSON it is a stream-json user message (optionally with images);
-// otherwise the raw prompt (images must already have been rejected by oneshot).
-func (d *codec) StdinBytes(prompt string, images []provider.PromptImage) []byte {
-	if d.c.PromptMode == PromptStdinJSON {
-		return userEnvelope(prompt, images)
-	}
-	return []byte(prompt)
-}
 
 func (d *codec) AuthEnv(env []string) []string {
 	if d.c.AuthEnvFn != nil {
@@ -152,9 +134,6 @@ func (d *codec) Args(opts provider.OpenOptions, prompt, resumeID string) []strin
 		configRoot = d.c.ConfigRoot
 	}
 	args = appendStrictMcpConfigPath(args, configRoot, opts.CustomArgs)
-	if d.c.WorkspaceFlag != "" && opts.Cwd != "" {
-		args = append(args, d.c.WorkspaceFlag, opts.Cwd)
-	}
 	if d.c.ModelFlag != "" && opts.Model != "" && opts.Model != "auto" {
 		args = append(args, d.c.ModelFlag, opts.Model)
 	}
@@ -194,40 +173,16 @@ func containsFlag(args []string, flag string) bool {
 	return false
 }
 
-// userEnvelope builds the single-line stream-json user message an
-// `--input-format stream-json` CLI expects on stdin. Images use Anthropic
-// content-block shape (source.base64) so Claude / CodeBuddy can consume them.
-func userEnvelope(prompt string, images []provider.PromptImage) []byte {
-	content := make([]any, 0, 1+len(images))
-	if prompt != "" || len(images) == 0 {
-		content = append(content, map[string]any{"type": "text", "text": prompt})
-	}
-	for _, img := range images {
-		mime := strings.TrimSpace(img.MimeType)
-		if mime == "" {
-			mime = "image/png"
-		}
-		content = append(content, map[string]any{
-			"type": "image",
-			"source": map[string]any{
-				"type":       "base64",
-				"media_type": mime,
-				"data":       img.Data,
-			},
-		})
-	}
-	payload := map[string]any{
+// StdinBytes wraps both the first prompt and mid-turn input in one NDJSON
+// message. Attachments already appear as file paths in the text.
+func (d *codec) StdinBytes(prompt string) []byte {
+	data, _ := json.Marshal(map[string]any{
 		"type": "user",
 		"message": map[string]any{
 			"role":    "user",
-			"content": content,
+			"content": []map[string]string{{"type": "text", "text": prompt}},
 		},
-	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		log.Printf("streamjson: marshal user envelope failed: %v", err)
-		return []byte(prompt)
-	}
+	})
 	return append(data, '\n')
 }
 

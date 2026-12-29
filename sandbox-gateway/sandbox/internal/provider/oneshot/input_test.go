@@ -22,9 +22,8 @@ type inputFake struct {
 	acks bool
 }
 
-func (inputFake) PromptViaStdin() bool { return true }
-func (inputFake) TurnInput() bool      { return true }
-func (inputFake) StdinBytes(prompt string, _ []provider.PromptImage) []byte {
+func (inputFake) TurnInput() bool { return true }
+func (inputFake) StdinBytes(prompt string) []byte {
 	return []byte("msg:" + prompt + "\n")
 }
 
@@ -49,11 +48,6 @@ func (inputFake) ParseLine(line []byte) ParseResult {
 	}
 	return ParseResult{}
 }
-
-// stdinOnlyFake takes its prompt on stdin but cannot take more input.
-type stdinOnlyFake struct{ inputFake }
-
-func (stdinOnlyFake) TurnInput() bool { return false }
 
 func openSteerable(t *testing.T, c Codec) (provider.Session, func() string) {
 	t.Helper()
@@ -144,10 +138,10 @@ func TestUnacknowledgedInputDoesNotHoldTheTurn(t *testing.T) {
 	}
 }
 
-func TestStdinPromptWithoutTurnInputIsNotSteerable(t *testing.T) {
-	sess, _ := openSteerable(t, stdinOnlyFake{})
+func TestArgvPromptIsNotSteerable(t *testing.T) {
+	sess, _ := openSteerable(t, &fakeCodec{})
 	if sess.Capabilities().Steer {
-		t.Fatal("stdin prompt alone does not make a codec steerable")
+		t.Fatal("argv codecs cannot steer a running turn")
 	}
 	if err := sess.(provider.Steerer).Steer("x"); !errors.Is(err, provider.ErrNoActiveTurn) {
 		t.Fatalf("steer = %v", err)

@@ -12,7 +12,7 @@ import (
 )
 
 // Recheck the persisted session and grants at the point of use.
-func (s *Service) toolSource(ctx context.Context, id, token string, required ...grantsapi.WorkspaceToolKind) (*conversationapi.Session, error) {
+func (s *Service) toolSource(ctx context.Context, id, token string, grant grantsapi.WorkspaceToolKind) (*conversationapi.Session, error) {
 	denied := apperr.New(http.StatusForbidden, apperr.AccessDenied, "workspace tool permission denied", nil)
 	source, err := s.LoadContext(ctx, id)
 	if ctx.Err() != nil {
@@ -25,10 +25,8 @@ func (s *Service) toolSource(ctx context.Context, id, token string, required ...
 		return nil, conversationops.SessionClosed()
 	}
 	a, ok := s.agents.Get(source.AgentName)
-	for _, grant := range required {
-		if !ok || !a.Capabilities.HasTool(string(grant)) || s.requireTool(ctx, id, token, string(grant)) != nil {
-			return nil, denied
-		}
+	if !ok || !a.Capabilities.HasTool(string(grant)) || s.requireTool(ctx, id, token, string(grant)) != nil {
+		return nil, denied
 	}
 	return source, nil
 }

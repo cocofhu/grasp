@@ -59,9 +59,8 @@ func (p *Reply) Tools() []ReplyTool {
 	return out
 }
 
-// dispatchFrame folds one persisted frame into a display
-// aggregate. Usage is ledgered from live turns and ReplayTurn only, never
-// from these display reads.
+// dispatchFrame folds one persisted frame into a display aggregate. Only live
+// and resumed turns record usage in the ledger.
 func dispatchFrame(raw json.RawMessage, result *ChatResult) {
 	result.apply(decodeFrame(raw), "")
 }

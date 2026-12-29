@@ -77,9 +77,7 @@ type Handlers struct {
 	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
 	SSHKeys        identityapi.SSHKeys
-	// CanViewAudit optionally overrides the default audit ACL
-	// (is_admin OR authenticated user who can UpdateInstallation). Tests use this
-	// to simulate a read-only member denial while production keeps the hook nil.
+	// CanViewAudit overrides the default session check for audit reads.
 	CanViewAudit func(username string) bool
 	// Blobs serves externalized attachment bytes (GET /api/blobs/:id).
 	Blobs blob.Store

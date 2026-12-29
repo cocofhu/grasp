@@ -1,9 +1,11 @@
 package handlers_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 )
 
@@ -17,10 +19,8 @@ func TestInstallationSettings(t *testing.T) {
 	if w.Code != 200 || parseJSON(t, w)["description"] != "updated" || strings.Contains(w.Body.String(), "variables") {
 		t.Fatal(w.Body.String())
 	}
-	for _, body := range []any{map[string]any{"name": " "}, "invalid"} {
-		if w = h.do("PUT", "/api/installation", body); w.Code != 400 {
-			t.Fatalf("invalid settings %d", w.Code)
-		}
+	if w = h.do("PUT", "/api/installation", "invalid"); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid settings %d", w.Code)
 	}
 	for _, method := range []string{"POST", "DELETE"} {
 		if w = h.do(method, "/api/installation", nil); w.Code != 404 {
@@ -36,5 +36,37 @@ func TestInstallationUnavailableFailsClosed(t *testing.T) {
 		if w := h.do(method, "/api/installation", nil); w.Code != 500 {
 			t.Fatalf("missing installation %s: %d", method, w.Code)
 		}
+	}
+}
+
+func TestInstallationProfilePatch(t *testing.T) {
+	h := newHarness(t)
+	const path = "/api/installation"
+	w := h.do(http.MethodPatch, path, map[string]string{"name": "  Studio  ", "unknownModelDisplayName": " model "})
+	if w.Code != http.StatusOK || parseJSON(t, w)["name"] != "Studio" || parseJSON(t, w)["unknownModelDisplayName"] != "model" {
+		t.Fatalf("valid patch: %d %s", w.Code, w.Body)
+	}
+	for _, tc := range []struct {
+		body map[string]string
+		code string
+	}{
+		{map[string]string{"name": " "}, string(identitycodes.InstallationNameRequired)},
+		{map[string]string{"name": "replacement", "unknownModelDisplayName": strings.Repeat("x", 65)}, string(identitycodes.ModelDisplayNameTooLong)},
+	} {
+		w = h.do(http.MethodPatch, path, tc.body)
+		if w.Code != http.StatusBadRequest || parseJSON(t, w)["code"] != tc.code {
+			t.Fatalf("invalid patch: %d %s", w.Code, w.Body)
+		}
+	}
+	w = h.do(http.MethodGet, path, nil)
+	if w.Code != http.StatusOK || parseJSON(t, w)["name"] != "Studio" || parseJSON(t, w)["unknownModelDisplayName"] != "model" {
+		t.Fatalf("failed patch changed the profile: %d %s", w.Code, w.Body)
+	}
+	if err := h.db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
+		t.Fatal(err)
+	}
+	w = h.do(http.MethodPatch, path, map[string]string{"name": "new"})
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("missing profile: %d %s", w.Code, w.Body)
 	}
 }

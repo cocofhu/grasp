@@ -103,7 +103,8 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 	if _, err := s.Close(ctx, id, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if paused, err := sb.Get(row.SandboxID); err != nil || paused.Status != sandboxstate.SandboxStatusStopped {
+	paused, err := sb.Get(row.SandboxID)
+	if err != nil || paused.Status != sandboxstate.SandboxStatusStopped {
 		t.Fatalf("close woke guest: %v", err)
 	}
 	guest.mu.Lock()
@@ -118,7 +119,7 @@ func checkPausedChatRelease(t *testing.T, retry bool) {
 	}
 	expected := []string{row.ChatID}
 	if retry {
-		if _, _, err := other.EnsureRunning(ctx, row.SandboxID); err == nil {
+		if err := other.EnsureRunningByName(ctx, paused.Name); err == nil {
 			t.Fatal("published ready before confirming old worker release")
 		}
 		expected = append(expected, row.ChatID)

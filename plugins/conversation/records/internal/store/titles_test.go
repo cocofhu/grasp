@@ -82,15 +82,22 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	finish("legacy", "l", "Agent title", 2)
 	check("legacy", "Initial")
 	side := start("side", true)
-	if err := records.SaveHandoffMessage(ctx, side, "s", "Investigate? Also verify"); err != nil {
+	input := conversationturn.UserTurn{ID: "s", Text: "Investigate? Also verify", Admitted: true}
+	if err := admitProjectInput(t, db, records, side.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	check("side", "Initial")
+	if _, err := records.SaveUserMessage(side.ID, input, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	check("side", "Investigate?")
+	checkDiscoveredTitle(t, records, peer, side.ID, "Agent")
 	if err := records.UpdatePresentation(ctx, "side", "bob", api.SessionPatch{Title: &same}); err != nil {
 		t.Fatal(err)
 	}
 	finish("side", "s", "Side session", 2)
 	check("side", "Side session")
+	checkDiscoveredTitle(t, records, peer, side.ID, "Side session")
 	check("main", "Native name")
 
 	start("empty", true)
@@ -115,21 +122,17 @@ func TestConversationTitlePrecedence(t *testing.T) {
 
 func checkDiscoveredTitle(t *testing.T, records *store.Records, source *api.Session, target, want string) {
 	t.Helper()
-	group, err := records.ChatGroup(t.Context(), source.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	candidates, err := records.HandoffCandidates(t.Context(), source, "", 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, rows := range [][]api.Session{group, candidates} {
+	for _, id := range []string{source.ID, target} {
+		rows, err := records.ChatGroup(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
 		i := slices.IndexFunc(rows, func(row api.Session) bool { return row.ID == target })
 		if i < 0 {
-			t.Fatalf("missing target %s", target)
+			t.Fatalf("missing target %s in group for %s", target, id)
 		}
 		if got := rows[i].Title; got != want {
-			t.Fatalf("discovery returned %q, want %q", got, want)
+			t.Fatalf("discovery from %s returned %q, want %q", id, got, want)
 		}
 	}
 }

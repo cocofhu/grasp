@@ -15,6 +15,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
+// Keep a stable Agent name throughout automatic naming, including before
+// the first prompt is published. Read the marker and title together so a
+// concurrent rename cannot expose the previous first sentence.
+const discoveryTitle = `CASE WHEN EXISTS (
+	SELECT 1 FROM conversation_auto_titles a
+	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id
+) THEN agent_name ELSE title END AS title`
+
 // ChatGroup returns a main chat followed by its side chats. Use the same
 // root rule as workspaceChats in the web client. A closed main stays the
 // parent. A separate checkout under the same task always has its own root.

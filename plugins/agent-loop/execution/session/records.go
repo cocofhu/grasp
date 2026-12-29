@@ -17,7 +17,6 @@ import (
 // conversationRows connects the Conversation records to the remaining application flows.
 type conversationRows struct {
 	deliveries      attachments.ConversationReads
-	shareHandoff    attachments.HandoffSharing
 	retire          func(*gorm.DB, []string) error
 	db              *gorm.DB
 	residentRecords sandboxrecords.ExecutionResidents
@@ -79,9 +78,6 @@ func (s *conversationRows) retireSpaces(tx *gorm.DB, ids []string) error {
 	}
 	return s.retire(tx, ids)
 }
-
-// SetHandoffSharing installs the optional transaction participant.
-func (s *Service) SetHandoffSharing(share attachments.HandoffSharing) { s.shareHandoff = share }
 
 // SetDeliveries connects the optional reader before any queue is restored.
 func (s *Service) SetDeliveries(reader attachments.ConversationReads) { s.deliveries = reader }

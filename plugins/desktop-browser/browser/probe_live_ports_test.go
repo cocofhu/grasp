@@ -36,7 +36,8 @@ func TestProbeVNCReadyHappyPath(t *testing.T) {
 	s.readyProbe = s.probeVNCReady // use real probeVNCReady
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
+	defer s.Stop()
+	if _, err := s.OpenInSandbox(ctx, testViewer("sb"), allowViewer, "about:blank"); err != nil {
 		t.Fatalf("probe at registered endpoints: %v", err)
 	}
 	if !s.browserDial(desktopLaunch{name: "sb", binding: "launch-a"}).probeTabCreate(ctx) {

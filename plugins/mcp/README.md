@@ -10,7 +10,7 @@
 2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象。项目插件注册后，[生成的装配代码](../../cmd/grasp/plugins_gen.go) 通过 `Host.ToolInputs()` 取得当前产品的输入结构，填入各提供方的依赖，再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。[Preview 工具](../preview/tools/tools.go) 通过 `preview.set-preview` 接收应用登记操作。[Artifact 工具](../artifact/tools/tools.go) 直接接收插件提供的存储和交付服务。
 3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由插件在节点启动和关闭时管理。
 
-工具处理函数接收请求的 `context.Context` 和 `tool.Invocation`。取消请求会中止提交前的工作。交接一旦写入持久队列，就由任务生命周期接管。调用方丢失响应时，应使用原来的 `requestId` 和参数重试。
+工具处理函数接收请求的 `context.Context` 和 `tool.Invocation`。取消请求会中止提交前的工作。`send_message` 提交成功后，侧聊从自己的持久队列中处理消息。调用方丢失响应时，应使用原来的 `requestId` 和参数重试。
 
 ## 排查工具不可见
 

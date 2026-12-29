@@ -54,7 +54,6 @@ type pageInspection interface {
 // owns the session; the Service serializes access per session.
 type Page interface {
 	pageInspection
-	SetViewport(width, height int, dpr float64) error
 	// Navigate performs "reload" | "back" | "forward".
 	Navigate(action string) error
 	// Goto navigates the tab to url (e.g. about:blank or http://…).

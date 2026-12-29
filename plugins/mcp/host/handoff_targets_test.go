@@ -9,7 +9,7 @@ import (
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
-func TestHandoffTargetScopeAndAudit(t *testing.T) {
+func TestListSessionsScopeAndAudit(t *testing.T) {
 	const name = grantsapi.ToolListSessions
 	const id = "source"
 	h := NewTransport()
@@ -37,10 +37,10 @@ func TestHandoffTargetScopeAndAudit(t *testing.T) {
 	h.SetAuditHook(func(_ string, tool string, args map[string]any, result string, failed bool) {
 		audits++
 		if tool != name || args != nil || strings.Contains(result, "private") || !failed && !strings.Contains(result, "body omitted") {
-			t.Fatal("sensitive handoff audit")
+			t.Fatal("sensitive session audit")
 		}
 	})
-	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sessions","arguments":{"query":"private query"}}}`)
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sessions","arguments":{}}}`)
 	ctx := RunnerContext(t.Context())
 	if code, reply := h.serveRPC(ctx, id, token, body); code != 200 || !strings.Contains(string(reply), "private title") {
 		t.Fatal("missing authorized result")

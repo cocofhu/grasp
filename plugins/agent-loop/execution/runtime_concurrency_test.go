@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func TestForwardedAdmissionOnlyDiscardsRejectedAttachments(t *testing.T) {
 // Pause a slow operation until the other session has committed and read
 // its own receipt. Timeouts are only deadlock guards.
 func TestIndependentSessionAdmission(t *testing.T) {
-	for _, op := range []string{"attachment", "handoff", "worker", "recovery"} {
+	for _, op := range []string{"attachment", "admission", "worker", "recovery"} {
 		t.Run(op, func(t *testing.T) {
 			checkIndependentAdmission(t, op)
 		})
@@ -67,9 +68,15 @@ func TestIndependentSessionAdmission(t *testing.T) {
 }
 
 func blockedAdmissionRuntime(pending *turnqueue.PendingStore, op string, block func()) *Runtime[admissionQueue] {
+	var checking atomic.Bool
 	return NewRuntime(&sync.Mutex{}, pending, RuntimePorts[admissionQueue]{
-		ChatReady: func() bool { return true },
-		QueueOf:   func(q *admissionQueue) *admissionQueue { return q },
+		ChatReady: func() bool {
+			if op == "admission" && checking.CompareAndSwap(false, true) {
+				block()
+			}
+			return true
+		},
+		QueueOf: func(q *admissionQueue) *admissionQueue { return q },
 		LoadSession: func(id string) (RestoreTarget, error) {
 			block()
 			return RestoreTarget{Status: sessionstate.Closed}, nil
@@ -112,11 +119,8 @@ func checkIndependentAdmission(t *testing.T, op string) {
 		switch op {
 		case "attachment":
 			_, err = rt.Enqueue("slow", &Turn{Images: []blob.PromptImage{{Data: "eA=="}}})
-		case "handoff":
-			err = rt.AdmitFirst("slow", &Turn{Text: "task"}, func(save func(context.Context) error) error {
-				block()
-				return save(t.Context())
-			})
+		case "admission":
+			_, err = rt.Enqueue("slow", &Turn{Text: "task"})
 		case "worker":
 			rt.Acquire("slow")
 		case "recovery":
