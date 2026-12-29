@@ -1,0 +1,69 @@
+package provider
+
+import (
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// SubagentEvent describes a public observation within the current parent turn.
+// ID and RunID are opaque correlation keys, never destinations for session RPCs.
+// Result is a snapshot. Adapters must omit private instructions, thoughts, raw
+// provider payloads and tool arguments. A tool can update independently of its
+// owning task.
+type SubagentEvent struct {
+	ID, RunID, Name, Status                   string
+	Prompt, Result                            string
+	ToolID, ToolTitle, ToolStatus, ToolOutput string
+}
+
+func subagentID(id string) bool {
+	return id != "" && len(id) <= 256 && utf8.ValidString(id) &&
+		strings.IndexFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) < 0
+}
+
+func publicField(dst map[string]any, key, raw string, limit int, env []string) {
+	if raw == "" {
+		return
+	}
+	text := RedactDiagnostic(raw, env)
+	if len(text) > limit {
+		for limit > 0 && !utf8.RuneStart(text[limit]) {
+			limit--
+		}
+		text = text[:limit] + "…"
+	}
+	dst[key] = text
+}
+
+func publicStatus(dst map[string]any, key, value string) {
+	switch value {
+	case "running", "completed", "failed", "cancelled", "unknown":
+		dst[key] = value
+	}
+}
+
+// SubagentUpdate keeps the existing parent transport, sequence numbers,
+// authorization and retention. Invalid identifiers must not collapse two
+// distinct runs or promote a child's output into the parent transcript.
+func SubagentUpdate(e SubagentEvent, env ...string) map[string]any {
+	if !subagentID(e.ID) || e.RunID != "" && !subagentID(e.RunID) {
+		return nil
+	}
+	child := map[string]any{"version": 1, "id": e.ID, "updatedAt": time.Now().UTC().Format(time.RFC3339Nano)}
+	if e.RunID != "" {
+		child["runId"] = e.RunID
+	}
+	publicField(child, "name", e.Name, 256, env)
+	publicField(child, "prompt", e.Prompt, 2048, env)
+	publicField(child, "result", e.Result, 16384, env)
+	publicStatus(child, "status", e.Status)
+	if subagentID(e.ToolID) {
+		child["toolId"] = e.ToolID
+		publicField(child, "toolTitle", e.ToolTitle, 256, env)
+		publicField(child, "toolOutput", e.ToolOutput, 2048, env)
+		publicStatus(child, "toolStatus", e.ToolStatus)
+	}
+	return map[string]any{"sessionUpdate": "subagent_update", "subagent": child}
+}

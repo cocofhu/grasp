@@ -94,3 +94,30 @@ func checkTurnArchive(t *testing.T, turn string, live, saved []json.RawMessage, 
 	t.Logf("source=%d archive=%d tools=%d steers=%d", len(live), len(saved), len(got.Tools()), len(got.Steers()))
 	return got
 }
+
+func childObservation(op string) map[string]any {
+	return map[string]any{"op": "event", "opId": op, "data": map[string]any{
+		"type": "session_update", "update": map[string]any{
+			"sessionUpdate": "subagent_update", "subagent": map[string]any{
+				"version": 1, "id": "child", "status": "completed", "result": "child answer",
+				"toolId": "test", "toolTitle": "build", "toolStatus": "completed",
+			},
+		},
+	}}
+}
+
+func TestSubagentArchiveKeepsParentLink(t *testing.T) {
+	const turn = "subagent"
+	op := link.TurnOperation(turn)
+	live := numberedTurnFrames(t, []any{
+		conversationChunk(op, "agent_message_chunk", "[guide](https://example."),
+		childObservation(op),
+		conversationChunk(op, "agent_message_chunk", "org/)"),
+		map[string]any{"op": "event", "opId": op, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}},
+	})
+	saved := foldConversationFrames(live).Frames()
+	reply := checkTurnArchive(t, turn, live, saved, 4)
+	if reply.Text() != "[guide](https://example.org/)" || len(reply.Tools()) != 0 || !bytes.Contains(saved[1], []byte("child answer")) {
+		t.Fatalf("parent=%q, saved=%s", reply.Text(), saved)
+	}
+}
