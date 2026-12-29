@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -16,11 +16,11 @@ func TestPreviewPicksInPendingPayloadAndMessage(t *testing.T) {
 	s, db, id, _ := blockedConversationForQueueEdit(t)
 	for _, tc := range []struct {
 		name, annotations string
-		want              []message.ReactAnnotation
+		want              []messageapi.ReactAnnotation
 	}{
 		{"old fields only", `[{"jsonPath":"title","note":"remove","quote":"Title","truncated":true}]`, nil},
 		{"old and new", `[{"jsonPath":"title"},{"selector":" #title ","url":"/docs","label":"Title","tagName":"h1","text":"  Title ","outerHTML":"<h1>Title</h1>","jsonPath":"title","quote":"old","note":"remove","truncated":true}]`,
-			[]message.ReactAnnotation{{Selector: "#title", URL: "/docs", Label: "Title", TagName: "h1", Text: "Title", OuterHTML: "<h1>Title</h1>"}}},
+			[]messageapi.ReactAnnotation{{Selector: "#title", URL: "/docs", Label: "Title", TagName: "h1", Text: "Title", OuterHTML: "<h1>Title</h1>"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var input conversationopsapi.TurnInput
