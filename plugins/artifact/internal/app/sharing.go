@@ -8,12 +8,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -37,31 +35,6 @@ func (s serviceAdapter) participants(ctx context.Context, ids ...string) (map[st
 	return out, nil
 }
 
-// ShareArtifact verifies the tool before taking any SQL locks. Only the
-// original live turn can change a version created by this Chat.
-//
-// Deprecated: retained for Go callers. Page sharing uses SetShare.
-func (s serviceAdapter) ShareArtifact(ctx context.Context, sessionID, token, target string, ref attachments.FileRef, revoke bool) error {
-	if s.permission == nil || token == "" || s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolShareArtifact) != nil {
-		return attachments.ErrNotFound
-	}
-	turn, err := s.permission.CurrentConversationTurn(ctx, sessionID)
-	if err != nil || turn.SessionID != sessionID || turn.TurnID == "" || turn.ChatID == "" {
-		return attachments.ErrNotFound
-	}
-	return s.changeShare(ctx, sessionID, target, ref, revoke, func(ctx context.Context, source conversationapi.Session, a artifactschema.Artifact) bool {
-		if !createdBy(source, turn.ChatID, a) {
-			return false
-		}
-		current, err := s.permission.CurrentConversationTurn(ctx, sessionID)
-		return err == nil && current == turn
-	})
-}
-
-func createdBy(source conversationapi.Session, chat string, a artifactschema.Artifact) bool {
-	return source.Status == sessionstate.Running && chat != "" && chat == source.ChatID && a.CreatorChatID == chat && a.SessionID == source.ID
-}
-
 // A skipped insert is only a success when the exact share already exists.
 func grantVersion(tx *gorm.DB, source conversationapi.Session, target string, a artifactschema.Artifact) error {
 	grant := artifactschema.ArtifactShare{SessionID: source.ID, TargetSessionID: target, ArtifactID: a.ID, Revision: a.Revision, TenantID: source.TenantID}
@@ -80,25 +53,18 @@ func grantVersion(tx *gorm.DB, source conversationapi.Session, target string, a 
 }
 
 // SetShare takes the authenticated account from the page, never from the body.
-func (s serviceAdapter) SetShare(ctx context.Context, user, sessionID, target string, ref attachments.FileRef, revoke bool) error {
+func (s serviceAdapter) SetShare(ctx context.Context, user, id, target string, ref attachments.FileRef, revoke bool) error {
 	// A share belongs to the receiving group. Granting through any side
 	// chat and revoking through its parent must refer to a single row.
 	ids, err := s.store.groupIDs(ctx, target)
 	if err != nil {
 		return err
 	}
-	if slices.Contains(ids, sessionID) {
+	if len(ids) == 0 || slices.Contains(ids, id) {
 		return attachments.ErrNotFound
 	}
-	return s.changeShare(ctx, sessionID, ids[0], ref, revoke, func(_ context.Context, source conversationapi.Session, _ artifactschema.Artifact) bool {
-		return user != "" && source.UserID == user
-	})
-}
-
-type shareAuthority func(context.Context, conversationapi.Session, artifactschema.Artifact) bool
-
-func (s serviceAdapter) changeShare(ctx context.Context, id, target string, ref attachments.FileRef, revoke bool, allowed shareAuthority) error {
-	if id == "" || target == id || strings.TrimSpace(target) == "" || ref.ID == "" || ref.Revision < 1 {
+	target = ids[0]
+	if user == "" || id == "" || strings.TrimSpace(target) == "" || ref.ID == "" || ref.Revision < 1 {
 		return attachments.ErrNotFound
 	}
 	db := s.store.db.For(ctx)
@@ -120,14 +86,14 @@ func (s serviceAdapter) changeShare(ctx context.Context, id, target string, ref 
 			return err
 		}
 		source := sessions[id]
-		if !peers(source, sessions[target]) {
+		if source.UserID != user || !peers(source, sessions[target]) {
 			return attachments.ErrNotFound
 		}
 		a, err := s.store.versionMetadata(ctx, ref)
 		if err != nil {
 			return err
 		}
-		if a.SessionID != id || !allowed(ctx, source, a) {
+		if a.SessionID != id {
 			return attachments.ErrNotFound
 		}
 		if revoke {

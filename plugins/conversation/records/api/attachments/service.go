@@ -46,8 +46,6 @@ type Listing interface {
 // ToolActions binds artifact changes to a verified assistant turn.
 type ToolActions interface {
 	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
-	// Deprecated: use ShareManager.SetShare with the authenticated page user.
-	ShareArtifact(ctx context.Context, sessionID, token, target string, ref FileRef, revoke bool) error
 }
 
 // ShareManager manages a version's direct grants for its authenticated owner.

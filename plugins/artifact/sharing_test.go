@@ -17,10 +17,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/artifact"
-	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
@@ -36,30 +34,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
-type shareProject struct {
-	artifacttest.Project
-	changed bool
-}
-
-func (p *shareProject) RequireTool(ctx context.Context, id, token, name string) error {
-	if database.InTransaction(ctx) || token != "test-"+id || name != grants.ToolShareArtifact {
-		return errors.New("invalid grant")
-	}
-	return nil
-}
-
-func (p *shareProject) CurrentConversationTurn(ctx context.Context, id string) (attachments.Turn, error) {
-	turn := attachments.Turn{SessionID: id, TurnID: "turn", ChatID: "chat-" + id}
-	if database.InTransaction(ctx) && p.changed {
-		turn.TurnID = "next"
-	}
-	return turn, nil
-}
-
 type sharing struct {
 	db      *gorm.DB
 	service attachments.Service
-	project *shareProject
 	files   attachments.Delivery
 	ref     attachments.FileRef
 }
@@ -82,13 +59,19 @@ func newSharing(t *testing.T, db *gorm.DB) *sharing {
 			t.Fatal(err)
 		}
 	}
-	p := &shareProject{}
 	r := conversation.NewRecords(db)
-	m, err := artifact.New(artifact.Inputs{DB: db, ArtifactPins: r, Project: p, ArtifactSessions: r.ArtifactSessions, LockSession: r.LockSession})
+	m, err := artifact.New(artifact.Inputs{DB: db, ArtifactPins: r, ArtifactSessions: r.ArtifactSessions, LockSession: r.LockSession})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &sharing{db: db, project: p, service: m.API(), files: m.Store.NewDelivery(attachments.DeliveryOptions{CurrentTurn: p.CurrentConversationTurn}, nil)}
+	// The page service has no assistant permissions. Only the fixture that
+	// registers revisions needs a turn to identify their creator.
+	files := m.Store.NewDelivery(attachments.DeliveryOptions{
+		CurrentTurn: func(_ context.Context, id string) (attachments.Turn, error) {
+			return attachments.Turn{SessionID: id, TurnID: "turn", ChatID: "chat-" + id}, nil
+		},
+	}, nil)
+	s := &sharing{db: db, service: m.API(), files: files}
 	for i := 1; i <= 2; i++ {
 		file, err := s.put(t.Context(), i)
 		if err != nil || file.Revision != i {
@@ -287,18 +270,8 @@ func (s *sharing) checkHTTP(t *testing.T) {
 
 func TestArtifactSharePageWithoutAssistantPermissions(t *testing.T) {
 	s := newSharing(t, databasetest.TemporarySQLite(t))
-	records := conversation.NewRecords(s.db)
-	module, err := artifact.New(artifact.Inputs{
-		DB: s.db, ArtifactPins: records, ArtifactSessions: records.ArtifactSessions, LockSession: records.LockSession,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// No assistant permission provider or turn is installed. Only the page
-	// user can manage grants, even if the route has already loaded a session.
-	s.service = module.API()
-	if err := s.service.ShareArtifact(t.Context(), "A", "test-A", "B", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
-		t.Fatalf("accepted a grant without a permission provider: %v", err)
+	if err := s.service.PinArtifact(t.Context(), "A", "test-A", s.ref); err == nil {
+		t.Fatal("pin accepted without an assistant permission provider")
 	}
 	s.requestAs(t, "bob", "PUT", "A", 2, "/B", 404, "")
 	s.request(t, "GET", "A", 2, "/shares", 200, "[]")
@@ -438,54 +411,16 @@ func TestArtifactShareTools(t *testing.T) {
 	}
 }
 
-// Go callers may still implement the former turn-based permission contract.
-// This adapter is deliberately absent from the MCP store and tool registry.
-func TestArtifactShareLegacyAdapter(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
-	ctx := t.Context()
-	for _, target := range []string{"A", "user", "project", "deleted", "internal", "missing", ""} {
-		if err := s.service.ShareArtifact(ctx, "A", "test-A", target, s.ref, false); err == nil {
-			t.Errorf("allowed %q", target)
-		}
-	}
-	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); err != nil {
-		t.Fatal(err)
-	}
-	s.assertRead(t, "B", 2, true, false)
-	if s.service.ShareArtifact(ctx, "B", "test-B", "C", s.ref, false) == nil ||
-		s.service.ShareArtifact(ctx, "A", "invalid", "C", s.ref, false) == nil {
-		t.Fatal("accepted onward share or invalid grant")
-	}
-	s.project.changed = true
-	if s.service.ShareArtifact(ctx, "A", "test-A", "C", s.ref, false) == nil {
-		t.Fatal("stale turn")
-	}
-	s.project.changed = false
-	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, true); err != nil {
-		t.Fatal(err)
-	}
-	s.assertRead(t, "B", 0, false, false)
-
-	// Overwrite the live version before changing the archived creator.
-	if _, err := s.put(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
-	write := s.db.Model(&artifactschema.ArtifactVersion{}).
-		Where("artifact_id = ? AND revision = ?", s.ref.ID, s.ref.Revision).
-		Update("creator_chat_id", "another-chat")
-	if write.Error != nil || write.RowsAffected != 1 {
-		t.Fatalf("expected one archived version, got %d: %v", write.RowsAffected, write.Error)
-	}
-	if err := s.service.ShareArtifact(ctx, "A", "test-A", "B", s.ref, false); !errors.Is(err, attachments.ErrNotFound) {
-		t.Fatalf("foreign incarnation: %v", err)
-	}
-}
-
 func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
 	s := newSharing(t, databasetest.TemporarySQLite(t))
 	ctx := t.Context()
 	if _, err := s.put(ctx, 3); err != nil {
 		t.Fatal(err)
+	}
+	var archived artifactschema.ArtifactVersion
+	if err := s.db.Where("artifact_id = ? AND revision = ?", s.ref.ID, s.ref.Revision).Take(&archived).Error; err != nil ||
+		archived.CreatorChatID != "chat-A" || archived.SessionID != "A" || archived.TurnID != "turn" {
+		t.Fatalf("archived creator: %+v, %v", archived, err)
 	}
 	first := attachments.FileRef{ID: s.ref.ID, Revision: 1}
 	for _, ref := range []attachments.FileRef{first, s.ref} {
