@@ -6,16 +6,15 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../styles/global.css'), 'utf8')
 
 describe('global loading reduced-motion (g4.4)', () => {
-  it('disables spin, pulse, shimmer, refresh bar, drawer and toast motion', () => {
+  it('disables spin, pulse, shimmer, drawer and toast motion', () => {
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce/)
     expect(css).toMatch(/\.app-spinner/)
     expect(css).toMatch(/\.app-skeleton__block::after/)
-    expect(css).toMatch(/\.app-refresh-bar/)
     expect(css).toMatch(/\.animate-spin/)
     expect(css).toMatch(/\.animate-pulse/)
     expect(css).toMatch(/\.drawer-fade-enter-active/)
     expect(css).toMatch(/\.toast-enter-active/)
-    expect(css).toMatch(/width:\s*100%/)
+    expect(css).toMatch(/\.app-skeleton__block::after\s*\{\s*animation:\s*none !important;/)
     expect(css).toMatch(/\.app-desktop-sidebar/)
     expect(css).toMatch(/transition:\s*none/)
   })
@@ -27,8 +26,8 @@ describe('global loading reduced-motion (g4.4)', () => {
     expect(css).toMatch(/--ease-out-expo:\s*cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)/)
     expect(css).toMatch(/\.ui-fade-enter-active/)
     expect(css).toMatch(/\.overlay-pop-enter-active/)
-    expect(css).toMatch(/\.ui-pressable/)
-    expect(css).toMatch(/\.list-card-lift/)
+    expect(css).toMatch(/\.ui-pressable:not\(:disabled\):active\s*\{\s*transform:\s*scale\(0\.97\)/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-pressable,[^{]+\{\s*transition: none !important;\s*transform: none !important;/)
     expect(css).toMatch(/\.ui-tip-fade-enter-active/)
     expect(css).toMatch(/\.ui-fold-chevron/)
     expect(css).toMatch(/\.ui-fold\b/)
@@ -36,7 +35,7 @@ describe('global loading reduced-motion (g4.4)', () => {
     expect(css).toMatch(/\.ui-fold-chevron[\s\S]*transition:\s*none/)
   })
 
-  it('source-contracts: filters and overlays use shared motion and board rows do not lift', () => {
+  it('uses shared motion in filters, drawers and overlays', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
     const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
     expect(read('components/ui/LangSelect.vue')).toMatch(/name="overlay-pop"/)

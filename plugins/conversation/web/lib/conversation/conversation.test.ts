@@ -3,7 +3,7 @@ import type { ConversationMessage } from '@/plugins/api/transport/apiTypes'
 import { turnsFromMessages } from './acpTurn'
 import { repoShort } from '../../contracts/conversationPrefs'
 import { conversationErrorText } from '../../contracts/conversationErrors'
-import { repoTriggerLabel, sessionRepoLabel, conversationCreateChoices } from '../../contracts/sessionRepos'
+import { sessionRepoLabel, sessionRepos } from '../../contracts/sessionRepos'
 
 const label = () => ''
 const chunk = (kind: string, text: string, messageId?: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, messageId, content: { type: 'text', text } } } })
@@ -75,10 +75,9 @@ describe('acpTurn', () => {
 })
 
 describe('session repos', () => {
-  it('labels the trigger and recent sessions from selection order', () => {
-    expect(repoTriggerLabel([], () => '', '不绑定仓库')).toBe('不绑定仓库')
-    expect(repoTriggerLabel(['a'], (id) => (id === 'a' ? 'grasp' : ''), '不绑定仓库')).toBe('grasp')
-    expect(repoTriggerLabel(['a', 'b', 'c'], (id) => id, '不绑定仓库')).toBe('a +2')
+  it('labels the frozen repositories in their session order', () => {
+    expect(sessionRepos(undefined)).toEqual([])
+    expect(sessionRepoLabel({ repos: [] })).toBe('')
     expect(sessionRepoLabel({ repos: [{ position: 0, repositoryId: 'a', name: 'grasp', repoUrl: 'https://github.com/acme/grasp.git', repoDirName: 'grasp' }] })).toBe('grasp')
     expect(sessionRepoLabel({
       repos: [
@@ -87,16 +86,6 @@ describe('session repos', () => {
       ],
     })).toBe('grasp +1')
     expect(sessionRepoLabel({})).toBe('')
-  })
-
-
-
-  it('sends branch overrides only when they are non-empty', () => {
-    expect(conversationCreateChoices([' a ', 'b'], { a: ' feat ', b: '  ' })).toEqual([
-      { repositoryId: 'a', branch: 'feat' },
-      { repositoryId: 'b' },
-    ])
-    expect(conversationCreateChoices([], {})).toEqual([])
   })
 
   it('interpolates conflict names in the active language', () => {

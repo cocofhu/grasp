@@ -19,8 +19,7 @@ const envSrc = read('components/agent/AgentEnvPanel.vue')
 const capsSrc = read('components/agent/AgentCapabilitiesPanel.vue')
 
 describe('toolbar Tab clearance tokens (g1.4)', () => {
-  it('defines shared toolbar-below-tabs and toolbar-inline-row (8–12px band)', () => {
-    expect(globalCss).toMatch(/\.toolbar-below-tabs\s*\{[\s\S]*?@apply pt-2\.5/)
+  it('uses 10px vertical clearance for the inline toolbar', () => {
     expect(globalCss).toMatch(/\.toolbar-inline-row\s*\{[\s\S]*?@apply py-2\.5/)
   })
 })
@@ -28,7 +27,6 @@ describe('toolbar Tab clearance tokens (g1.4)', () => {
 describe('Agent Studio action / name bars (g1.2 / g1.3)', () => {
   it('no longer renders independent import/new action row under tabs', () => {
     expect(studioSrc).not.toMatch(/data-testid="agent-studio-action-row"/)
-    expect(studioSrc).not.toMatch(/toolbar-below-tabs mb-5 flex shrink-0 gap-4/)
   })
 
   it('desktop and mobile name bars use toolbar-inline-row', () => {

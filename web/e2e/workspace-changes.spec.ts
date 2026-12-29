@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
-import type { WorkspaceChangedPath, WorkspaceChangeSnapshot } from '../../plugins/workspace-changes/web/workspaceChangesClient'
+import { savedWorkspaceChanges as saved } from '../src/test/workspaceChanges'
+import type { WorkspaceChangedPath } from '../../plugins/workspace-changes/web/workspaceChangesClient'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const previous = '# 部署指南\n\n服务默认使用端口 8080。\n'
 const current = '# 部署指南\n\n服务默认使用端口 8090。\n\n## 验证\n\n使用健康检查确认服务就绪。\n'
@@ -22,32 +23,6 @@ const goPatch = [
   '+\tw.Header().Set("Content-Type", "application/json")', ' \tw.WriteHeader(http.StatusOK)',
   '-\t_, _ = w.Write([]byte("ready"))', '+\t_, _ = w.Write([]byte(`{"status":"ready"}`))', ' }', '',
 ].join('\n')
-const markdown: WorkspaceChangedPath = {
-  id: 'docs', path: 'docs/deploy.md', status: 'M', added: 5, deleted: 1,
-  hasBefore: true, hasAfter: true, hasPatch: true,
-}
-const removed: WorkspaceChangedPath = {
-  id: 'removed', path: 'docs/legacy.md', status: 'D', added: 0, deleted: 1,
-  hasBefore: true, hasAfter: false, hasPatch: true,
-}
-const binary: WorkspaceChangedPath = {
-  id: 'binary', path: 'media/mark.png', status: 'A', added: null, deleted: null,
-  hasBefore: false, hasAfter: false, hasPatch: false,
-}
-const saved: WorkspaceChangeSnapshot = {
-  id: 'saved', workspace: 'workspace-a', capturedAt: '2026-11-20T08:22:00Z',
-  repos: [
-    {
-      name: 'grasp-deploy', directory: 'grasp-deploy', branch: 'update-deployment', baseBranch: 'main',
-      baseSha: 'a1b2c3d4e5f6', headSha: 'b2c3d4e5f6a1', files: [markdown, removed, binary], added: 5, deleted: 2, fileCount: 3,
-    },
-    {
-      name: 'operations', directory: 'operations', branch: 'main', baseBranch: 'main',
-      baseSha: 'b2c3d4e5f6a1', headSha: 'b2c3d4e5f6a1', files: [], added: 0, deleted: 0, fileCount: 0,
-    },
-  ],
-}
-
 async function mockChanges(page: Page, { snapshot = saved, canRefresh = true } = {}) {
   const seen: string[] = []
   let refreshed = false
@@ -75,11 +50,20 @@ async function mockChanges(page: Page, { snapshot = saved, canRefresh = true } =
       return
     }
     if (url.pathname.endsWith('/refresh')) refreshed = true
-      const selected = refreshed ? { ...snapshot, id: 'refreshed' } : snapshot
+    const selected = refreshed ? { ...snapshot, id: 'refreshed' } : snapshot
     await route.fulfill({ json: { status: 'ready', canRefresh, snapshot: selected } })
   })
   return { seen, publishNewSnapshot: () => { refreshed = true } }
 }
+
+test('a workspace without repositories offers no comparison or refresh', async ({ page }) => {
+  await page.route('**/api/**/changes', route => route.fulfill({ json: { status: 'no_repositories', canRefresh: false } }))
+  await page.goto('/workspace-changes.html')
+  await page.getByTestId('workspace-changes').click()
+  await expect(page.getByTestId('workspace-changes')).toHaveCount(0)
+  await expect(page.getByTestId('workspace-changes-card')).toHaveCount(0)
+  await expect(page.getByTestId('workspace-changes-dialog')).toHaveCount(0)
+})
 
 test('workspace snapshots keep diff, preview and source on the same version', async ({ page }, testInfo) => {
   const { seen, publishNewSnapshot } = await mockChanges(page)
@@ -185,7 +169,7 @@ test('change card opens the selected repository from an archived snapshot', asyn
     canRefresh: false,
     snapshot: { ...saved, repos: [
       saved.repos[0],
-      { ...saved.repos[1], branch: '', fileCount: 1, added: 1, files: [opsFile] },
+      { ...saved.repos[1], branch: '', to: 'ee42e132c517e7508e464dfe2a77880fac15ce61', fileCount: 1, added: 1, files: [opsFile] },
     ] },
   })
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -203,6 +187,7 @@ test('change card opens the selected repository from an archived snapshot', asyn
   await expect(dialog.getByTestId('workspace-change-file-row').filter({ hasText: 'service.yaml' })).toHaveAttribute('aria-current', 'true')
   await expect(dialog.getByTestId('workspace-change-diff')).toContainText('timeout: 30')
   await expect(dialog.getByTestId('workspace-change-summary')).toContainText('归档于')
+  await expect(dialog.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0)
 })
 
 test('code diffs preserve line markers and syntax colors in both themes', async ({ page }, testInfo) => {

@@ -213,7 +213,6 @@
       "hoverInkGeometry.ts",
       "idleScrollbar.ts",
       "loadingAnnouncer.ts",
-      "refreshChrome.ts",
       "routePending.ts",
       "serviceCommit.ts",
       "sidebarHidden.ts"
@@ -315,7 +314,7 @@
     "plugins/ssh-gateway/web/composables": 1,
     "plugins/ssh-gateway/web/lib": 1,
     "web/src/lib/icons": 2,
-    "web/src/lib/shared": 9,
+    "web/src/lib/shared": 8,
     "web/src/plugins/api": 11,
     "web/src/plugins/api/composables": 11,
     "web/src/plugins/api/shared": 30,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AgentStudioDraft } from '../../lib/agent/agentStudioDraft'
 import AgentRuntimeBindings from './AgentRuntimeBindings.vue'
-defineProps<{ draft: AgentStudioDraft; agentName: string; focusModelTick?: number }>()
+defineProps<{ draft: AgentStudioDraft; agentName: string }>()
 </script>
 
 <template>

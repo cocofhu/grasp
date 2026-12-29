@@ -68,13 +68,13 @@ const showLoading = computed(
 function setFilter(next: ReadFilter) {
   filter.value = next
   page.value = 1
-  void refreshPage({ page: 1, filter: next, source: 'page' })
+  void refreshPage({ page: 1, filter: next })
 }
 
 function resetToAllFirstPage() {
   filter.value = 'all'
   page.value = 1
-  void refreshPage({ page: 1, filter: 'all', source: 'page' })
+  void refreshPage({ page: 1, filter: 'all' })
 }
 
 function clampPage() {
@@ -88,7 +88,7 @@ watch(enterNonce, () => {
 
 watch(page, (next, prev) => {
   if (next === prev) return
-  void refreshPage({ page: next, filter: filter.value, source: 'page' })
+  void refreshPage({ page: next, filter: filter.value })
 })
 
 watch([filteredTotal, pageLoading], () => {

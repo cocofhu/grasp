@@ -1,11 +1,7 @@
 /** Shared loading mode: first paint vs background refresh vs button submit. */
 export type LoadingMode = 'initial' | 'refresh' | 'submit'
 
-/**
- * Refresh trigger intent.
- * Only `user_initiated` may show top bar / Toast / dim / aria-live.
- * `silent_poll` is peek/interval refresh: aria-busy only.
- */
+/** @deprecated Kept for existing Web plugins. Refresh feedback belongs to the requesting page. */
 export type RefreshIntent = 'user_initiated' | 'silent_poll'
 
 /**
