@@ -229,9 +229,6 @@ func TestArgsStdinJSONMode(t *testing.T) {
 	if !containsStr(args, "--input-format") {
 		t.Fatalf("stdin-json must add --input-format: %v", args)
 	}
-	if !c.SupportsImages() {
-		t.Fatal("stdin-json must support images")
-	}
 	if !containsStr(args, "--replay-user-messages") || !c.TurnInput() {
 		t.Fatalf("stdin-json must keep turn input open and acknowledged: %v", args)
 	}
@@ -241,14 +238,9 @@ func TestArgsStdinJSONMode(t *testing.T) {
 	if res := c.ParseLine([]byte(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}}`)); res.UserMessagesConsumed != 0 {
 		t.Fatalf("tool results are not user input: %+v", res)
 	}
-	env := string(c.StdinBytes("hi", nil))
+	env := string(c.StdinBytes("hi"))
 	if !containsSub(env, `"type":"user"`) || !containsSub(env, `"text":"hi"`) {
 		t.Fatalf("stdin envelope malformed: %s", env)
-	}
-	imgs := []provider.PromptImage{{Data: "abc123", MimeType: "image/jpeg"}}
-	withImg := string(c.StdinBytes("look", imgs))
-	if !containsSub(withImg, `"type":"image"`) || !containsSub(withImg, `"media_type":"image/jpeg"`) || !containsSub(withImg, `"data":"abc123"`) {
-		t.Fatalf("image envelope malformed: %s", withImg)
 	}
 }
 

@@ -21,11 +21,13 @@ type diagnosticFake struct {
 	baseFake
 	scripts []string
 	resumes []string
+	prompts []string
 }
 
-func (f *diagnosticFake) Args(_ provider.OpenOptions, _, resumeID string) []string {
+func (f *diagnosticFake) Args(_ provider.OpenOptions, prompt, resumeID string) []string {
 	i := len(f.resumes)
 	f.resumes = append(f.resumes, resumeID)
+	f.prompts = append(f.prompts, prompt)
 	return []string{"sh", "-c", f.scripts[i]}
 }
 
@@ -158,12 +160,22 @@ func promptDoneFrame(t *testing.T, frames []map[string]any) map[string]any {
 
 const unreachableAPI = `printf '%s\n' 'error:Failed to reach the Cursor API'; printf '%s\n' 'Failed to reach the Cursor API' >&2; exit 1`
 
+func (f *diagnosticFake) checkAttachmentRetries(t *testing.T) {
+	t.Helper()
+	for i, prompt := range f.prompts {
+		if prompt != f.prompts[0] || strings.Count(prompt, "/sbx-attach/") != 1 {
+			t.Fatalf("retry %d lost or duplicated a file: %q", i, f.prompts)
+		}
+	}
+}
+
 func TestOneShotResumeConnectionFailureRetriesSameSession(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	shrinkResumeRetries(t, 3)
 	tlsAborted := `printf '%s\n' 'ConnectError: [aborted] Client network socket disconnected before secure TLS connection was established' >&2; exit 1`
 	c := &diagnosticFake{scripts: []string{tlsAborted, unreachableAPI, `printf '%s\n' 'sid:S0' 'text:recovered' 'done'`}}
 	s, frames := openDiagnosticSession(t, c, "S0")
-	result, err := s.Prompt(context.Background(), "说中文", nil)
+	result, err := s.Prompt(context.Background(), "说中文", []provider.PromptImage{{Data: "aGk=", Name: "memo.txt"}})
 	if err != nil || result.StopReason != "end_turn" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -175,6 +187,7 @@ func TestOneShotResumeConnectionFailureRetriesSameSession(t *testing.T) {
 	if seq := strings.Join(c.resumes, "/"); seq != "S0/S0/S0" {
 		t.Fatalf("resume sequence=%q, want the same session every time", seq)
 	}
+	c.checkAttachmentRetries(t)
 }
 
 func TestOneShotPersistentConnectionFailureKeepsResumePointer(t *testing.T) {
@@ -200,10 +213,11 @@ func TestOneShotPersistentConnectionFailureKeepsResumePointer(t *testing.T) {
 }
 
 func TestOneShotRejectedResumeReportsSessionReset(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	shrinkResumeRetries(t, 3)
 	c := &diagnosticFake{scripts: []string{`printf '%s\n' 'invalid saved session' >&2; exit 1`, `printf '%s\n' 'sid:S1' 'text:fresh' 'done'`}}
 	s, frames := openDiagnosticSession(t, c, "S0")
-	if _, err := s.Prompt(context.Background(), "hi", nil); err != nil {
+	if _, err := s.Prompt(context.Background(), "hi", []provider.PromptImage{{Data: "aGk=", Name: "memo.txt"}}); err != nil {
 		t.Fatal(err)
 	}
 	done := promptDoneFrame(t, frames.take())
@@ -213,6 +227,7 @@ func TestOneShotRejectedResumeReportsSessionReset(t *testing.T) {
 	if seq := strings.Join(c.resumes, "/"); seq != "S0/" {
 		t.Fatalf("resume sequence=%q", seq)
 	}
+	c.checkAttachmentRetries(t)
 }
 
 func TestOneShotFailedFallbackKeepsResumePointer(t *testing.T) {

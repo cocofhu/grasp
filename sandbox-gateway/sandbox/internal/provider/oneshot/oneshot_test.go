@@ -24,7 +24,6 @@ func (f *fakeCodec) Bin() string                                      { return "
 func (f *fakeCodec) Runtime() string                                  { return "fake" }
 func (f *fakeCodec) ConfigRoot() string                               { return "/tmp" }
 func (f *fakeCodec) ReportsUsage() bool                               { return true }
-func (f *fakeCodec) PromptViaStdin() bool                             { return false }
 func (f *fakeCodec) AuthEnv(env []string) []string                    { return env }
 func (f *fakeCodec) Models(context.Context) ([]provider.Model, error) { return nil, nil }
 
@@ -133,7 +132,6 @@ func (baseFake) Bin() string                                      { return "sh" 
 func (baseFake) Runtime() string                                  { return "fake" }
 func (baseFake) ConfigRoot() string                               { return "/tmp" }
 func (baseFake) ReportsUsage() bool                               { return true }
-func (baseFake) PromptViaStdin() bool                             { return false }
 func (baseFake) AuthEnv(env []string) []string                    { return env }
 func (baseFake) Models(context.Context) ([]provider.Model, error) { return nil, nil }
 func (baseFake) ParseLine([]byte) ParseResult                     { return ParseResult{} }

@@ -18,8 +18,8 @@ type CLIConfig struct {
 }
 
 // CLI implements the Codec methods every one-shot CLI shares: the identity
-// accessors, AuthEnv, Models, usage reporting on and the prompt on argv. A
-// codec embeds it and supplies Args and ParseLine, overriding any default.
+// accessors, AuthEnv, Models, and usage reporting. A codec embeds it
+// and supplies Args and ParseLine, overriding any default.
 type CLI struct{ cfg CLIConfig }
 
 // NewCLI returns the shared Codec methods for cfg.
@@ -30,7 +30,6 @@ func (c CLI) Bin() string              { return c.cfg.Bin }
 func (c CLI) Runtime() string          { return c.cfg.Runtime }
 func (c CLI) ConfigRoot() string       { return c.cfg.ConfigRoot }
 func (c CLI) ReportsUsage() bool       { return true }
-func (c CLI) PromptViaStdin() bool     { return false }
 
 func (c CLI) AuthEnv(env []string) []string {
 	if c.cfg.AuthEnvFn == nil {
