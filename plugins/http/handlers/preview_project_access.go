@@ -78,7 +78,7 @@ func (h *Handlers) authorizeProjectPreview(c *gin.Context, reg previewtypes.Prev
 }
 
 func securePreviewHost(req *http.Request) bool {
-	if req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == httpSchemeHTTPS {
+	if req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == "https" {
 		return true
 	}
 	host := (&url.URL{Host: req.Host}).Hostname()
