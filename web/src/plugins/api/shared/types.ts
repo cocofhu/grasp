@@ -197,6 +197,8 @@ export interface AcpLiveness {
 export interface AgentPart {
   kind: 'thought' | 'message' | 'tool' | 'steer'
   text?: string
+  /** When the runner received this steer, if recorded. */
+  createdAt?: string
   /** Image attachments carried by a steer event. */
   imageURLs?: string[]
   title?: string

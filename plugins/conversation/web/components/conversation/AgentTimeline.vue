@@ -193,6 +193,10 @@ const workBlocks = computed(() => {
  * sits before the process summary, while a late steer remains below it.
  */
 type TextBlock = Exclude<ReturnType<typeof timelineBlocks>[number], { kind: 'tools' }>
+function steerProps(block: TextBlock) {
+  return { text: block.text, imageUrls: block.imageURLs, createdAt: block.createdAt, label: t('pages.clarify.steerLabel') }
+}
+
 const steerSlots = computed(() => {
   const slots = { beforeTail: [] as TextBlock[], afterTail: [] as TextBlock[] }
   if (!settled.value) return slots
@@ -305,13 +309,7 @@ function onToggle(index: number, last: boolean, e: Event) {
   <ContextCommandNotice v-if="!streaming && metadata?.contextCommand" :command="metadata.contextCommand" />
   <div v-else class="agent-timeline flex min-w-0 flex-col" data-testid="agent-timeline">
     <template v-if="settled">
-      <AgentSteerBubble
-        v-for="b in steerSlots.beforeTail"
-        :key="b.key"
-        :text="b.text"
-        :image-urls="b.imageURLs"
-        :label="t('pages.clarify.steerLabel')"
-      />
+      <AgentSteerBubble v-for="b in steerSlots.beforeTail" :key="b.key" v-bind="steerProps(b)" />
       <button
         type="button"
         class="agent-elapsed"
@@ -354,23 +352,12 @@ function onToggle(index: number, last: boolean, e: Event) {
       <div v-if="tailBlock" class="chat-prose md min-w-0" :data-testid="messageTestId" :title="replyTime">
         <span v-html="renderChatMarkdown(tailBlock.text)" />
       </div>
-      <AgentSteerBubble
-        v-for="b in steerSlots.afterTail"
-        :key="b.key"
-        :text="b.text"
-        :image-urls="b.imageURLs"
-        :label="t('pages.clarify.steerLabel')"
-      />
+      <AgentSteerBubble v-for="b in steerSlots.afterTail" :key="b.key" v-bind="steerProps(b)" />
     </template>
     <template v-else>
       <template v-for="b in blocks" :key="b.key">
         <AgentToolGroup v-if="b.kind === 'tools'" :tools="b.tools" :busy="streaming" :expanded="expanded" :session-id="sessionId" />
-        <AgentSteerBubble
-          v-else-if="b.kind === 'steer'"
-          :text="b.text"
-          :image-urls="b.imageURLs"
-          :label="t('pages.clarify.steerLabel')"
-        />
+        <AgentSteerBubble v-else-if="b.kind === 'steer'" v-bind="steerProps(b)" />
         <details
           v-else-if="b.kind === 'thought'"
           class="agent-thought chat-meta w-full min-w-0"

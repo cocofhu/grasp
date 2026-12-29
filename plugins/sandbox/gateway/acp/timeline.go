@@ -18,6 +18,7 @@ const mediaDataKey = "data"
 type ChatStep struct {
 	Kind      messageapi.AcpPartKind
 	Text      string
+	CreatedAt string
 	ImageURLs []string
 	Tool      int
 }
@@ -68,6 +69,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 	}
 	var ev struct {
 		Text        string             `json:"text"`
+		CreatedAt   string             `json:"createdAt"`
 		FileNames   []string           `json:"fileNames"`
 		ImageURLs   []string           `json:"imageURLs"`
 		Attachments []blob.PromptImage `json:"steerAttachments"`
@@ -76,7 +78,7 @@ func (r *ChatResult) addSteer(data json.RawMessage) {
 		return
 	}
 	if text := messageapi.SteerText(i18n.EN, ev.Text, ev.FileNames, len(ev.ImageURLs)); text != "" {
-		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartSteer, Text: text, ImageURLs: append([]string(nil), ev.ImageURLs...)})
+		r.Timeline = append(r.Timeline, ChatStep{Kind: messageapi.AcpPartSteer, Text: text, CreatedAt: ev.CreatedAt, ImageURLs: append([]string(nil), ev.ImageURLs...)})
 		r.Steers = append(r.Steers, text)
 		r.SteerItems = append(r.SteerItems, messageapi.SteerItem{Text: ev.Text, Attachments: steerImageMetadata(ev.Attachments)})
 		r.messageStep = 0
@@ -142,7 +144,7 @@ func (r *ChatResult) timelineEvent(t int) *messageapi.AcpEvent {
 		// remaining 64KiB budget. Counting it still lets later tool details drop.
 		text := st.Text
 		budget -= len(text)
-		parts = append(parts, messageapi.AcpPart{Kind: st.Kind, Text: text, ImageURLs: append([]string(nil), st.ImageURLs...)})
+		parts = append(parts, messageapi.AcpPart{Kind: st.Kind, Text: text, CreatedAt: st.CreatedAt, ImageURLs: append([]string(nil), st.ImageURLs...)})
 	}
 	if len(parts) == 0 {
 		return nil

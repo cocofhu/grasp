@@ -65,6 +65,7 @@ describe('sameParts', () => {
     expect(sameParts([{ kind: 'message', text: 'a' }], [])).toBe(false)
     expect(sameParts([{ kind: 'tool', title: 'a' }], [{ kind: 'tool', title: 'a', durationMs: 1200 }])).toBe(false)
     expect(sameParts([{ kind: 'steer', text: 'a', imageURLs: ['data:image/png;base64,A'] }], [{ kind: 'steer', text: 'a', imageURLs: ['data:image/png;base64,B'] }])).toBe(false)
+    expect(sameParts([{ kind: 'steer', text: 'a' }], [{ kind: 'steer', text: 'a', createdAt: '2026-10-28T08:01:00Z' }])).toBe(false)
   })
 })
 
