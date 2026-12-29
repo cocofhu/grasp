@@ -151,7 +151,6 @@ type Turns interface {
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
 	StopClaimedTurn(sessionID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
-	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
 	SaveQueuedUser(ctx context.Context, sessionID string, input conversationturn.UserTurn) error
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 		pin func(*api.Session, []chatref.Reference) []chatref.Reference,
@@ -177,7 +176,6 @@ type ResidentQueries interface {
 
 type WorkspaceLifecycle interface {
 	OtherProjectSessions(context.Context, string, string) (int, error)
-	HandoffCandidates(ctx context.Context, source *api.Session, after string, limit int) ([]api.Session, error)
 	ChatBinding(ctx context.Context, id string) (api.ChatBinding, error)
 	VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error
 	WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error)

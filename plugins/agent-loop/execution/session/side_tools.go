@@ -130,7 +130,7 @@ func (s *Service) CreateSessionTool(ctx context.Context, call toolapi.Invocation
 	if err != nil {
 		return badSessionInput, true
 	}
-	row, err := s.reserveSession(ctx, parent.UserID, args, digest, nil)
+	row, err := s.reserveSession(ctx, parent.UserID, args, digest)
 	if err != nil {
 		return "could not create side chat: check agent, model and requestId", true
 	}
@@ -190,7 +190,7 @@ func (s *Service) SendMessageTool(ctx context.Context, call toolapi.Invocation) 
 		return badSessionInput, true
 	}
 	turn := &conversationTurn{ClientMessageID: key, Text: in["message"], RequestDigest: digest}
-	target, err := s.appendHandoff(ctx, a.source, in["sessionId"], turn, nil)
+	target, err := s.appendHandoff(ctx, a.source, in["sessionId"], turn)
 	if err != nil {
 		return "message not accepted: check session, pending review and requestId", true
 	}

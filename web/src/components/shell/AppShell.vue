@@ -19,7 +19,6 @@ import {
   stopShutdownPolling,
 } from '@/plugins/api/composables/useShutdownState'
 import { useAuth } from '@/plugins/api/composables/useAuth'
-import { useRefreshChrome } from '@/lib/shared/refreshChrome'
 import { useRoutePending } from '@/lib/shared/routePending'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 import { sidebarHidden } from '@/lib/shared/sidebarHidden'
@@ -35,15 +34,10 @@ const full = computed(() => route.meta.full === true)
 const draining = computed(() => isDraining())
 const offline = computed(() => isOffline())
 const auth = useAuth()
-const refresh = useRefreshChrome()
 const routePending = useRoutePending()
-const showRefreshBar = computed(() => refresh.showTopBar.value)
-const dimContent = computed(() => refresh.dimContent.value)
-const mainAriaBusy = computed(() => {
-  if (!auth.ready.value || !auth.user.value) return true
-  if (routePending.pending.value || routePending.showUi.value) return true
-  return refresh.ariaBusy.value
-})
+const mainAriaBusy = computed(() =>
+  !auth.ready.value || !auth.user.value || routePending.pending.value || routePending.showUi.value,
+)
 
 const drawerOpen = ref(false)
 
@@ -96,15 +90,6 @@ onUnmounted(() => stopShutdownPolling())
         </span>
       </div>
 
-      <!-- No AppTopbar: chrome lives in sidebar / drawer; floating ball restores nav -->
-      <div
-        v-if="!full && showRefreshBar"
-        class="app-refresh-track"
-        data-testid="app-refresh-bar"
-        aria-hidden="true"
-      >
-        <div class="app-refresh-bar" />
-      </div>
       <main
         class="relative min-h-0 flex-1 overflow-hidden"
         :aria-busy="mainAriaBusy ? 'true' : 'false'"
@@ -113,25 +98,16 @@ onUnmounted(() => stopShutdownPolling())
           sidebarHidden ? t('shell.aria.navHidden') : t('shell.aria.navShown')
         }}</span>
         <div
-          v-if="full && showRefreshBar"
-          class="app-refresh-track"
-          data-testid="app-refresh-bar"
-          aria-hidden="true"
-        >
-          <div class="app-refresh-bar" />
-        </div>
-        <div
           v-if="full"
           class="h-full"
           data-testid="app-full-main"
-          :class="{ 'app-refresh-dim': dimContent }"
         >
           <slot />
         </div>
         <div v-else class="scroll-area safe-area-bottom h-full min-h-0 overflow-y-auto" :class="{ 'settings-main-scroll': settingsChrome }" data-testid="shell-page-scroll">
           <div
             class="flex h-full min-h-0 min-w-0 flex-col"
-            :class="[settingsChrome ? 'settings-shell-content' : 'workspace-shell-content px-4 pb-4 pt-2 md:px-6 md:pb-6 md:pt-3', { 'app-refresh-dim': dimContent }]"
+            :class="settingsChrome ? 'settings-shell-content' : 'workspace-shell-content px-4 pb-4 pt-2 md:px-6 md:pb-6 md:pt-3'"
           >
             <slot />
           </div>

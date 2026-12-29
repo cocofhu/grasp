@@ -225,7 +225,7 @@ func TestCorruptProjectArchiveNeverStartsOrDeletesTheSavedPoint(t *testing.T) {
 	if err := f.store.Delete(t.Context(), key); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.EnsureRunning(t.Context(), before.ID); err == nil {
+	if err := f.sbx.EnsureRunningByName(t.Context(), before.Name); err == nil {
 		t.Fatal("missing archive accepted")
 	}
 	if after := f.recovery(t); after.Status != sandboxstate.SandboxStatusStopped || len(after.RecoveryPoints) != 1 || after.RecoveryPoints[0].Key != key {

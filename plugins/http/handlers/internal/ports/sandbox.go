@@ -34,7 +34,6 @@ type SandboxCommands interface {
 	SetKeepAlive(ctx context.Context, id uint, on bool) error
 	Wake(ctx context.Context, id uint) error
 	CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error)
-	EnsureRunning(ctx context.Context, id uint) (*gateway.Sandbox, bool, error)
 	EnsureRunningByName(ctx context.Context, name string) error
 	Stop(ctx context.Context, id uint) error
 }

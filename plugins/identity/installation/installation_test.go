@@ -26,4 +26,8 @@ func TestInstallationMissingRowReportsError(t *testing.T) {
 	if _, err = svc.Installation(); !errors.Is(err, installationapi.ErrInstallationMissing) {
 		t.Fatal(err)
 	}
+	name := "updated"
+	if _, err = svc.Update(installationapi.InstallationPatch{Name: &name}); !errors.Is(err, installationapi.ErrInstallationMissing) {
+		t.Fatalf("update without a profile: %v", err)
+	}
 }

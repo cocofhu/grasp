@@ -32,7 +32,7 @@ PKGS=(
   ./plugins/http/router
   ./plugins/mcp/host/...
   ./plugins/mcp/api
-  ./plugins/{conversation,projects,agent-loop,artifact,reference}/tools
+  ./plugins/{conversation,agent-loop,artifact,reference}/tools
   ./plugins/conversation/queue
 )
 LIST="$(go list "${PKGS[@]}" | paste -sd, -)"

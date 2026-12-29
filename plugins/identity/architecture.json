@@ -24,7 +24,7 @@
       "dir": "installation",
       "layer": "domain",
       "context": "平台通用",
-      "summary": "平台信息、设置与变量",
+      "summary": "安装资料与平台设置",
       "routes": [
         "/api/settings",
         "/api/installation"

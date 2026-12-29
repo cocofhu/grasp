@@ -10,6 +10,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 )
 
+// dispatchEventData decodes and applies one frame of this client's turn.
+func (c *ACPClient) dispatchEventData(raw json.RawMessage, result *ChatResult) bool {
+	return c.applyFrame(c.decode(raw), result)
+}
+
 func TestNormalizeKindString(t *testing.T) {
 	cases := map[string]string{
 		"agentMessageChunk": "agent_message_chunk",

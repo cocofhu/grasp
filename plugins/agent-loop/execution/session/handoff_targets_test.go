@@ -85,6 +85,12 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 			t.Fatalf("expected each stable ID once: %s", out)
 		}
 	}
+	for _, args := range []string{`{"query":"Twin"}`, `{"after":"cursor"}`, `{"limit":1}`} {
+		got := request(source.ID, strings.Replace(call, "{}", args, 1), 200)
+		if !strings.Contains(got, `"isError":true`) || !strings.Contains(got, badSessionInput) || strings.Contains(got, "Twin") {
+			t.Fatalf("legacy list arguments %s: %s", args, got)
+		}
+	}
 	request(ids[0], call, 401)
 	setGrants(t, s, grantsapi.ToolSendMessage)
 	if strings.Contains(request(source.ID, list, 200), grantsapi.ToolListSessions) || !strings.Contains(request(source.ID, call, 200), `"isError":true`) {

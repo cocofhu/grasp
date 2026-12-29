@@ -13,44 +13,31 @@ const shotDir = path.join(__dirname, '..', 'test-results', 'unknown-model-displa
 const BASE_INSTALLATION = {
   name: 'Demo Installation',
   description: 'Installation for unknown-model display e2e',
-  variables: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 }
 
-function aliasedTokenStats() {
+function globalModelStats(mapped: boolean) {
+  const tokens = { inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, total: 180 }
+  // Global reports apply the mapping before grouping usage by model key.
+  const modelRanking = mapped
+    ? [{ modelKey: 'gpt-5', name: 'gpt-5', ...tokens }]
+    : [
+        { modelKey: 'gpt-5', name: 'gpt-5', inputTokens: 40, outputTokens: 40, cacheReadTokens: 20, total: 100 },
+        { modelKey: '__unknown__', name: '', unknown: true, inputTokens: 40, outputTokens: 20, cacheWriteTokens: 20, total: 80 },
+      ]
   return {
     window: '30d',
     bucketWidth: 'day',
     timezone: 'Asia/Shanghai',
     empty: false,
-    trend: [
-      {
-        bucket: '2026-07-20',
-        total: 180,
-        conversationTotal: 0,
-        inputTokens: 80,
-        outputTokens: 60,
-        cacheReadTokens: 20,
-        cacheWriteTokens: 20,
-      },
-    ],
-    composition: {
-      inputTokens: 80,
-      outputTokens: 60,
-      cacheReadTokens: 20,
-      cacheWriteTokens: 20,
-      total: 180,
-    },
-    // Backend buildModelStats: Name=alias, ModelKey stays __unknown__, Unknown=true
-    modelComposition: [
-      { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
-      { modelKey: '__unknown__', name: 'gpt-5', total: 80, unknown: true },
-    ],
-    modelRanking: [
-      { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
-      { modelKey: '__unknown__', name: 'gpt-5', total: 80, unknown: true },
-    ],
+    trend: [{ bucket: '2026-07-20', ...tokens, conversationTotal: 180 }],
+    composition: tokens,
+    modelRanking,
+    kpi: { ...tokens, conversationTotal: 180, threadCount: 1, modelCount: modelRanking.length },
+    sources: [{ key: 'conversation', name: 'conversation', total: 180 }],
+    tree: [], prevTrend: [], modelTrends: [],
+    filterOptions: { models: modelRanking.map((model) => ({ key: model.modelKey, name: model.name })) },
   }
 }
 
@@ -121,7 +108,7 @@ test.describe('未知模型显示名', () => {
     await expect(input).toBeVisible()
     await expect(page.getByText('未知模型显示名', { exact: true })).toBeVisible()
     await expect(input).toHaveAttribute('placeholder', /例如 gpt-5/)
-    await expect(input).toHaveAccessibleDescription('仅用于用量展示，不改变已记录的数据')
+    await expect(input).toHaveAccessibleDescription('全局统计会将未知模型的用量归入此名称。按此名称筛选时，也会包含同名模型的用量。费用按此模型的价格估算，原始用量记录保持不变。')
     await expect(page.getByTestId('installation-meta-unknown-display-clear')).toHaveCount(0)
     // 空态/帮助不出现「分桶」行话（标签「未知模型显示名」本身合规）
     const help = page.locator('label[for="installation-meta-unknown-display"]').locator('..')
@@ -145,43 +132,32 @@ test.describe('未知模型显示名', () => {
     await expect(input).toHaveValue('')
   })
 
-  function globalModelStats(stats: ReturnType<typeof aliasedTokenStats>) {
-    return {
-      ...stats,
-      kpi: { total: 180, inputTokens: 80, outputTokens: 60, cacheReadTokens: 20, cacheWriteTokens: 20, conversationTotal: 180, threadCount: 1, modelCount: 2 },
-      sources: [{ key: 'conversation', name:'conversation', total: 180 }],
-      tree: [], prevTrend: [], modelTrends: [],
-      filterOptions: { models: stats.modelRanking.map((model) => ({ key: model.modelKey, name: model.name })) },
-    }
-  }
-
-  test('用量统计：模型别名无未知角标、非未知灰，同名两行不合并', async ({ page }) => {
+  test('用量统计：设置显示名后展示同名模型的合计用量，无未知角标', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(aliasedTokenStats()) }))
+    await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(true) }))
     await page.goto('/installation-config.html?view=/stats')
     const table = page.getByTestId('token-analytics-models-table')
-    await expect(table).toBeVisible()
-    const rows = table.locator('tbody tr')
-    await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('gpt-5')
-    await expect(rows.nth(1)).toContainText('gpt-5')
-    const unknownRow = table.locator('[data-unknown="1"]')
-    await expect(unknownRow).toHaveCount(1)
-    await expect(unknownRow).toHaveAttribute('data-model-key', '__unknown__')
+    const row = table.locator('tbody tr')
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('data-model-key', 'gpt-5')
+    await expect(row.getByRole('button', { name: 'gpt-5', exact: true })).toBeVisible()
+    await expect(row.getByRole('cell').nth(1)).toHaveText('180')
     await expect(table.getByTestId('unknown-model-badge')).toHaveCount(0)
-    await expect(unknownRow.locator('.token-model-swatch')).not.toHaveCSS('background-color', 'rgb(113, 113, 122)')
+    await expect(row.locator('.token-model-swatch')).not.toHaveCSS('background-color', 'rgb(113, 113, 122)')
     await expect(page.getByTestId('token-analytics-model-share').locator('canvas')).toBeVisible()
     await page.screenshot({ path: path.join(shotDir, '03-usage-alias-no-badge.png'), fullPage: false })
   })
 
   test('用量统计：未设显示名时未知桶仍有角标与灰色', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
-    const stats = aliasedTokenStats()
-    stats.modelRanking[1] = { modelKey: '__unknown__', name: '', total: 80, unknown: true }
-    await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(stats) }))
+    await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(false) }))
     await page.goto('/installation-config.html?view=/stats')
     const table = page.getByTestId('token-analytics-models-table')
+    await expect(table.locator('tbody tr')).toHaveCount(2)
+    await expect(table.locator('[data-model-key="gpt-5"]').getByRole('cell').nth(1)).toHaveText('100')
     const unknownRow = table.locator('[data-unknown="1"]')
+    await expect(unknownRow).toHaveAttribute('data-model-key', '__unknown__')
+    await expect(unknownRow.getByRole('cell').nth(1)).toHaveText('80')
     await expect(unknownRow).toContainText('未知模型')
     await expect(unknownRow).not.toContainText('__unknown__')
     await expect(unknownRow.getByTestId('unknown-model-badge')).toHaveCount(1)

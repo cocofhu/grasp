@@ -30,7 +30,7 @@ func TestColdRestoreFinalCommitFailureKeepsAllocatedCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.db.Callback().Update().Remove(name) })
-	if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err == nil || !failed {
+	if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err == nil || !failed {
 		t.Fatal("test did not interrupt final running commit")
 	}
 	if observed, err := f.sbx.mgr.ProbeStatus(context.Background(), row.Name); err != nil || observed != "running" {
@@ -77,14 +77,14 @@ func TestColdRestoreRetriesMissingWorkloadWithoutDiscardingGatewaySpec(t *testin
 	// driver's live observation correctly reports that no workload exists.
 	f.fg.SetStatus(row.Name, "not_found")
 	f.fg.FailStart = true
-	if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err == nil {
+	if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err == nil {
 		t.Fatal("failed recreate reported success")
 	}
 	if saved := f.recovery(t); len(saved.RecoveryPoints) != 1 || saved.RecoveryPoints[0].Key != key {
 		t.Fatal("failed recreate lost its latest archive")
 	}
 	f.fg.FailStart = false
-	sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
+	sb, warm, err := f.sbx.ensureObserved(t.Context(), f.observedByName(t, row.Name))
 	if err != nil || warm || sb.ID != row.Name || len(f.exec.restoredArchives()) != 1 {
 		t.Fatalf("explicit retry failed: sb=%+v warm=%v err=%v", sb, warm, err)
 	}
@@ -106,7 +106,7 @@ func TestColdRestoreWaitsForInjectedConversationPreparation(t *testing.T) {
 	row := f.recovery(t)
 	gate := &restoreGate{ProjectSessions: f.sbx.sessions}
 	f.sbx.sessions = gate
-	if _, _, err := f.sbx.EnsureRunning(t.Context(), row.ID); err == nil || gate.calledFor != row.ID {
+	if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err == nil || gate.calledFor != row.ID {
 		t.Fatalf("restore bypassed conversation preparation: id=%d err=%v", gate.calledFor, err)
 	}
 	if current := f.recovery(t); current.Status == "running" || len(current.RecoveryPoints) != 1 || current.RecoveryPoints[0].Key != row.RecoveryPoints[0].Key {

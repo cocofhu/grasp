@@ -3,7 +3,6 @@
  */
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { agentConfigRelPath, defaultSettingsPlaceholder } from './backendAuthGuide'
 import type { AgentStudioDraft, DraftFile } from './agentStudioDraft'
 import type { CtxTarget } from '../../components/agent/ExplorerContextMenu.vue'
 
@@ -269,23 +268,6 @@ function openFile(f: DraftFile) {
 function openPath(path: string) {
   const f = props.draft.files.find((x) => x.path === path)
   if (f) openFile(f)
-}
-
-function openPathOrCreate(path: string, placeholder?: string) {
-  let f = props.draft.files.find((x) => x.path === path)
-  if (!f) {
-    f = {
-      path,
-      content:
-        placeholder ??
-        (path === agentConfigRelPath(props.draft.acpBackend || 'cursor')
-          ? defaultSettingsPlaceholder(props.draft.acpBackend || 'cursor')
-          : ''),
-    }
-    props.draft.files.push(f)
-    props.draft.files.sort((a, b) => a.path.localeCompare(b.path))
-  }
-  openFile(f)
 }
 
 function selectDefaultFile() {
@@ -701,7 +683,6 @@ onBeforeUnmount(() => {
   rows,
   openFile,
   openPath,
-  openPathOrCreate,
   selectDefaultFile,
   resetForSelect,
   snapshot,

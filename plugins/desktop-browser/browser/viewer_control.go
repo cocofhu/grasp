@@ -48,10 +48,6 @@ func (v *viewerPage) SetInspect(on bool) error {
 	return v.control(func(p Page) error { return p.SetInspect(on) })
 }
 
-func (v *viewerPage) SetViewport(width, height int, dpr float64) error {
-	return v.control(func(p Page) error { return p.SetViewport(width, height, dpr) })
-}
-
 func (v *viewerPage) URL(ctx context.Context) (string, error) {
 	if err := v.session.checkControl(ctx); err != nil {
 		return "", err

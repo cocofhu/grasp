@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
-import { AGENT_SETTINGS_REL_PATH as AGENT_SETTINGS_PATH } from './backendAuthGuide'
 import type { AgentStudioDraft, DraftFile } from './agentStudioDraft'
 import { useAgentFilesPanel } from './useAgentFilesPanel'
 
@@ -561,32 +560,24 @@ describe('useAgentFilesPanel explorer', () => {
     app.unmount()
   })
 
-  it('creates missing files on demand with a backend placeholder', async () => {
+  it('opens saved files without creating absent paths or replacing edited content', () => {
     const { panel, app, props } = withFilesPanel()
 
+    const count = props.draft.files.length
     panel.openPath('missing.md')
     expect(panel.activeFile.value?.path).not.toBe('missing.md')
+    expect(props.draft.files).toHaveLength(count)
 
-    panel.openPathOrCreate(AGENT_SETTINGS_PATH)
-    expect(panel.activeFile.value?.path).toBe(AGENT_SETTINGS_PATH)
-    expect(panel.activeFile.value?.content).toBeTruthy()
-
-    props.draft.acpBackend = 'opencode'
-    panel.openPathOrCreate('opencode.json')
-    expect(panel.activeFile.value?.path).toBe('opencode.json')
-    expect(panel.activeFile.value?.content).toContain('opencode.ai/config.json')
-
-    panel.openPathOrCreate('notes/todo.md', 'seed')
-    expect(props.draft.files.find((f: DraftFile) => f.path === 'notes/todo.md')?.content).toBe('seed')
+    panel.newFile('notes')
+    panel.createInput.value = 'todo.md'
+    panel.commitCreate()
     expect(panel.expanded.value.has('notes')).toBe(true)
-
-    panel.openPathOrCreate('plain.txt')
-    expect(props.draft.files.find((f: DraftFile) => f.path === 'plain.txt')?.content).toBe('')
-
-    // Existing paths are reused rather than re-created.
-    const before = props.draft.files.length
-    panel.openPathOrCreate('plain.txt')
-    expect(props.draft.files).toHaveLength(before)
+    expect(panel.activeFile.value?.content).toBe('')
+    panel.activeFile.value!.content = 'draft'
+    panel.openPath('README.md')
+    panel.openPath('notes/todo.md')
+    expect(panel.activeFile.value?.content).toBe('draft')
+    expect(props.draft.files).toHaveLength(count + 1)
 
     app.unmount()
   })

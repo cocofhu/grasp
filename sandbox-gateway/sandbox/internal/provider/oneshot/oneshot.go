@@ -97,8 +97,6 @@ type Codec interface {
 	Runtime() string
 	ConfigRoot() string
 	ReportsUsage() bool
-	// PromptViaStdin reports whether the prompt is fed on stdin (vs. argv).
-	PromptViaStdin() bool
 	// Args builds the full argv (including bin) for one turn.
 	Args(opts provider.OpenOptions, prompt, resumeID string) []string
 	// AuthEnv normalizes credentials into the CLI's native env vars.
@@ -107,21 +105,6 @@ type Codec interface {
 	Models(ctx context.Context) ([]provider.Model, error)
 	// ParseLine parses one stdout line into normalized events.
 	ParseLine(line []byte) ParseResult
-}
-
-// StdinEncoder is an optional Codec extension: when the prompt is delivered on
-// stdin (PromptViaStdin), a codec may implement this to control the exact bytes
-// written (e.g. a stream-json user envelope). Codecs that do not implement it
-// get the raw prompt text. Images are passed through when the codec supports
-// them (see ImageCapable); otherwise the engine rejects the turn earlier.
-type StdinEncoder interface {
-	StdinBytes(prompt string, images []provider.PromptImage) []byte
-}
-
-// ImageCapable is an optional Codec extension for CLIs that can accept image
-// attachments on a turn (today: stream-json PromptStdinJSON / Claude family).
-type ImageCapable interface {
-	SupportsImages() bool
 }
 
 // LineParser parses a CLI's stdout stream for ONE turn. A plain Codec satisfies
@@ -326,10 +309,8 @@ func (e *engine) CumulativeUsage() map[string]provider.TokenUsage {
 
 // Prompt runs one turn, spawning the CLI with a --resume pointer when available.
 func (e *engine) Prompt(ctx context.Context, text string, images []provider.PromptImage) (provider.TurnResult, error) {
-	// Unified attachment path: always land image/file bytes under /tmp and pass
-	// absolute paths in the prompt. Agents then Read files like any other path
-	// (works for cursor/gemini/codex and also for codecs that could embed images).
-	// Files outlive the turn so follow-ups and a switched model can reopen them.
+	// Materialize once before spawning the CLI. Every retry gets the same
+	// paths and a later turn or model can reopen them.
 	if len(images) > 0 {
 		files, merr := provider.MaterializeAttachments(images)
 		if merr != nil {
@@ -341,14 +322,13 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 		}
 		log.Printf("oneshot: agent %q wrote %d attachments to disk", e.c.AgentName(), len(files))
 		text = provider.AppendAttachmentRefs(text, files)
-		images = nil
 	}
 
 	e.mu.Lock()
 	resumeID := e.sessionID
 	e.mu.Unlock()
 
-	res, err := e.runOnce(ctx, text, images, resumeID)
+	res, err := e.runOnce(ctx, text, resumeID)
 	resumeFailed := func() bool {
 		return err != nil && resumeID != "" && res.newSessionID == "" && !errors.Is(err, context.Canceled) && context.Cause(ctx) == nil
 	}
@@ -366,7 +346,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 			break
 		}
 		spent, spentPartial := res.usage, res.usagePartial
-		res, err = e.runOnce(ctx, text, images, resumeID)
+		res, err = e.runOnce(ctx, text, resumeID)
 		res.usage = mergeUsage(spent, res.usage)
 		res.usagePartial = res.usagePartial || spentPartial
 	}
@@ -378,7 +358,7 @@ func (e *engine) Prompt(ctx context.Context, text string, images []provider.Prom
 		spent := res.usage
 		spentPartial := res.usagePartial
 		log.Printf("oneshot: resume failed, retrying once with a fresh session: %v", e.safeError(err))
-		res, err = e.runOnce(ctx, text, images, "")
+		res, err = e.runOnce(ctx, text, "")
 		res.usage = mergeUsage(spent, res.usage)
 		res.usagePartial = res.usagePartial || spentPartial
 		sessionReset = res.newSessionID != "" && res.newSessionID != resumeID
@@ -447,7 +427,7 @@ type turnOutcome struct {
 	hasText      bool
 }
 
-func (e *engine) runOnce(ctx context.Context, text string, images []provider.PromptImage, resumeID string) (turnOutcome, error) {
+func (e *engine) runOnce(ctx context.Context, text, resumeID string) (turnOutcome, error) {
 	turnCtx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	e.curCancel = cancel
@@ -463,7 +443,8 @@ func (e *engine) runOnce(ctx context.Context, text string, images []provider.Pro
 	}
 	// CAPA A6: greppable redacted argv (MCP flags+paths retained; no prompt/Authorization).
 	log.Printf("oneshot: spawn agent=%s argv_redacted=%v", e.c.AgentName(), redactArgv(args))
-	proc, err := e.startTurnProcess(args)
+	tc, stdin := turnInputCodec(e.c)
+	proc, err := e.startTurnProcess(args, stdin)
 	if err != nil {
 		return turnOutcome{stopReason: "failed"}, err
 	}
@@ -476,11 +457,10 @@ func (e *engine) runOnce(ctx context.Context, text string, images []provider.Pro
 	disarmKiller := killGroupOnCancel(turnCtx, proc.cmd)
 	defer disarmKiller()
 
-	waitStdin, input, err := e.feedStdin(proc, text, images)
-	if err != nil {
-		return turnOutcome{stopReason: "failed"}, err
-	}
-	if input != nil {
+	var input *turnInput
+	waitStdin := func() error { return nil }
+	if stdin {
+		input, waitStdin = openTurnInput(proc.stdin, tc.StdinBytes(text))
 		e.input.Store(input)
 		defer func() {
 			e.input.CompareAndSwap(input, nil)
@@ -569,7 +549,7 @@ type turnProcess struct {
 	stderr *os.File
 }
 
-func (e *engine) startTurnProcess(args []string) (*turnProcess, error) {
+func (e *engine) startTurnProcess(args []string, useStdin bool) (*turnProcess, error) {
 	// Use plain Command (not CommandContext) so we can kill the whole process
 	// group on cancel — many CLIs spawn children that would otherwise orphan.
 	cmd := exec.Command(e.binPath, args[1:]...)
@@ -594,7 +574,7 @@ func (e *engine) startTurnProcess(args []string) (*turnProcess, error) {
 	cmd.Stderr = stderrW
 
 	var stdin io.WriteCloser
-	if e.c.PromptViaStdin() {
+	if useStdin {
 		if stdin, err = cmd.StdinPipe(); err != nil {
 			closeFiles(stdoutR, stdoutW, stderrR, stderrW)
 			return nil, err
@@ -634,54 +614,6 @@ func killGroupOnCancel(ctx context.Context, cmd *exec.Cmd) (disarm func()) {
 		}
 	}()
 	return disarm
-}
-
-// feedStdin writes the prompt in a goroutine so large prompts cannot deadlock
-// against a child that is simultaneously filling the stdout pipe buffer. The
-// returned wait blocks until the write finished and reports its error. A
-// TurnInputCodec keeps stdin open behind the returned turnInput; otherwise
-// stdin closes after the prompt. When the prompt cannot be encoded the process
-// is reaped and its pipes closed.
-func (e *engine) feedStdin(proc *turnProcess, text string, images []provider.PromptImage) (wait func() error, input *turnInput, err error) {
-	stdin := proc.stdin
-	if stdin == nil {
-		return func() error { return nil }, nil, nil
-	}
-	enc, encodes := e.c.(StdinEncoder)
-	if !encodes && len(images) > 0 {
-		_ = stdin.Close()
-		_ = proc.cmd.Process.Kill()
-		_ = proc.cmd.Wait()
-		closeFiles(proc.stdout, proc.stderr)
-		return nil, nil, fmt.Errorf("oneshot: agent %q needs a StdinEncoder for image attachments", e.c.AgentName())
-	}
-	if _, ok := turnInputCodec(e.c); ok {
-		input, wait = openTurnInput(stdin, enc.StdinBytes(text, images))
-		return wait, input, nil
-	}
-	var stdinErr error
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		var werr error
-		if encodes {
-			_, werr = stdin.Write(enc.StdinBytes(text, images))
-		} else {
-			_, werr = io.WriteString(stdin, text)
-		}
-		cerr := stdin.Close()
-		if werr != nil {
-			stdinErr = werr
-			return
-		}
-		if cerr != nil {
-			log.Printf("oneshot: close stdin: %v", cerr)
-		}
-	}()
-	return func() error {
-		<-done
-		return stdinErr
-	}, input, nil
 }
 
 // waitTurnProcess waits for the CLI to exit under superviseTurn. The turn ends

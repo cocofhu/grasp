@@ -87,7 +87,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 	t.Cleanup(bridge.Close)
 	s, source := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
 	setGrants(t, s, "send_message")
-	target := runWorkspaceTool(t, s.firstTurnFixture, source, map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	target := seedLegacyTurn(t, s, source, legacyTask{AgentName: source.AgentName, Prompt: "review"})
 	id := target.TargetSessionID
 	defer func() {
 		if c := s.env.SessionClient(id); c != nil {

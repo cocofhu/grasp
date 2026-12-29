@@ -31,7 +31,7 @@ func (g exitPublisherAtWake) Wake(context.Context, uint) error {
 }
 
 func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
-	args := map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "handoff-crash"}
+	args := legacyTask{AgentName: "agentA", Prompt: "review", RequestID: "handoff-crash"}
 	if file := os.Getenv("GRASP_TEST_EXIT_HANDOFF_DB"); file != "" {
 		stub, _ := readySource(t)
 		setGrants(t, stub, "send_message")
@@ -51,7 +51,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runWorkspaceTool(t, old.firstTurnFixture, src, args)
+		seedLegacyTurn(t, old, src, args)
 		time.Sleep(4 * time.Second)
 		t.Fatal("worker did not start")
 	}
@@ -82,8 +82,11 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		t.Fatal("missing activated turn", err)
 	}
 	var q conversationTurn
-	if err := json.Unmarshal(head[0].Payload, &q); err != nil || q.HandoffContextID == nil {
-		t.Fatal("handoff lost its pre-dispatch marker", err)
+	if err := json.Unmarshal(head[0].Payload, &q); err != nil {
+		t.Fatal(err)
+	}
+	if saved, ok := q.RecordedInput(); !ok || saved.ID != msg.ID || saved.ContextID != msg.ContextID {
+		t.Fatalf("lost recorded input: %+v", saved)
 	}
 	if n, a := pendingTurnCount(t, b, id); n != 1 || a != 1 {
 		t.Fatalf("not activated %d/%d", n, a)
@@ -101,7 +104,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		t.Fatal("no takeover after publisher exit")
 	}
 	waitFor(t, "successor drained the queue", queue.Idle)
-	retry := runWorkspaceTool(t, b.firstTurnFixture, src, args)
+	retry := seedLegacyTurn(t, b, src, args)
 	if retry.TargetSessionID != id || !retry.Ready {
 		t.Fatalf("retry lost committed session: %+v", retry)
 	}
@@ -127,7 +130,7 @@ func TestPeriodicRecoveryLeavesLiveHandoffAtWake(t *testing.T) {
 	owner.SetProjects(seed.projects, seed.env)
 	agent := newRestoreChat(false)
 	owner.SetChatterForTest(agent)
-	target := runWorkspaceTool(t, owner.firstTurnFixture, src, map[string]any{"agentName": "agentA", "prompt": "review", "requestId": "live"})
+	target := seedLegacyTurn(t, owner, src, legacyTask{AgentName: "agentA", Prompt: "review", RequestID: "live"})
 	select {
 	case <-gate.entered:
 	case <-time.After(5 * time.Second):

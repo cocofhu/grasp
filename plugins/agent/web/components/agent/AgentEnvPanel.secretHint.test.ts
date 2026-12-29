@@ -72,23 +72,24 @@ describe('AgentEnvPanel secret key hint', () => {
   it.each(['ACP_DEEPSEEK_API_KEY', 'ACP_DEEPSEEK_HARNESS_API_KEY'])(
     'flags DeepSeek alias %s pasted into the JSON env editor',
     async (key) => {
-      const wrapper = mountWithLink(draft({ acpBackend: 'deepseek_harness' }))
+      const d = draft({ acpBackend: 'deepseek_harness', layout: { configRoot: '/root/.dsh', workspaceDir: '/root/workspace' } })
+      const wrapper = mountWithLink(d)
       const jsonButton = wrapper.findAll('button').find((button) => button.text() === catalogText(pages, 'pages.agentStudio.mcp.rawJson'))!
       await jsonButton.trigger('click')
       wrapper.getComponent({ name: 'CodeEditor' }).vm.$emit('update:modelValue', JSON.stringify({ [key]: 'pasted-example-key' }))
       await wrapper.vm.$nextTick()
       expect(wrapper.get('[data-test="env-secret-hint"]').text()).toContain(catalogText(pages, 'pages.agentStudio.env.secretCredentialsOnly'))
       expect(wrapper.find('[data-test="env-secret-credentials-link"]').exists()).toBe(true)
+      const formButton = wrapper.findAll('button').find((button) => button.text() === catalogText(pages, 'pages.agentStudio.mcp.formEdit'))!
+      await formButton.trigger('click')
+      expect((wrapper.get('input[placeholder="KEY"]').element as HTMLInputElement).value).toBe(key)
+      const link = wrapper.get('[data-test="env-secret-credentials-link"]')
+      expect(JSON.parse(link.attributes('data-to')!)).toEqual({ path: '/settings/credentials' })
+      expect(wrapper.text()).not.toContain('settings.json')
+      expect(d.files).toEqual([])
       wrapper.unmount()
     },
   )
-
-  it('does not suggest a JSON auth file for DeepSeek Harness', () => {
-    const wrapper = mountWithLink(draft({ acpBackend: 'deepseek_harness', layout: { configRoot: '/root/.dsh', workspaceDir: '/root/workspace' } }))
-    expect(wrapper.find('[data-test="env-custom-config-callout"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="env-open-settings-file"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
 
   it('links to installation credentials from both shared and Agent editors', async () => {
     const shared = mountWithLink(draft({ env: [{ k: 'GIT_SSH_KNOWN_HOSTS', v: 'x' }] }), 'shared')

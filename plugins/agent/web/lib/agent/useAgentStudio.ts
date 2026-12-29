@@ -12,7 +12,6 @@ import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
 import { useInstallationContext } from '@plugins/identity/web/contracts/useInstallationContext'
 import { downloadZip } from '@/plugins/api/shared/downloadZip'
 import { validateAgentName, normalizeAgentName } from './agentIO'
-import { agentConfigRelPath } from './backendAuthGuide'
 import { useAgentImport } from './useAgentImport'
 import { isManagedRegionKey } from '@/plugins/api/shared/regionPolicy'
 import {
@@ -299,16 +298,6 @@ function showToast(msg: string) {
   toastTimer = setTimeout(() => {
     toastMsg.value = ''
   }, 2800)
-}
-
-function openSettingsInFiles() {
-  if (!draft.value) return
-  const backend = draft.value.acpBackend || 'cursor'
-  tab.value = 'files'
-  syncStudioQuery()
-  nextTick(() => {
-    filesPanelRef.value?.openPathOrCreate?.(agentConfigRelPath(backend))
-  })
 }
 
 function discardUnsavedChanges() {
@@ -907,7 +896,6 @@ onBeforeUnmount(() => {
   studioTabs,
   studioTabLabel,
   showToast,
-  openSettingsInFiles,
   discardUnsavedChanges,
   requestStudioTab,
   leaveConfirmSave,

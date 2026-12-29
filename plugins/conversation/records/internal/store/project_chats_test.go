@@ -103,9 +103,22 @@ func TestSharedChatRelationsExcludePrivateAndUnrelatedConversations(t *testing.T
 			t.Fatalf("%s sessions: %v %v", name, ids, err)
 		}
 	}
-	targets, err := records.HandoffCandidates(ctx, &source, "", 10)
-	if err != nil || len(targets) != 1 || targets[0].ID != side {
-		t.Fatalf("handoff: %v %v", targets, err)
+	for _, tc := range []struct {
+		from string
+		want []string
+	}{
+		{main, []string{main, side}},
+		{side, []string{main, side}},
+		{"private", []string{"private"}},
+	} {
+		chats, err := records.ChatGroup(ctx, tc.from)
+		var ids []string
+		for _, chat := range chats {
+			ids = append(ids, chat.ID)
+		}
+		if err != nil || !slices.Equal(ids, tc.want) {
+			t.Fatalf("chat group for %q: %v %v", tc.from, ids, err)
+		}
 	}
 	group, err := records.DeletionGroup(ctx, &source)
 	if err != nil || len(group) != 2 || group[0].ID != main || group[1].ID != side {

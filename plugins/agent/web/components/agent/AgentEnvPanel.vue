@@ -26,7 +26,7 @@ const props = defineProps<{
   /** agent = Studio 单 Agent；shared = 平台共享配置 */
   context?: 'agent' | 'shared'
 }>()
-const emit = defineEmits<{ toast: [msg: string]; 'open-settings-file': []; 'edit-model': [] }>()
+const emit = defineEmits<{ toast: [msg: string] }>()
 
 const { t } = useI18n()
 

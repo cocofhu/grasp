@@ -112,6 +112,14 @@ async function bootstrap() {
 
   installRoutePendingGuards(router)
   installAuthGuard(router)
+  if (params.get('scene') === 'slow-conversation') {
+    router.beforeResolve(to => {
+      if (to.name !== 'conversation') return
+      return new Promise<void>(resolve => {
+        window.addEventListener('finish-conversation-navigation', () => resolve(), { once: true })
+      })
+    })
+  }
 
   const mode = params.get('start')
   const start = mode === 'conversation' ? '/conversations' : mode === 'preview-frame' ? '/embed/sessions/test/chat' : '/dashboard'

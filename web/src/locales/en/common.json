@@ -28,7 +28,6 @@
     },
     "loading": {
       "inProgress": "Loading",
-      "refreshing": "Refreshing",
       "retry": "Retry",
       "timeout": "Request timed out",
       "failed": "Failed to load",

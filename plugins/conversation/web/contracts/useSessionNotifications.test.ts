@@ -61,7 +61,6 @@ import { api } from '@plugins/conversation/web/contracts/client'
 import {
   __resetSessionNotificationsForTests,
   formatUnreadBadge,
-  isBeforeBaseline,
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_PANEL_LIMIT,
   useSessionNotifications,
@@ -117,32 +116,32 @@ describe('useSessionNotifications', () => {
   it('signals only unread increases after hydration, sharing the event across chrome remounts', async () => {
     seedList([item(run({ id: 'old', status: 'completed' }))])
     const first = useSessionNotifications()
-    await first.refresh({ source: 'mount' })
+    await first.refresh()
     expect(first.notificationMotionKey.value).toBe(0)
-    await first.refresh({ source: 'sidebar-poll' })
+    await first.refresh()
     expect(first.notificationMotionKey.value).toBe(0)
 
     seedList([item(run({ id: 'new', status: 'failed' })), item(run({ id: 'old', status: 'completed' }))])
-    await first.refresh({ source: 'sidebar-poll' })
+    await first.refresh()
     expect(first.notificationMotionKey.value).toBe(1)
     const remounted = useSessionNotifications()
-    await remounted.refresh({ source: 'mount' })
+    await remounted.refresh()
     expect(remounted.notificationMotionKey.value).toBe(1)
     first.markAllRead()
-    await first.refresh({ source: 'sidebar-poll' })
+    await first.refresh()
     expect(first.notificationMotionKey.value).toBe(1)
   })
 
   it('announces a new unread after a local read even when the total returns to its old value', async () => {
     seedList([item(run({ id: 'old', status: 'completed' }))])
     const notifications = useSessionNotifications()
-    await notifications.refresh({ source: 'mount' })
+    await notifications.refresh()
     notifications.markRead('old')
     seedList([
       item(run({ id: 'new', status: 'failed' })),
       item(run({ id: 'old', status: 'completed' }), { unread: false }),
     ])
-    await notifications.refresh({ source: 'sidebar-poll' })
+    await notifications.refresh()
     expect(notifications.unreadCount.value).toBe(1)
     expect(notifications.notificationMotionKey.value).toBe(1)
   })
@@ -152,18 +151,18 @@ describe('useSessionNotifications', () => {
     try {
       vi.setSystemTime(1000)
       const notifications = useSessionNotifications()
-      await notifications.refresh({ source: 'mount' })
+      await notifications.refresh()
       seedList([item(run({ id: 'new-a', status: 'completed' }))])
-      await notifications.refresh({ source: 'sidebar-poll' })
+      await notifications.refresh()
       expect(notifications.notificationMotionKey.value).toBe(1)
       vi.setSystemTime(1200)
       seedList([item(run({ id: 'new-b', status: 'completed' })), item(run({ id: 'new-a', status: 'completed' }))])
-      await notifications.refresh({ source: 'sidebar-poll' })
+      await notifications.refresh()
       expect(notifications.notificationMotionKey.value).toBe(1)
       vi.setSystemTime(1700)
       notifications.markAllRead()
       seedList([item(run({ id: 'after-read-all', status: 'failed' }))])
-      await notifications.refresh({ source: 'sidebar-poll' })
+      await notifications.refresh()
       expect(notifications.notificationMotionKey.value).toBe(2)
     } finally {
       vi.useRealTimers()
@@ -172,10 +171,10 @@ describe('useSessionNotifications', () => {
 
   it('hydrates a changed identity without announcing its existing unread history', async () => {
     const notifications = useSessionNotifications()
-    await notifications.refresh({ source: 'mount' })
+    await notifications.refresh()
     seedList([item(run({ id: 'bob-history', status: 'completed' }))])
     authUser.value = { username: 'bob', expiresAt: 't' }
-    await notifications.refresh({ source: 'auth' })
+    await notifications.refresh()
     expect(notifications.unreadCount.value).toBe(1)
     expect(notifications.notificationMotionKey.value).toBe(0)
   })
@@ -186,7 +185,7 @@ describe('useSessionNotifications', () => {
       item(run({ id: 'a', status: 'completed', startedAt: '2026-08-10T12:00:00Z', durationSec: 3600 })),
     ])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(api.listNotifications).toHaveBeenCalled()
     expect(n.pool.value.map((x) => x.sessionId)).toEqual(['b', 'a'])
     expect(n.unreadCount.value).toBe(2)
@@ -194,28 +193,40 @@ describe('useSessionNotifications', () => {
     expect(n.hasUnreadFailed.value).toBe(true)
   })
 
-  it('treats pre-enable history as read so badge is not inventory', async () => {
-    seedList(
-      Array.from({ length: 7 }, (_, i) =>
-        item(run({ id: `r${i}`, status: 'completed', startedAt: '2026-08-01T12:00:00Z' }), {
-          unread: false,
-          beforeBaseline: true,
-        }),
-      ),
+  it('treats a page of pre-enable history as read, including rows beyond the preview', async () => {
+    const history = Array.from({ length: 7 }, (_, i) =>
+      item(run({ id: `r${i}`, status: 'completed', startedAt: '2026-08-01T12:00:00Z' }), {
+        unread: false,
+        beforeBaseline: true,
+      }),
     )
+    seedList(history)
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refreshPage()
     expect(n.poolTotal.value).toBe(7)
     expect(n.unreadCount.value).toBe(0)
     expect(n.badgeLabel.value).toBe('')
-    expect(n.listItems.value.every((x) => x.unread === false)).toBe(true)
-    expect(n.listItems.value.every((x) => x.beforeBaseline === true)).toBe(true)
-    expect(
-      isBeforeBaseline(
-        { finishedApprox: '2026-08-01T12:00:00Z', startedAt: '2026-08-01T12:00:00Z' },
-        new Date().toISOString(),
-      ),
-    ).toBe(true)
+    expect(n.listItems.value).toEqual(history)
+    expect(n.previewItems.value).toEqual(history.slice(0, NOTIFICATION_PANEL_LIMIT))
+  })
+
+  it('keeps server baseline flags for both the bell and the page, even without a completion time', async () => {
+    const boundary = '2026-08-10T12:00:00Z'
+    const rows = [
+      item(run({ id: 'unread', status: 'failed' }), { finishedApprox: boundary }),
+      item(run({ id: 'unknown', status: 'completed' }), { finishedApprox: '', unread: false }),
+      item(run({ id: 'at-baseline', status: 'completed' }), { finishedApprox: boundary, unread: false, beforeBaseline: true }),
+      item(run({ id: 'older', status: 'completed', startedAt: '2026-08-10T11:00:00Z' }), { finishedApprox: '2026-08-10T11:59:59Z', unread: false, beforeBaseline: true }),
+    ]
+    seedList(rows)
+    const n = useSessionNotifications()
+    await n.refresh()
+    expect(n.previewItems.value).toEqual(rows)
+    await n.refreshPage()
+    expect(n.listItems.value).toEqual(rows)
+    expect(n.unreadCount.value).toBe(1)
+    expect(n.badgeLabel.value).toBe('1')
+    expect(n.poolTotal.value).toBe(4)
   })
 
   it('computes unread from GET item flags after baseline', async () => {
@@ -224,7 +235,7 @@ describe('useSessionNotifications', () => {
       item(run({ id: 'b', status: 'completed' })),
     ])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(1)
     expect(n.badgeLabel.value).toBe('1')
     expect(n.hasUnreadFailed.value).toBe(false)
@@ -235,7 +246,7 @@ describe('useSessionNotifications', () => {
   it('markRead updates only that run and posts to server', async () => {
     seedList([item(run({ id: 'a', status: 'failed' })), item(run({ id: 'b', status: 'completed' }))])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(2)
     n.markRead('a')
     expect(n.unreadCount.value).toBe(1)
@@ -250,7 +261,7 @@ describe('useSessionNotifications', () => {
   it('markAllRead clears badge and posts without an id list', async () => {
     seedList([item(run({ id: 'a', status: 'failed' })), item(run({ id: 'b', status: 'completed' }))])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(2)
     n.markAllRead()
     expect(n.unreadCount.value).toBe(0)
@@ -266,7 +277,7 @@ describe('useSessionNotifications', () => {
       Array.from({ length: 12 }, (_, i) => item(run({ id: `r${i}`, status: i % 2 === 0 ? 'completed' : 'failed' }))),
     )
     const n = useSessionNotifications()
-    await n.refresh({ source: 'manual' })
+    await n.refresh()
     expect(n.previewItems.value).toHaveLength(NOTIFICATION_PANEL_LIMIT)
     expect(NOTIFICATION_PANEL_LIMIT).toBe(5)
     expect(n.remainingCount.value).toBe(7)
@@ -277,7 +288,7 @@ describe('useSessionNotifications', () => {
   it('refreshPage loads server-paginated list slice', async () => {
     seedList(Array.from({ length: 25 }, (_, i) => item(run({ id: `r${i}`, status: 'completed' }))))
     const n = useSessionNotifications()
-    await n.refreshPage({ page: 2, filter: 'all', source: 'page' })
+    await n.refreshPage({ page: 2, filter: 'all' })
     expect(n.listItems.value).toHaveLength(5)
     expect(n.listTotal.value).toBe(25)
     expect(n.allCount.value).toBe(25)
@@ -309,28 +320,33 @@ describe('useSessionNotifications', () => {
     await n.refresh()
     await n.refreshPage({ filter: 'unread' })
     seedList([recent, { ...old, unread: false }])
-    await n.refresh({ source: 'sidebar-poll' })
+    await n.refresh()
     expect(n.listItems.value.map(row => row.sessionId)).toEqual(['recent'])
     expect(n.markRead('old')).toBeUndefined()
     expect(n.unreadCount.value).toBe(1)
     expect(n.previewItems.value[0].unread).toBe(true)
     n.leavePage()
     const calls = vi.mocked(api.listNotifications).mockClear()
-    await n.refresh({ source: 'focus' })
+    await n.refresh()
     expect(calls).toHaveBeenCalledTimes(1)
     expect(calls.mock.calls[0][0]?.pageSize).toBe(NOTIFICATION_PANEL_LIMIT)
   })
 
   it('shares the first unfiltered page with the bell on focus', async () => {
     const n = useSessionNotifications()
-    await n.refreshPage()
-    seedList(Array.from({ length: 8 }, (_, i) => item(run({ id: String(i), status: 'completed' }))))
-    const calls = vi.mocked(api.listNotifications).mockClear()
-    await n.refresh({ source: 'focus' })
-    expect(calls).toHaveBeenCalledTimes(1)
-    expect(n.listItems.value).toHaveLength(8)
-    expect(n.previewItems.value).toEqual(n.listItems.value.slice(0, NOTIFICATION_PANEL_LIMIT))
-    expect(n.unreadCount.value).toBe(8)
+    n.startPolling()
+    try {
+      await n.refreshPage()
+      seedList(Array.from({ length: 8 }, (_, i) => item(run({ id: String(i), status: 'completed' }))))
+      const calls = vi.mocked(api.listNotifications).mockClear()
+      window.dispatchEvent(new Event('focus'))
+      await vi.waitFor(() => expect(n.listItems.value).toHaveLength(8))
+      expect(calls).toHaveBeenCalledTimes(1)
+      expect(n.previewItems.value).toEqual(n.listItems.value.slice(0, NOTIFICATION_PANEL_LIMIT))
+      expect(n.unreadCount.value).toBe(8)
+    } finally {
+      n.stopPolling()
+    }
   })
 
   it('reconciles a stale page click even if navigation immediately unmounts the page', async () => {
@@ -460,8 +476,8 @@ describe('useSessionNotifications', () => {
       }),
     ])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
-    await n.refreshPage({ page: 1, filter: 'all', source: 'page' })
+    await n.refresh()
+    await n.refreshPage({ page: 1, filter: 'all' })
     const newer = n.listItems.value.find((x) => x.sessionId === 'new')
     const older = n.listItems.value.find((x) => x.sessionId === 'old')
     expect(newer?.beforeBaseline).toBe(false)
@@ -475,7 +491,7 @@ describe('useSessionNotifications', () => {
   it('badge is empty when unread is 0', async () => {
     seedList([item(run({ id: 'a', status: 'completed' }))])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     n.markRead('a')
     expect(n.unreadCount.value).toBe(0)
     expect(n.badgeLabel.value).toBe('')
@@ -484,7 +500,7 @@ describe('useSessionNotifications', () => {
   it('does not use localStorage as unread authority', async () => {
     seedList([item(run({ id: 'read-1', status: 'completed' }), { unread: false })])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(0)
     expect(n.previewItems.value.find((x) => x.sessionId === 'read-1')?.unread).toBe(false)
     localStorage.clear()
@@ -521,7 +537,7 @@ describe('useSessionNotifications', () => {
   it('markRead survives module reset + auth rehydrate (page refresh)', async () => {
     seedList([item(run({ id: 'a', status: 'failed' })), item(run({ id: 'b', status: 'completed' }))])
     const n1 = useSessionNotifications()
-    await n1.refresh({ source: 'mount' })
+    await n1.refresh()
     expect(n1.unreadCount.value).toBe(2)
     n1.markRead('a')
     await vi.waitFor(() => expect(serverItems.value.find((x) => x.sessionId === 'a')?.unread).toBe(false))
@@ -550,7 +566,7 @@ describe('useSessionNotifications', () => {
   it('markAllRead survives logout and same-account re-login', async () => {
     seedList([item(run({ id: 'a', status: 'failed' })), item(run({ id: 'b', status: 'completed' }))])
     const n1 = useSessionNotifications()
-    await n1.refresh({ source: 'mount' })
+    await n1.refresh()
     expect(n1.unreadCount.value).toBe(2)
     n1.markAllRead()
     await vi.waitFor(() => expect(serverItems.value.every((x) => x.unread === false)).toBe(true))
@@ -597,7 +613,7 @@ describe('useSessionNotifications', () => {
   it('new terminal events after markAllRead still count as unread', async () => {
     seedList([item(run({ id: 'a', status: 'completed' }))])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(1)
     n.markAllRead()
     await vi.waitFor(() => expect(serverItems.value.find((x) => x.sessionId === 'a')?.unread).toBe(false))
@@ -607,7 +623,7 @@ describe('useSessionNotifications', () => {
       item(run({ id: 'new', status: 'failed', startedAt: '2026-08-10T14:00:00Z' })),
       item(run({ id: 'a', status: 'completed' }), { unread: false }),
     ])
-    await n.refresh({ source: 'manual' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(1)
     expect(n.previewItems.value.find((x) => x.sessionId === 'new')?.unread).toBe(true)
     expect(n.previewItems.value.find((x) => x.sessionId === 'a')?.unread).toBe(false)
@@ -616,11 +632,11 @@ describe('useSessionNotifications', () => {
   it('empty pool refresh does not POST mark-all', async () => {
     seedList([])
     const n = useSessionNotifications()
-    await n.refresh({ source: 'mount' })
+    await n.refresh()
     expect(api.markNotificationRead).not.toHaveBeenCalled()
     expect(api.markAllNotificationsRead).not.toHaveBeenCalled()
     __resetSessionNotificationsForTests()
-    await n.refresh({ source: 'manual' })
+    await n.refresh()
     expect(api.markAllNotificationsRead).not.toHaveBeenCalled()
     expect(n.poolTotal.value).toBe(0)
   })

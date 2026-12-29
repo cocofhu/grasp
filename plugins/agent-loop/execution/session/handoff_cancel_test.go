@@ -28,6 +28,7 @@ func TestHandoffCancelBeforeRecovery(t *testing.T) {
 		want   conversationapi.TurnState
 	}{
 		{name: "preparing", marker: new(""), want: conversationapi.TurnStopped},
+		{name: "preparing with context", marker: new("context"), want: conversationapi.TurnStopped},
 		{name: "dispatched", want: conversationapi.TurnRecorded},
 		{name: "already failed", marker: new(""), status: messageapi.ConversationMessageStatusFailed, want: conversationapi.TurnFailed},
 	} {
@@ -75,7 +76,7 @@ func savedHandoffForRecovery(t *testing.T, marker *string, status messageapi.Con
 	if err := s.db.Create(&msg).Error; err != nil {
 		t.Fatal(err)
 	}
-	payload, err := json.Marshal(&conversationTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: marker})
+	payload, err := json.Marshal(archivedInput{ID: msg.ID, Text: msg.Content, RecordedContext: marker})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +119,8 @@ func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Sessi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s.firstTurnFixture, source, args).TargetSessionID
+	args := legacyTask{AgentName: source.AgentName, Prompt: "review"}
+	id := seedLegacyTurn(t, s, source, args).TargetSessionID
 	queue := s.findQueue(id)
 	if queue == nil {
 		t.Fatal("handoff did not start a queue")
