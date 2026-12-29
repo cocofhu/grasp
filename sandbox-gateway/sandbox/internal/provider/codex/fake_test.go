@@ -28,12 +28,13 @@ func TestFakeAppServer(t *testing.T) {
 }
 
 type fakeServer struct {
-	mu     sync.Mutex
-	out    *bufio.Writer
-	thread string
-	turn   string
-	mode   string
-	n      int
+	mu         sync.Mutex
+	out        *bufio.Writer
+	thread     string
+	turn       string
+	mode       string
+	n          int
+	helloCount int64
 	// childReads counts thread/read calls for the "spawn" subagent, which
 	// stays active for the first two; a "stubborn" one stays active until its
 	// turn is interrupted. With "broken" the parent turn then fails.
@@ -70,10 +71,10 @@ func (f *fakeServer) item(method string, item map[string]any) {
 	f.notify(method, map[string]any{"turnId": f.turn, "item": item})
 }
 
-func (f *fakeServer) usage(totalIn, totalOut, lastIn, lastOut, cached int64) {
+func (f *fakeServer) usage(totalIn, totalOut, lastIn, lastOut, totalCached, lastCached int64) {
 	f.notify("thread/tokenUsage/updated", map[string]any{"turnId": f.turn, "tokenUsage": map[string]any{
-		"total": map[string]any{"inputTokens": totalIn, "outputTokens": totalOut, "cachedInputTokens": cached},
-		"last":  map[string]any{"inputTokens": lastIn, "outputTokens": lastOut, "cachedInputTokens": cached},
+		"total": map[string]any{"inputTokens": totalIn, "outputTokens": totalOut, "cachedInputTokens": totalCached},
+		"last":  map[string]any{"inputTokens": lastIn, "outputTokens": lastOut, "cachedInputTokens": lastCached},
 	}})
 }
 
@@ -196,7 +197,7 @@ func runFakeAppServer() {
 				// should race the handler that reads the start response.
 				turn := f.turn
 				f.turn = "previous"
-				f.usage(900, 900, 900, 900, 0)
+				f.usage(900, 900, 900, 900, 0, 0)
 				f.item("item/completed", map[string]any{"type": "agentMessage", "id": "old", "text": "stale"})
 				f.complete("failed", "obsolete")
 				f.turn = turn
@@ -279,6 +280,39 @@ func runFakeAppServer() {
 
 func (f *fakeServer) play(text string) {
 	switch {
+	case strings.HasPrefix(text, "usage-"):
+		// The first and replayed snapshot are the reported incident.
+		snapshot := func(n int64) {
+			f.usage(130170819+194213*n, 204020+220*n, 194213, 220, 129273880+193523*n, 193523)
+		}
+		status := "completed"
+		switch text {
+		case "usage-first":
+			snapshot(0)
+		case "usage-replayed":
+			snapshot(0)
+			status = "interrupted"
+		case "usage-replay-growth", "usage-replay-completed":
+			snapshot(0)
+			snapshot(1)
+			if text == "usage-replay-growth" {
+				status = "interrupted"
+			}
+		case "usage-next":
+			snapshot(1)
+		case "usage-interrupt":
+			snapshot(2)
+			status = "interrupted"
+		case "usage-regress":
+			snapshot(0)
+		case "usage-out-of-order":
+			snapshot(3)
+			snapshot(3)
+			snapshot(1)
+		case "usage-malformed":
+			f.notify("thread/tokenUsage/updated", map[string]any{"turnId": f.turn, "tokenUsage": map[string]any{"total": map[string]any{}}})
+		}
+		f.complete(status, "")
 	case strings.Contains(text, "sections"):
 		f.item("item/started", map[string]any{"type": "reasoning", "id": "r1", "summary": []string{}, "content": []string{}})
 		f.notify("item/reasoning/summaryPartAdded", map[string]any{"turnId": f.turn, "itemId": "r1", "summaryIndex": 0})
@@ -306,8 +340,12 @@ func (f *fakeServer) play(text string) {
 		f.notify("turn/plan/updated", map[string]any{"turnId": f.turn, "plan": []any{
 			map[string]any{"step": "read", "status": "completed"}, map[string]any{"step": "write", "status": "inProgress"}}})
 		f.notify("item/agentMessage/delta", map[string]any{"turnId": "stale-turn", "itemId": "x", "delta": "stale"})
-		f.usage(1100, 40, 100, 40, 0)
-		f.usage(1200, 60, 100, 20, 30)
+		// Each hello consumes the same two requests and advances the
+		// running thread counters.
+		n := f.helloCount
+		f.usage(1100+200*n, 40+60*n, 100, 40, 30*n, 0)
+		f.usage(1200+200*n, 60+60*n, 100, 20, 30+30*n, 30)
+		f.helloCount++
 		f.complete("completed", "")
 	case strings.Contains(text, "fail"):
 		f.notify("error", map[string]any{"turnId": f.turn, "willRetry": false, "error": map[string]any{"message": "provider exploded"}})

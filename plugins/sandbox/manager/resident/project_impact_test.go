@@ -2,11 +2,14 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -115,5 +118,86 @@ func TestApplyProjectKeepsUnverifiedGuest(t *testing.T) {
 	row.CleanupPending = true
 	if err := f.sbx.verifySavedProject(ctx, (*sandboxrecord.Resident)(row)); err == nil {
 		t.Fatal("cleanup is still pending")
+	}
+}
+
+func TestProjectArchiveAndIdleRequireNoInteractiveUse(t *testing.T) {
+	for _, driver := range []gateway.Driver{gateway.DriverDocker, gateway.DriverE2B} {
+		for _, kind := range []string{"terminal", "desktop"} {
+			t.Run(string(driver)+"/"+kind, func(t *testing.T) {
+				checkProjectInteractiveUse(t, driver, kind)
+			})
+		}
+	}
+}
+
+func checkProjectInteractiveUse(t *testing.T, driver gateway.Driver, kind string) {
+	ctx := t.Context()
+	f := newStopFixture(t)
+	f.fg.Driver = driver
+	peer := newSandboxService(t, f.db, &dockerState{})
+	peer.mgr = f.sbx.mgr
+	peer.SetBackupStore(f.store)
+	row := f.recovery(t)
+	expireModelIdle(t, peer, row.ID)
+	inspect := func() bool {
+		t.Helper()
+		report, err := peer.InspectProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return report.Busy
+	}
+	if inspect() {
+		t.Fatal("passive viewing should not block archive")
+	}
+	var release func()
+	if kind == "terminal" {
+		f.attachEchoSSHD(t)
+		_, closeTerminal, err := f.sbx.AcquireTerminal(ctx, row.ID, row.ProjectOwner, "", row.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release = closeTerminal
+	} else {
+		var held atomic.Bool
+		held.Store(true)
+		f.fg.Activity = func() (gateway.GuestActivity, error) {
+			return gateway.GuestActivity{Interaction: held.Load()}, nil
+		}
+		release = func() { held.Store(false) }
+	}
+	defer release()
+	if !inspect() {
+		t.Fatal("impact report omitted the activity blocker")
+	}
+	peer.idleSweep.Sweep(ctx)
+	if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err == nil {
+		t.Fatal("archive ignored interactive use after the first impact check")
+	}
+	if current := f.recovery(t); current.Status != sandboxstate.SandboxStatusRunning || current.RecoveryPhase != "" || f.exec.archives != 0 {
+		t.Fatal("interactive guest was suspended or copied")
+	}
+	release()
+	if inspect() {
+		t.Fatal("disconnected user still blocks archive")
+	}
+	if err := peer.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.ArchiveProject); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDesktopTakeoverRefusedWhilePeerReleasesProject(t *testing.T) {
+	ctx := t.Context()
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	peer := newSandboxService(t, f.db, &dockerState{})
+	_, _, release, err := peer.holdWriter(ctx, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := f.sbx.SetDesktopControl(ctx, row.ID, "user", "viewer"); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		t.Fatalf("expected a conflict before forwarding input to the guest, got %v", err)
 	}
 }

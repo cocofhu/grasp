@@ -21,12 +21,16 @@ type Summary func(i18n.Tag, []turn.Instruction, int, string) string
 // It cannot start a sandbox, enqueue a turn or change a conversation.
 type Service struct {
 	records
-	sources chatref.ReferenceService
-	summary Summary
+	sessionAccess func(string, string) (*conversationapi.Session, error)
+	sources       chatref.ReferenceService
+	summary       Summary
 }
 
-// New starts with no installed sources. The composition root provides the
-// source registry after installing the selected parts.
+// SetSessionAccess connects the authenticated session picker before startup.
+func (s *Service) SetSessionAccess(access func(string, string) (*conversationapi.Session, error)) {
+	s.sessionAccess = access
+}
+
 func New(rows records, summary Summary) *Service {
 	return &Service{records: rows, summary: summary, sources: chatref.Unavailable()}
 }

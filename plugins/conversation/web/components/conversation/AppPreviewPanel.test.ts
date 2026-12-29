@@ -107,6 +107,45 @@ describe.runIf(selectedPlugins.has('desktop-browser'))('AppPreviewPanel with des
     }
   })
 
+  it('isolates the shared chat preview regardless of the session ID format', async () => {
+    const sessionId = 'opaque-chat'
+    const port = { sessionId, kind: 'port', port: 5173, proxyUrl: '/preview/opaque-chat/5173/', healthy: true }
+    const wrapper = mountPanel({ sessionId, shared: true, registeredPreview: port, residentSandboxId: 42 })
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      const frame = wrapper.get('[data-testid="app-preview-proxy"]')
+      expect(frame.attributes('src')).toBe(port.proxyUrl)
+      expect(frame.attributes('sandbox')).not.toContain('allow-same-origin')
+      expect(apiMocks.getConversation).not.toHaveBeenCalled()
+      await wrapper.setProps({ shared: false, sessionId: 'conversation-team-private' })
+      expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-sandbox-id')).toBe('42')
+      await wrapper.setProps({ shared: true })
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      await wrapper.setProps({ registeredPreview: null })
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('uses the fetched sharing state and clears it on a session switch', async () => {
+    apiMocks.getConversation.mockResolvedValueOnce({ shared: true, sandbox: { id: 42 } })
+    apiMocks.sessionPreview.mockResolvedValueOnce({ preview: { port: 5173, proxyUrl: '/preview/shared/' } })
+    const wrapper = mountPanel()
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="app-preview-proxy"]').attributes('src')).toBe('/preview/shared/')
+      await wrapper.setProps({ sessionId: 'another-chat' })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-sandbox-id')).toBe('7')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('shows the Agent desktop before any preview is registered', async () => {
     apiMocks.sessionPreview.mockResolvedValue({ preview: null })
     const wrapper = mountPanel()

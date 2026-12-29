@@ -1,7 +1,6 @@
 package preview
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -53,23 +52,15 @@ func (s *Service) clear(ctx context.Context, id uint) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("registration_id = ?", id).Limit(1).Find(&old).Error; err != nil {
 			return err
 		}
+		if err := retireFiles(tx, old); err != nil {
+			return err
+		}
 		return tx.Where("registration_id = ?", id).Delete(&previewschema.PreviewShot{}).Error
 	})
 	if err == nil {
-		s.removeFiles(old.Files)
+		s.sweepFiles(old.Files)
 	}
 	return err
-}
-
-func (s *Service) removeFiles(files []blob.Ref) {
-	if s.blobs == nil || len(files) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	for _, ref := range files {
-		_ = s.blobs.Delete(ctx, ref)
-	}
 }
 
 func (s *Service) Thumbnail(ctx context.Context, id uint) previewapi.Thumbnail {
@@ -126,11 +117,15 @@ func (s *Service) ReadShot(ctx context.Context, session string, id uint, version
 // Claim by registration and attempt. Late workers cannot publish after a
 // replacement, clear, or lease takeover. Reading a list never claims a job.
 func (s *Service) queueShot(ctx context.Context, rec previewtypes.PreviewPort) error {
+	return s.startShot(ctx, rec, nil)
+}
+
+func (s *Service) startShot(ctx context.Context, rec previewtypes.PreviewPort, interrupted *previewschema.PreviewShot) error {
 	if s.opts.Allocation == nil || s.blobs == nil || s.shots == nil || rec.Port <= 0 || rec.RegistrationID == 0 {
 		return errShot
 	}
 	chat, sb := s.opts.Allocation(ctx, rec.SessionID, "")
-	if sb == nil || sb.Name != rec.SandboxName || chat.ProjectID == "" {
+	if sb == nil || sb.Name != rec.SandboxName || chat.ProjectID == "" || interrupted != nil && interrupted.ProjectID != chat.ProjectID {
 		return errShot
 	}
 	if enabled, err := s.AutoShots(ctx, chat.ProjectID); err != nil || !enabled {
@@ -147,7 +142,10 @@ func (s *Service) queueShot(ctx context.Context, rec previewtypes.PreviewPort) e
 		if err := lockRegistration(tx, rec); err != nil {
 			return err
 		}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+		if interrupted != nil {
+			// Do not recreate a row cleared while the sweep was in progress.
+			tx = tx.Where("attempt = ? AND lease_until = ?", interrupted.Attempt, interrupted.LeaseUntil)
+		} else if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 			return err
 		}
 		now := time.Now()
@@ -167,6 +165,19 @@ func lockRegistration(tx *gorm.DB, rec previewtypes.PreviewPort) error {
 		Take(&previewschema.SessionPreviewPort{}, "session_id = ? AND id = ?", rec.SessionID, rec.RegistrationID).Error
 }
 
+func (s *Service) canCapture(ctx context.Context, rec previewtypes.PreviewPort, project string) bool {
+	sb, ok := s.binding(ctx, rec.SessionID, "")
+	if !ok || !sb.Running || sb.Name != rec.SandboxName {
+		return false
+	}
+	current, err := s.ActivePreview(rec.SessionID)
+	if err != nil || current == nil || current.RegistrationID != rec.RegistrationID {
+		return false
+	}
+	enabled, err := s.AutoShots(ctx, project)
+	return enabled && err == nil
+}
+
 func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry string) {
 	ctx, cancel := context.WithTimeout(s.background, 45*time.Second)
 	defer cancel()
@@ -174,9 +185,8 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 	var files []blob.Ref
 	published := false
 	defer func() {
-		if !published {
-			s.removeFiles(files)
-			s.db.Model(&previewschema.PreviewShot{}).Where("registration_id = ? AND attempt = ?", id, attempt).Updates(map[string]any{"failed": true, "lease_until": 0})
+		if !published && s.background.Err() == nil {
+			s.failAttempt(id, attempt)
 		}
 	}()
 	select {
@@ -185,19 +195,7 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 	case <-ctx.Done():
 		return
 	}
-	valid := func() bool {
-		sb, ok := s.binding(ctx, rec.SessionID, "")
-		if !ok || !sb.Running || sb.Name != rec.SandboxName {
-			return false
-		}
-		current, err := s.ActivePreview(rec.SessionID)
-		if err != nil || current == nil || current.RegistrationID != id {
-			return false
-		}
-		enabled, err := s.AutoShots(ctx, project)
-		return enabled && err == nil
-	}
-	if !valid() {
+	if !s.canCapture(ctx, rec, project) {
 		return
 	}
 	var jobs int64
@@ -207,7 +205,7 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 	input, _ := json.Marshal(map[string]any{"port": rec.Port, "entry": entry})
 	script := "set -o pipefail\nprintf '%s' '" + base64.StdEncoding.EncodeToString(input) + "' | base64 -d | env -i PATH=/usr/local/bin:/usr/bin:/bin node /opt/grasp-runtime/current/bin/preview-shot.mjs"
 	out, err := s.mgr.ExecScript(ctx, rec.SandboxName, 22*time.Second, "bash", script)
-	if err != nil || len(out) > 4000000 || !valid() {
+	if err != nil || len(out) > 4000000 || !s.canCapture(ctx, rec, project) {
 		return
 	}
 	var images [][]byte
@@ -218,14 +216,14 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 		if !shotImage(data, shotSizes[i]) {
 			return
 		}
-		file, err := s.blobs.Put(ctx, bytes.NewReader(data), blob.Meta{MimeType: "image/webp", Size: int64(len(data))})
+		file, err := s.putShotFile(ctx, project, data)
 		if err != nil {
 			return
 		}
 		files = append(files, file)
 	}
 	var old previewschema.PreviewShot
-	if !valid() {
+	if !s.canCapture(ctx, rec, project) {
 		return
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -235,12 +233,15 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&old, "registration_id = ? AND attempt = ?", id, attempt).Error; err != nil {
 			return err
 		}
+		if err := commitFiles(tx, files, old); err != nil {
+			return err
+		}
 		next := previewschema.PreviewShot{Files: files, Version: attempt, TakenAt: time.Now().UnixMilli()}
 		return tx.Model(&previewschema.PreviewShot{}).Where("registration_id = ? AND attempt = ?", id, attempt).Select("Files", "Version", "TakenAt", "LeaseUntil", "Failed").Updates(&next).Error
 	})
 	if err == nil {
 		published = true
-		s.removeFiles(old.Files)
+		s.sweepFiles(old.Files)
 	}
 }
 
@@ -257,26 +258,4 @@ func shotImage(b []byte, width int) bool {
 		return int(binary.LittleEndian.Uint16(b[26:])&0x3fff) == width && int(binary.LittleEndian.Uint16(b[28:])&0x3fff) == width*9/16
 	}
 	return false
-}
-
-// RetireProject invalidates the old public addresses on archive. Delete
-// referenced files before their durable pointers so retries remain possible.
-func (s *Service) RetireProject(ctx context.Context, project string, sessions []string, purge bool) error {
-	db := s.db.WithContext(ctx)
-	if len(sessions) > 0 {
-		q := db.Model(&previewschema.SessionPreviewPort{}).Where("session_id IN ?", sessions)
-		if !purge {
-			return q.Updates(map[string]any{"expose_key": nil, "healthy": false}).Error
-		}
-		if err := q.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
-			return err
-		}
-	}
-	if !purge {
-		return nil
-	}
-	if err := s.purgeShots(ctx, db.Where("project_id = ?", project)); err != nil {
-		return err
-	}
-	return db.Where("project_id = ?", project).Delete(&previewschema.PreviewPolicy{}).Error
 }

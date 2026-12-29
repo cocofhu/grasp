@@ -118,7 +118,7 @@ func (s *Service) ApplyProject(ctx context.Context, user, id string, action proj
 	}
 	if row != nil {
 		if action != projectstate.RestoreProject && row.Status != sandboxstate.SandboxStatusStopped {
-			if err = s.Reclaim(ctx, row.ID); err != nil {
+			if err = s.reclaimObserved(ctx, row, true); err != nil {
 				return err
 			}
 			row, err = records.ProjectResident(ctx, user, id)

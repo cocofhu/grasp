@@ -44,6 +44,11 @@ func (s *Records) SaveQueuedUser(ctx context.Context, sessionID string, input co
 		if result.RowsAffected != 1 {
 			return gorm.ErrInvalidData
 		}
+		if input.Sender != "" {
+			return tx.Create(&conversationschema.ConversationSender{
+				MessageID: input.ID, SessionID: sessionID, Username: input.Sender,
+			}).Error
+		}
 		return nil
 	}
 	// Retry a failed statement once behind a savepoint. Never repeat
@@ -58,7 +63,14 @@ func (s *Records) SaveQueuedUser(ctx context.Context, sessionID string, input co
 // DeleteQueuedUsers retires only unpublished input. An already dispatched
 // message, a handoff and a terminal reply all have their own settlement paths.
 func (s *Records) DeleteQueuedUsers(ctx context.Context, sessionID string, ids []string) error {
-	return queuedUsers(s.db.For(ctx).WithContext(ctx), sessionID).
+	db := s.db.For(ctx).WithContext(ctx)
+	if messageapi.IsProjectChat(sessionID) {
+		drafts := queuedUsers(db, sessionID).Select("id").Where("id IN ?", ids)
+		if err := db.Where("session_id = ? AND message_id IN (?)", sessionID, drafts).Delete(&conversationschema.ConversationSender{}).Error; err != nil {
+			return err
+		}
+	}
+	return queuedUsers(db, sessionID).
 		Where("id IN ?", ids).Delete(&conversationschema.ConversationMessage{}).Error
 }
 

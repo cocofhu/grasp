@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { catalogText } from '@/test/catalogText'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -23,6 +24,8 @@ const box = vi.hoisted(() => ({
     title: string
     agentName: string
     status: string
+    shared?: boolean
+    userId?: string
     workspaceDeleted?: boolean
     projectId: string
     spaceId?: string
@@ -181,6 +184,25 @@ function turn(id: string, role: ConversationTurn['role'], text: string): Convers
 }
 
 describe('ConversationPane', () => {
+  it('labels the author of a saved project message and displays the shared audience', async () => {
+    const previous = sessionState.value
+    const originalTurns = turns.value
+    sessionState.value = { ...previous, shared: true }
+    turns.value = turnsFromMessages([{
+      id: 'member', sessionId: 's1', role: 'user', content: 'continue', sender: 'bob', createdAt: '',
+    }], () => '', 'Tool')
+    const wrapper = mountPane(pages)
+    try {
+      await flushPromises()
+      expect(wrapper.find('[data-testid="project-chat-notice"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="project-chat-sender"]').text()).toBe('bob')
+    } finally {
+      wrapper.unmount()
+      turns.value = originalTurns
+      sessionState.value = previous
+    }
+  })
+
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {
@@ -503,13 +525,14 @@ describe('ConversationPane', () => {
     try {
       await flushPromises()
       await wrapper.setProps({ sessionId: 'conversation-new' })
-      sessionState.value = { ...initial, id: 'conversation-new' }
+      sessionState.value = { ...initial, id: 'conversation-new', shared: true }
       await flushPromises()
       finishOld({ sessionId: 's1', artifacts: [], previewArtifact: { artifactId: 'old' }, preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ConversationStage)
       expect(stage.props('sessionId')).toBe('conversation-new')
+      expect(stage.props('shared')).toBe(true)
       expect(stage.props('previewArtifact')).toEqual({ artifactId: 'demo', revision: 1 })
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {
@@ -957,6 +980,57 @@ describe('ConversationPane', () => {
     expect(box.wake).toHaveBeenCalledTimes(1)
     wrapper.unmount()
     sandboxPaused.value = false
+  })
+
+  it('lets a member send to a paused shared chat without offering owner-only wake or keep-alive controls', async () => {
+    await prepareComposerModel()
+    const auth = useAuth()
+    const previousUser = auth.user.value
+    const previous = sessionState.value
+    auth.setUser({ username: 'bob', expiresAt: '' })
+    sessionState.value = {
+      ...previous, userId: 'alice', shared: true, sandboxId: 12, spaceId: 'space',
+      sandbox: {
+        id: 12, name: 'shared', status: 'running', containerStatus: 'exited', paused: true,
+        keepAlive: false, connected: false, hasCodeServer: false, recoveryKind: 'snapshot',
+      },
+    }
+    sandboxPaused.value = true
+    box.wake.mockClear()
+    box.send.mockClear()
+    const save = vi.spyOn(sandboxApi, 'setSandboxKeepAlive').mockRejectedValue(new Error('unexpected keep-alive'))
+    const wrapper = mountPane(pages, { ReviewShell: false })
+    try {
+      await flushPromises()
+      const stage = wrapper.getComponent(ConversationStage)
+      expect(stage.props('sandboxPaused')).toBe(false)
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'stopped' })
+      expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(false)
+      stage.vm.$emit('resume')
+      wrapper.getComponent({ name: 'SandboxInfoButton' }).vm.$emit('keepAlive', true)
+      const input = wrapper.get('[data-testid="conversation-input"]')
+      await input.setValue('continue')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(box.send).toHaveBeenCalledWith('continue', [], [], [], expect.any(Object))
+      expect(box.wake).not.toHaveBeenCalled()
+      expect(save).not.toHaveBeenCalled()
+      sandboxWaking.value = true
+      await flushPromises()
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'waking' })
+      sandboxWaking.value = false
+      auth.setUser({ username: 'alice', expiresAt: '' })
+      await flushPromises()
+      expect(stage.props('sandboxPaused')).toBe(true)
+      expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      save.mockRestore()
+      auth.setUser(previousUser)
+      sessionState.value = previous
+      sandboxPaused.value = sandboxWaking.value = false
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
   })
 
   it('detaches live surfaces on close but still saves the idle policy for the project', async () => {

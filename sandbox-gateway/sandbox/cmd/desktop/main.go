@@ -88,6 +88,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "mcp":
 		srv := &desktop.MCPServer{
+			Chat:     os.Getenv(desktop.ChatEnv),
 			Paths:    paths,
 			Control:  desktop.NewControlStore(paths, nil),
 			Runner:   runner,

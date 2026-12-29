@@ -3,7 +3,12 @@
     operationId: listSandboxes
     tags: [sandbox]
     summary: List sandboxes with their latest gateway status
-    description: A failed gateway status listing leaves the records visible with unknown container status.
+    description: A failed gateway status listing leaves the records visible with unknown container status. Without a filter the response only includes owned sandboxes.
+    parameters:
+      - name: projectId
+        in: query
+        description: Limit results to the shell target of one executable project. Only ID, project ID and status carry data in the scoped response.
+        schema: {type: string, minLength: 1}
     security: [{InstallationSession: []}]
     responses:
       '200':
@@ -15,6 +20,7 @@
               items: {$ref: '#/components/schemas/SandboxView'}
       '401': {$ref: '#/components/responses/SandboxReadFailure'}
       '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
       '500': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandboxes/capacity:
   get:
@@ -172,9 +178,13 @@
     security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
+      - name: projectId
+        in: query
+        description: Authorize the shell for this project only. Members require an active execution grant and a running sandbox.
+        schema: {type: string, minLength: 1}
       - name: sessionId
         in: query
-        description: Start in the saved working directory of this owned conversation on the requested sandbox. Omit for a standalone login shell.
+        description: Start in the saved working directory of an authorized conversation on the requested sandbox. Must match projectId if both are supplied.
         schema: {type: string, minLength: 1}
     responses:
       '101':

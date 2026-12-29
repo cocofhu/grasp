@@ -614,7 +614,7 @@ func TestAnEndedTurnKeepsOnlyItsPartIDs(t *testing.T) {
 	n := len(s.parts)
 	for id, st := range s.parts {
 		if st != settledPart {
-			t.Errorf("part %s of an ended turn keeps %q", id, st.emitted)
+			t.Errorf("part %v of an ended turn keeps %q", id, st.emitted)
 		}
 	}
 	s.mu.Unlock()

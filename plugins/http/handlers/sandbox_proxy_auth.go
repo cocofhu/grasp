@@ -13,7 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -179,7 +178,7 @@ func forwardCookiesToUpstream(req *http.Request) {
 			continue
 		}
 		name, _, ok := strings.Cut(part, "=")
-		if ok && strings.TrimSpace(name) == auth.CookieName {
+		if ok && reservedPreviewCookie(strings.TrimSpace(name)) {
 			continue
 		}
 		kept = append(kept, part)

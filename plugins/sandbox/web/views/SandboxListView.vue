@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppSwitch from '@/components/ui/AppSwitch.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { getFeatures } from '@/plugins/api/features'
@@ -56,6 +57,23 @@ const detailListSnapshot = ref<SandboxView | null>(null)
 const copiedKey = ref('')
 let detailCopiedTimer: number | undefined
 let detailSeq = 0
+const savingKeepAlive = ref(false)
+
+async function saveKeepAlive(enabled: boolean) {
+  const current = detailView.value
+  if (!current || savingKeepAlive.value) return
+  const seq = detailSeq
+  savingKeepAlive.value = true
+  try {
+    const next = await api.setSandboxKeepAlive(current.id, enabled)
+    if (seq === detailSeq && next.id === current.id) detailView.value = next
+    await load()
+  } catch (e) {
+    if (seq === detailSeq) toast.error(codedErrorMessage(e) || t('pages.sandboxes.detail.loadFailed'))
+  } finally {
+    savingKeepAlive.value = false
+  }
+}
 
 type SandboxFilter = 'all' | 'running' | 'busy' | 'creating'
 
@@ -661,6 +679,13 @@ onBeforeUnmount(() => {
                 :class="row.error ? 'text-err' : row.plain ? 'text-txt' : 'font-mono text-txt'"
               >{{ row.value }}</div>
             </div>
+            <label v-if="detailView.recoveryKind === 'snapshot' && detailView.status === 'running' && !detailView.cleanupPending"
+              class="flex items-center justify-between gap-2 px-3 py-2 text-[12px]">
+              {{ t('pages.conversation.sandboxInfo.lifecycle.keepAlive') }}
+              <AppSwitch :model-value="detailView.keepAlive" :disabled="savingKeepAlive"
+                :aria-label="t('pages.conversation.sandboxInfo.lifecycle.keepAlive')" data-testid="sandbox-detail-keep-alive"
+                @update:model-value="saveKeepAlive" />
+            </label>
           </div>
         </section>
 

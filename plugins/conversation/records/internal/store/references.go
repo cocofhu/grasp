@@ -18,7 +18,7 @@ const postgresDialectName = "postgres"
 
 func (s *Records) ReadReferenceTarget(ctx context.Context, userID, target string) (api.ReferenceTarget, error) {
 	var other conversationschema.Conversation
-	err := ownedSessions(s.db.For(ctx).WithContext(ctx), userID).
+	err := referenceSessions(ctx, s.db.For(ctx).WithContext(ctx), userID).
 		Select("id", "title").Where("id = ?", target).First(&other).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return api.ReferenceTarget{}, api.ErrReferenceTargetNotFound
@@ -83,7 +83,7 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 }
 
 func (s referenceIndex) ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int) ([]api.ReferenceCandidate, error) {
-	db := ownedSessions(s.records.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
+	db := referenceSessions(ctx, s.records.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
 		Where("id <> ?", skipID)
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"

@@ -32,10 +32,22 @@ func New(objects objectstore.Store) *Objects { return &Objects{objects: objects}
 func attachmentKey(id string) string { return id[:min(len(id), 2)] + "/" + id + "/" }
 
 func (s *Objects) Put(ctx context.Context, r io.Reader, meta Meta) (Ref, error) {
+	return s.PutTracked(ctx, r, meta, nil)
+}
+
+// PutTracked lets a publisher journal an immutable object reference before
+// writing any bytes. The publisher removes the journal entry in the same
+// transaction that makes the reference visible.
+func (s *Objects) PutTracked(ctx context.Context, r io.Reader, meta Meta, before func(Ref) error) (Ref, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	id := strings.ReplaceAll(uuid.NewString(), "-", "")
+	if before != nil {
+		if err := before(MakeRef(id)); err != nil {
+			return "", err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
 	defer cancel()
 	if err := s.track(ctx, id); err != nil {

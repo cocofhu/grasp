@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/preview/internal/origin"
@@ -244,7 +245,9 @@ func (s *Service) savePreviewPort(ctx context.Context, rec previewtypes.PreviewP
 	s.mu.Lock()
 	desk := s.desktop
 	s.mu.Unlock()
-	if desk != nil {
+	// A shared chat opens its own authenticated frame. Do not navigate the
+	// project desktop while another member or chat may be using its browser.
+	if desk != nil && !message.IsProjectChat(rec.SessionID) {
 		reg.DesktopURL = fmt.Sprintf("http://127.0.0.1:%d%s", rec.Port, entry)
 		desk.ShowPreviewOnDesktop(rec.SandboxName, rec.Port, entry)
 	}

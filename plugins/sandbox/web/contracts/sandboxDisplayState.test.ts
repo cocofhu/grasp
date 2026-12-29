@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sandboxDisplayState, sandboxLifecycle, type SandboxDisplayInput } from './sandboxDisplayState'
+import { sandboxDisplayState, sandboxLifecycle, sandboxManagementAllowed, type SandboxDisplayInput } from './sandboxDisplayState'
 
 const base: SandboxDisplayInput = { status: 'running', sandboxStatus: 'running', paused: false, waking: false, busy: false, queued: 0 }
 
@@ -38,6 +38,17 @@ describe('sandboxDisplayState', () => {
 
   it('names a preparing step only while pulling or creating', () => {
     expect(sandboxDisplayState({ ...base, status: 'starting', sandboxStatus: 'running' })).not.toHaveProperty('step')
+  })
+})
+
+describe('sandboxManagementAllowed', () => {
+  it('reserves raw controls for the owner of a shared chat', () => {
+    const session = { userId: 'alice', shared: true }
+    expect(sandboxManagementAllowed(null, 'alice')).toBe(false)
+    expect(sandboxManagementAllowed(session)).toBe(false)
+    expect(sandboxManagementAllowed(session, 'bob')).toBe(false)
+    expect(sandboxManagementAllowed(session, 'alice')).toBe(true)
+    expect(sandboxManagementAllowed({ userId: 'alice' })).toBe(true)
   })
 })
 

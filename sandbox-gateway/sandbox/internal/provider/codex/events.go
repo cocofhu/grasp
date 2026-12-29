@@ -8,37 +8,6 @@ import (
 	"backend/internal/provider"
 )
 
-// tokenTotals is one TokenUsageBreakdown; inputTokens includes cached input.
-type tokenTotals struct {
-	InputTokens           int64 `json:"inputTokens"`
-	CachedInputTokens     int64 `json:"cachedInputTokens"`
-	CacheWriteInputTokens int64 `json:"cacheWriteInputTokens"`
-	OutputTokens          int64 `json:"outputTokens"`
-}
-
-func (a tokenTotals) minus(b tokenTotals) tokenTotals {
-	return tokenTotals{
-		InputTokens:           a.InputTokens - b.InputTokens,
-		CachedInputTokens:     a.CachedInputTokens - b.CachedInputTokens,
-		CacheWriteInputTokens: a.CacheWriteInputTokens - b.CacheWriteInputTokens,
-		OutputTokens:          a.OutputTokens - b.OutputTokens,
-	}
-}
-
-// usage is the turn's own consumption in Grasp's disjoint buckets.
-func (t *activeTurn) usage() map[string]provider.TokenUsage {
-	if t.total == nil || t.baseline == nil {
-		return nil
-	}
-	d := t.total.minus(*t.baseline)
-	return map[string]provider.TokenUsage{"default": {
-		InputTokens:      max(d.InputTokens-d.CachedInputTokens-d.CacheWriteInputTokens, 0),
-		OutputTokens:     max(d.OutputTokens, 0),
-		CacheReadTokens:  max(d.CachedInputTokens, 0),
-		CacheWriteTokens: max(d.CacheWriteInputTokens, 0),
-	}}
-}
-
 type notification struct {
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
@@ -175,19 +144,18 @@ func (s *session) applyNotification(n notification) {
 		var p struct {
 			turnRef
 			TokenUsage struct {
-				Total tokenTotals `json:"total"`
-				Last  tokenTotals `json:"last"`
+				Total usageSnapshot `json:"total"`
+				Last  usageSnapshot `json:"last"`
 			} `json:"tokenUsage"`
 		}
-		_ = json.Unmarshal(n.Params, &p)
+		err := json.Unmarshal(n.Params, &p)
 		if t := s.currentTurn(p.turnRef); t != nil {
 			s.mu.Lock()
-			if t.baseline == nil {
-				base := p.TokenUsage.Total.minus(p.TokenUsage.Last)
-				t.baseline = &base
+			if err != nil {
+				t.usage.partial = true
+			} else {
+				t.usage.observe(p.TokenUsage.Total, p.TokenUsage.Last)
 			}
-			total := p.TokenUsage.Total
-			t.total = &total
 			s.mu.Unlock()
 		}
 	case "turn/plan/updated":

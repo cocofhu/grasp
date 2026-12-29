@@ -35,7 +35,9 @@ func (s *Service) ConfigureSetup(ctx context.Context, user, projectID string, in
 	} else {
 		project.SetupScripts[in.RepositoryID] = strings.ReplaceAll(*in.Script, "\r\n", "\n")
 	}
-	if err := s.store.SaveSetupConfig(ctx, &project); err != nil {
+	if err := s.store.SaveSetupConfig(ctx, &project, func(tx context.Context) error {
+		return s.recordAccess(tx, api.AccessEvent{Actor: user, ProjectID: project.ID, Action: "project.setup.change"})
+	}); err != nil {
 		return api.Project{}, err
 	}
 	result, err := s.views(ctx, []store.Project{project})

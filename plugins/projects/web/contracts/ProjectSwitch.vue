@@ -17,7 +17,7 @@ const { projects, home, manager } = useProjects()
     <ConversationPickerShell
       class="task-project"
       test-id="task-project"
-      :label="home?.name || t('projects.pick')"
+      :label="home?.shared ? home.name + ' · ' + t('projects.members.shared') : home?.name || t('projects.pick')"
       :search-placeholder="t('projects.find')"
       :panel-width="268"
       flat
@@ -38,6 +38,7 @@ const { projects, home, manager } = useProjects()
         >
           <ProjectIcon :project-id="p.id" :draft="p.icon" :size="18" />
           <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+          <small v-if="p.shared" class="text-txt3">{{ t('projects.members.shared') }}</small>
           <i v-if="occupied(p.id)" class="busy" :title="t('shell.statusMetrics.running')"></i>
           <Icon v-if="home?.id === p.id" name="check" :size="15" />
         </button>

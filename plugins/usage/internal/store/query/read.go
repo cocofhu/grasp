@@ -82,11 +82,19 @@ func SourceTotals(ctx context.Context, db *gorm.DB) ([]api.SourceTotal, error) {
 }
 
 func SessionUsage(ctx context.Context, db *gorm.DB, sessionID string) (api.UsageByModel, error) {
+	return conversationUsage(db.WithContext(ctx).Where("source = ? AND session_id = ?", api.SourceConversation, sessionID))
+}
+
+// ProjectUsage aggregates authorized session IDs without a round trip per chat.
+func ProjectUsage(ctx context.Context, db *gorm.DB, sessionIDs clause.Expression) (api.UsageByModel, error) {
+	return conversationUsage(db.WithContext(ctx).Where("source = ? AND session_id IN ?", api.SourceConversation, sessionIDs))
+}
+
+func conversationUsage(scope *gorm.DB) (api.UsageByModel, error) {
 	var buckets []api.ModelBucket
-	scope := db.WithContext(ctx).Where("source = ? AND session_id = ?", api.SourceConversation, sessionID)
 	// Group by the exact key even when the database uses a case-insensitive collation.
 	modelKeyGroup := "HEX(model_key)"
-	if db.Dialector.Name() == string(config.DatabaseDriverPostgres) {
+	if scope.Dialector.Name() == string(config.DatabaseDriverPostgres) {
 		modelKeyGroup = `model_key COLLATE "C"`
 	}
 	if err := scope.Session(&gorm.Session{}).Model(&store.TokenUsageEvent{}).

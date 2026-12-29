@@ -23,6 +23,8 @@ const (
 
 // Turn is the persisted payload of one waiting Conversation turn.
 type Turn struct {
+	// Sender is set from the authenticated project member before forwarding.
+	Sender string `json:",omitempty"`
 	// Admission identifies the session version seen by the original sender.
 	Admission      *AdmissionBinding           `json:"-"`
 	CheckAdmission func(context.Context) error `json:"-"`
@@ -138,7 +140,7 @@ type QueueHooks struct {
 }
 
 func turnView(q *Turn) turnqueue.ItemView {
-	return turnqueue.ItemView{ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
+	return turnqueue.ItemView{Sender: q.Sender, ID: q.ID, ClientMessageID: q.ClientMessageID, Text: q.Text, Images: q.Images, Annotations: q.Annotations, References: q.References}
 }
 
 // NewQueue builds the single FIFO and replay stream for a Conversation.

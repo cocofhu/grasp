@@ -45,6 +45,7 @@ const (
 
 // ItemView is the client-visible part of a queued turn.
 type ItemView struct {
+	Sender          string
 	ID              string
 	ClientMessageID string
 	Text            string
@@ -69,6 +70,9 @@ func (v ItemView) Frame() map[string]any {
 		"text":        v.Text,
 		"images":      images,
 		"annotations": annotations,
+	}
+	if v.Sender != "" {
+		out["sender"] = v.Sender
 	}
 	if v.ClientMessageID != "" {
 		out["clientMessageId"] = v.ClientMessageID

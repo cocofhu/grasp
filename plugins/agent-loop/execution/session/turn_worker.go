@@ -111,6 +111,16 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 		err := c.commitResult(ctx, q, q.ResumeStartedAt, *q.PendingResult)
 		return ctx.Err() != nil, err
 	}
+	if q.Sender != "" {
+		guarded, release := c.svc.watchSender(ctx, c.id, q)
+		defer release()
+		ctx = guarded
+		if ctx.Err() != nil && q.ResumeStartedAt.IsZero() {
+			return true, c.retryTurnStore(ctx, q, func() error {
+				return c.svc.StopClaimedTurn(c.id, q.ID, q.Claim)
+			})
+		}
+	}
 	if !q.ResumeStartedAt.IsZero() {
 		return c.resumeTurn(ctx, q)
 	}
@@ -145,6 +155,10 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
+	return c.executeReadyTurn(ctx, q)
+}
+
+func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversationTurn) (bool, error) {
 	// Keep the dispatch identity on this execution's copy. Queue readers
 	// can still be inspecting the original admission while the worker binds.
 	working := *q

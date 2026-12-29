@@ -372,6 +372,7 @@ func (d *codec) parseLine(line []byte, tasks *claudeTasks) oneshot.ParseResult {
 	var res oneshot.ParseResult
 	res.SessionID = ev.SessionID
 	res.TracksSessionUsage = d.c.AgentName == provider.CodeBuddy
+	res.TracksModelUsage = d.c.AgentName == provider.ClaudeCode
 
 	switch ev.Type {
 	case "thinking":
@@ -484,7 +485,7 @@ func (d *codec) parseResult(res *oneshot.ParseResult, ev streamEvent) {
 		}
 		// Claude Code's modelUsage runs over the whole session: --resume
 		// restores the counters of the last completed turn.
-		res.UsageIsSessionTotal = d.c.AgentName == provider.ClaudeCode
+		res.UsageIsSessionTotal = res.TracksModelUsage
 	} else if !res.TracksSessionUsage {
 		addUsage(res, ev.Usage, ev.Model, d.c.AgentName == provider.CodeBuddy)
 	}

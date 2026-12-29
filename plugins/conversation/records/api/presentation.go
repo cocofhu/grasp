@@ -15,6 +15,7 @@ import (
 
 // SessionRecord is the saved portion of a Conversation returned to clients.
 type SessionRecord struct {
+	Shared                 bool                       `json:"shared,omitempty"`
 	WorkspaceDeleted       bool                       `json:"workspaceDeleted,omitempty"`
 	WorkDir                string                     `json:"workDir"`
 	ProjectID              string                     `json:"projectId"`
@@ -91,6 +92,7 @@ type SandboxView struct {
 
 // Message is one row of the saved transcript exposed to a client.
 type Message struct {
+	Sender       string                          `json:"sender,omitempty"`
 	TurnID       string                          `json:"turnId,omitempty"`
 	Files        []attachments.Attachment        `json:"files,omitempty"`
 	ID           string                          `json:"id"`

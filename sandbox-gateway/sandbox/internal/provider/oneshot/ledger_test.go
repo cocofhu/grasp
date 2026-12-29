@@ -3,7 +3,6 @@ package oneshot
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -62,16 +61,6 @@ func TestSessionTotalThatGoesBackwardsIsTakenAsTheTurn(t *testing.T) {
 	}
 }
 
-func TestSessionLedgerForgetsTheOldestSessions(t *testing.T) {
-	var l sessionLedger
-	for i := range ledgerSessions + 1 {
-		l.modelDelta("", strconv.Itoa(i), map[string]provider.TokenUsage{"m": {InputTokens: 1}})
-	}
-	if _, kept := l.sessions["0"]; kept || len(l.sessions) != ledgerSessions {
-		t.Fatalf("kept %d sessions, oldest kept=%v", len(l.sessions), kept)
-	}
-}
-
 func TestSessionTotalsStayPerTurnAcrossBackendRestart(t *testing.T) {
 	counter, state := filepath.Join(t.TempDir(), "n"), t.TempDir()
 	want := provider.TokenUsage{InputTokens: 8, OutputTokens: 2}
@@ -101,47 +90,24 @@ func TestFlatSessionBaselineSurvivesBackendRestart(t *testing.T) {
 	}
 }
 
-func TestSavedBaselinesAreBounded(t *testing.T) {
-	state := t.TempDir()
+func TestPartialCreditsMatchOnlyTheirOwnSessionModelAndBucket(t *testing.T) {
 	var l sessionLedger
-	for i := range ledgerSessions + 3 {
-		l.modelDelta(state, strconv.Itoa(i), map[string]provider.TokenUsage{"m": {InputTokens: 1}})
-	}
-	entries, err := os.ReadDir(filepath.Join(state, "usage"))
-	if err != nil || len(entries) != ledgerSessions {
-		t.Fatalf("saved %d baselines (%v), want %d", len(entries), err, ledgerSessions)
-	}
-}
-
-func TestUnreadableBaselineStartsOver(t *testing.T) {
-	state := t.TempDir()
-	path := baselinePath(state, "s")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var l sessionLedger
-	if usage, _ := l.modelDelta(state, "s", map[string]provider.TokenUsage{"m": {InputTokens: 5}}); usage["m"].InputTokens != 5 {
-		t.Fatalf("usage=%+v", usage)
-	}
-}
-
-func TestALedgerEntryInUseIsNotEvicted(t *testing.T) {
-	l := &sessionLedger{}
-	held, unlock := l.lock("", "held")
-	for i := range ledgerSessions {
-		_, u := l.lock("", fmt.Sprintf("s%d", i))
-		u()
-	}
-	unlock()
-	again, unlock := l.lock("", "held")
-	defer unlock()
-	if again != held {
-		t.Fatal("an entry in use was evicted; its session now has two baselines")
-	}
-	if len(l.sessions) > ledgerSessions+1 {
-		t.Fatalf("ledger grew to %d entries", len(l.sessions))
+	l.modelDelta("", "native", map[string]provider.TokenUsage{"model": {InputTokens: 100}})
+	l.recordPartial("", "native", map[string]provider.TokenUsage{"model": {InputTokens: 30, OutputTokens: 2, CacheReadTokens: 12, CacheWriteTokens: 5}})
+	for _, step := range []struct {
+		sid, model    string
+		current, want provider.TokenUsage
+		partial       bool
+	}{
+		{"other", "model", provider.TokenUsage{InputTokens: 10}, provider.TokenUsage{InputTokens: 10}, false},
+		{"native", "helper", provider.TokenUsage{InputTokens: 20}, provider.TokenUsage{InputTokens: 20}, true},
+		{"native", "model", provider.TokenUsage{InputTokens: 100}, provider.TokenUsage{}, true},
+		{"native", "model", provider.TokenUsage{InputTokens: 115, OutputTokens: 9, CacheReadTokens: 12}, provider.TokenUsage{OutputTokens: 7}, true},
+		{"native", "model", provider.TokenUsage{InputTokens: 170, OutputTokens: 10, CacheReadTokens: 15, CacheWriteTokens: 6}, provider.TokenUsage{InputTokens: 40, OutputTokens: 1, CacheReadTokens: 3, CacheWriteTokens: 1}, false},
+	} {
+		u, partial := l.modelDelta("", step.sid, map[string]provider.TokenUsage{step.model: step.current})
+		if got, ok := u[step.model]; !ok || got != step.want || partial != step.partial {
+			t.Fatalf("step=%+v got=%+v partial=%v", step, u, partial)
+		}
 	}
 }

@@ -45,7 +45,7 @@ func TestTwoReplicasShareProviderJournal(t *testing.T) {
 		o := opts
 		o.Cluster = coord
 		o.RenewInterval = time.Second
-		s, err := New(o)
+		s, err := NewUnstarted(o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,9 +67,13 @@ func TestTwoReplicasShareProviderJournal(t *testing.T) {
 	if h, err := b.Get(ctx, id); err != nil || h.Status != driver.StatusRunning {
 		t.Fatal("read from peer", err)
 	}
-	if rows, err := b.List(ctx); err != nil || len(rows) != 1 {
-		t.Fatal("shared inventory", err)
+	// List intentionally skips guests locked by a renewal. Check the idle
+	// inventory before starting either replica's maintenance loop.
+	if rows, err := b.List(ctx); err != nil || len(rows) != 1 || rows[0].ID != id {
+		t.Fatalf("shared inventory: %v, %v", rows, err)
 	}
+	a.StartMaintenance()
+	b.StartMaintenance()
 	if _, err := b.Logs(ctx, id, 10); err != nil {
 		t.Fatal("logs", err)
 	}

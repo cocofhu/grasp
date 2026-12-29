@@ -32,6 +32,7 @@ type Records interface {
 // SessionRecords manages the session lifecycle and its settings.
 type SessionRecords interface {
 	Conversations
+	SharedConversationQueries
 	Creation
 	SessionLifecycle
 	AttachmentLifecycle
@@ -75,6 +76,12 @@ type Conversations interface {
 	ListOwned(user string, activeOnly bool) ([]api.Session, error)
 	// CountActiveForPlatform accepts a parenthesized single-column query of started session IDs.
 	CountActiveForPlatform(ctx context.Context, startedSessionIDs clause.Expression) (int64, error)
+}
+
+// SharedConversationQueries selects shared sessions for project totals and member lists.
+type SharedConversationQueries interface {
+	SharedSessionIDs(ctx context.Context, owner, project string) clause.Expression
+	ListVisible(ctx context.Context, user string, activeOnly bool, shared map[string]string) ([]api.Session, error)
 }
 
 // PlatformCounter binds a queue query to the record store. Both use the
@@ -142,6 +149,7 @@ type Queue interface {
 type Turns interface {
 	RecordPreparationFailure(ctx context.Context, sessionID, turnID, contextID string, started time.Time, err error, render func(i18n.Tag, error) string, claim string) error
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
+	StopClaimedTurn(sessionID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
 	SaveQueuedUser(ctx context.Context, sessionID string, input conversationturn.UserTurn) error

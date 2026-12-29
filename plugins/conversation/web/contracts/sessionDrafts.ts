@@ -11,6 +11,7 @@ export interface Draft {
   images: ClarifyImage[]
   picks: PreviewPick[]
   restoredId?: string
+  expectedShared?: boolean
 }
 export interface Delivery {
   id: string
@@ -59,13 +60,21 @@ export function useSessionDraft(
   key: Ref<string>,
   { input, mention, attach, textareaComponent }: ChatComposerDraft,
   picks = ref<PreviewPick[]>([]),
+  audience?: Readonly<Ref<boolean>>,
 ) {
   const owner = epoch
   const restored = ref('')
+  const draftShared = ref<boolean>()
   watch(
     [input, mention.refs, () => attach.attachments.value.slice(), () => picks.value.slice()],
     () => {
       restored.value = ''
+      // Keep the audience from the first edit, including across project refreshes.
+      if (audience) {
+        if (input.value || mention.refs.value.length || attach.attachments.value.length || picks.value.length) {
+          draftShared.value ??= audience.value
+        } else draftShared.value = undefined
+      }
     },
     { flush: 'sync', deep: true },
   )
@@ -76,6 +85,7 @@ export function useSessionDraft(
       images: attach.attachments.value,
       picks: picks.value,
       restoredId: restored.value || undefined,
+      expectedShared: draftShared.value,
     }
   }
   function preserve(id: string) {
@@ -91,6 +101,7 @@ export function useSessionDraft(
     attach.notice.value = null
     picks.value = row?.picks ?? []
     restored.value = row?.restoredId ?? ''
+    draftShared.value = row?.expectedShared
     textareaComponent.value?.resize()
   }
   watch(
@@ -102,7 +113,7 @@ export function useSessionDraft(
     { immediate: true },
   )
   onBeforeUnmount(() => preserve(key.value))
-  return { capture, restore, restored, current: () => owner === epoch }
+  return { capture, restore, restored, draftShared, current: () => owner === epoch }
 }
 
 export function recordDelivery(sessionId: string, row: Delivery) {

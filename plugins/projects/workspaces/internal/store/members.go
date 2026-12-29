@@ -19,16 +19,23 @@ type ProjectMember struct {
 	CreatedAt time.Time
 }
 
-func (s *Store) Shared(ctx context.Context, actor string) ([]Project, error) {
+type SharedProject struct {
+	Project
+	Execution bool
+}
+
+func (s *Store) Shared(ctx context.Context, actor string, executing bool) ([]SharedProject, error) {
 	db := s.dbFor(ctx)
 	var grants []ProjectMember
 	if err := db.Select("project_id", "username", "role").Where("username = ?", actor).Find(&grants).Error; err != nil {
 		return nil, err
 	}
 	ids := make([]string, 0, len(grants))
+	access := make(map[string]bool, len(grants))
 	for _, grant := range grants {
 		// Account names are case-sensitive even on case-insensitive databases.
-		if grant.Username == actor && grant.Role != membership.NoGrant {
+		if grant.Username == actor && grant.Role != membership.NoGrant && (!executing || grant.Role.Executable()) {
+			access[grant.ProjectID] = grant.Role.Executable()
 			ids = append(ids, grant.ProjectID)
 		}
 	}
@@ -37,7 +44,28 @@ func (s *Store) Shared(ctx context.Context, actor string) ([]Project, error) {
 	}
 	var rows []Project
 	err := activeProjects(db.Model(&Project{})).Omit("SetupScripts", "Repos").Where("id IN ?", ids).Order("name, id").Find(&rows).Error
-	return rows, err
+	result := make([]SharedProject, 0, len(rows))
+	for _, p := range rows {
+		if run, ok := access[p.ID]; ok && p.Owner != actor {
+			result = append(result, SharedProject{Project: p, Execution: run})
+		}
+	}
+	return result, err
+}
+
+func (s *Store) CollaborativeIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := make(map[string]bool)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var enabled []string
+	err := s.dbFor(ctx).Model(&ProjectMember{}).Where("project_id IN ? AND role IN ?", ids,
+		[]membership.Role{membership.ExecutingAdmin, membership.ExecutingDeveloper}).
+		Distinct().Pluck("project_id", &enabled).Error
+	for _, id := range enabled {
+		out[id] = true
+	}
+	return out, err
 }
 
 func (s *Store) ReadRoster(ctx context.Context, actor, id string) (membership.Roster, error) {
@@ -64,9 +92,9 @@ func loadRoster(tx *gorm.DB, actor, id string, lock bool) (membership.Roster, er
 	}
 	for _, m := range rows {
 		if m.Username == actor {
-			out.Role = m.Role
+			out.Role = m.Role.Base()
 		}
-		out.Members = append(out.Members, membership.Member{Username: m.Username, Role: m.Role, JoinedAt: m.CreatedAt})
+		out.Members = append(out.Members, membership.Member{Username: m.Username, Role: m.Role.Base(), Execution: m.Role.Executable(), JoinedAt: m.CreatedAt})
 	}
 	if out.Role == membership.NoGrant || actor == "" {
 		return out, gorm.ErrRecordNotFound
@@ -96,7 +124,7 @@ func (s *Store) EditRoster(ctx context.Context, actor, id string, edit func(cont
 		if change.Remove {
 			return tx.Where("project_id = ? AND username = ?", id, change.Username).Delete(&ProjectMember{}).Error
 		}
-		m := ProjectMember{ProjectID: id, Username: change.Username, Role: change.Role}
+		m := ProjectMember{ProjectID: id, Username: change.Username, Role: change.Grant()}
 		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "project_id"}, {Name: "username"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).Create(&m).Error
 	})
 }

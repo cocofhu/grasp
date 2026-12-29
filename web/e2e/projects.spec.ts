@@ -290,6 +290,79 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
+for (const grantAt of ['workspace', 'chat'] as const) {
+  test(`a project shared in another tab during ${grantAt} creation requires confirmation`, async ({ page }) => {
+    await checkSharingChange(page, grantAt)
+  })
+}
+
+async function checkSharingChange(page: Page, grantAt: 'workspace' | 'chat') {
+  await mockInstallationApi(page)
+  let collaborative = false
+  const spaces: Array<{ requestId: string; name: string; expectedShared: boolean }> = []
+  const project = { ...shop, spaces: [...shop.spaces] }
+  const changed = { status: 409, json: { code: 'request_conflict', params: { reason: 'projectSharingChanged' } } }
+  const chats: Array<{ expectedShared: boolean }> = []
+  const messages: string[] = []
+  await routeApi(page, '**/api/agents', (route) => route.fulfill({ json: [{ name: 'Assistant' }] }))
+  await routeApi(page, '**/api/projects', (route) =>
+    route.fulfill({ json: { projects: [{ ...project, collaborative }] } }),
+  )
+  await routeApi(page, '**/api/projects/shop/spaces', (route) => {
+    const input = route.request().postDataJSON()
+    spaces.push(input)
+    if (grantAt === 'workspace') collaborative = true
+    if (input.expectedShared !== collaborative) return route.fulfill(changed)
+    const space = { ...root, id: 'new', taskId: 'new-task', name: input.name }
+    project.spaces.push(space)
+    return route.fulfill({ json: space })
+  })
+  await routeApi(page, '**/api/conversations', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const input = route.request().postDataJSON()
+    chats.push(input)
+    if (grantAt === 'chat') collaborative = true
+    if (input.expectedShared !== collaborative) return route.fulfill(changed)
+    return route.fulfill({ json: {
+      id: 'team', projectId: shop.id, shared: collaborative, spaceId: 'new', taskId: 'new-task',
+      agentName: 'Assistant', status: 'running', title: 'Draft', userId: 'installation-config-test',
+    } })
+  })
+  await routeApi(page, '**/api/conversations/team/turns', (route) => {
+    messages.push(route.request().postDataJSON().text)
+    return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
+  })
+  await page.goto('/installation-config.html?view=/dashboard')
+  const input = page.getByTestId('home-input')
+  const send = page.getByTestId('home-send')
+  await input.fill('Private draft')
+  await send.click()
+  const confirm = page.getByTestId('confirm-chat-audience')
+  await expect(confirm).toBeEnabled()
+  await expect(page.getByTestId('project-chat-audience')).toBeVisible()
+  await expect(send).toBeDisabled()
+  await input.press('Enter')
+  await expect(input).toHaveValue('Private draft')
+  await confirm.click()
+  await expect(send).toBeEnabled()
+  expect(spaces).toHaveLength(1)
+  expect(spaces[0]!.expectedShared).toBe(false)
+  expect(spaces[0]!.name).toBe(`新任务 ${spaces[0]!.requestId.slice(0, 8)}`)
+  expect(chats).toHaveLength(grantAt === 'chat' ? 1 : 0)
+  expect(JSON.stringify({ spaces, chats, project })).not.toContain('Private draft')
+  expect(messages).toHaveLength(0)
+  await send.click()
+  await expect.poll(() => messages).toEqual(['Private draft'])
+  if (grantAt === 'workspace') {
+    expect(spaces).toHaveLength(2)
+    expect(spaces[1]).toEqual({ ...spaces[0], expectedShared: true })
+    expect(chats).toEqual([expect.objectContaining({ expectedShared: true })])
+  } else {
+    expect(spaces).toHaveLength(1)
+    expect(chats.map((request) => request.expectedShared)).toEqual([false, true])
+  }
+}
+
 test('project expansion preserves the draft and another workspace opens normally without resending', async ({ page }) => {
   await mockInstallationApi(page)
   const source = {
@@ -317,7 +390,7 @@ test('project expansion preserves the draft and another workspace opens normally
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [project] } }))
   await routeApi(page, '**/api/projects/shop/spaces', (route) => {
     const input = route.request().postDataJSON()
-    expect(input).toEqual({ name: 'Inspect totals', requestId: expect.any(String) })
+    expect(input).toEqual({ name: `新任务 ${input.requestId.slice(0, 8)}`, requestId: expect.any(String), expectedShared: false })
     const task = { ...root, name: input.name,taskId:'totals', id: 'independent' }
     project.spaces.push(task)
     return route.fulfill({ json: task })
@@ -406,7 +479,7 @@ test('project expansion preserves the draft and another workspace opens normally
     await expect(page.getByTestId('project-chat-source')).toBeVisible()
     const workspace = page.getByTestId('space-toggle-independent')
     const chat = page.getByTestId('project-chat-source')
-    await expect(workspace).toHaveText('Inspect totals')
+    await expect(workspace).toHaveText(/^新任务 [0-9a-f]{8}$/)
     await expect(chat.locator('.chat-title')).toHaveText('Inspect totals')
     await expect(chat).toHaveAttribute('title', /Inspect totals/)
     const label = await workspace.locator('.space-title').boundingBox()
@@ -450,7 +523,7 @@ test('project expansion preserves the draft and another workspace opens normally
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)
   expect(requests.map((item) => item.path)).toEqual(['/api/conversations', '/api/conversations/source/turns'])
-  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'independent' })
+  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'independent', expectedShared: false })
   expect(requests[0]?.data).not.toHaveProperty('text')
   expect(requests[1]?.data.text).toBe('    Inspect totals  \n')
   await composer.fill('    Review tax rounding  \n')
@@ -1107,7 +1180,10 @@ test('project services keep the shell between tabs and distinguish health from p
   const service = { id: 's1', runId: 'r1', revision: 2, runVersion: 2, name: 'Web app', port: 3000, directory: '.', spaceId: root.id, repositoryId: 'app' }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
-  await routeApi(page, '**/api/sandboxes', route => route.fulfill({ json: [{ id: 23, projectId: shop.id, status: 'stopped' }] }))
+  await routeApi(page, /\/api\/sandboxes\?projectId=shop$/, async route => {
+    expect(route.request().method()).toBe('GET')
+    await route.fulfill({ json: [{ id: 23, projectId: shop.id, status: 'stopped' }] })
+  })
   await routeApi(page, '**/api/projects/shop/services', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: [service] })
     const input = route.request().postDataJSON()
@@ -1227,6 +1303,38 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
   expect(wakeCount).toBe(2)
   expect(reviews).toBe(2)
   expect(confirmed).toBe(false)
+})
+
+test('shared project history identifies both authors and survives a reload', async ({ page }) => {
+  await mockInstallationApi(page)
+  const chat = {
+    id: 'conversation-team-demo', projectId: shop.id, spaceId: root.id, taskId: root.taskId,
+    title: 'Review', userId: 'owner', agentName: 'Assistant', status: 'running', shared: true,
+    createdAt: '2026-12-29T00:00:00Z', updatedAt: '2026-12-29T00:04:00Z',
+  }
+  const messages = ['owner', 'developer'].flatMap((sender, index) => [
+    { id: 'm' + index, sessionId: chat.id, role: 'user', sender, content: 'Step ' + index, createdAt: chat.createdAt },
+    { id: 'a' + index, sessionId: chat.id, role: 'assistant', turnId: 'm' + index, content: 'Done', status: 'ok', createdAt: chat.updatedAt },
+  ])
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/conversations**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [chat] } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages, hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    return route.fulfill({ json: chat })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'team', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  const waitForHistory = () => page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/api/conversations/${chat.id}/messages` && response.ok(),
+  )
+  await Promise.all([waitForHistory(), page.goto('/installation-config.html?view=/conversations/' + chat.id)])
+  await expect(page.getByTestId('project-chat-notice')).toBeVisible()
+  await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
+  await Promise.all([waitForHistory(), page.reload()])
+  await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
 })
 
 test('subagents reuse chat history without creating sessions or replacing a side draft', async ({ page }) => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { getFeatures } from '@/plugins/api/features'
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
 import { fmtCost } from '@plugins/conversation/web/contracts/tokenAnalyticsShared'
@@ -14,7 +15,7 @@ import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
-import { SANDBOX_WORKSPACE, sandboxConnectionAllowed, sandboxDisplayState, sandboxKeepAliveTarget, sandboxLifecycle, sandboxTarget, type SandboxAction } from '../../contracts/sandboxDisplayState'
+import { SANDBOX_WORKSPACE, sandboxConnectionAllowed, sandboxDisplayState, sandboxKeepAliveTarget, sandboxLifecycle, sandboxManagementAllowed, sandboxTarget, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { formatRemaining } from './idleCountdown'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
@@ -41,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { user } = useAuth()
 const connectors = getFeatures().widgets('sandbox.connect')
 const connectionLabels = getFeatures().widgets('sandbox.connections')
 
@@ -63,7 +65,8 @@ let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
 const sandboxId = computed(() => props.session.sandbox?.id || props.session.sandboxId || 0)
 const readOnly = computed(() => props.readonly || !!props.session.workspaceDeleted)
-const bound = computed(() => sandboxTarget(props.session, props.readonly))
+const sandboxReadOnly = computed(() => readOnly.value || !sandboxManagementAllowed(props.session, user.value?.username))
+const bound = computed(() => sandboxTarget(props.session, sandboxReadOnly.value))
 const display = computed(() => sandboxDisplayState({
   status: props.session.status,
   sandboxStatus: props.session.sandbox?.status,
@@ -117,7 +120,7 @@ const kindText = computed(() => {
   if (lifecycle.value.kind === 'files') return t('pages.conversation.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
-const keepAliveVisible = computed(() => !!sandboxKeepAliveTarget(props.session, props.readonly))
+const keepAliveVisible = computed(() => !!sandboxKeepAliveTarget(props.session, sandboxReadOnly.value))
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
   if (!backupAt) return ''
@@ -429,6 +432,14 @@ function onIDELaunch() {
                     <span v-else class="sandbox-info-note">{{ t(taskInfoFailed ? 'common.loading.failed' : 'common.loading.inProgress') }}</span>
                     <span v-if="taskInfo?.usage.incomplete" class="sandbox-info-note block">{{ t('pages.conversation.sandboxInfo.details.incompleteUsage') }}</span>
                   </dd>
+                  <template v-if="taskInfo?.projectUsage">
+                    <dt>{{ t('pages.conversation.sandboxInfo.details.projectTokens') }}</dt>
+                    <dd class="tabular-nums" data-testid="sandbox-info-project-tokens">
+                      <SandboxTokenTooltip v-if="taskInfo.projectUsage.reported" :usage="taskInfo.projectUsage" />
+                      <span v-else class="sandbox-info-note">{{ t('pages.chatMessageInfo.notReported') }}</span>
+                      <span v-if="taskInfo.projectUsage.incomplete" class="sandbox-info-note block">{{ t('pages.conversation.sandboxInfo.details.incompleteUsage') }}</span>
+                    </dd>
+                  </template>
                   <dt>{{ t('pages.conversation.sandboxInfo.details.taskValue') }}</dt>
                   <dd class="tabular-nums" data-testid="sandbox-info-task-value">
                     <TruncatedTextTooltip

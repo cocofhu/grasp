@@ -14,10 +14,27 @@ import (
 
 // ReferenceScope carries the sender and repository snapshot of the calling surface.
 type ReferenceScope struct {
-	SessionID string
-	UserID    string
-	AgentName string
-	Repos     []gitref.SessionRepo
+	SharedProjectID string
+	SessionID       string
+	UserID          string
+	AgentName       string
+	Repos           []gitref.SessionRepo
+}
+
+type projectScopeKey struct{}
+
+// WithinProject limits installed reference sources to an authorized project's
+// shared sessions. The project always comes from a saved Conversation.
+func (s ReferenceScope) WithinProject(ctx context.Context) context.Context {
+	if s.SharedProjectID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, projectScopeKey{}, s.SharedProjectID)
+}
+
+func SharedProject(ctx context.Context) string {
+	id, _ := ctx.Value(projectScopeKey{}).(string)
+	return id
 }
 
 type ReferenceSearchQuery struct {

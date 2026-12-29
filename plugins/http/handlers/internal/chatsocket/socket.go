@@ -23,6 +23,8 @@ const (
 
 // Socket serves the existing Conversation transcript frames. Cancel is nil for viewers.
 type Socket struct {
+	// Renew rechecks project access against current grants on this node.
+	Renew       func() bool
 	Upgrader    websocket.Upgrader
 	ExpiresAt   time.Time
 	SandboxID   uint
@@ -41,6 +43,11 @@ func (s Socket) Serve(c *gin.Context) {
 		return
 	}
 	defer func() { _ = conn.Close() }()
+	if s.Renew != nil {
+		done := make(chan struct{})
+		defer close(done)
+		go s.watchProject(conn, done)
+	}
 	if !s.ExpiresAt.IsZero() {
 		expiry := time.AfterFunc(time.Until(s.ExpiresAt), func() { _ = conn.Close() })
 		defer expiry.Stop()
@@ -72,6 +79,24 @@ func (s Socket) Serve(c *gin.Context) {
 	s.Unsubscribe()
 	_ = conn.Close()
 	<-writeDone
+}
+
+func (s Socket) watchProject(conn *websocket.Conn, done <-chan struct{}) {
+	ticker := s.Tickers.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.Done():
+			return
+		case <-ticker.C:
+			if !s.Renew() {
+				_ = conn.Close()
+				return
+			}
+		}
+	}
 }
 
 func (s Socket) read(conn *websocket.Conn, write func(any) error) {

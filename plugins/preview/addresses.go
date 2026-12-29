@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/preview/internal/address"
 	"github.com/cocofhu/grasp/plugins/preview/internal/origin"
@@ -35,6 +36,11 @@ func (a addresses) Bind(ctx context.Context, rec *previewtypes.PreviewPort, prev
 	}
 	target := address.Target{Mount: address.Mount(rec.SessionID, rec.Port), Entry: entry}
 	rec.ProxyURL = pathProvider().URL(ctx, address.Binding{Strategy: address.None}, target)
+	// Shared registrations require membership checks on the platform origin.
+	if message.IsProjectChat(rec.SessionID) {
+		rec.ExposeStrategy, rec.ExposeKey = address.StrategyNone, ""
+		return entry, false, nil
+	}
 	if previous.SessionID == rec.SessionID && previous.SandboxName == rec.SandboxName && previous.Port == rec.Port &&
 		previous.ExposeStrategy == a.strategy.Name() && origin.ValidKey(previous.ExposeKey) {
 		rec.ExposeStrategy, rec.ExposeKey = previous.ExposeStrategy, previous.ExposeKey
@@ -54,7 +60,7 @@ func (a addresses) Bind(ctx context.Context, rec *previewtypes.PreviewPort, prev
 // DirectURL resolves the same entry against the currently configured origin.
 // A stale, missing or mismatched binding never produces a standalone URL.
 func (a addresses) DirectURL(ctx context.Context, rec previewtypes.PreviewPort) string {
-	if _, ok := a.strategy.(address.Inbound); !ok || rec.ExposeStrategy != a.strategy.Name() {
+	if _, ok := a.strategy.(address.Inbound); !ok || message.IsProjectChat(rec.SessionID) || rec.ExposeStrategy != a.strategy.Name() {
 		return ""
 	}
 	target, ok := address.Unmount(rec.ProxyURL, rec.SessionID, rec.Port)
@@ -98,7 +104,7 @@ func (s *Service) MatchHost(ctx context.Context, authority string) (string, bool
 func (s *Service) PreviewOrigin(ctx context.Context, authority string, rec previewtypes.PreviewPort) string {
 	exp := s.opts.Policy.forConnection(s.previewConnection(rec.SandboxName))
 	in, ok := exp.(address.Inbound)
-	if !ok || rec.ExposeStrategy != exp.Name() {
+	if !ok || message.IsProjectChat(rec.SessionID) || rec.ExposeStrategy != exp.Name() {
 		return ""
 	}
 	key, claimed := in.MatchHost(ctx, authority)

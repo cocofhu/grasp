@@ -528,6 +528,7 @@ describe('SandboxConsoleView mobile desktop-recommend', () => {
     const wrapper = await mountConsole()
     expect(wrapper.find('[data-testid="sandbox-console-mobile"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('推荐在桌面操作')
+    expect(wrapper.text()).toContain('查看沙箱摘要')
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('直连密码')

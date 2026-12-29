@@ -245,6 +245,8 @@ export interface operations {
             content: {
                 "application/json": {
                     agentName: string;
+                    /** @description Reject creation with HTTP 409 if the chat audience differs from the one the user saw. Omit to accept the current policy. */
+                    expectedShared?: boolean;
                     initialConfigurationId?: string;
                     initialModelId?: string;
                     /** @description Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed. */
@@ -286,7 +288,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
-            /** @description The creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted. */
+            /** @description The chat audience changed, the creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted. */
             409: {
                 headers: {
                     [name: string]: unknown;

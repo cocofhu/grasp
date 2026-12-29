@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -78,4 +79,36 @@ func pendingPreviewAnnotations(t *testing.T, s *Service, sessionID, messageID st
 		t.Fatal(err)
 	}
 	return pending.Annotations
+}
+
+func TestProjectChatReceiptUsesSenderAndOriginalPreviewInput(t *testing.T) {
+	s, _, row := sharedChatFixture(t)
+	s.SetChatterForTest(newRestoreChat(false))
+	input := conversationopsapi.TurnInput{
+		ClientMessageID: uuid.NewString(), Text: "review",
+		Annotations: []messageapi.ReactAnnotation{{Selector: " #title ", Note: "old"}},
+	}
+	ack, err := s.QueueTurn(row.ID, "bob", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "project turn completed", s.findQueue(row.ID).Idle)
+
+	peer, _ := newSiblingController(t, s)
+	saved, _, err := peer.ReadMessagePage(row.ID, row.UserID, "", 10)
+	want := []messageapi.ReactAnnotation{{Selector: "#title"}}
+	if err != nil || len(saved) == 0 || saved[0].Sender != "bob" || !slices.Equal(saved[0].Annotations, want) {
+		t.Fatalf("saved project message: %+v, %v", saved, err)
+	}
+	retry, replay, err := peer.admitTurn(row.ID, "bob", input)
+	if err != nil || !replay || retry.UserMsgID != ack.UserMsgID {
+		t.Fatalf("retry = %q, replay %v, %v, want %q", retry.UserMsgID, replay, err, ack.UserMsgID)
+	}
+	_, err = peer.QueueTurn(row.ID, "alice", input)
+	requireConversationConflict(t, err, apperr.RequestConflict)
+
+	// Both requests normalize to the same DOM pick but identify different input.
+	input.Annotations[0].Note = "changed"
+	_, err = peer.QueueTurn(row.ID, "bob", input)
+	requireConversationConflict(t, err, apperr.RequestConflict)
 }

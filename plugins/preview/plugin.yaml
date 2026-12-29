@@ -1,5 +1,5 @@
 name: preview
-version: 1.0.0
+version: 1.1.0
 description: Session preview registrations, addresses and feedback.
 server: true
 exports: [preview]
@@ -9,7 +9,9 @@ tools:
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/preview]
 tables:
+  - preview_access_grants
   - preview_issues
+  - preview_shot_cleanups
   - preview_shots
   - preview_policies
   - session_preview_ports

@@ -50,6 +50,7 @@ type session struct {
 	mu       sync.Mutex
 	turn     *activeTurn
 	cumUsage map[string]provider.TokenUsage
+	ledger   *provider.UsageLedger[threadUsage]
 	// subagents are the threads this thread spawned that may still run.
 	subagents map[string]bool
 
@@ -66,6 +67,8 @@ type activeTurn struct {
 	// streamed holds items whose text arrived as deltas; their completed
 	// item is not emitted again.
 	streamed map[string]bool
+	usage    turnUsage
+	errText  string
 	// Child callbacks finish before prompt_done. They never hold session.mu.
 	childrenMu     sync.Mutex
 	childrenClosed bool
@@ -73,10 +76,6 @@ type activeTurn struct {
 	childNames     map[string]string
 	activities     map[childActivity]bool
 	collabs        map[string]map[string]string
-	// baseline is the thread total before this turn's first model request;
-	// total the latest thread total.
-	baseline, total *tokenTotals
-	errText         string
 }
 
 type turnEnd struct {
@@ -464,7 +463,10 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		}
 		s.haltSubagents()
 	case <-s.conn.Done():
-		return s.finishFailed(ctx, errors.New("codex app-server exited during the turn"))
+		end = turnEnd{status: "failed", errText: "codex app-server exited during the turn"}
+		if ctx.Err() != nil {
+			end.status = "interrupted"
+		}
 	}
 	return s.finishTurn(ctx, t, end)
 }
@@ -591,9 +593,10 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, end turnEnd) (p
 	s.finishChildren(ctx, t, end.status == "completed")
 	// Late notifications for this turn may still be applied under s.mu.
 	s.mu.Lock()
-	usage, errText := t.usage(), t.errText
+	samples, errText := t.usage, t.errText
 	s.mu.Unlock()
-	partial := end.status != "completed"
+	usage, uncertain := s.settleUsage(samples)
+	partial := uncertain || end.status != "completed"
 	s.mu.Lock()
 	provider.AddUsage(s.cumUsage, usage)
 	s.mu.Unlock()

@@ -21,7 +21,7 @@ import { boundModelChoices, configurationCatalog, defaultReasoningEffort, listed
 import { parseModelRoute, boundConfigurationIds } from '@plugins/agent/web/contracts/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/plugins/api/transport/modelCatalogEvents'
 import { conversationPrefs } from '../../contracts/conversationPrefs'
-import { isSandboxLimitError, conversationErrorText } from '../../contracts/conversationErrors'
+import { isSandboxLimitError, isSharingChanged, conversationErrorText } from '../../contracts/conversationErrors'
 import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 import { useConversations } from '../../contracts/useConversations'
 import { hasReferenceSource } from '../../contracts/referenceSources'
@@ -240,7 +240,18 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     const owner = user.value?.username
     const previous = submission ? submission.attempt : attempt
     const workspace = submission?.workspace
+    const expectedShared = draft?.expectedShared ?? (parentSessionId
+      ? undefined
+      : !!projects.projects.value.find((project) => project.id === space.projectId)?.collaborative)
+    async function sharingChanged() {
+      if (user.value?.username === owner) {
+        error.value = t('pages.conversation.sharingChanged')
+        await projects.refresh()
+      }
+      return null
+    }
     const placement = {
+      ...(expectedShared !== undefined && { expectedShared }),
       ...(workspaceMode && { workspaceMode }),
       ...(parentSessionId && { parentSessionId }),
       projectId: space.projectId,
@@ -249,6 +260,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     }
     const reuse =
       previous &&
+      previous.body.expectedShared === expectedShared &&
       previous.body.workspaceMode === workspaceMode &&
       previous.body.parentSessionId === parentSessionId &&
       unchanged(previous) &&
@@ -265,7 +277,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
         // Retries never allocate another worktree after the chat POST has started.
         if (previous) placement.spaceId = previous.body.spaceId
         else {
-          const created = await projectsApi.createSpace(space.projectId, workspace)
+          const created = await projectsApi.createSpace(space.projectId, { ...workspace, expectedShared })
           if (user.value?.username !== owner) return null
           projects.save(created)
           if (!created.ready || created.removalPending) {
@@ -284,6 +296,8 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
       const row = await conversationApi.createConversation(request.body)
       attempt = undefined
       if (user.value?.username !== owner) return null
+      // Also protect the draft if an older server ignored the precondition.
+      if (expectedShared !== undefined && !!row.shared !== expectedShared) return await sharingChanged()
       store.upsert(row)
       if (draft && (draft.text.trim() || draft.images.length || references.length)) {
         const clientMessageId = submission?.id ?? newClientMessageId()
@@ -307,6 +321,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
       }
       return user.value?.username === owner ? row : null
     } catch (e) {
+      if (isSharingChanged(e)) return await sharingChanged()
       if (isSandboxLimitError(e)) {
         limitOpen.value = true
         void store.refresh()

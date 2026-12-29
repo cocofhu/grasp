@@ -25,6 +25,7 @@ const props = withDefaults(
     sandboxId?: number
     loading?: boolean
     sessionId?: string
+    projectId?: string
     workDir?: string
     active?: boolean
   }>(),
@@ -145,7 +146,7 @@ function disposeTerm() {
 function connectTerminal(id: number) {
   let sock: WebSocket
   try {
-    sock = new WebSocket(api.sandboxTerminalWsUrl(id, props.sessionId))
+    sock = new WebSocket(api.sandboxTerminalWsUrl(id, props.sessionId, props.projectId))
   } catch {
     return
   }
@@ -237,9 +238,9 @@ function initTerminal() {
 defineExpose({ focus: () => term?.focus() })
 
 // Chats in the same sandbox can belong to different checkouts.
-watch([() => props.sessionId, terminalBinding], disposeTerm)
+watch([() => props.sessionId, () => props.projectId, terminalBinding], disposeTerm)
 watch(
-  () => [props.kind, props.active, props.sandbox?.id, props.sandboxId, props.sessionId] as const,
+  () => [props.kind, props.active, props.sandbox?.id, props.sandboxId, props.sessionId, props.projectId] as const,
   () => {
     if (props.kind === 'log' && props.active) void fetchLog()
     if (props.kind === 'terminal' && props.active) nextTick(() => initTerminal())

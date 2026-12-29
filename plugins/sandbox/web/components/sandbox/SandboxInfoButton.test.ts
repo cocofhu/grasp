@@ -7,6 +7,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
 import type { Conversation, ConversationTaskInfo } from '@/plugins/api/transport/apiTypes'
 import { api } from '@plugins/conversation/web/contracts/client'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import * as features from '@/plugins/api/features'
 import SandboxInfoButton from './SandboxInfoButton.vue'
 
@@ -87,6 +88,49 @@ afterEach(() => {
 })
 
 describe('SandboxInfoButton', () => {
+  it('keeps idle policy owner-only while a shared chat closes and its guest is stopped', async () => {
+    const auth = useAuth()
+    auth.setUser({ username: 'alice', expiresAt: '' })
+    try {
+      const row = session({ shared: true })
+      const wrapper = await render({ session: row })
+      await openPanel(wrapper)
+      expect(q('sandbox-info-web-ide')).not.toBeNull()
+      await wrapper.setProps({ session: { ...row, status: 'closing' } })
+      expect(q('sandbox-info-state')?.textContent).toBe('运行中')
+      expect(q('sandbox-info-ide-blocked')?.textContent).toContain('聊天正在关闭')
+      expect(q('sandbox-info-web-ide')).toBeNull()
+      await wrapper.setProps({ session: { ...row, status: 'closed', sandbox: { ...row.sandbox!, status: 'stopped' } } })
+      expect(q('sandbox-info-state')?.textContent).toBe('已停止')
+      expect(q('sandbox-info-ide-blocked')?.textContent).toContain('聊天已关闭')
+      q('sandbox-info-keep-alive')!.click()
+      expect(wrapper.emitted('keepAlive')).toEqual([[true]])
+
+      auth.setUser({ username: 'bob', expiresAt: '' })
+      await flushPromises()
+      expect(q('sandbox-info-keep-alive')).toBeNull()
+      expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
+      await wrapper.setProps({ session: row, paused: true })
+      expect(q('sandbox-info-action')).toBeNull()
+      await wrapper.setProps({ paused: false })
+      expect(q('sandbox-info-web-ide')).toBeNull()
+      expect(q('sandbox-info-keep-alive')).toBeNull()
+    } finally { auth.clearUser() }
+  })
+
+  it('restricts raw sandbox controls to the project owner', async () => {
+    const wrapper = await render({ session: session({ shared: true }) })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    await wrapper.setProps({ session: session({ workspaceDeleted: true }) })
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    await wrapper.setProps({ session: session(), readonly: true })
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+  })
+
   it('re-reads the session while the panel stays open', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     try {
@@ -203,6 +247,10 @@ describe('SandboxInfoButton', () => {
 
   it('loads task usage only in expanded details and shows Token breakdowns', async () => {
     taskInfo.value = {
+      projectUsage: {
+        total: 2_000_000, inputTokens: 2_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+        reported: true, incomplete: true, currency: 'CNY',
+      },
       usage: {
         total: 1_637_345, inputTokens: 1_012_345, outputTokens: 250_000, cacheReadTokens: 125_000, cacheWriteTokens: 250_000,
         reported: true, incomplete: true, cost: 7, currency: 'CNY', unpricedTotal: 12_345,
@@ -219,6 +267,8 @@ describe('SandboxInfoButton', () => {
     q('sandbox-info-details-toggle')!.click()
     await flushPromises()
     expect(api.getConversationTaskInfo).toHaveBeenCalledWith('s1', expect.any(AbortSignal))
+    expect(q('sandbox-info-project-tokens')!.textContent).toContain('2,000,000')
+    expect(q('sandbox-info-project-tokens')!.textContent).toContain('用量可能不完整')
     expect(q('sandbox-info-task-tokens')!.textContent).toContain('1,637,345')
     expect(q('sandbox-info-task-tokens')!.textContent).toContain('用量可能不完整')
     const value = q('sandbox-info-task-value')!

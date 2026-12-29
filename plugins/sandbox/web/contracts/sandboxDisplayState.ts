@@ -117,6 +117,11 @@ export function sandboxConnectionAllowed(state: SandboxConnectionState) {
   return state === 'running' || state === 'paused' || state === 'waking'
 }
 
+/** The execution grant for a shared chat does not include owner-only sandbox operations. */
+export function sandboxManagementAllowed(session: Pick<Conversation, 'shared' | 'userId'> | null | undefined, username?: string): boolean {
+  return !!session && (!session.shared || (!!username && session.userId === username))
+}
+
 /** Only act on a matching project binding. The project endpoint verifies ownership. */
 export function sandboxTarget(session: Conversation | null, readonly: boolean) {
   if (!session || readonly || session.workspaceDeleted || !session.projectId || !session.spaceId) return

@@ -30,6 +30,10 @@ const (
 // server process. Database revisions fence writes from another instance. A
 // chat does not acquire this guard to invoke its CLI or edit files.
 func (s *Service) mutate(ctx context.Context, user, projectID string) (store.Project, func(), error) {
+	return s.mutateAs(ctx, user, projectID, s.project)
+}
+
+func (s *Service) mutateAs(ctx context.Context, user, projectID string, resolve func(context.Context, string, string) (store.Project, error)) (store.Project, func(), error) {
 	if projectID == "" {
 		return store.Project{}, nil, invalid("project ID required")
 	}
@@ -38,7 +42,7 @@ func (s *Service) mutate(ctx context.Context, user, projectID string) (store.Pro
 		actual, busy := s.mutations.LoadOrStore(projectID, wait)
 		if !busy {
 			release := func() { s.mutations.Delete(projectID); close(wait) }
-			project, err := s.project(ctx, user, projectID)
+			project, err := resolve(ctx, user, projectID)
 			if err != nil {
 				release()
 				return store.Project{}, nil, err
@@ -81,11 +85,35 @@ func (s *Service) RenameSpace(ctx context.Context, user, projectID, spaceID stri
 }
 
 func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in api.SpaceInput) (api.Space, error) {
-	project, unlock, err := s.mutate(ctx, user, projectID)
+	project, unlock, err := s.mutateAs(ctx, user, projectID, func(ctx context.Context, actor, id string) (store.Project, error) {
+		return s.executionProject(ctx, actor, id, false, true)
+	})
 	if err != nil {
 		return api.Space{}, err
 	}
 	defer unlock()
+	// Membership changes also advance the revision checked by AddSpace.
+	// Avoid creating a workspace when the user must first confirm a new audience.
+	if in.ExpectedShared != nil {
+		enabled, err := s.CollaborationEnabled(ctx, project.ID)
+		if err != nil {
+			return api.Space{}, err
+		}
+		if enabled != *in.ExpectedShared {
+			return api.Space{}, api.ErrSharingChanged
+		}
+		// The precondition does not alter the workspace's idempotency key.
+		in.ExpectedShared = nil
+	}
+	shared := project.Owner != user
+	result, err := s.createSpace(ctx, project, in, shared)
+	if shared {
+		return sharedSpace(result), err
+	}
+	return result, err
+}
+
+func (s *Service) createSpace(ctx context.Context, project store.Project, in api.SpaceInput, shared bool) (api.Space, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if !validRequest(in.RequestID, in.Name) {
 		return api.Space{}, invalid("expected request UUID and workspace name")
@@ -118,6 +146,16 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 	}
 	if !source.Ready {
 		return api.Space{}, conflict("source workspace is not ready")
+	}
+	// A collaborator can branch an existing checkout, but can't enroll
+	// repositories from the owner's catalog through the workspace endpoint.
+	if shared {
+		for _, pick := range in.Repos {
+			member := findRepo(source, pick.RepositoryID)
+			if member == nil || !member.Ready {
+				return api.Space{}, invalid("choose a ready project repository")
+			}
+		}
 	}
 	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: workspaceapi.WorkspaceDefault, Name: in.Name, SourceSpaceID: in.SourceSpaceID}
 	if in.Isolated {

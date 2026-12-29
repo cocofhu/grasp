@@ -14,7 +14,8 @@ const written = vi.hoisted(() => ({ lines: [] as string[] }))
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
     sandboxIdeUrl: (id: number, dir?: string) => `about:blank#ide-${id}${dir ?? ""}`,
-    sandboxTerminalWsUrl: (id: number, sessionId: string) => `ws://test.local/sandboxes/${id}/terminal?sessionId=${sessionId}`,
+    sandboxTerminalWsUrl: (id: number, sessionId: string, projectId?: string) =>
+      `ws://test.local/sandboxes/${id}/terminal?sessionId=${sessionId}&projectId=${projectId ?? ''}`,
     sandboxLog: vi.fn(async () => ({ content: '', live: true, found: true })),
   },
 }))
@@ -215,6 +216,29 @@ describe('SandboxStageSurface', () => {
       expect(FakeSocket.all).toHaveLength(2)
       await vi.advanceTimersByTimeAsync(1)
       expect(FakeSocket.all).toHaveLength(3)
+    } finally {
+      wrapper.unmount()
+      dispose.mockRestore()
+    }
+  })
+
+  it('drops a deferred terminal retry when the project changes during an unknown probe', async () => {
+    const dispose = vi.spyOn(Terminal.prototype, 'dispose')
+    const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 }, projectId: 'first' })
+    try {
+      await flushPromises()
+      expect(FakeSocket.all[0]!.url).toContain('projectId=first')
+      await wrapper.setProps({ sandbox: null, sandboxUnavailable: { id: 4, kind: 'unknown' } })
+      FakeSocket.all[0]!.drop()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await wrapper.setProps({ projectId: 'second' })
+      await flushPromises()
+      expect(FakeSocket.all).toHaveLength(1)
+      expect(dispose).toHaveBeenCalledTimes(1)
+      await wrapper.setProps({ sandbox: { id: 4 }, sandboxUnavailable: undefined })
+      await flushPromises()
+      expect(FakeSocket.all).toHaveLength(2)
+      expect(FakeSocket.all[1]!.url).toContain('projectId=second')
     } finally {
       wrapper.unmount()
       dispose.mockRestore()

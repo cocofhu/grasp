@@ -1,6 +1,9 @@
 package sandboxops
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
 	"slices"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
@@ -56,4 +59,25 @@ func (h residentConfigHome) spec() gateway.ConfigHomeSpec {
 // buildResidentConfigHome materializes the config home for a session resident.
 func buildResidentConfigHome(h residentConfigHome) (string, error) {
 	return gateway.BuildConfigHome(h.spec())
+}
+
+// bindDesktopChat gives the two built-in stdio servers the same opaque
+// coordination key across reconnects. It confers no access to the sandbox.
+func bindDesktopChat(specs []gateway.MCPServerSpec, chatID string) []gateway.MCPServerSpec {
+	if chatID == "" {
+		return specs
+	}
+	const desktopMCP, browserMCP = "mcp", "browser-mcp"
+	key := sha256.Sum256([]byte(chatID))
+	out := gateway.FollowBrowserMCP(specs)
+	for i, m := range out {
+		if m.Command != grants.GraspDesktopBin || len(m.Args) == 0 || (m.Args[0] != desktopMCP && m.Args[0] != browserMCP) {
+			continue
+		}
+		env := make(map[string]string, len(m.Env))
+		maps.Copy(env, m.Env)
+		env["GRASP_DESKTOP_CHAT"] = hex.EncodeToString(key[:])
+		out[i].Env = env
+	}
+	return out
 }

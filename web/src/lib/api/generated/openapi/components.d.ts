@@ -400,6 +400,8 @@ export interface components {
             restarts: number;
             sandboxId?: number;
             serviceTier: string;
+            /** @description Shared with current project collaborators */
+            shared?: boolean;
             sourceSessionId?: string;
             spaceId: string;
             /** @enum {string} */
@@ -502,6 +504,8 @@ export interface components {
             references?: components["schemas"]["ConversationSavedReference"][];
             /** @enum {string} */
             role: "user" | "assistant" | "system";
+            /** @description Authenticated author of a message in a project chat */
+            sender?: string;
             sessionId: string;
             /** @enum {string} */
             status?: "ok" | "failed" | "stopped" | "context_new" | "context_compact";
@@ -612,6 +616,7 @@ export interface components {
             waiting: number;
         };
         ConversationTaskInfo: {
+            projectUsage?: components["schemas"]["ConversationTaskUsage"];
             usage: components["schemas"]["ConversationTaskUsage"];
         };
         ConversationTaskUsage: {
@@ -682,6 +687,8 @@ export interface components {
             sandboxId?: number;
             serviceTier: string;
             serviceTiers: string[];
+            /** @description Shared with current project collaborators */
+            shared?: boolean;
             skills?: string[];
             sourceSessionId?: string;
             spaceId: string;
@@ -1440,8 +1447,12 @@ export interface components {
             todayTokens: number | null;
         };
         Project: {
+            /** @description New conversations are visible to members with execution access. */
+            collaborative?: boolean;
             /** Format: uuid */
             defaultSpaceId: string;
+            /** @description The owner granted this member shared execution access. */
+            execution?: boolean;
             icon?: components["schemas"]["ProjectIcon"];
             /** Format: uuid */
             id: string;
@@ -1451,6 +1462,8 @@ export interface components {
             setupScripts?: {
                 [key: string]: string;
             };
+            /** @description The project belongs to another account. */
+            shared?: boolean;
             spaces: components["schemas"]["TaskSpace"][];
         };
         ProjectIcon: {
@@ -1484,12 +1497,16 @@ export interface components {
             /** @enum {string} */
             action: "archive" | "restore" | "delete";
             blockers: string[];
+            /** @description Workspaces with unfinished checkout or setup or removal. */
+            busySpaces?: number;
             complete: boolean;
             confirmation: string;
             /** Format: int64 */
             expires: number;
             failed: boolean;
             id: string;
+            /** @description Isolated copies included in the workspace count. */
+            isolatedSpaces?: number;
             members: number;
             name: string;
             operation: string;
@@ -1503,6 +1520,10 @@ export interface components {
             spaces: number;
         };
         ProjectMemberChange: {
+            /** @description Check whether the exact account name can be added without changing membership. Omit role and all mutation fields. */
+            checkOnly?: boolean;
+            /** @description Only the owner may grant execution to an admin or developer. Omitted or false revokes execution. */
+            execution?: boolean;
             remove?: boolean;
             /** Format: int64 */
             revision: number;
@@ -1541,6 +1562,8 @@ export interface components {
             auto: boolean;
             items: {
                 domain?: string;
+                /** @description Last recorded local app probe result. Omitted for inactive or unverified registrations and external URLs. Reading the catalog never probes the app. */
+                healthy?: boolean;
                 label: string;
                 port: number;
                 registration: number;
@@ -1560,6 +1583,8 @@ export interface components {
         ProjectRoster: {
             actor: string;
             members: {
+                /** @description Explicit permission to share execution and project conversations. */
+                execution?: boolean;
                 /** Format: date-time */
                 joinedAt: string;
                 /** @enum {string} */
@@ -1574,6 +1599,11 @@ export interface components {
         ProjectService: {
             command: string;
             directory: string;
+            /**
+             * @description Select only approved non-secret application mode values from sandbox.env.
+             * @enum {string}
+             */
+            environmentRef?: "" | "sandbox.env";
             healthPath: string;
             id: string;
             name: string;
@@ -1582,12 +1612,19 @@ export interface components {
             revision: number;
             runId: string;
             runVersion: number;
+            /**
+             * @description Allow members with project execution permission to run this definition and read its logs.
+             * @default false
+             */
+            shared: boolean;
             spaceId: string;
         };
         ProjectServiceInput: {
             /** @enum {string} */
             action: "save" | "start" | "stop" | "logs" | "status" | "remove";
             cursor?: number;
+            /** @description Optional historical run within the same service definition. */
+            logRunId?: string;
             service: components["schemas"]["ProjectService"];
         };
         ProjectServiceReply: {
@@ -1595,8 +1632,13 @@ export interface components {
             failed: boolean;
             gap: boolean;
             log: string;
+            modesUnavailable?: boolean;
             next: number;
             ready: boolean;
+            recentRuns?: {
+                runId: string;
+                version: number;
+            }[];
             running: boolean;
             service: components["schemas"]["ProjectService"];
             unknown: boolean;
@@ -1975,6 +2017,8 @@ export interface components {
         TaskSpaceInput: {
             /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
             branch?: string;
+            /** @description Reject workspace creation with HTTP 409 if the project sharing policy changed. */
+            expectedShared?: boolean;
             name: string;
             /** @description Omit to use the project's default repository selection. An explicit empty list prepares an empty directory. */
             repos?: components["schemas"]["SpaceRepositoryInput"][];

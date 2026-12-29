@@ -325,6 +325,7 @@ export interface SessionRepo {
 export type SessionAvatar = components['schemas']['SessionAvatar']
 
 export interface Conversation {
+  shared?: boolean
   avatar?: SessionAvatar
   projectId?: string
   workDir?: string
@@ -391,6 +392,7 @@ export interface ConversationResources {
 }
 
 export interface ConversationTaskInfo {
+  projectUsage?: ConversationTaskInfo['usage']
   usage: TokenUsage & {
     total: number
     reported: boolean
@@ -417,6 +419,7 @@ export interface RepoChoice {
 }
 
 export interface ConversationCreateBody {
+  expectedShared?: boolean
   parentSessionId?: string
   workspaceMode?: 'inherit' | 'isolated'
   agentName: string
@@ -471,6 +474,7 @@ export function queueSteerMark(raw: unknown): QueueSteerMark | undefined {
 }
 
 export interface ConversationMessage {
+  sender?: string
   files?: ArtifactAttachment[]
   turnId?: string
   id: string

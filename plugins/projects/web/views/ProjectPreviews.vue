@@ -12,7 +12,7 @@ import { useProjects } from '../contracts/useProjects'
 
 type Page = components['schemas']['ProjectPreviews']
 type Item = Page['items'][number]
-const props = defineProps<{ projectId: string }>()
+const props = defineProps<{ projectId: string; owner?: boolean }>()
 const { t } = useI18n()
 const { projects } = useProjects()
 const spaces = computed(() => projects.value.find(p => p.id === props.projectId)?.spaces ?? [])
@@ -24,67 +24,95 @@ const failed = ref(false)
 const busy = ref(false)
 const loaded = ref(new Set<string>())
 const broken = ref(new Set<string>())
-const retry = ref(0)
-const projectPath = '/projects/' + encodeURIComponent(props.projectId)
+const retries = ref(new Map<string, number>())
+const projectPath = computed(() => '/projects/' + encodeURIComponent(props.projectId))
 const previewPath = (item: Item) => '/conversations/' + encodeURIComponent(item.sessionId) + '/preview'
-function image(item: Item, width: number) {
-  return BASE + previewPath(item) + '/thumbnail?registration=' + item.registration + '&w=' + width + '&v=' + item.thumbnail?.version + '&retry=' + retry.value
+function retryDownload(version: string) {
+  retries.value.set(version, (retries.value.get(version) ?? 0) + 1)
+  loaded.value.delete(version)
+  broken.value.delete(version)
 }
-const controller = new AbortController()
+function image(item: Item, width: number) {
+  const retry = retries.value.get(item.thumbnail?.version ?? '') ?? 0
+  return BASE + previewPath(item) + '/thumbnail?registration=' + item.registration + '&w=' + width + '&v=' + item.thumbnail?.version + '&retry=' + retry
+}
+let controller = new AbortController()
 let version = 0
 let timer: number | undefined
+function resetGallery() {
+  clearTimeout(timer)
+  version++
+  page.value = undefined
+  loaded.value.clear()
+  broken.value.clear()
+  retries.value.clear()
+}
+function reportError(error: unknown) {
+  const status = (error as { status?: number } | null)?.status
+  if (status === 401 || status === 403 || status === 404) resetGallery()
+  failed.value = true
+}
 async function load(reset = false) {
   clearTimeout(timer)
   if (controller.signal.aborted) return
+  if (reset) resetGallery()
   const n = ++version
-  if (reset) page.value = undefined
   failed.value = false
   try {
     const q = new URLSearchParams({ cursor: String(cursor.value), spaceId: space.value })
-    const data = await req<Page>(projectPath + '/previews?' + q, { signal: controller.signal })
+    const data = await req<Page>(projectPath.value + '/previews?' + q, { signal: controller.signal })
     if (version !== n) return
     page.value = data
     if (data.items.some(item => item.thumbnail?.pending)) timer = window.setTimeout(() => load(), 1600)
-  } catch {
-    if (n === version) failed.value = true
+  } catch (error) {
+    if (n === version) reportError(error)
   }
 }
+watch(projectPath, () => {
+  controller.abort()
+  controller = new AbortController()
+  busy.value = false
+  space.value = ''
+  cursor.value = 0
+})
 watch(space, () => { cursor.value = 0 })
-watch([space, cursor], () => load(true), { immediate: true })
-onBeforeUnmount(() => { controller.abort(); clearTimeout(timer) })
+watch([projectPath, space, cursor], () => load(true), { immediate: true })
+onBeforeUnmount(() => { controller.abort(); resetGallery() })
 async function update(item?: Item, remove = false) {
-  if (busy.value) return
+  if (busy.value || (!item && !props.owner)) return
   busy.value = true
+  const { signal } = controller
   try {
     if (item) {
       await req(previewPath(item) + '/thumbnail' + (remove ? '' : '/refresh') + '?registration=' + item.registration, {
-        method: remove ? 'DELETE' : 'POST', signal: controller.signal,
+        method: remove ? 'DELETE' : 'POST', signal,
       })
     } else {
-      await req(projectPath + '/preview-policy', {
-        method: 'PATCH', body: JSON.stringify({ enabled: !page.value?.auto }), signal: controller.signal,
+      await req(projectPath.value + '/preview-policy', {
+        method: 'PATCH', body: JSON.stringify({ enabled: !page.value?.auto }), signal,
       })
     }
-    await load()
-  } catch {
-    failed.value = true
+    if (!signal.aborted) await load()
+  } catch (error) {
+    if (!signal.aborted) reportError(error)
   } finally {
-    busy.value = false
+    if (!signal.aborted) busy.value = false
   }
 }
 async function open(item: Item) {
   const target = window.open('about:blank', '_blank')
+  const { signal } = controller
   if (target) target.opener = null
   try {
-    const { preview } = await req<{ preview?: PreviewPort }>(previewPath(item), { signal: controller.signal })
+    const { preview } = await req<{ preview?: PreviewPort }>(previewPath(item), { signal })
     const href = preview?.url || preview?.directUrl || preview?.proxyUrl
-    if (!href || !preview || preview.sessionId !== item.sessionId || !target) throw Error()
+    if (signal.aborted || !href || !preview || preview.sessionId !== item.sessionId || !target) throw Error()
     const url = new URL(href, location.origin)
     if (!['http:', 'https:'].includes(url.protocol)) throw Error()
     target.location.replace(url.href)
-  } catch {
+  } catch (error) {
     target?.close()
-    failed.value = true
+    if (!signal.aborted) reportError(error)
   }
 }
 </script>
@@ -98,7 +126,7 @@ async function open(item: Item) {
     <div v-if="failed" role="alert">{{ t('projects.hub.failed') }} <AppButton @click="load()">{{ t('projects.hub.retry') }}</AppButton></div>
     <AppSkeleton v-if="!page && !failed" />
     <template v-if="page">
-      <label class="mb-4 flex gap-2 text-xs text-txt3"><input type="checkbox" :checked="page.auto" :disabled="busy" @change="update()" />{{ t('projects.shots.auto') }}</label>
+      <label v-if="owner" class="mb-4 flex gap-2 text-xs text-txt3"><input type="checkbox" :checked="page.auto" :disabled="busy" @change="update()" />{{ t('projects.shots.auto') }}</label>
       <div v-if="!page.items.length" class="panel empty-row">{{ t('projects.shots.empty') }}</div>
       <div v-else class="gallery">
         <article class="panel preview" v-for="item in page.items" :key="item.sessionId + item.registration">
@@ -122,12 +150,16 @@ async function open(item: Item) {
               <span class="truncate">{{ spaces.find(s => s.id === item.spaceId)?.name }}</span>
               <RouterLink class="truncate underline" :to="'/conversations/' + encodeURIComponent(item.sessionId)">{{ item.title }}</RouterLink>
             </div>
+            <div v-if="item.port" class="metadata">
+              <span v-if="!item.running">{{ t('projects.shots.paused') }}</span>
+              <span v-else-if="item.healthy == null">{{ t('projects.shots.unknown') }}</span>
+              <span v-else>{{ t(item.healthy ? 'projects.shots.reachable' : 'projects.shots.unreachable') }}</span>
+            </div>
             <div v-if="item.thumbnail" class="actions">
               <small v-if="item.thumbnail.pending">{{ t('projects.shots.pending') }}</small>
               <small v-else-if="item.thumbnail.failed">{{ t('projects.shots.failed') }}</small>
-              <small v-else-if="!item.running">{{ t('projects.shots.paused') }}</small>
-              <small v-else-if="item.thumbnail.takenAt">{{ new Date(item.thumbnail.takenAt).toLocaleString() }}</small>
-              <button v-if="item.thumbnail.version && broken.has(item.thumbnail.version)" @click="broken.delete(item.thumbnail.version); retry++">{{ t('projects.hub.retry') }}</button>
+              <small v-if="item.thumbnail.takenAt">{{ new Date(item.thumbnail.takenAt).toLocaleString() }}</small>
+              <button v-if="item.thumbnail.version && broken.has(item.thumbnail.version)" @click="retryDownload(item.thumbnail.version)">{{ t('projects.hub.retry') }}</button>
               <button :disabled="busy || item.thumbnail.pending || !item.running" @click="update(item)">{{ t('projects.shots.refresh') }}</button>
               <button v-if="item.thumbnail.version || item.thumbnail.pending" :disabled="busy" :aria-label="t('projects.shots.clear')" @click="update(item, true)"><Icon name="trash" :size="14" /></button>
             </div>

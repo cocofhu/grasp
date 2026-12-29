@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 )
 
@@ -14,27 +16,27 @@ func projectAbsent(c *gin.Context) {
 	writeError(c, apperr.New(http.StatusNotFound, apperr.ResourceNotFound, "project resource unavailable", nil))
 }
 
-func (h *Handlers) ownedProject(c *gin.Context) (string, bool) {
-	user, ok := h.sessionUser(c)
+// Only an active grant may select another account's catalog. Restrict it to
+// explicitly shared chats before the database counts or paginates any rows.
+func (h *Handlers) previewProject(c *gin.Context, policy bool) (context.Context, string, bool) {
+	ctx := c.Request.Context()
+	actor, ok := h.sessionUser(c)
 	if !ok {
-		return "", false
+		return ctx, "", false
 	}
-	rows, err := h.Projects.List(c.Request.Context(), user)
-	if err != nil {
-		writeError(c, err)
-		return "", false
+	owner, ok := h.sandboxExecutionOwner(ctx, actor, c.Param("projectId"))
+	if !ok || policy && actor != owner {
+		projectAbsent(c)
+		return ctx, "", false
 	}
-	for _, p := range rows {
-		if p.ID == c.Param("projectId") {
-			return user, true
-		}
+	if owner != actor {
+		ctx = message.ProjectChatsOnly(ctx)
 	}
-	projectAbsent(c)
-	return "", false
+	return ctx, owner, true
 }
 
 func (h *Handlers) projectPreviews(c *gin.Context) {
-	user, ok := h.ownedProject(c)
+	ctx, owner, ok := h.previewProject(c, false)
 	if !ok {
 		return
 	}
@@ -43,7 +45,6 @@ func (h *Handlers) projectPreviews(c *gin.Context) {
 		projectAbsent(c)
 		return
 	}
-	ctx := c.Request.Context()
 	id := c.Param("projectId")
 	enabled, err := shots.AutoShots(ctx, id)
 	if err != nil {
@@ -51,7 +52,7 @@ func (h *Handlers) projectPreviews(c *gin.Context) {
 		return
 	}
 	cursor, _ := strconv.Atoi(c.Query("cursor"))
-	items, total, err := shots.ProjectPreviews(ctx, user, id, c.Query("spaceId"), max(0, cursor), enabled)
+	items, total, err := shots.ProjectPreviews(ctx, owner, id, c.Query("spaceId"), max(0, cursor), enabled)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -61,7 +62,7 @@ func (h *Handlers) projectPreviews(c *gin.Context) {
 }
 
 func (h *Handlers) previewPolicy(c *gin.Context) {
-	if _, ok := h.ownedProject(c); !ok {
+	if _, _, ok := h.previewProject(c, true); !ok {
 		return
 	}
 	shots, ok := h.Preview.(previewapi.Shots)

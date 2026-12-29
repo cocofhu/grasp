@@ -9,6 +9,8 @@ import (
 
 // CreateInput reserves an empty conversation. Sending is a separate action.
 type CreateInput struct {
+	// ExpectedShared is a precondition on the audience, never a grant.
+	ExpectedShared         *bool                      `json:"expectedShared,omitempty"`
 	ParentSessionID        string                     `json:"parentSessionId,omitempty"`
 	WorkspaceMode          workspaceapi.WorkspaceMode `json:"workspaceMode,omitempty"`
 	ProjectID              string                     `json:"projectId"`

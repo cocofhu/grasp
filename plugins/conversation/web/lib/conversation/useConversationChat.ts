@@ -80,6 +80,7 @@ function queueItem(raw: any): ConversationQueueItem {
     id: String(raw?.id ?? ''),
     ...(raw?.clientMessageId ? { clientMessageId: String(raw.clientMessageId) } : {}),
     text: String(raw?.text ?? ''),
+    ...(raw?.sender ? { sender: String(raw.sender) } : {}),
     images: Array.isArray(raw?.images) ? raw.images : [],
     ...(Array.isArray(raw?.annotations) && raw.annotations.length ? { annotations: raw.annotations } : {}),
     ...(Array.isArray(raw?.references) && raw.references.length ? { references: raw.references } : {}),
@@ -772,6 +773,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       if (epoch !== undefined) existing.executionEpoch = epoch
       activeId.value = id
       const shown = savedUser
+      if (shown && item.sender) shown.sender = item.sender
       if (shown && item.images.length) shown.images = images
       // The server copy carries the send-time access check; prefer it over the optimistic one.
       if (shown && item.references?.length) shown.references = item.references
@@ -781,6 +783,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         const user = {
           id: `u:${id}`,
           role: 'user' as const,
+          sender: item.sender,
           text: item.text,
           tools: [],
           steps: [],
@@ -815,7 +818,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const next = turns.value.filter((x) => x.id !== `u:${id}` && x.id !== `live:${id}` && x !== saved)
     const firstPending = next.findIndex((turn) => openSends.some((row) => !row.started && turn.id === `u:${sendKey(row)}`))
     next.splice(firstPending < 0 ? next.length : firstPending, 0,
-      { id: `u:${id}`, role: 'user', text: item.text, tools: [], steps: [], plan: [], streaming: false, images: images.length ? images : undefined, references: item.references ?? savedUser?.references, annotations: item.annotations ?? savedUser?.annotations, createdAt: savedUser?.createdAt || started },
+      { id: `u:${id}`, role: 'user', sender: item.sender ?? savedUser?.sender, text: item.text, tools: [], steps: [], plan: [], streaming: false, images: images.length ? images : undefined, references: item.references ?? savedUser?.references, annotations: item.annotations ?? savedUser?.annotations, createdAt: savedUser?.createdAt || started },
       live,
     )
     turns.value = next

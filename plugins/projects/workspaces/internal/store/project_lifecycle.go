@@ -103,7 +103,7 @@ func (s *Store) CancelLifecycle(ctx context.Context, r, previous ProjectLifecycl
 	return requireChanged(q.Select("*").Updates(&previous), 1)
 }
 
-func (s *Store) FinishLifecycle(ctx context.Context, r ProjectLifecycle, failed bool) error {
+func (s *Store) FinishLifecycle(ctx context.Context, r ProjectLifecycle, failed bool, record func(context.Context) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
 		q := tx.Model(&ProjectLifecycle{}).Where("project_id = ? AND operation = ? AND lease = ? AND pending = ?", r.ProjectID, r.Operation, r.Lease, true)
 		r.Pending = failed
@@ -115,6 +115,9 @@ func (s *Store) FinishLifecycle(ctx context.Context, r ProjectLifecycle, failed 
 			r.Name = ""
 		}
 		if err := requireChanged(q.Select("*").Updates(&r), 1); err != nil {
+			return err
+		}
+		if err := record(database.WithTx(ctx, tx)); err != nil {
 			return err
 		}
 		if !r.Deleted {
