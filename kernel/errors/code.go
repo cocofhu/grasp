@@ -3,7 +3,6 @@ package apperr
 import (
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 )
@@ -66,36 +65,18 @@ func (c Code) ID() string { return c.definition().id }
 // Kind returns the general category, or the zero value for an unknown code.
 func (c Code) Kind() Kind { return c.definition().kind }
 
-// Codes lists the wire values registered in this executable.
-func Codes() []string {
-	definitions.mu.RLock()
-	defer definitions.mu.RUnlock()
-	codes := make([]string, 0, len(definitions.byCode))
-	for code := range definitions.byCode {
-		codes = append(codes, string(code))
-	}
-	slices.Sort(codes)
-	return codes
-}
-
 // Registered reports whether a linked catalog declares code.
 func Registered(code Code) bool { return code.ID() != "" }
 
 // A private errors.Is target lets wrappers and errors.Join retain all causes.
-type match struct {
-	code Code
-	kind Kind
-}
+type match Code
 
-func (m match) Error() string { return string(m.code) + string(m.kind) }
+func (m match) Error() string { return string(m) }
 
 func (e *Error) Is(target error) bool {
 	m, ok := target.(match)
-	return ok && e != nil && (len(m.code) != 0 && e.Code == m.code || len(m.kind) != 0 && e.Code.Kind() == m.kind)
+	return ok && e != nil && len(m) != 0 && e.Code == Code(m)
 }
 
 // IsCode reports whether err or any of its causes has exactly code.
-func IsCode(err error, code Code) bool { return errors.Is(err, match{code: code}) }
-
-// IsKind matches errors from any owner in this category, including wrapped causes.
-func IsKind(err error, kind Kind) bool { return errors.Is(err, match{kind: kind}) }
+func IsCode(err error, code Code) bool { return errors.Is(err, match(code)) }

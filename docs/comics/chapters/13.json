@@ -64,10 +64,10 @@
       },
       "en": {
         "title": "Actionable Bug Reports",
-        "summary": "Skip vague rejections—put conditions, actual, and expected in test_result for instant fixes!",
+        "summary": "Include the test conditions and the actual and expected results in the report.",
         "dialogue": [
           [["DeepSeek-chan", "You only wrote 'test failed'—I guessed three rounds and drifted further!"]],
-          [["Kimi-chan", "Log filter inputs, actual extra rows, and expected count in test_result!"]],
+          [["Kimi-chan", "Put the filter inputs, extra rows and expected count in the test report!"]],
           [["DeepSeek-chan", "With a real diagnosis I nailed it in thirty seconds—no fortune-telling!"]],
           [["Kimi-chan", "Inputs, actual, expected—give all three and rework hits bullseye once."]]
         ]

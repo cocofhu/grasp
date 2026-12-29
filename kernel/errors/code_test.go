@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -12,18 +13,16 @@ import (
 )
 
 func TestCatalogAndResponse(t *testing.T) {
-	codes := Codes()
-	if !slices.IsSorted(codes) || !slices.Contains(codes, string(ResourceNotFound)) {
-		t.Fatalf("codes: %v", codes)
+	definitions.mu.RLock()
+	codes := slices.Collect(maps.Keys(definitions.byCode))
+	definitions.mu.RUnlock()
+	if !slices.Contains(codes, ResourceNotFound) {
+		t.Fatal("missing ResourceNotFound")
 	}
-	for _, wire := range codes {
-		if c := Code(wire); !Registered(c) || !c.Kind().valid() || c.ID() == "" {
-			t.Fatalf("incomplete metadata for %s", wire)
+	for _, c := range codes {
+		if !Registered(c) || !c.Kind().valid() || c.ID() == "" {
+			t.Fatalf("incomplete metadata for %s", c)
 		}
-	}
-	codes[0] = ""
-	if Codes()[0] == "" {
-		t.Fatal("Codes exposed registry state")
 	}
 	if Registered("unlisted") || Code("unlisted").Kind() != "" {
 		t.Fatal("unknown error was registered")
@@ -57,11 +56,11 @@ func TestWrappedAndJoinedCauses(t *testing.T) {
 	cause := errors.New("cause")
 	wrapped := fmt.Errorf("outer: %w", Wrap(cause, 400, InvalidRequestBody, "invalid body", nil))
 	joined := errors.Join(New(409, RequestConflict, "conflict", nil), wrapped)
-	if !errors.Is(joined, cause) || !IsCode(joined, InvalidRequestBody) || !IsKind(joined, KindInvalidArgument) || !IsKind(joined, KindConflict) {
+	if !errors.Is(joined, cause) || !IsCode(joined, InvalidRequestBody) || !IsCode(joined, RequestConflict) {
 		t.Fatalf("lost a cause: %v", joined)
 	}
-	if IsCode(joined, RequestInvalid) || IsKind(joined, KindNotFound) || IsCode(nil, RequestFailed) || IsKind(nil, KindInternalError) {
-		t.Fatal("matched unrelated code or kind")
+	if IsCode(joined, RequestInvalid) || IsCode(joined, ResourceNotFound) || IsCode(nil, RequestFailed) || IsCode(joined, "") {
+		t.Fatal("matched unrelated code")
 	}
 }
 

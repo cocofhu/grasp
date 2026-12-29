@@ -2,19 +2,6 @@ package i18n
 
 import "testing"
 
-func TestParse(t *testing.T) {
-	for _, value := range []Tag{"", ZH, EN} {
-		if got, err := Parse(string(value)); err != nil || got != value {
-			t.Errorf("Parse(%q) = %q, %v", value, got, err)
-		}
-	}
-	for _, value := range []string{"fr", "EN", "en-US", " en", "zh-cn", " "} {
-		if got, err := Parse(value); err == nil || got != "" {
-			t.Errorf("Parse(%q) = %q, %v, want a validation error", value, got, err)
-		}
-	}
-}
-
 func TestOrDefault(t *testing.T) {
 	for value, want := range map[Tag]Tag{"": ZH, ZH: ZH, EN: EN, "fr": ZH, "EN": ZH} {
 		if got := OrDefault(value); got != want {

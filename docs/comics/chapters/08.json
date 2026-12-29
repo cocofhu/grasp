@@ -261,22 +261,22 @@
       "id": "152",
       "zh-CN": {
         "title": "拒绝口头「测过了」",
-        "summary": "拒口头「测过了」，只认结构化`test_result`！",
+        "summary": "验收时看测试报告，核对用例和实际输出。",
         "dialogue": [
           [["DeepSeek娘", "语气这么诚恳说全测过了，我直接批准呗？"]],
-          [["Grok娘", "嘴上保证绝不算数！"], ["Claude娘", "须交`test_result`列清用例和输出！"]],
+          [["Grok娘", "嘴上保证绝不算数！"], ["Claude娘", "让它在测试报告里列清用例和输出！"]],
           [["DeepSeek娘", "好家伙！刚才那句『全过』合着在画大饼呀！"]],
-          [["Claude娘", "验收第一铁律：不信嘴上保证，凭`test_result`说话！"]]
+          [["Claude娘", "验收第一条，拿测试报告跟日志对一对！"]]
         ]
       },
       "en": {
         "title": "Reject Verbal 'All Passed'",
-        "summary": "Never trust verbal 'tested!'—demand a structured test_result with real outputs!",
+        "summary": "Check the test cases and actual output in the test report before signing off.",
         "dialogue": [
           [["DeepSeek-chan", "It sounds so sincere saying everything passed—I'll just sign off!"]],
-          [["Grok-chan", "Verbal promises mean nothing!"], ["Claude-chan", "Demand a test_result with real cases and logs!"]],
+          [["Grok-chan", "Verbal promises mean nothing!"], ["Claude-chan", "Ask for a test report with the cases and their output!"]],
           [["DeepSeek-chan", "Whoa! That cheerful 'all passed' was pure wishful thinking!"]],
-          [["Claude-chan", "Rule #1 of review: skip sweet talk, trust only structured test_result!"]]
+          [["Claude-chan", "First rule of review? Check the test report against the logs!"]]
         ]
       }
     },

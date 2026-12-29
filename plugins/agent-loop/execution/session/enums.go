@@ -28,8 +28,5 @@ const (
 
 const referenceHintNoRepo = gitref.NoRepository
 
-const (
-	// ConversationListFilter selects which Conversation statuses to list.
-	ConversationListFilterUnset  = ""
-	ConversationListFilterActive = "active"
-)
+// ConversationListFilterActive limits the list to active conversations.
+const ConversationListFilterActive = "active"

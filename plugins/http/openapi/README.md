@@ -8,7 +8,7 @@
 | `plugins/<name>/openapi/components/<group>.yaml` | 由拥有数据的插件维护。文件名是 `schemas`、`parameters`、`responses` 等组件分组，文件顶层直接列出命名组件。 |
 | [HTTP 共用组件](components/) | 多处共用的请求条件、下载响应、鉴权方案和错误结构。业务专用结构留在对应插件。 |
 
-例如，Page Harness 提供的 [脚本路由](../../page-harness/openapi/paths/preview.yaml)沿用 `preview` 标签，脚本的[响应定义](../../page-harness/openapi/components/responses.yaml)随插件一起裁掉。普通预览由 [Agent Loop](../../agent-loop/openapi/paths/preview.yaml) 提供。文件的归属决定参与哪些产品，标签决定已有客户端接口分组。
+Page Harness 的 [`GET /preview-pick.js`](../../page-harness/openapi/paths/pageharness.yaml) 使用操作名 `getPreviewPickScript` 和标签 `pageharness`，脚本的[响应定义](../../page-harness/openapi/components/responses.yaml)随插件一起裁掉。[Agent Loop 的普通预览路由](../../agent-loop/openapi/paths/preview.yaml)使用 `preview` 标签。文件的归属决定参与哪些产品，标签决定已有客户端接口分组。
 
 新增操作需提供全局唯一的 `operationId` 和一个匹配文件名的标签。聚合器应用操作、路径和文档级的服务器前缀，检查 HTTP 方法及路径参数形状是否冲突。CONNECT 通过 `x-oai-additionalOperations` 声明。组件间使用形如 `#/components/schemas/Error` 的本地引用，YAML 锚点仅在同一文件内复用。
 

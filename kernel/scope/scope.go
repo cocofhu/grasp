@@ -24,8 +24,6 @@ func New(parent context.Context) *Scope {
 	return s
 }
 
-func (s *Scope) Context() context.Context { return s.ctx }
-
 // Go admits work under the same lock as cancellation, so the scope cannot
 // report completion while an accepted goroutine has yet to start.
 func (s *Scope) Go(run func(context.Context)) bool {
