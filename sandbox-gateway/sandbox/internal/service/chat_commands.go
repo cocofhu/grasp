@@ -62,6 +62,9 @@ func (b *Bridge) executeChatCommand(ctx context.Context, session provider.Sessio
 	preamble := ""
 	status := i18n.T(i18n.CommandNewDone)
 	if name == "/compact" {
+		if b.runCompact(ctx, session, item, opID) {
+			return "", true
+		}
 		preamble = b.compactTranscript(opID)
 		status = i18n.T(i18n.CommandCompactDone)
 	}

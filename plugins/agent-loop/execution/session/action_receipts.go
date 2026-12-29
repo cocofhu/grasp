@@ -31,7 +31,7 @@ type actionReader struct {
 func (c *conversationChat) actions(ctx context.Context, resume bool) *actionReader {
 	head, active := c.sess.Active()
 	id, _ := gateway.ExecutionIdentity(ctx)
-	if !active || id == "" || head.ID != id {
+	if !active || id == "" || head.ID != id || head.Command.ChangesContext() {
 		return nil
 	}
 	a := &actionReader{chat: c, store: c.svc.runtime.PendingStore(), head: head, op: gateway.TurnOperation(id), seen: make(map[string]bool)}

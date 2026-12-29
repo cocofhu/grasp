@@ -245,7 +245,7 @@ func (s *Records) attachSenders(id string, rows []conversationschema.Conversatio
 	index := make(map[string]int)
 	ids := make([]string, 0, len(rows))
 	for i := range rows {
-		if rows[i].Role == messageapi.ConversationMessageRoleUser {
+		if rows[i].Role == messageapi.ConversationMessageRoleUser || rows[i].Status == messageapi.ConversationMessageStatusContextCompact {
 			index[rows[i].ID] = i
 			ids = append(ids, rows[i].ID)
 		}

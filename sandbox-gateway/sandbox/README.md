@@ -130,6 +130,12 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
   每项 `name|url|branch`；`branch` 可省；`name` 省略时从 URL 末段推导。已克隆仓库清单
   （`name` + `path`）汇总到 `/root/.sandbox/repos.json`，供业务方/工具发现。
 
+## 手动压缩会话
+
+`/compact` 仅在用户主动发送时执行。Codex app-server、OpenCode serve、Claude Code 和 CodeBuddy 的 stream-json 后端，以及提供 `summarize` 的本地 Cursor SDK 可以处理原生压缩。工具可能调用模型并产生费用。管理员可用下表中的开关按工具关闭此功能。
+
+平台会话按握手声明的能力和原生会话代次派发，运行包不支持时在下一轮使用平台历史摘录。沙箱控制台在本地使用工具能力和控制台记录，无法原生压缩时立即重开会话并准备摘录。已派发但结果丢失时不会自动重试。平台可通过原操作的回放和回执恢复交付。
+
 ## 环境变量
 
 所有配置都通过环境变量注入，均可选（留空则用默认值 / 跳过对应功能）。按用途分组：
@@ -140,6 +146,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 | --- | --- | --- |
 | `ROOT_PASSWORD` | `toor` | root 账户密码，同时作为 code-server 与 SSH 登录密码 |
 | `WORKSPACE_DIR` | `/root/workspace` | 任务目录。原仓库放在同级的 `source` 目录。会话中的 IDE 打开该会话的工作目录 |
+| `GRASP_DISABLE_NATIVE_COMPACTION` | 空 | 运行时进程读取。用逗号分隔 `codex`、`opencode`、`claude_code`、`codebuddy`、`cursor`，或设为 `*` 全部关闭。变更后重启对应的运行时进程。 |
 | `GRASP_RUNNER_TMPFS_WORKSPACE` | 空 | 仅由容器启动器设置。确认工作区使用独立 tmpfs 时传入工作区的绝对路径，不能确认时留空。项目配置不能覆盖网关的判断。 |
 | `SSH_KEY` | 空 | 一行 SSH 公钥，追加到 `~/.ssh/authorized_keys` 以免密登录（不设则用密码登录） |
 

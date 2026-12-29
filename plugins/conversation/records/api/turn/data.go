@@ -28,6 +28,7 @@ type SavedUser struct {
 }
 
 type TurnResult struct {
+	Compaction   *Compaction
 	Claim        string
 	ContextID    string
 	Execution    *message.ChatExecution

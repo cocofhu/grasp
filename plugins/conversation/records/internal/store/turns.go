@@ -222,17 +222,22 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		DurationMs: time.Since(started).Milliseconds(),
 	}
 	db := s.connection()
-	deliveries, deliveryErr := readFiles(db.Statement.Context, sessionID, turnID)
-	if deliveryErr != nil {
-		log.Warn().Err(deliveryErr).Msg("read delivered files")
+	if out.Compaction == nil {
+		deliveries, deliveryErr := readFiles(db.Statement.Context, sessionID, turnID)
+		if deliveryErr != nil {
+			log.Warn().Err(deliveryErr).Msg("read delivered files")
+		}
+		reply.Files = append(reply.Files, deliveries...)
 	}
-	reply.Files = append(reply.Files, deliveries...)
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
 		if err := s.checkTerminal(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
+		}
+		if out.Compaction != nil {
+			return settleCompaction(tx, sessionID, turnID, out, reply.DurationMs)
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
 			return err
@@ -243,10 +248,16 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			}
 		}
 		if out.ResetContext && out.Status == messageapi.ConversationMessageStatusOK {
-			if err := tx.Model(&conversationschema.Conversation{}).
+			cleared := tx.Model(&conversationschema.Conversation{}).
 				Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, out.ContextID, turnID).
-				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""}).Error; err != nil {
-				return err
+				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""})
+			if cleared.Error != nil {
+				return cleared.Error
+			}
+			if cleared.RowsAffected == 1 {
+				if err := finishExcerpt(tx, sessionID, out.ContextID, conversationturn.CompactApplied); err != nil {
+					return err
+				}
 			}
 		}
 		now := time.Now()
@@ -261,11 +272,18 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 func (s *Records) FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error) {
 	ctx = database.WithTx(ctx, nil)
 	var reply conversationschema.ConversationMessage
-	err := s.db.For(ctx).WithContext(ctx).Select("id", "events").
-		Where("session_id = ? AND id = ? AND turn_id = ? AND role = ?", sessionID, "reply:"+turnID, turnID, messageapi.ConversationMessageRoleAssistant).
-		Where("status IN ?", []messageapi.ConversationMessageStatus{
-			messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
-		}).Take(&reply).Error
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "events", "status").
+		Where("session_id = ? AND turn_id = ?", sessionID, turnID).
+		Where("(id = ? AND role = ? AND status IN ?) OR (id = ? AND role = ? AND status = ?)",
+			"reply:"+turnID, messageapi.ConversationMessageRoleAssistant, []messageapi.ConversationMessageStatus{
+				messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
+			}, turnID, messageapi.ConversationMessageRoleSystem, messageapi.ConversationMessageStatusContextCompact).Take(&reply).Error
+	if err == nil && reply.ID == turnID {
+		if len(reply.Events) < 2 || compactEvent(reply).State == conversationturn.CompactRunning {
+			return "", nil, nil
+		}
+		return "reply:" + turnID, reply.Events[1:], nil
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil, nil
 	}

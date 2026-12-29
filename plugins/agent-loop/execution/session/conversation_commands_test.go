@@ -130,6 +130,15 @@ func TestContextCommandCannotFollowSessionRestart(t *testing.T) {
 			if err != nil || states[ack.UserMsgID] != conversationapi.TurnAbsent {
 				t.Fatalf("old command left a transcript entry: %v, %v", states, err)
 			}
+			if cmd == chatcmd.Compact {
+				// A fresh, empty context skips compaction. Give the current
+				// owner actual history before exercising its reset.
+				s.SetChatterForTest(newRestoreChat(false))
+				if _, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "after restart"}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "history recorded", s.findQueue(row.ID).Idle)
+			}
 			input.ClientMessageID = uuid.NewString()
 			if _, err := s.QueueTurn(row.ID, row.UserID, input); err != nil {
 				t.Fatal(err)

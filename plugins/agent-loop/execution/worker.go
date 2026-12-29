@@ -85,6 +85,11 @@ func (q *Turn) ResumingTurn() bool {
 	return q.ConfirmOnly || !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
 }
 
+// A native command becomes observable once its exact worker is checkpointed.
+func (q *Turn) localContextCommand() bool {
+	return q.Command.ChangesContext() && (q.Command.Name != chatcmd.Compact || q.WorkerGeneration == "")
+}
+
 // Dispatched returns the checkpoint to publish before a prompt may leave
 // this controller. A recovered worker must not replay it.
 func (q Turn) Dispatched() Turn {
@@ -166,7 +171,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			// A dispatched prompt can lose its first cancellation acknowledgement.
 			// A takeover must observe and cancel that same operation.
-			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.recordedContext != nil || q.Command.ChangesContext() {
+			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.recordedContext != nil || q.localContextCommand() {
 				return q, false
 			}
 			marked := *q
@@ -204,7 +209,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) turnqueue.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
-			if !running {
+			if !running || active.Command.ChangesContext() {
 				return turnqueue.SteerDeferred
 			}
 			// A drawer prompt cannot borrow an owner's active turn grant.

@@ -98,6 +98,10 @@ func (p *turnParser) ParseLine(line []byte) oneshot.ParseResult {
 	return result
 }
 
+func (d *codec) SupportsCompact() bool {
+	return d.c.PromptMode == PromptStdinJSON && (d.c.AgentName == provider.ClaudeCode || d.c.AgentName == provider.CodeBuddy)
+}
+
 func (d *codec) AgentName() provider.Name { return d.c.AgentName }
 func (d *codec) Bin() string              { return d.c.Bin }
 func (d *codec) Runtime() string          { return d.c.Runtime }
@@ -284,6 +288,11 @@ func (u *wireUsage) UnmarshalJSON(b []byte) error {
 }
 
 type streamEvent struct {
+	CompactMetadata *struct {
+		Trigger string `json:"trigger"`
+		Pre     *int64 `json:"pre_tokens"`
+		Post    *int64 `json:"post_tokens"`
+	} `json:"compact_metadata"`
 	ParentToolUseID string               `json:"parent_tool_use_id"`
 	AgentID         string               `json:"agent_id"`
 	ToolUseResult   json.RawMessage      `json:"tool_use_result"`
@@ -330,6 +339,14 @@ func (d *codec) parseLine(line []byte, tasks *claudeTasks) oneshot.ParseResult {
 	res.TracksModelUsage = d.c.AgentName == provider.ClaudeCode
 
 	switch ev.Type {
+	case "system":
+		if m := ev.CompactMetadata; d.SupportsCompact() && ev.Subtype == "compact_boundary" && m != nil && m.Trigger == "manual" {
+			state := provider.CompactCompleted
+			if m.Pre != nil && *m.Pre <= 0 {
+				state = provider.CompactSkipped
+			}
+			res.Compaction = &provider.Compaction{State: state, BeforeTokens: m.Pre, AfterTokens: m.Post}
+		}
 	case "thinking":
 		// Some CLIs stream reasoning as top-level events with subtype
 		// delta/completed rather than as assistant content blocks.

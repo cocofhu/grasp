@@ -199,8 +199,9 @@ const maxChatClientOpIDLen = 128
 // handleChat submits one explicitly identified operation to the selected conversation.
 func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error) {
 	var body struct {
-		Op   string `json:"op"`
-		Text string `json:"text"`
+		Op                string `json:"op"`
+		Text              string `json:"text"`
+		CompactGeneration uint64 `json:"compactGeneration,omitempty"`
 		service.Operation
 		Images []service.PromptImage `json:"images"`
 		// DeadlineSec overrides the bridge's total-duration limit for this turn.
@@ -217,6 +218,12 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	opID = strings.TrimSpace(body.OpID)
 	if opID == "" || len(opID) > maxChatClientOpIDLen {
 		return "", errors.New("invalid chat operation ID")
+	}
+	if body.CompactGeneration != 0 {
+		if body.Op != link.TurnStart || body.Text != "" || len(body.Images) != 0 {
+			return "", errors.New("invalid compact input")
+		}
+		return opID, bridge.Compact(body.Operation, body.CompactGeneration)
 	}
 	act := "chat"
 	if body.Op == "chat_command" {

@@ -1,7 +1,7 @@
 import { applySubagent, type Subagent } from './subagents'
 import { contentText, flattenUpdate, normalizeKind, steerText } from './acpUnpack'
 import { acpFailureText, appendAcpError } from './acpFailure'
-import { contextSlashCommand, type ContextCommand } from '../../contracts/chatCommands'
+import { contextSlashCommand, readCompaction, type Compaction, type ContextCommand } from '../../contracts/chatCommands'
 import type { AgentPart, AgentTool } from '@/plugins/api/shared/types'
 
 /** A reply's tool row: the shared tool shape plus the id its updates key on. */
@@ -19,6 +19,7 @@ export type AcpReply = {
   steps?: ReplyStep[]
   plan: PlanEntry[]
   contextCommand?: ContextCommand
+  compaction?: Compaction
   status?: string
   error?: string
   /** A tool row can follow the open message without ending it. */
@@ -130,6 +131,7 @@ export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, tool
   }
   if (ev?.type === 'context_command') {
     turn.contextCommand = contextSlashCommand(String(ev.command ?? ''))
+    if (turn.contextCommand === 'compact') turn.compaction = readCompaction(ev.compaction)
     return
   }
   if (ev?.type === 'turn_segment') {

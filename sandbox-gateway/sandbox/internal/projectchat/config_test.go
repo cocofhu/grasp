@@ -14,11 +14,12 @@ func TestSessionEnvironmentAndOverlay(t *testing.T) {
 	parent := t.TempDir()
 	t.Setenv("HOME", parent)
 	t.Setenv("GRASP_MODEL_API_KEY", "unrelated")
+	t.Setenv("GRASP_DISABLE_NATIVE_COMPACTION", "codex,opencode")
 	t.Setenv("SIBLING_SECRET", "do-not-inherit")
 	home := filepath.Join(parent, ".grasp/chats/session")
 	spec := launchConfig{CWD: t.TempDir(), Env: map[string]string{
 		"AGENT_PROVIDER": "codex", "GRASP_MODEL_API_KEY": "key", "CONFIG_ROOT": "/root/.codex", "HOME": "/root", "ACP_BRIDGE_PASSWORD": "secret",
-		"GRASP_PROJECT_RUNTIME": "1",
+		"GRASP_PROJECT_RUNTIME": "1", "GRASP_DISABLE_NATIVE_COMPACTION": "",
 	}, Files: []configFile{{Name: "skills/run.sh", Data: []byte("run"), Exec: true}, {Name: "auth.json", Data: []byte("before")}}}
 	root, err := spec.configRoot()
 	if err != nil || root != ".codex" {
@@ -34,7 +35,7 @@ func TestSessionEnvironmentAndOverlay(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"HOME": home, "WORKSPACE_DIR": spec.CWD, "GRASP_CHAT_WORKER": "session", "CODEX_HOME": filepath.Join(home, root), "GIT_CONFIG_GLOBAL": filepath.Join(parent, ".gitconfig"),
-		"SIBLING_SECRET": "", "GRASP_MODEL_API_KEY": "key", "ACP_BRIDGE_PASSWORD": "", "GRASP_PROJECT_RUNTIME": "", "TMPDIR": filepath.Join(home, ".tmp"),
+		"GRASP_DISABLE_NATIVE_COMPACTION": "codex,opencode", "SIBLING_SECRET": "", "GRASP_MODEL_API_KEY": "key", "ACP_BRIDGE_PASSWORD": "", "GRASP_PROJECT_RUNTIME": "", "TMPDIR": filepath.Join(home, ".tmp"),
 	} {
 		if values[k] != want {
 			t.Errorf("unexpected value for %s", k)
