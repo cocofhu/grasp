@@ -27,7 +27,7 @@ import SubagentList from './SubagentList.vue'
 import ConversationTurns from './ConversationTurns.vue'
 import SubagentChat from './SubagentChat.vue'
 import { displaySubagents } from './subagentDisplay'
-import { subagentsFor } from '../../lib/conversation/subagents'
+import { bindSubagents, subagentsFor } from '../../lib/conversation/subagents'
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import SideChatCard from './SideChatCard.vue'
 import SideChatTabs from './SideChatTabs.vue'
@@ -75,7 +75,18 @@ const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
-const agents = computed(() => props.embedded ? [] : displaySubagents(subagentsFor(turns.value), t('pages.conversation.subagents.unnamed')))
+// Keep tab, filter and nested chat keys stable without changing the IDs
+// used to fold incoming events or reconcile the server transcript.
+function agentViewId(turn: ConversationTurn) {
+  return turn.subagentViewId || turn.turnId || turn.id
+}
+const agentTurns = computed(() => turns.value.flatMap(turn => {
+  if (!turn.subagents?.length) return []
+  const key = agentViewId(turn)
+  const subagents = turn.subagentViewId ? bindSubagents(turn.subagents, key) : turn.subagents
+  return [{ key, subagents }]
+}))
+const agents = computed(() => props.embedded ? [] : displaySubagents(subagentsFor(agentTurns.value), t('pages.conversation.subagents.unnamed')))
 const sides = useSideChats(
   computed(() => props.side || props.embedded ? null : session.value),
   store,
@@ -86,7 +97,7 @@ const sides = useSideChats(
 const selectedTurn = ref('')
 const turnAgents = computed(() => {
   if (!selectedTurn.value) return
-  const members = turns.value.find(turn => (turn.turnId || turn.id) === selectedTurn.value && turn.subagents?.length)?.subagents
+  const members = agentTurns.value.find(turn => turn.key === selectedTurn.value)?.subagents
   if (!members) return
   const keys = new Set(members.map(agent => agent.key))
   return agents.value.filter(agent => keys.has(agent.key)).reverse()
@@ -94,11 +105,11 @@ const turnAgents = computed(() => {
 // An existing tab may belong to a different turn than the open list.
 watch(sides.selectedAgent, agent => {
   if (!agent || !selectedTurn.value || turnAgents.value?.some(item => item.key === agent.key)) return
-  const owner = turns.value.find(turn => turn.subagents?.some(item => item.key === agent.key))
-  selectedTurn.value = owner?.turnId || owner?.id || ''
+  const owner = agentTurns.value.find(turn => turn.subagents.some(item => item.key === agent.key))
+  selectedTurn.value = owner?.key || ''
 })
 function showAgents(turn?: ConversationTurn) {
-  selectedTurn.value = turn?.turnId || turn?.id || ''
+  selectedTurn.value = turn ? agentViewId(turn) : ''
   sides.open(subagentsTab)
 }
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)

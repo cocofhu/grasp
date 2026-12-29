@@ -23,10 +23,13 @@ function escape(event: KeyboardEvent) {
   event.stopPropagation()
   emit('back')
 }
-onDeactivated(() => {
-  active = false
-  position = scroller.value?.scrollTop ?? 0
-})
+// KeepAlive detaches the scroller before onDeactivated runs.
+onDeactivated(() => { active = false })
+function rememberScroll() {
+  if (!active || !scroller.value?.isConnected) return
+  position = scroller.value.scrollTop
+  onScroll()
+}
 onActivated(() => {
   active = true
   const el = scroller.value
@@ -78,7 +81,7 @@ watch(() => props.agent.turns, () => { if (active) scrollDown() }, { deep: true 
       role="log"
       data-testid="conversation-transcript"
       class="chat-pane-transcript scroll-area min-h-0 flex-1 overflow-y-auto"
-      @scroll.passive="onScroll"
+      @scroll.passive="rememberScroll"
     >
       <div class="chat-pane-column space-y-6">
         <ConversationTurns v-if="agent.turns.length" :turns="agent.turns" :online="online" />

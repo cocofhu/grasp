@@ -9,7 +9,8 @@ import { discardDrafts } from '../../contracts/sessionDrafts'
 beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import { applySubagent } from '../../lib/conversation/subagents'
-import { turnsFromMessages } from '../../lib/conversation/acpTurn'
+import { emptyAgentTurn, turnsFromMessages } from '../../lib/conversation/acpTurn'
+import { bindTurnIdentity, reconcileTranscript } from '../../lib/conversation/conversationMessageSync'
 import type { ConversationResources } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 import ConversationStage from './ConversationStage.vue'
@@ -1300,6 +1301,40 @@ describe('subagent transcripts', () => {
       await wrapper.get('[data-testid="subagents-back"]').trigger('click')
       expect(wrapper.find('[data-testid="subagents-list"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="conversation-input"]').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
+  })
+
+  it('keeps the open detail and its turn filter through a receipt and history refresh', async () => {
+    const draft = emptyAgentTurn('live:local', true)
+    const previous = emptyAgentTurn('a:reply:older', false)
+    applySubagent(previous, { version: 1, id: 'child', name: 'Older', status: 'completed', result: 'Past' })
+    applySubagent(draft, { version: 1, id: 'child', name: 'Active', status: 'running', prompt: 'Review' })
+    turns.value = [previous, draft]
+    const wrapper = mountPane(pages, { ReviewShell: false, AgentTimeline: false })
+    try {
+      await flushPromises()
+      await wrapper.findAll('[data-testid="subagents-inline"]')[1]!.trigger('click')
+      await wrapper.get('[data-testid="subagent-row"]').trigger('click')
+      const detail = () => wrapper.get('[data-testid="subagent-chat"]')
+      const original = detail().element
+      expect(detail().text()).toContain('Active')
+      turns.value = bindTurnIdentity(turns.value, 'local', { localId: 'local', serverId: 'server', started: true, images: [] }).turns
+      await flushPromises()
+      expect(detail().element).toBe(original)
+      const saved = { ...emptyAgentTurn('a:reply:server', false), turnId: 'server', finalized: true }
+      applySubagent(saved, { version: 1, id: 'child', name: 'Active', status: 'completed', result: 'Finished' })
+      for (let i = 0; i < 2; i++) {
+        turns.value = reconcileTranscript([previous, saved], turns.value, [], '', '').turns
+        await flushPromises()
+        expect(detail().element).toBe(original)
+        expect(detail().text()).toContain('Finished')
+      }
+      await wrapper.get('[data-testid="subagent-back"]').trigger('click')
+      expect(wrapper.findAll('[data-testid="subagent-row"]')).toHaveLength(1)
+      expect(wrapper.get('[data-testid="subagent-row"]').text()).toContain('Active')
     } finally {
       wrapper.unmount()
       turns.value = []

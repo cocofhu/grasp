@@ -103,6 +103,23 @@ describe('subagent projections', () => {
     expect(bound!.subagents![0]!.turns.map(turn => turn.text)).toEqual(['Inspect', 'Done'])
   })
 
+  it('joins early child tools with a result already delivered under the receipt ID', () => {
+    const draft = emptyAgentTurn('live:local', true)
+    const live = emptyAgentTurn('live:server', true)
+    applyAcp(child({ status: 'running', toolId: 't', toolTitle: 'Build' }), draft, label, 'Tool')
+    applyAcp(child({ status: 'completed', result: 'Built' }), live, label, 'Tool')
+    const { turns } = bindTurnIdentity([draft, live], 'local', {
+      localId: 'local', serverId: 'server', started: true, images: [],
+    })
+    expect(turns).toHaveLength(1)
+    expect(turns[0]!.subagents).toHaveLength(1)
+    expect(turns[0]!.subagents![0]!.key).toBe(live.subagents![0]!.key)
+    expect(partsOf(turns[0]!.subagents![0]!.turns[0]!)).toEqual([
+      expect.objectContaining({ kind: 'tool', title: 'Build' }),
+      { kind: 'message', text: 'Built' },
+    ])
+  })
+
   it.each(['saved', 'live', 'truncated'] as const)('recovers the complete child from %s history on interruption', source => {
     const live = { ...emptyAgentTurn('live:x', false), turnId: 'x', text: 'Parent text' }
     const saved = { ...emptyAgentTurn('a:reply:x', false), turnId: 'x', status: 'stopped', finalized: true }
@@ -133,5 +150,41 @@ describe('subagent projections', () => {
     expect(row.status).toBe('unknown')
     expect(row.turns).toHaveLength(1)
     expect(row.turns[0]).toMatchObject({ role: 'agent', text: 'Last visible message', streaming: false })
+  })
+
+  it.each(['stopped', 'failed'] as const)('recovers the %s parent timeline independently of missing children', status => {
+    const live = { ...emptyAgentTurn('live:x', false), turnSeq: 2 }
+    applyAcp(child({ status: 'completed', result: 'child answer' }), live, label, 'Tool')
+    const [saved] = turnsFromMessages([{
+      id: 'reply:x', turnId: 'x', sessionId: 's', role: 'assistant', status,
+      content: 'Recovered parent text', createdAt: stamp,
+    }], label, 'Tool')
+    const [merged] = reconcileTranscript([saved!], [live], [], '', '').turns
+    expect(merged!.subagents?.[0]?.summary).toBe('child answer')
+    expect(merged!.text).toBe('Recovered parent text')
+    expect(partsOf(merged!)).toEqual([{ kind: 'message', text: 'Recovered parent text' }])
+    expect(merged).toMatchObject({ status, turnSeq: 2, finalized: true })
+  })
+
+  it('restores missing parent steps and their tool indexes without overwriting stronger live output', () => {
+    const live = emptyAgentTurn('live:x', false)
+    applyAcp(chunk('end'), live, label, 'Tool')
+    applyAcp(child({ status: 'completed', result: 'child' }), live, label, 'Tool')
+    const [saved] = turnsFromMessages([{
+      id: 'reply:x', turnId: 'x', sessionId: 's', role: 'assistant', status: 'stopped',
+      content: '', createdAt: stamp, events: [
+        frame({ sessionUpdate: 'tool_call', toolCallId: 'build', title: 'Build', status: 'completed' }),
+        chunk('Start and end'),
+      ],
+    }], label, 'Tool')
+    const [merged] = reconcileTranscript([saved!], [live], [], '', '').turns
+    expect(partsOf(merged!)).toEqual([
+      expect.objectContaining({ kind: 'tool', title: 'Build', status: 'completed' }),
+      { kind: 'message', text: 'Start and end' },
+    ])
+    expect(merged!.subagents?.[0]?.summary).toBe('child')
+    expect(merged!.text).toBe('Start and end')
+    const [again] = reconcileTranscript([{ ...saved!, tools: [], steps: [], text: '' }], [merged!], [], '', '').turns
+    expect(partsOf(again!)).toEqual(partsOf(merged!))
   })
 })

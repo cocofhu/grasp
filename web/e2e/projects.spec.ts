@@ -1243,8 +1243,9 @@ test('subagents reuse chat history without creating sessions or replacing a side
         chunk('[guide](https://example.'),
         task('check', { name: 'Build', status: 'running', prompt: 'Check the build' }),
         task('check', { toolId: 'build', toolTitle: 'Build project', toolStatus: 'completed', toolOutput: 'exit=0' }),
-        task('check', { status: 'completed', result: 'Build verified' }),
+        task('check', { status: 'completed', result: 'Build verified. All checks passed.\n\n'.repeat(130) }),
         task('lint', { name: 'Lint', status: 'failed', result: 'Missing import' }),
+        ...Array.from({ length: 35 }, (_, i) => task('check-' + i, { name: 'Check ' + i, status: 'unknown' })),
         chunk('org/guide)'),
       ] : [task('check', { name: 'Nested check', status: 'completed', result: 'Independent result' })]
       return route.fulfill({ json: { messages: [{ id: 'reply:turn', turnId: 'turn', role: 'assistant', sessionId: id, createdAt: '2026-01-01T09:00:00Z', status: 'ok', events, content: 'Report' }], hasMore: false } })
@@ -1279,7 +1280,7 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await expect(sideInput).toHaveValue('Side draft')
   await t(small ? 'side-chat-back' : 'conversation-panel-toggle').first().click()
   await t('subagents-inline').first().click()
-  await expect(t('subagent-row')).toHaveCount(2)
+  await expect(t('subagent-row')).toHaveCount(7)
   await t('subagent-row').filter({ hasText: 'Build' }).click()
   await expect(child.locator('textarea, input, [contenteditable=true], .chat-pane-composer')).toHaveCount(0)
   await expect(child).not.toContainText('Independent result')
@@ -1287,21 +1288,35 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await child.getByTestId('agent-timeline-elapsed').click()
   await child.getByTestId('agent-tool-row-toggle').click()
   await expect(child.getByTestId('agent-tool-output')).toHaveText('exit=0')
+  const reader = child.getByTestId('conversation-transcript')
+  await expect.poll(() => reader.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(1500)
+  await reader.evaluate(el => { el.scrollTop = 650 })
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(650)
   await t('side-chat-tab-side').click()
   await expect(sideInput).toHaveValue('Side draft')
   await t('subagent-tab').click()
   await expect(child.getByTestId('agent-tool-output')).toBeVisible()
+  await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(650)
   await t('subagent-switch-trigger').click()
   await t('subagent-switch-option').filter({ hasText: 'Lint' }).click()
   await expect(child.getByTestId('conversation-agent-message')).toHaveText('Missing import')
   await expect(child.getByTestId('agent-timeline-elapsed')).toHaveCount(0)
   await t('subagent-back').click()
+  const list = t('subagents-list')
+  await list.getByTestId('subagents-more').click()
+  await expect(list.getByTestId('subagent-row')).toHaveCount(37)
+  await list.evaluate(el => { el.scrollTop = 320 })
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(320)
+  await t('side-chat-tab-side').click()
+  await expect(sideInput).toHaveValue('Side draft')
+  await t('side-chat-tab-:subagents').click()
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(320)
   await t(small ? 'side-chat-back' : 'conversation-panel-toggle').first().click()
   await expect(draft).toHaveValue('Main draft')
   await page.reload()
   await t('side-chat-trigger').click()
   await t('subagents-open').click()
-  await expect(t('subagent-row')).toHaveCount(2)
+  await expect(t('subagent-row')).toHaveCount(7)
   expect([...opened].sort()).toEqual(['parent', 'side'])
   expect(submitted).toEqual([])
 })

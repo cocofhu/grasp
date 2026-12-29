@@ -7,6 +7,8 @@ export type ConversationTurn = ChatMessageMetadata & AcpReply & {
   files?: ArtifactAttachment[]
   id: string
   turnId?: string
+  /** Keep already open child views keyed by the local ID after a send receipt. */
+  subagentViewId?: string
   role: 'user' | 'agent' | 'system'
   steps: ReplyStep[]
   streaming: boolean

@@ -123,7 +123,7 @@ export function settleSubagents(parent: AcpReply) {
   }
 }
 
-export function subagentsFor(turns: readonly ConversationTurn[]): Subagent[] {
+export function subagentsFor(turns: readonly Pick<ConversationTurn, 'subagents'>[]): Subagent[] {
   return turns.flatMap(turn => turn.subagents ?? []).reverse()
 }
 

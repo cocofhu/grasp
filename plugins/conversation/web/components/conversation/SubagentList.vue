@@ -25,8 +25,13 @@ const groups = computed(() => agentStatuses.map(status => ({
 })).filter(group => group.rows.length))
 const scroller = ref<HTMLElement>()
 let position = 0
-onDeactivated(() => { position = scroller.value?.scrollTop ?? 0 })
+let active = false
+function rememberScroll() {
+  if (active && scroller.value?.isConnected) position = scroller.value.scrollTop
+}
+onDeactivated(() => { active = false })
 onActivated(() => {
+  active = true
   const el = scroller.value
   if (!el) return
   el.scrollTop = position
@@ -35,7 +40,7 @@ onActivated(() => {
 </script>
 
 <template>
-  <div ref="scroller" data-testid="subagents-list" tabindex="-1" class="scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+  <div ref="scroller" data-testid="subagents-list" @scroll.passive="rememberScroll" tabindex="-1" class="scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
     <div v-if="nested || filtered || partial" class="flex flex-wrap items-center gap-2 px-2.5 pt-3 text-xs text-txt3">
       <button v-if="nested" type="button" class="flex items-center gap-1 p-1 text-txt2" data-testid="subagents-back" @click="emit('back')">
         <Icon name="arrow-left" :size="14" />{{ t('pages.conversation.sideChat.title') }}
