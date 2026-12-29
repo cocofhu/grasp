@@ -52,10 +52,6 @@ func (s *Records) ReservationStatus(ctx context.Context, id uint, owner string) 
 	return row.Status, err
 }
 
-func (s *Records) ReserveRecovery(id uint) error {
-	return s.ReserveRecoveryInTransaction(context.Background(), id)
-}
-
 func (s *Records) ReserveRecoveryInTransaction(ctx context.Context, id uint) error {
 	result := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, sandboxstate.SandboxStatusStopped).
 		Updates(map[string]any{"status": sandboxstate.SandboxStatusResuming, "updated_at": time.Now()})
@@ -72,9 +68,4 @@ func (s *Records) ReleaseOwnedRecovery(id uint, owner string) error {
 	return s.withSaveOwner(id, owner, func(q *gorm.DB) error {
 		return q.Where("status = ?", sandboxstate.SandboxStatusResuming).Update("status", sandboxstate.SandboxStatusStopped).Error
 	})
-}
-
-func (s *Records) ReleaseRecovery(id uint) error {
-	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status = ?", id, sandboxstate.SandboxStatusResuming).
-		Update("status", sandboxstate.SandboxStatusStopped).Error
 }

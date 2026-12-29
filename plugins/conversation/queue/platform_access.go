@@ -176,7 +176,7 @@ func HandoffOrigin(ctx context.Context) (PlatformTarget, bool) {
 // CheckHandoff locks the source execution from inside the recipient FIFO
 // transaction. A grant can only be issued once for an operation. Cancellation
 // clears its digest, even when the execution record is retained for recovery.
-func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget, subject PlatformSubject, files bool) error {
+func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget, subject PlatformSubject) error {
 	if a == nil || !database.InTransaction(ctx) || !validTarget(origin) {
 		return ErrPlatformAccess
 	}
@@ -190,7 +190,7 @@ func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget
 			return ErrPlatformAccess
 		}
 		caps := &grantsapi.AgentCapabilities{Tools: grant.Tools}
-		if !caps.HasTool(grantsapi.ToolSendMessage) || files {
+		if !caps.HasTool(grantsapi.ToolSendMessage) {
 			return ErrPlatformAccess
 		}
 		return nil

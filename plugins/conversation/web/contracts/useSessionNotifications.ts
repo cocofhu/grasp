@@ -14,26 +14,9 @@ export const NOTIFICATION_PAGE_SIZE = 20
 export const NOTIFICATION_PANEL_LIMIT = 5
 const NOTIFICATION_POLL_MS = 15_000
 
-export type SessionNotification = Omit<NotificationListItem, 'unread' | 'beforeBaseline'>
 export type SessionNotificationItem = NotificationListItem
 
-type NotificationRefreshSource = 'mount' | 'sidebar-poll' | 'visibility' | 'focus' | 'manual' | 'auth' | 'page'
-
-/** True when terminal time is at/before enable baseline (history, not unread). */
-export function isBeforeBaseline(
-  n: Pick<SessionNotification, 'finishedApprox' | 'startedAt'>,
-  baselineIso: string,
-): boolean {
-  if (!baselineIso) return false
-  const finished = n.finishedApprox || n.startedAt
-  if (!finished) return false
-  const ft = Date.parse(finished)
-  const bt = Date.parse(baselineIso)
-  if (Number.isNaN(ft) || Number.isNaN(bt)) return false
-  return ft <= bt
-}
-
-/** Older servers sent the session state directly. Unrecognized states carry no success signal. */
+/** A completed notification means the session closed, including a manual close. */
 export function notificationStatus(status: unknown) {
   if (status === 'completed' || status === 'closed') return 'completed'
   if (status === 'failed' || status === 'error') return 'failed'
@@ -61,8 +44,6 @@ const allCount = ref(0)
 const serverUnreadCount = ref(0)
 const serverReadCount = ref(0)
 const notificationMotionKey = ref(0)
-const lastRefreshSource = ref<NotificationRefreshSource | null>(null)
-const lastPeekAt = ref(0)
 const writeError = ref<string | null>(null)
 let unreadCountHydrated = false
 let lastNotificationMotionAt = Number.NEGATIVE_INFINITY
@@ -135,7 +116,7 @@ function notificationRequests() {
     error.value = null
   }
 
-  function load(query: Query, source: NotificationRefreshSource, apply: (data: NotificationListResponse) => void) {
+  function load(query: Query, apply: (data: NotificationListResponse) => void) {
     const key = JSON.stringify(query)
     if (active?.key === key) return active.promise
     cancel()
@@ -152,8 +133,6 @@ function notificationRequests() {
       } else if (result.value) {
         apply(result.value)
         applyCounts(result.value, order)
-        lastRefreshSource.value = source
-        lastPeekAt.value = Date.now()
       }
     }
     const promise = request().finally(() => {
@@ -187,8 +166,6 @@ function clearInbox() {
   lastNotificationMotionAt = Number.NEGATIVE_INFINITY
   notificationMotionKey.value = 0
   writeError.value = null
-  lastRefreshSource.value = null
-  lastPeekAt.value = 0
   pageActive = false
 }
 
@@ -203,22 +180,21 @@ function ensureUsername(): boolean {
   return ready.value
 }
 
-function refreshPreview(source: NotificationRefreshSource) {
-  return preview.load({ page: 1, pageSize: NOTIFICATION_PANEL_LIMIT, filter: 'all' }, source,
+function refreshPreview() {
+  return preview.load({ page: 1, pageSize: NOTIFICATION_PANEL_LIMIT, filter: 'all' },
     data => { previewRows.value = data.items })
 }
 
-async function refresh(opts?: { source?: NotificationRefreshSource }) {
+async function refresh() {
   if (!ensureUsername() || !username) return
-  const source = opts?.source ?? 'manual'
-  if (!pageActive) return refreshPreview(source)
+  if (!pageActive) return refreshPreview()
   // Another window can change which conversations are unread without changing
   // the count. Refresh the visible slice even when the badge stays the same.
-  if (pageNumber.value === 1 && pageFilter.value === 'all') return refreshPage({ source })
-  await Promise.all([refreshPreview(source), refreshPage({ source })])
+  if (pageNumber.value === 1 && pageFilter.value === 'all') return refreshPage()
+  await Promise.all([refreshPreview(), refreshPage()])
 }
 
-async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilter; source?: NotificationRefreshSource }) {
+async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilter }) {
   if (!ensureUsername() || !username) return
   const page = opts?.page ?? pageNumber.value
   const filter = opts?.filter ?? pageFilter.value
@@ -227,7 +203,7 @@ async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilt
   pageActive = true
   pageNumber.value = page
   pageFilter.value = filter
-  return pageRequests.load({ page, pageSize: NOTIFICATION_PAGE_SIZE, filter }, opts?.source ?? 'page', data => {
+  return pageRequests.load({ page, pageSize: NOTIFICATION_PAGE_SIZE, filter }, data => {
     pageRows.value = data.items
     pageTotal.value = data.total
     if (page === 1 && filter === 'all') {
@@ -281,7 +257,7 @@ function saveRead(id: string) {
     // An idempotent write from an old page might not reduce the count. Keep
     // this reconciliation alive when clicking a row navigates away.
     preview.cancel()
-    void refreshPreview('manual')
+    void refreshPreview()
   }
   if (pageActive && (pageRequests.loading.value || pageFilter.value !== 'all')) {
     pageRequests.cancel()
@@ -302,11 +278,11 @@ function markAllRead() {
 }
 
 function onVisibility() {
-  if (document.visibilityState === 'visible') void refresh({ source: 'visibility' })
+  if (document.visibilityState === 'visible') void refresh()
 }
 
 function onFocus() {
-  void refresh({ source: 'focus' })
+  void refresh()
 }
 
 function startPolling() {
@@ -316,11 +292,11 @@ function startPolling() {
   polling.run(() => {
     const { user, ready } = useAuth()
     watch(() => ready.value ? user.value?.username : undefined, () => {
-      void refresh({ source: 'auth' })
+      void refresh()
     }, { flush: 'sync' })
   })
-  void refresh({ source: 'mount' })
-  pollTimer = window.setInterval(() => { void refresh({ source: 'sidebar-poll' }) }, NOTIFICATION_POLL_MS)
+  void refresh()
+  pollTimer = window.setInterval(() => { void refresh() }, NOTIFICATION_POLL_MS)
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('focus', onFocus)
 }
@@ -364,8 +340,6 @@ export function useSessionNotifications() {
     writeError,
     loading: preview.loading,
     pageLoading: pageRequests.loading,
-    lastRefreshSource,
-    lastPeekAt,
     markRead,
     markAllRead,
     refresh,

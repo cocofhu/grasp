@@ -12,7 +12,7 @@ import NotificationsView from './NotificationsView.vue'
 it.each([
   ['zh-CN', '会话通知', '已关闭', '异常', '状态未知'],
   ['en', 'Conversation notifications', 'Closed', 'Error', 'Unknown status'],
-] as const)('labels current, legacy and unknown session states consistently in %s', async (language, title, closed, error, unknown) => {
+] as const)('labels notification statuses, raw session states and unknown values consistently in %s', async (language, title, closed, error, unknown) => {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/notifications', component: NotificationsView }],
@@ -20,7 +20,7 @@ it.each([
   await router.push('/notifications')
   await loadAppMessages(language)
   const global = { plugins: [i18n, router], stubs: { Icon: true } }
-  // Use the HTTP client to cover raw statuses from older servers outside the generated enum.
+  // Exercise raw session states and unknown input outside the notification API enum.
   const labels = { completed: closed, failed: error, closed, error, other: unknown }
   const items = Object.keys(labels).map(status => ({
     sessionId: status, status, title: status, titleNeutral: true, startedAt: '', finishedApprox: '',

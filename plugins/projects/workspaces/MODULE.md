@@ -45,10 +45,10 @@ The sandbox owner supplies a temporary lease for Git operations.
 - Resolve requires a project ID. It returns relative directories and separates
   project clone inputs from the workspace's selected repositories. Callers
   check readiness before use.
-- [WorkspaceCreate](tool.go) validates MCP arguments and scopes retries to the
-  source conversation. The session service authorizes the caller and supplies
-  the project and source workspace for CreateSpace.
-- CreateSpace validates inputs before reserving a workspace. LockSession
+- [CreateSpace](spaces.go) checks the actor and sharing policy before
+  reserving a workspace. An omitted repository list inherits ready checkouts
+  from the source. An explicit empty list creates an empty directory.
+  The request ID and selection must match on retry. LockSession
   rechecks the selection and locks the workspace in the same transaction
   that admits a new or resumed chat.
 - RemovalPreview lists affected workspaces and chats for a task or one

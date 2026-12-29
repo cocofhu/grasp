@@ -30,8 +30,8 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	if err := leases.AcquireWorkspace(ctx, source.SandboxID, "peer", true, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
-	_, err := s.handoff().Execute(ctx, source.ID, fixtureBearer(source.ChatID), args)
+	args := legacyTask{RequestID: "handoff-save", Prompt: "review", AgentName: source.AgentName}
+	_, err := s.legacyHandoff().seed(ctx, source, args)
 	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Status != http.StatusConflict || problem.Code != conversationcodes.WorkspaceRecovering {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
@@ -39,9 +39,9 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	if err := leases.ReleaseWorkspace(ctx, source.SandboxID, "peer"); err != nil {
 		t.Fatal(err)
 	}
-	target := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	target := seedLegacyTurn(t, s, source, args)
 	waitFor(t, "handoff after save", s.findQueue(target.TargetSessionID).Idle)
-	if retry := runWorkspaceTool(t, s.firstTurnFixture, source, args); retry != target {
+	if retry := seedLegacyTurn(t, s, source, args); retry != target {
 		t.Fatalf("retry changed target: %+v / %+v", retry, target)
 	}
 	assertCompletedHandoff(t, s, target.TargetSessionID, source.UserID, "review", agent.seen())
@@ -74,11 +74,11 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	}
 
 	const prompt = "review"
-	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
-	out, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+	args := legacyTask{RequestID: "stable", AgentName: source.AgentName, Prompt: prompt}
+	out, err := s.legacyHandoff().seed(t.Context(), source, args)
 	waitFor(t, "failed handoff idle", func() bool { return s.ActiveCount() == 0 })
-	if err == nil || out != "" {
-		t.Fatalf("handoff accepted a missing user message: %q, %v", out, err)
+	if err == nil || out != (legacyReceipt{}) {
+		t.Fatalf("handoff accepted a missing user message: %+v, %v", out, err)
 	}
 	assertSettledHandoffRows(t, s.db, 0, 0)
 	if seen := chat.seen(); len(seen) != 0 {
@@ -92,13 +92,13 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)
 	restarted.RestoreQueuedTurns()
-	result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args)
+	result := seedLegacyTurn(t, restarted, source, args)
 	queue := restarted.findQueue(result.TargetSessionID)
 	if !result.Ready || result.TargetSessionID == source.ID || queue == nil {
 		t.Fatalf("retry did not start a new target: %+v", result)
 	}
 	waitFor(t, "retried handoff idle", queue.Idle)
-	if replay := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); replay != result {
+	if replay := seedLegacyTurn(t, restarted, source, args); replay != result {
 		t.Fatalf("replay returned %+v, want %+v", replay, result)
 	}
 	waitFor(t, "replayed handoff idle", queue.Idle)
@@ -143,14 +143,14 @@ func checkCommittedHandoff(t *testing.T, when string) {
 		NewChat:   func(string) *conversationChat { panic(crash) },
 	})
 	const prompt = "review after restart"
-	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
+	args := legacyTask{RequestID: "stable", AgentName: source.AgentName, Prompt: prompt}
 	func() {
 		defer func() {
 			if got := recover(); got != crash {
 				t.Fatalf("expected exit before dispatch, got %v", got)
 			}
 		}()
-		runWorkspaceTool(t, publisher.firstTurnFixture, source, args)
+		seedLegacyTurn(t, publisher, source, args)
 	}()
 	var user conversationschema.ConversationMessage
 	if err := s.db.Where("role = ?", messageapi.ConversationMessageRoleUser).Take(&user).Error; err != nil || user.Content != prompt {
@@ -165,13 +165,13 @@ func checkCommittedHandoff(t *testing.T, when string) {
 	}
 	if when == "truncated prompt" {
 		checkTruncatedHandoff(t, restarted, user, source.UserID, root)
-		if result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
+		if result := seedLegacyTurn(t, restarted, source, args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
 			t.Fatalf("retry changed target or executed a damaged prompt: %+v", result)
 		}
 	}
 	restarted.RecoverSessions(t.Context())
 	restarted.RecoverSessions(t.Context())
-	result := runWorkspaceTool(t, restarted.firstTurnFixture, source, args)
+	result := seedLegacyTurn(t, restarted, source, args)
 	queue := restarted.findQueue(user.SessionID)
 	if !result.Ready || result.TargetSessionID != user.SessionID || queue == nil {
 		t.Fatalf("replay lost committed target: %+v", result)
@@ -199,15 +199,18 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 			return
 		}
 		var q conversationTurn
-		if json.Unmarshal(row.Payload, &q) == nil && q.HandoffContextID == nil {
+		if json.Unmarshal(row.Payload, &q) != nil {
+			return
+		}
+		if _, recorded := q.RecordedInput(); !recorded {
 			injected.Store(true)
 			_ = tx.AddError(errors.New("dispatch checkpoint unavailable"))
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	target := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	args := legacyTask{AgentName: source.AgentName, Prompt: "review"}
+	target := seedLegacyTurn(t, s, source, args)
 	waitFor(t, "failed checkpoint settled", s.findQueue(target.TargetSessionID).Idle)
 	if !injected.Load() || len(chat.seen()) != 0 {
 		t.Fatalf("checkpoint failure injected=%v, agent calls=%v", injected.Load(), chat.seen())

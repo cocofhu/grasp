@@ -14,11 +14,20 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
+// admissionRecords restricts recovery to transactional writes and owner-checked releases.
+type admissionRecords interface {
+	CountOccupied(context.Context) (int64, error)
+	RetainLateStart(ctx context.Context, reservation, name string) (*sandboxrecord.Resident, error)
+	ReservationStatus(ctx context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error)
+	ReserveRecoveryInTransaction(ctx context.Context, id uint) error
+	ReleaseOwnedRecovery(id uint, owner string) error
+}
+
 // Admission uses the shared database lock before reserving a slot. The runtime
 // caller holds its original process-local capacity lock around each operation.
 type Admission struct {
 	db         database.Handle
-	records    sandboxrecords.Records
+	records    admissionRecords
 	lock       installationapi.CapacityPolicy
 	maximum    func() int
 	limitError func(int) error

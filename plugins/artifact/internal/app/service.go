@@ -17,7 +17,6 @@ import (
 )
 
 type Permission interface {
-	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
 	RequireTool(context.Context, string, string, string) error
 }
 

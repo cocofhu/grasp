@@ -14,6 +14,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -25,7 +26,10 @@ func historyFixture(t *testing.T) (*gorm.DB, *store.Records) {
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SaveHandoffMessage(t.Context(), &row, "first", "question"); err != nil {
+	// Begin at revision zero with an already recorded input.
+	if err := db.Create(&conversationschema.ConversationMessage{
+		ID: "first", SessionID: row.ID, Role: messageapi.ConversationMessageRoleUser, Content: "question",
+	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	return db, r

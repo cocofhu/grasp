@@ -100,24 +100,6 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 	})
 }
 
-// SaveHandoffMessage records the plain-text first turn in the transaction
-// opening the session. The new session already has its activity timestamp
-// and has no references to pin or pending context reset.
-func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error {
-	result := s.db.For(ctx).WithContext(ctx).Create(&conversationschema.ConversationMessage{
-		ID: turnID, SessionID: row.ID, ContextID: row.ContextID,
-		Role: messageapi.ConversationMessageRoleUser, Content: text,
-	})
-	if result.Error != nil {
-		return result.Error
-	}
-	// The worker reuses this row. A skipped insert must abort admission too.
-	if result.RowsAffected != 1 {
-		return errors.New("handoff user message was not inserted")
-	}
-	return nil
-}
-
 // SaveUserMessage publishes the admitted input with its execution-time references.
 func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 	pin func(*api.Session, []chatref.Reference) []chatref.Reference,

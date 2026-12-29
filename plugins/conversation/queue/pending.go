@@ -149,18 +149,6 @@ func (p *PendingStore) discardWaiters(ctx context.Context, key string, before []
 
 func (p *PendingStore) enabled() bool { return p != nil && p.db != nil }
 
-// SaveFirst joins the caller's session creation transaction. The first
-// receipt and FIFO snapshot become visible with their new conversation.
-func (p *PendingStore) SaveFirst(ctx context.Context, key string, first PendingTurn) error {
-	if !p.enabled() {
-		return ErrPendingSave
-	}
-	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
-	writer := p.writer()
-	writer.db = db
-	return writer.Save(key, []PendingTurn{first})
-}
-
 // Save replaces the stored turns of one session with turns, in order.
 func (p *PendingStore) Save(key string, turns []PendingTurn) error {
 	return p.save(key, turns, nil, nil)
@@ -269,9 +257,9 @@ func lockAndReadQueue(tx *gorm.DB, key string, guard func(context.Context) error
 	const fields = "id, position, started, activation_claim, activation_digest, payload AS payload_ref"
 	var existing []turnqueueschema.ChatPendingTurn
 	query := tx.Select(fields).Where("session_id = ?", key).Order("position asc")
-	// A first admission can be nested in a handoff transaction at the
-	// default isolation level. The MySQL anchor already holds the FIFO.
-	// Locking its empty secondary-index range would reintroduce gap locks.
+	// The MySQL anchor already holds the FIFO. Locking an empty
+	// secondary-index range could reintroduce gap locks when this save
+	// participates in a transaction at the default isolation level.
 	if tx.Name() != string(config.DatabaseDriverMySQL) {
 		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 	}

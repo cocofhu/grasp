@@ -207,9 +207,6 @@ type Session[T any] struct {
 	steerClaimID string
 	// steerMarks holds the SteerMark* of pending items, by item id.
 	steerMarks map[string]SteerMark
-	// liveEvents is the in-flight stream kept for reconnect seeding by
-	// surfaces whose runtime does not hold one.
-	liveEvents []message.AcpEvent
 
 	persistMu    sync.Mutex
 	persistedRev uint64
@@ -698,33 +695,12 @@ func (s *Session[T]) CancelRequested() bool {
 	return s.cancelRequested
 }
 
-// SetLiveEvents records the active turn's stream so far.
-func (s *Session[T]) SetLiveEvents(events []message.AcpEvent) {
-	s.mu.Lock()
-	s.liveEvents = events
-	s.mu.Unlock()
-}
-
-// SetLiveEventsIfActive records events as the active turn's stream and
-// reports true; with no active turn it records nothing and reports false.
-func (s *Session[T]) SetLiveEventsIfActive(events []message.AcpEvent) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.hasActive {
-		return false
-	}
-	s.liveEvents = events
-	return true
-}
-
-// View is one consistent read of a session: its active item and stream and
-// the pending items, taken under one lock.
+// View captures the active and pending turns and steering marks under one lock.
 type View[T any] struct {
-	Active     T
-	HasActive  bool
-	Pending    []T
-	LiveEvents []message.AcpEvent
-	Pumping    bool
+	Active    T
+	HasActive bool
+	Pending   []T
+	Pumping   bool
 	// SteerMarks are the SteerMark* of pending items, by item id.
 	SteerMarks map[string]SteerMark
 }
@@ -737,20 +713,7 @@ func (s *Session[T]) View() View[T] {
 	if len(s.steerMarks) > 0 {
 		v.SteerMarks = maps.Clone(s.steerMarks)
 	}
-	if s.hasActive {
-		v.LiveEvents = append([]message.AcpEvent(nil), s.liveEvents...)
-	}
 	return v
-}
-
-// LiveEvents returns the active turn's recorded stream (nil when idle).
-func (s *Session[T]) LiveEvents() []message.AcpEvent {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.hasActive {
-		return nil
-	}
-	return append([]message.AcpEvent(nil), s.liveEvents...)
 }
 
 // PublishQueueState re-emits the current queue_state, e.g. for a new viewer.
@@ -834,7 +797,6 @@ func (s *Session[T]) pump() {
 		s.queue = s.queue[1:]
 		s.active, s.hasActive = item, true
 		s.cancelRequested = false
-		s.liveEvents = nil
 		delete(s.steerMarks, s.cfg.View(item).ID)
 		ctx, cancel := context.WithCancelCause(context.Background())
 		s.cancelFn, s.turnCtx = cancel, ctx
@@ -879,7 +841,6 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	var zero T
 	s.active, s.hasActive = zero, false
 	s.cancelFn, s.turnCtx = nil, nil
-	s.liveEvents = nil
 	clear(s.steerMarks)
 	wasCancel := s.cancelRequested || interrupted
 	s.cancelRequested = false

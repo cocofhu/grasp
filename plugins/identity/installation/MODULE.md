@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-Installation owns the singleton profile and the `settings` table. It resolves the effective scheduling settings, brand overrides and the unknown-model display name. Installation also owns the merge and masking rules for shared variables.
+Installation owns the singleton profile and the `settings` table. Profile updates accept the installation name, description and unknown-model display name. The settings service resolves scheduling limits and brand overrides. Credential storage and masking belong to [Agent credentials](../../agent/credentials/MODULE.md).
 
 - [API](api) defines the profile, scheduling values and HTTP payloads.
 - [Installation](schema) creates the singleton profile when the database is first initialized.

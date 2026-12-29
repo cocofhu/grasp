@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -166,16 +167,53 @@ func (f *memoryRecords) Occupied() (int64, error) {
 	return used, nil
 }
 
-func (f *memoryRecords) ReserveRecovery(id uint) error {
+// Reservation writes affect only resident status and timestamps. Publish the
+// tentative rows together on commit and discard them on rollback.
+func (f *memoryRecords) transaction(ctx context.Context, apply func(context.Context, reservation) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	tx := &memoryRecords{residents: maps.Clone(f.residents)}
+	if err := apply(ctx, tx); err != nil {
+		return err
+	}
+	f.residents = tx.residents
+	return nil
+}
+
+func (f *memoryRecords) ReservationStatus(_ context.Context, id uint, owner string) (sandboxstate.SandboxStatus, error) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	row, err := f.ownedRecovery(id, owner)
+	return row.Status, err
+}
+
+func (f *memoryRecords) ownedRecovery(id uint, owner string) (record.Resident, error) {
+	row, ok := f.residents[id]
+	if !ok {
+		return row, gorm.ErrRecordNotFound
+	}
+	if !row.WorkspaceLeases.Releasing(time.Now()) || row.WorkspaceLeases.Writer != owner {
+		return row, errors.New("sandbox workspace lease expired")
+	}
+	return row, nil
+}
+
+func (f *memoryRecords) ReserveRecoveryInTransaction(_ context.Context, id uint) error {
 	if !f.changeStatus(id, sandboxstate.SandboxStatusResuming, sandboxstate.SandboxStatusStopped) {
 		return errors.New("sandbox changed while reserving recovery capacity")
 	}
 	return nil
 }
 
-func (f *memoryRecords) ReleaseRecovery(id uint) error {
-	f.changeStatus(id, sandboxstate.SandboxStatusStopped, sandboxstate.SandboxStatusResuming)
-	return nil
+func (f *memoryRecords) ReleaseOwnedRecovery(id uint, owner string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row, err := f.ownedRecovery(id, owner)
+	if err == nil && row.Status == sandboxstate.SandboxStatusResuming {
+		row.Status = sandboxstate.SandboxStatusStopped
+		f.residents[id] = row
+	}
+	return err
 }
 
 func (f *memoryRecords) BeginRemoval(id uint) error {

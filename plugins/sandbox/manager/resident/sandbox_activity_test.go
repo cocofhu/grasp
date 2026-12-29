@@ -70,7 +70,7 @@ func TestPausedVMReleasesCapacityWithoutCompletingRecoveryIntent(t *testing.T) {
 	if capacity.Used != 0 {
 		t.Fatal("provider-confirmed paused workload occupied compute capacity")
 	}
-	if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err == nil {
+	if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err == nil {
 		t.Fatal("wake bypassed the incomplete recovery operation")
 	}
 	f.fg.FailStop = false
@@ -88,7 +88,7 @@ func TestFailedSaveCannotOverwriteStillRunningWorkspace(t *testing.T) {
 	// and its status endpoint was unavailable while the save failed.
 	f.fg.SetStatus(row.Name, "running")
 	f.db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).Update("status", "saving")
-	if _, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID); err != nil || !warm {
+	if _, warm, err := f.sbx.ensureObserved(t.Context(), f.observedByName(t, row.Name)); err != nil || !warm {
 		t.Fatalf("original guest not retained: warm=%v err=%v", warm, err)
 	}
 	if len(f.exec.restoredArchives()) != 0 {
@@ -128,7 +128,7 @@ func TestRemovalSeparatesProviderComputeStatusFromBackupCleanup(t *testing.T) {
 			if capacity, err := f.sbx.Capacity(); err != nil || capacity.Used != wantUsed {
 				t.Fatalf("capacity=%+v err=%v want=%d", capacity, err, wantUsed)
 			}
-			if _, _, err := f.sbx.EnsureRunning(context.Background(), row.ID); err == nil {
+			if err := f.sbx.EnsureRunningByName(t.Context(), row.Name); err == nil {
 				t.Fatal("cancelled sandbox could be resumed")
 			}
 			f.fg.FailDelete, f.fg.FailStatus = false, false

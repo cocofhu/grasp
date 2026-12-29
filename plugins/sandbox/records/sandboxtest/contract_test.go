@@ -1,6 +1,7 @@
 package sandboxtest
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -118,8 +119,10 @@ func checkStart(t *testing.T, store records) {
 }
 
 func checkCapacityAndRemoval(t *testing.T, store records) {
-	live := record.Resident{Name: "live", Status: sandboxstate.SandboxStatusRunning}
-	idle := record.Resident{Name: "idle", Status: sandboxstate.SandboxStatusStopped}
+	const owner = "controller"
+	lease := record.WorkspaceLeases{Writer: owner, Until: time.Now().Add(time.Minute)}
+	live := record.Resident{Name: "live", Status: sandboxstate.SandboxStatusRunning, WorkspaceLeases: lease}
+	idle := record.Resident{Name: "idle", Status: sandboxstate.SandboxStatusStopped, WorkspaceLeases: lease}
 	insertResident(t, store, &live)
 	insertResident(t, store, &idle)
 	for _, row := range []record.Resident{
@@ -131,16 +134,43 @@ func checkCapacityAndRemoval(t *testing.T, store records) {
 	assertOccupied(t, store, 3)
 
 	for _, id := range []uint{live.ID, absentID} {
-		requireReservationMismatch(t, store.ReserveRecovery(id))
+		err := store.transaction(t.Context(), func(ctx context.Context, tx reservation) error {
+			return tx.ReserveRecoveryInTransaction(ctx, id)
+		})
+		requireReservationMismatch(t, err)
 	}
 	requireStatus(t, store, live.ID, sandboxstate.SandboxStatusRunning)
-	requireOK(t, store.ReserveRecovery(idle.ID))
+	reserve := func(writer string, rollback error) error {
+		return store.transaction(t.Context(), func(ctx context.Context, tx reservation) error {
+			if _, err := tx.ReservationStatus(ctx, idle.ID, writer); err != nil {
+				return err
+			}
+			if err := tx.ReserveRecoveryInTransaction(ctx, idle.ID); err != nil {
+				return err
+			}
+			return rollback
+		})
+	}
+	if err := reserve("stale", nil); err == nil {
+		t.Fatal("former writer reserved capacity")
+	}
+	abort := errors.New("abort admission")
+	if err := reserve(owner, abort); !errors.Is(err, abort) {
+		t.Fatalf("reservation rollback: %v", err)
+	}
+	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusStopped)
+	assertOccupied(t, store, 3)
+	requireOK(t, reserve(owner, nil))
 	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusResuming)
-	requireReservationMismatch(t, store.ReserveRecovery(idle.ID))
+	requireReservationMismatch(t, reserve(owner, nil))
+	if err := store.ReleaseOwnedRecovery(idle.ID, "stale"); err == nil {
+		t.Fatal("former writer released capacity")
+	}
+	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusResuming)
 	assertOccupied(t, store, 4)
-	requireOK(t, store.ReleaseRecovery(live.ID))
-	requireOK(t, store.ReleaseRecovery(idle.ID))
-	requireOK(t, store.ReleaseRecovery(idle.ID))
+	requireOK(t, store.ReleaseOwnedRecovery(live.ID, owner))
+	requireOK(t, store.ReleaseOwnedRecovery(idle.ID, owner))
+	requireOK(t, store.ReleaseOwnedRecovery(idle.ID, owner))
 	requireStatus(t, store, live.ID, sandboxstate.SandboxStatusRunning)
 	requireStatus(t, store, idle.ID, sandboxstate.SandboxStatusStopped)
 	assertOccupied(t, store, 3)

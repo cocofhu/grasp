@@ -1049,6 +1049,7 @@ export interface components {
              * @description Token total for all sources. Null if nothing was reported.
              */
             totalTokens: number | null;
+            /** @description Global reports group unknown usage under this model and accept the original or mapped key as a filter. Cost estimates use the mapped key. Session and project breakdowns retain their model groups. Stored usage events are unchanged. */
             unknownModelDisplayName: string;
             /** Format: date-time */
             updatedAt: string;
@@ -1058,7 +1059,7 @@ export interface components {
             description?: string | null;
             /** @description Trimmed on write. Null or omitted leaves the name unchanged. */
             name?: string | null;
-            /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
+            /** @description Model for grouping unknown usage in global reports and estimating costs, up to 64 characters after trimming. Empty clears the mapping. Null or omitted leaves the setting unchanged. */
             unknownModelDisplayName?: string | null;
         };
         InstallationDeviceLoginInput: {

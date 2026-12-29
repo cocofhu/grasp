@@ -3,12 +3,14 @@ package turnqueue
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 )
 
 func TestExecutionRecordsFenceLiveAndInterruptedWorkers(t *testing.T) {
@@ -22,10 +24,11 @@ func checkExecutionRecords(t *testing.T, db *gorm.DB) {
 	if err := rows.Active.CreateSession(&chat); err != nil {
 		t.Fatal(err)
 	}
-	if err := rows.Active.SaveHandoffMessage(t.Context(), &chat, "turn", "question"); err != nil {
+	if err := NewPendingStore(db).Fenced().Save(chat.ID, executionHead("owner-claim")); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewPendingStore(db).Fenced().Save(chat.ID, executionHead("owner-claim")); err != nil {
+	input := conversationturn.UserTurn{ID: "turn", Text: "question", Claim: "owner-claim"}
+	if _, err := rows.Active.SaveUserMessage(chat.ID, input, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	active := func() error { return rows.Active.ClaimRestoredContext(chat.ID, chat.ContextID, "turn", "owner-claim") }

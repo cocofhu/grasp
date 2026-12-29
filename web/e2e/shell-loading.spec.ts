@@ -41,6 +41,22 @@ test.describe('shell loading infra', () => {
     await expect(page.getByTestId('shell-main-conversation')).toContainText('会话列表')
   })
 
+  test('@mobile-ci a slow route announces loading until the destination is ready', async ({ page }) => {
+    await page.goto('/shell-loading.html?scene=slow-conversation')
+    const main = page.getByRole('main')
+    const live = page.getByTestId('loading-live')
+    await expect(main).toHaveAttribute('aria-busy', 'false')
+    await page.getByTestId('go-conversation').click()
+    await expect(main).toHaveAttribute('aria-busy', 'true')
+    await expect(main.getByTestId('app-skeleton')).toBeVisible()
+    await expect(live).toHaveAttribute('aria-live', 'polite')
+    await expect(live).not.toBeEmpty()
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-conversation-navigation')))
+    await expect(page.getByTestId('shell-main-conversation')).toBeVisible()
+    await expect(main).toHaveAttribute('aria-busy', 'false')
+    await expect(live).toBeEmpty()
+  })
+
   test('load failure can retry and recover', async ({ page }) => {
     await page.goto('/shell-loading.html?scene=fail-conversation&start=conversation')
     await expect(page.getByTestId('app-inline-error')).toBeVisible({ timeout: 10_000 })

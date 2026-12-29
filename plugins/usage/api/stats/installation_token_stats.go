@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
 	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
@@ -231,8 +230,8 @@ type tokenModelAgg struct {
 
 // buildModelStats ranks all models, folding those below the top ten into other.
 // The unknown bucket competes on total like any named model.
-func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (composition []TokenStatsModel, ranking []TokenStatsModel) {
-	composition = make([]TokenStatsModel, 0, len(totals))
+func buildModelStats(totals map[string]*tokenModelAgg) []TokenStatsModel {
+	composition := make([]TokenStatsModel, 0, len(totals))
 	for key, a := range totals {
 		if a == nil {
 			continue
@@ -242,7 +241,7 @@ func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (com
 			Unknown: key == tokens.TokenUsageModelUnknown, Filled: a.filled, Source: a.source,
 		}
 		if model.Unknown {
-			model.Name = pricing.ResolveUnknownModelDisplayName(unknownAlias)
+			model.Name = "" // The client localizes an unmapped unknown model.
 		}
 		composition = append(composition, model)
 	}
@@ -254,7 +253,7 @@ func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (com
 	})
 
 	n := min(len(composition), globalTokenStatsTopModels)
-	ranking = make([]TokenStatsModel, n, n+1)
+	ranking := make([]TokenStatsModel, n, n+1)
 	copy(ranking, composition[:n])
 	var other int64
 	for _, model := range composition[n:] {
@@ -263,5 +262,5 @@ func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (com
 	if other > 0 {
 		ranking = append(ranking, TokenStatsModel{Name: "other", Total: other, Other: true})
 	}
-	return composition, ranking
+	return ranking
 }

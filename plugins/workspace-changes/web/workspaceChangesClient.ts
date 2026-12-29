@@ -4,32 +4,9 @@ export type WorkspaceChangesTarget = ConversationWorkspaceTarget
 
 export type WorkspaceChangedPath = ApiSchemas['schemas']['WorkspaceChangedPath']
 
-export type WorkspaceChangedRepository = {
-  name: string
-  directory: string
-  branch: string
-  baseBranch: string
-  baseSha: string
-  headSha: string
-  unavailable?: boolean
-  added: number
-  deleted: number
-  fileCount: number
-  files: WorkspaceChangedPath[]
-}
-
-export type WorkspaceChangeSnapshot = {
-  id: string
-  workspace: string
-  capturedAt: string
-  repos: WorkspaceChangedRepository[]
-}
-
-export type WorkspaceChangesView = {
-  status: 'ready' | 'unavailable' | 'pending' | 'no_repositories'
-  canRefresh: boolean
-  snapshot?: WorkspaceChangeSnapshot
-}
+export type WorkspaceChangedRepository = ApiSchemas['schemas']['WorkspaceChangedRepository']
+export type WorkspaceChangeSnapshot = ApiSchemas['schemas']['WorkspaceChangeSnapshot']
+export type WorkspaceChangesView = ApiSchemas['schemas']['WorkspaceChangesView']
 
 export type WorkspaceChangeFile = ApiSchemas['schemas']['WorkspaceChangeFile']
 

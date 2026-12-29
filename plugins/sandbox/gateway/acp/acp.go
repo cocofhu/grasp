@@ -615,11 +615,6 @@ func (c *ACPClient) decode(raw json.RawMessage) frame {
 	return f
 }
 
-// dispatchEventData decodes and applies one frame of this client's turn.
-func (c *ACPClient) dispatchEventData(raw json.RawMessage, result *ChatResult) bool {
-	return c.applyFrame(c.decode(raw), result)
-}
-
 // applyFrame records an event frame on the turn and folds it in; it reports
 // whether the frame ended the turn.
 func (c *ACPClient) applyFrame(f frame, result *ChatResult) bool {

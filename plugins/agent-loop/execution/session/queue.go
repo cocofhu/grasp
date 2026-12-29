@@ -103,7 +103,7 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 		}
 		return nil
 	}
-	if q.HandoffContextID == nil {
+	if _, recorded := q.RecordedInput(); !recorded {
 		return nil
 	}
 	if err := s.StopPreparingInput(id, q.ID, q.Claim); err != nil {

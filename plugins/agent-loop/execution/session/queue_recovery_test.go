@@ -27,7 +27,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	a := New(s.db, gate, s.agents, s.repositories)
 	a.SetProjects(s.projects, s.env)
 	a.SetChatterForTest(newRestoreChat(false))
-	id := runWorkspaceTool(t, a.firstTurnFixture, src, map[string]any{"agentName": src.AgentName, "prompt": "do not run after cancelling"}).TargetSessionID
+	id := seedLegacyTurn(t, a, src, legacyTask{AgentName: src.AgentName, Prompt: "do not run after cancelling"}).TargetSessionID
 	waitFor(t, "preparing", gate.entered.Load)
 	defer func() {
 		close(gate.release)
@@ -94,8 +94,8 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	args := map[string]any{"requestId": "reply", "agentName": src.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s.firstTurnFixture, src, args).TargetSessionID
+	args := legacyTask{RequestID: "reply", AgentName: src.AgentName, Prompt: "review"}
+	id := seedLegacyTurn(t, s, src, args).TargetSessionID
 	defer func() {
 		if c := s.env.SessionClient(id); c != nil {
 			c.Close()
@@ -105,7 +105,7 @@ func TestHandoffRetriesReplyWithoutRedispatch(t *testing.T) {
 	b := New(s.db, s.sbx, s.agents, s.repositories)
 	b.SetProjects(s.projects, s.env)
 	b.RestoreQueuedTurns()
-	retry := runWorkspaceTool(t, b.firstTurnFixture, src, args)
+	retry := seedLegacyTurn(t, b, src, args)
 	if retry.TargetSessionID != id {
 		t.Fatal("wrong session")
 	}

@@ -39,7 +39,6 @@
       "definition": "plugins/mcp/api",
       "providers": [
         "plugins/conversation/tools",
-        "plugins/projects/tools",
         "plugins/agent-loop/tools",
         "plugins/artifact/tools",
         "plugins/reference/tools"

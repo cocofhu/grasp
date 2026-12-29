@@ -17,8 +17,8 @@ func TestCLIServesConfig(t *testing.T) {
 	if c.AgentName() != provider.Pi || c.Bin() != "pi" || c.Runtime() != "pi-runtime" || c.ConfigRoot() != "/root/.pi" {
 		t.Fatalf("identity: %+v", c)
 	}
-	if !c.ReportsUsage() || c.PromptViaStdin() {
-		t.Fatal("defaults: usage on, prompt on argv")
+	if !c.ReportsUsage() {
+		t.Fatal("usage reporting must be on by default")
 	}
 	if env := c.AuthEnv([]string{"A=1"}); len(env) != 2 || env[1] != "PI_KEY=x" {
 		t.Fatalf("auth env: %v", env)

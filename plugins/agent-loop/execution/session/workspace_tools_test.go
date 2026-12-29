@@ -2,10 +2,8 @@ package session
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,9 +12,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
@@ -137,50 +133,6 @@ func (f *partialSpace) Resolve(ctx context.Context, user, project, space string)
 	return f.Service.Resolve(ctx, user, project, space)
 }
 
-// Existing recovery tests seed an atomic first turn so that they can
-// interrupt the publisher at each commit boundary. This fixture is never
-// installed on the MCP transport.
-func (s *Service) firstTurnFixture(ctx context.Context, call toolapi.Invocation) (string, bool) {
-	out, err := s.handoff().Execute(ctx, call.SessionID, call.Token, call.Arguments)
-	if err != nil {
-		return err.Error(), true
-	}
-	return out, false
-}
-
-func (s *Service) handoff() handoff.Executor {
-	return handoff.Executor{
-		Records: s, Projects: s.projects, Existing: s.existingSession, Reserve: s.reserveSession,
-		Append: s.appendHandoff, Notify: s.workspaceChanged, ValidateTarget: s.validateHandoffTarget,
-		Source: func(ctx context.Context, id, token string, required ...grantsapi.WorkspaceToolKind) (*conversationapi.Session, error) {
-			row, err := s.LoadContext(ctx, id)
-			if err != nil || token != fixtureBearer(row.ChatID) || row.Status != sessionstate.Running || row.WorkspaceDeleted {
-				return nil, errHandoffTarget
-			}
-			a, ok := s.agents.Get(row.AgentName)
-			if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) || len(required) > 1 && !a.Capabilities.HasTool(grantsapi.ToolCreateSession) {
-				return nil, errHandoffTarget
-			}
-			return row, nil
-		},
-	}
-}
-func runWorkspaceTool(t *testing.T, call toolapi.Handler, source *conversationapi.Session, args map[string]any) handoff.Result {
-	t.Helper()
-	out, failed := call(t.Context(), toolapi.Invocation{SessionID: source.ID, Token: fixtureBearer(source.ChatID), Arguments: args})
-	if failed {
-		t.Fatal(out)
-	}
-	var result handoff.Result
-	if err := json.Unmarshal([]byte(out), &result); err != nil {
-		t.Fatal(err)
-	}
-	if result.SpaceID == "" || strings.Contains(out, "prompt") || strings.Contains(out, "reply") || strings.Contains(out, "token") {
-		t.Fatalf("unexpected tool response %q", out)
-	}
-	return result
-}
-
 func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T) {
 	s, source := readySource(t)
 	setGrants(t, s, "send_message")
@@ -207,8 +159,8 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 	defer unsubscribe()
 	<-events
 	const prompt = "  Inspect @notes and report the issue.\n"
-	args := map[string]any{"agentName": "reviewer", "prompt": prompt}
-	out := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	args := legacyTask{AgentName: "reviewer", Prompt: prompt}
+	out := seedLegacyTurn(t, s, source, args)
 	if !out.Ready || out.SpaceID != source.SpaceID || out.TargetSessionID == "" {
 		t.Fatalf("no handoff: %+v", out)
 	}
@@ -232,7 +184,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 		target.SandboxID != source.SandboxID || target.SpaceID != source.SpaceID {
 		t.Fatal("incorrect target, isolation or location")
 	}
-	if _, err := s.handoff().Execute(t.Context(), target.ID, fixtureBearer(target.ChatID), args); err == nil {
+	if _, err := s.legacyHandoff().seed(t.Context(), target, args); err == nil {
 		t.Fatal("target inherited the source tool grants")
 	}
 	if _, err := s.Require(out.TargetSessionID, "bob"); err == nil {
@@ -261,12 +213,12 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	setGrants(t, s, "send_message")
 	gate := newRestoreChat(false)
 	s.SetChatterForTest(gate)
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
+	args := legacyTask{AgentName: source.AgentName, Prompt: "review"}
 	var wg sync.WaitGroup
-	results := make([]string, 8)
+	results := make([]legacyReceipt, 8)
 	for i := range results {
 		wg.Go(func() {
-			out, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+			out, err := s.legacyHandoff().seed(t.Context(), source, args)
 			if err != nil {
 				t.Error(err)
 				return
@@ -276,17 +228,17 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	}
 	wg.Wait()
 	for _, result := range results {
-		if result == "" || result != results[0] {
+		if result.TargetSessionID == "" || result != results[0] {
 			t.Fatalf("non-idempotent dispatch: %+v", results)
 		}
 	}
-	result := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	result := seedLegacyTurn(t, s, source, args)
 	waitFor(t, "first handoff settled", s.findQueue(result.TargetSessionID).Idle)
 	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(gate)
 	restarted.RestoreQueuedTurns()
-	if replay := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); replay != result {
+	if replay := seedLegacyTurn(t, restarted, source, args); replay != result {
 		t.Fatal("restart lost target")
 	}
 	if len(gate.seen()) != 1 || restarted.ActiveCount() != 0 {
@@ -307,7 +259,7 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	if err := restarted.Delete(t.Context(), result.TargetSessionID, source.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restarted.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err == nil {
+	if _, err := restarted.legacyHandoff().seed(t.Context(), source, args); err == nil {
 		t.Fatal("recreated deleted conversation")
 	}
 }
@@ -321,17 +273,17 @@ func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	setGrants(t, s, "send_message")
-	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
-	if _, err := s.handoff().Execute(t.Context(), id, fixtureBearer(source.ChatID), args); err == nil {
+	args := legacyTask{RequestID: "stable", AgentName: source.AgentName, Prompt: "review"}
+	if _, err := s.legacyHandoff().seed(t.Context(), source, args); err == nil {
 		t.Fatal("admission fault ignored")
 	}
 	if n, _ := counts(t, db); n != 1 || gate.count() != 0 {
 		t.Fatalf("failed admission published a target: sessions=%d turns=%d", n, gate.count())
 	}
-	result := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	result := seedLegacyTurn(t, s, source, args)
 	waitFor(t, "resumed first turn", s.findQueue(result.TargetSessionID).Idle)
-	args["prompt"] = "changed"
-	if _, err := s.handoff().Execute(t.Context(), id, fixtureBearer(source.ChatID), args); err == nil {
+	args.Prompt = "changed"
+	if _, err := s.legacyHandoff().seed(t.Context(), source, args); err == nil {
 		t.Fatal("changed payload reused the reserved session")
 	}
 	if n, _ := counts(t, db); n != 2 || gate.count() != 1 {
@@ -346,14 +298,14 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	f := &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{}}
 	s.projects = f
 	setGrants(t, s, "send_message", "create_session")
-	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspaceMode": "isolated"}
-	blocked := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	args := legacyTask{AgentName: source.AgentName, Prompt: "review", RequestID: "combined", WorkspaceMode: workspaceapi.WorkspaceIsolate}
+	blocked := seedLegacyTurn(t, s, source, args)
 	if blocked.Ready || blocked.SpaceID != "child" || blocked.TargetSessionID != "" {
 		t.Fatalf("premature admission %+v", blocked)
 	}
 	f.ready = true
 	f.created = func() { setGrants(t, s, "send_message") }
-	if _, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err == nil {
+	if _, err := s.legacyHandoff().seed(t.Context(), source, args); err == nil {
 		t.Fatal("ignored grant revoked during checkout")
 	}
 	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
@@ -361,11 +313,11 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	}
 	f.created = nil
 	setGrants(t, s, "send_message", "create_session")
-	got := runWorkspaceTool(t, s.firstTurnFixture, source, args)
+	got := seedLegacyTurn(t, s, source, args)
 	if got.TargetSessionID == "" || !got.Ready || got.SpaceID != blocked.SpaceID {
 		t.Fatalf("missing admission %+v", got)
 	}
-	if again := runWorkspaceTool(t, s.firstTurnFixture, source, args); again != got {
+	if again := seedLegacyTurn(t, s, source, args); again != got {
 		t.Fatal("retry returned another session")
 	}
 	waitFor(t, "combined handoff settled", s.findQueue(got.TargetSessionID).Idle)
@@ -395,13 +347,13 @@ func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
 	peer.RestoreQueuedTurns()
 
 	var wg sync.WaitGroup
-	var responses [2]string
+	var responses [2]legacyReceipt
 	start := make(chan struct{})
-	args := map[string]any{"requestId": "same", "agentName": source.AgentName, "prompt": "review"}
+	args := legacyTask{RequestID: "same", AgentName: source.AgentName, Prompt: "review"}
 	for index, service := range []*Service{s, peer} {
 		wg.Go(func() {
 			<-start
-			out, err := service.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+			out, err := service.legacyHandoff().seed(t.Context(), source, args)
 			if err != nil {
 				t.Error(err)
 			}
@@ -410,7 +362,7 @@ func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
-	if responses[0] == "" || responses[0] != responses[1] {
+	if responses[0].TargetSessionID == "" || responses[0] != responses[1] {
 		t.Fatalf("two controllers disagreed: %v", responses)
 	}
 	waitFor(t, "one receiving worker", gate.started)
@@ -442,31 +394,31 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 			peer.SetProjects(s.projects, s.env)
 			peer.SetChatterForTest(gate)
 			peer.RestoreQueuedTurns()
-			tool := peer.handoff()
+			tool := peer.legacyHandoff()
 			if offline {
 				unavailable := projects.New(s.db, nil, nil, nil)
 				t.Cleanup(unavailable.Stop)
-				tool.Projects = unavailable
+				tool.checkout = unavailable
 			}
-			lookup := tool.Existing
-			tool.Existing = func(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
+			lookup := tool.existing
+			tool.existing = func(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
 				seen, err := lookup(ctx, key, user, source, digest)
 				if err != nil || seen != nil {
 					t.Fatal(err, seen)
 				}
 				// Let a second controller complete a conflicting request after the first lookup.
-				direct := runWorkspaceTool(t, s.firstTurnFixture, src, map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review here"})
+				direct := seedLegacyTurn(t, s, src, legacyTask{RequestID: "same", AgentName: src.AgentName, Prompt: "Review here"})
 				waitFor(t, "direct delivered", s.findQueue(direct.TargetSessionID).Idle)
 				return seen, err
 			}
-			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspaceMode": "isolated"}
-			result, err := tool.Execute(t.Context(), src.ID, fixtureBearer(src.ChatID), args)
+			args := legacyTask{RequestID: "same", AgentName: src.AgentName, Prompt: "Review in child", WorkspaceMode: workspaceapi.WorkspaceIsolate}
+			result, err := tool.seed(t.Context(), src, args)
 			list, e := s.projects.List(t.Context(), src.UserID)
 			if e != nil || len(list) != 1 {
 				t.Fatalf("list projects: %v, count %d", e, len(list))
 			}
 			n, _ := counts(t, s.db)
-			t.Logf("caller A returned %q, err=%v; sessions=%d dispatched=%d spaces=%d prepareCalls=%d", result, err, n, gate.count(), len(list[0].Spaces), prepared.Load())
+			t.Logf("caller A returned %+v, err=%v; sessions=%d dispatched=%d spaces=%d prepareCalls=%d", result, err, n, gate.count(), len(list[0].Spaces), prepared.Load())
 			if failure, ok := errors.AsType[*apperr.Error](err); !ok || failure.Code != apperr.RequestConflict || n != 2 || gate.count() != 1 || len(list[0].Spaces) != 1 || prepared.Load() != 0 {
 				t.Fatal("the losing request created a child workspace")
 			}
@@ -494,21 +446,21 @@ func TestWorkspaceModeChain(t *testing.T) {
 		})
 		return row
 	}
-	isolate := map[string]any{"agentName": "agentA", "requestId": "review", "prompt": "Review", "workspaceMode": "isolated"}
-	b := runWorkspaceTool(t, s.firstTurnFixture, source, isolate)
+	isolate := legacyTask{AgentName: "agentA", RequestID: "review", Prompt: "Review", WorkspaceMode: workspaceapi.WorkspaceIsolate}
+	b := seedLegacyTurn(t, s, source, isolate)
 	if !b.Ready || b.TaskID == "" || b.TaskID != source.TaskID || b.SpaceID == source.SpaceID || b.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(b)
 	}
 	reviewer := wait(b.TargetSessionID)
-	if again := runWorkspaceTool(t, s.firstTurnFixture, source, isolate); again != b {
+	if again := seedLegacyTurn(t, s, source, isolate); again != b {
 		t.Fatal(again, b)
 	}
-	qa := runWorkspaceTool(t, s.firstTurnFixture, reviewer, map[string]any{"agentName": "agentA", "prompt": "QA"})
+	qa := seedLegacyTurn(t, s, reviewer, legacyTask{AgentName: "agentA", Prompt: "QA"})
 	qaSession := wait(qa.TargetSessionID)
 	if qa.SpaceID != b.SpaceID || qa.WorkspaceKind != b.WorkspaceKind || qaSession.WorkDir != reviewer.WorkDir || qaSession.SandboxID != source.SandboxID {
 		t.Fatal(qa, b)
 	}
-	c := runWorkspaceTool(t, s.firstTurnFixture, reviewer, isolate)
+	c := seedLegacyTurn(t, s, reviewer, isolate)
 	next := wait(c.TargetSessionID)
 	if next.SpaceID == reviewer.SpaceID || next.SpaceID == source.SpaceID || next.TaskID != source.TaskID || next.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(c)
@@ -589,8 +541,8 @@ func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
 	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != projectscodes.WorkspaceNestedRepository || app.Params["path"] != path {
 		t.Fatalf("missing snapshot error: %v", err)
 	}
-	result := runWorkspaceTool(t, s.firstTurnFixture, source, map[string]any{
-		"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated",
+	result := seedLegacyTurn(t, s, source, legacyTask{
+		AgentName: source.AgentName, Prompt: "review", WorkspaceMode: workspaceapi.WorkspaceIsolate,
 	})
 	if n, _ := counts(t, s.db); n != 1 || result.Ready || result.TargetSessionID != "" || result.NestedRepository != path {
 		t.Fatalf("expected an incomplete copy and no new session, got %d sessions and %+v", n, result)
@@ -603,11 +555,11 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	chat := newGateChat(true)
 	defer chat.release()
 	s.SetChatterForTest(chat)
-	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
-	executor := s.handoff()
+	args := legacyTask{RequestID: "stable", AgentName: source.AgentName, Prompt: "review"}
+	executor := s.legacyHandoff()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := executor.Execute(ctx, source.ID, fixtureBearer(source.ChatID), args); !errors.Is(err, context.Canceled) {
+	if _, err := executor.seed(ctx, source, args); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled request returned %v", err)
 	}
 	if n, _ := counts(t, s.db); n != 1 || chat.count() != 0 {
@@ -618,15 +570,15 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	// request must observe the original target and its single live turn.
 	active, disconnect := context.WithCancel(t.Context())
 	defer disconnect()
-	executor.Notify = func(string) { disconnect() }
-	result, err := executor.Execute(active, source.ID, fixtureBearer(source.ChatID), args)
+	executor.notify = func(string) { disconnect() }
+	result, err := executor.seed(active, source, args)
 	if err != nil || active.Err() != context.Canceled {
-		t.Fatalf("admission = %q, err = %v, request = %v", result, err, active.Err())
+		t.Fatalf("admission = %+v, err = %v, request = %v", result, err, active.Err())
 	}
 	waitFor(t, "admitted handoff", chat.started)
-	retry, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+	retry, err := s.legacyHandoff().seed(t.Context(), source, args)
 	if err != nil || result != retry {
-		t.Fatalf("retry returned %q, %v after %q", retry, err, result)
+		t.Fatalf("retry returned %+v, %v after %+v", retry, err, result)
 	}
 	if n, _ := counts(t, s.db); n != 2 || chat.count() != 1 {
 		t.Fatalf("sessions = %d, executions = %d", n, chat.count())

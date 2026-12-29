@@ -13,7 +13,7 @@
 
 ## 修改与排查
 
-- 工作区由用户在页面创建。助手只能在当前目录中创建侧聊。
+- 用户通过页面调用 [CreateSpace](workspaces/spaces.go) 创建工作区。省略仓库列表时继承来源工作区中已就绪的仓库，显式传入空列表时创建空目录。助手只能在当前工作区中创建侧聊。
 - 独立副本的创建与恢复从 [snapshot.go](workspaces/snapshot.go) 开始排查。检查原始检出来源和目标工作区的快照状态。
 - 需要查看用户界面上的文件差异时，转到[工作区改动插件](../workspace-changes/README.md)。
 
@@ -21,7 +21,7 @@
 
 [浏览器入口](web/plugin.ts) 将 `/settings/repositories` 登记到设置菜单。[仓库页](web/views/RepositoriesView.vue) 和[项目树](web/contracts/ProjectTree.vue)使用[项目客户端](web/api/projectsClient.ts)。跨插件引用项目树、工作区状态和项目操作时使用 [web/contracts](web/contracts/)。修改仓库凭据选择器时查看 [Agent 提供的组件](../agent/web/contracts/RepoCredentialSelect.vue)。
 
-[仓库契约](openapi/paths/repositories.yaml) 负责目录读写，[项目契约](openapi/paths/projects.yaml) 覆盖项目和工作区操作。[浏览器词典](locales/) 包含 `projects`、`pages.repositories`、菜单和错误文案。服务端检出提示与对外错误分别在 [messages](messages/) 和 [errors.yaml](errors.yaml)。
+[仓库契约](openapi/paths/repositories.yaml) 负责目录读写，[项目契约](openapi/paths/projects.yaml) 覆盖项目和工作区操作。[浏览器词典](locales/) 包含 `projects`、`pages.repositories`、菜单和错误文案。服务端对外错误码在 [errors.yaml](errors.yaml) 中声明。
 
 ## 边界与评审
 
