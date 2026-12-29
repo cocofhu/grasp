@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,36 +51,11 @@ func TestConversationTitlePrecedence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	discovery := func(source *api.Session, target, want string) {
-		t.Helper()
-		group, err := records.ChatGroup(ctx, source.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		candidates, err := records.HandoffCandidates(ctx, source, "", 20)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, rows := range [][]api.Session{group, candidates} {
-			found := false
-			for _, row := range rows {
-				if row.ID == target {
-					found = true
-					if row.Title != want {
-						t.Fatalf("discovery returned %q, want %q", row.Title, want)
-					}
-				}
-			}
-			if !found {
-				t.Fatalf("missing target %s", target)
-			}
-		}
-	}
 	peer := start("peer", false)
 	start("main", true)
 	send("main", "a", "  Check  v1.2 on example.com. Next task\nmore")
 	check("main", "Check v1.2 on example.com.")
-	discovery(peer, "main", "Agent")
+	checkDiscoveredTitle(t, records, peer, "main", "Agent")
 	finish("main", "a", "Grasp", 2)
 	send("main", "b", "Second message")
 	finish("main", "b", "Stale binding", 1)
@@ -87,7 +63,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	send("main", "c", "Another message")
 	finish("main", "c", "Native name", 2)
 	check("main", "Native name")
-	discovery(peer, "main", "Native name")
+	checkDiscoveredTitle(t, records, peer, "main", "Native name")
 	send("main", "d", "Change subject")
 	finish("main", "d", "Late replacement", 2)
 	check("main", "Native name")
@@ -100,7 +76,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	}
 	finish("manual", "m", "Agent title", 2)
 	check("manual", same)
-	discovery(peer, "manual", same)
+	checkDiscoveredTitle(t, records, peer, "manual", same)
 	start("legacy", false)
 	send("legacy", "l", "input")
 	finish("legacy", "l", "Agent title", 2)
@@ -134,5 +110,26 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	var count int64
 	if err := db.Model(&conversationschema.ConversationAutoTitle{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("orphaned title %d %v", count, err)
+	}
+}
+
+func checkDiscoveredTitle(t *testing.T, records *store.Records, source *api.Session, target, want string) {
+	t.Helper()
+	group, err := records.ChatGroup(t.Context(), source.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := records.HandoffCandidates(t.Context(), source, "", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rows := range [][]api.Session{group, candidates} {
+		i := slices.IndexFunc(rows, func(row api.Session) bool { return row.ID == target })
+		if i < 0 {
+			t.Fatalf("missing target %s", target)
+		}
+		if got := rows[i].Title; got != want {
+			t.Fatalf("discovery returned %q, want %q", got, want)
+		}
 	}
 }
