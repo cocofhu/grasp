@@ -40,6 +40,7 @@ type SavedUser struct {
 }
 
 type TurnResult struct {
+	Compaction *Compaction
 	// Only the original binding can name the session, including on replay.
 	SessionTitle string
 	ChatID       string

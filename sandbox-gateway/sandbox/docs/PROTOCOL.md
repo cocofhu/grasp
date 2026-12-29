@@ -96,6 +96,8 @@
 项目会话在 `/ws` 上准备助手，不能在此提交 `chat` 或 `chat_command`。Server 将原 Worker 代次与派发检查点一起保存。每轮使用单独的 Turn 流，操作号取已保存的用户消息 ID 经 `link.TurnOperation` 计算的值，租约接管仅改变 `epoch`。Runner 校验开流操作号与签名 URI 中的 `operation` 一致。以下两个请求均带 `chat`、`operation`、`epoch` 查询参数和原 `X-Grasp-Generation`。
 
 - `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, after:0, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
+- 手动压缩沿用同一受管通道。仅当准备连接的 `connected` 同时返回 `capabilities.compact: true` 和正整数 `compactGeneration` 时，发送 `{op:"turn/start", opId, epoch, compactGeneration}`，省略正文和图片。代次必须对应当前有历史的原生会话。能力缺失时使用历史摘录。
+- Worker 发送同一操作的 `context_command` 事件，携带 `command: "/compact"`、`opId` 和 `compaction`，随后用 `prompt_done` 上报本次模型用量。只有 `unsupported` 明确保证未执行，允许安排摘录。`unknown`、`failed`、`cancelled` 不触发自动重发。`beforeTokens`、`afterTokens` 表示工具报告的上下文大小，与模型用量分开。
 - `GET /api/turn/observe` 还需带查询参数 `after=N`，表示 Server 已连续确认到的原序号，起点为 0。升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则回显 `after`，`eventLog` 仅包含该操作在 N 之后的事件。控制器随后跟随实时输出。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
 - 在同一路径带上一个或多个 `receiptCallId` 时，原 Worker 只查询当前操作留存的匹配工具结果，包括已确认前缀中的结果。查询回显 `after`，省略时为 0。查询不接管轮次、不推进代次，也不订阅后续输出。
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
@@ -112,7 +114,7 @@ Server 同时保存 Chat、沙箱启动绑定和 `X-Grasp-Generation`。后者�
 下列控制帧共用 `opId`、`epoch`、`chatId`、`generation`、`turnSeq`。序号取原 `prompt_done` 的位置，后到的工具结果和历史中的文本折叠都不会改变它。
 
 1. 原 Worker 将有序输出保存在本进程的 Chat 中。生成终帧后，在仍连接的 Turn 流上每秒用 `turn/confirm` 催收。催收没有正文，不占事件序号。断线即停止该流的计时器，保留未确认结果。
-2. Server 在持有队首和有效认领的事务中写入助手消息、终态和归档。带终态的 `reply:<原用户消息 ID>` 及其中同操作的完成帧构成交付回执。提交后读取回执并复核租约，发送 `turn/ack`，附 `replyId`。同一催收返回相同的回执。用户消息的受理回执、工具占位行和未提交写入均不能确认。
+2. Server 在持有队首和有效认领的事务中写入助手消息、终态和归档。带终态的 `reply:<原用户消息 ID>` 及其中同操作的完成帧构成交付回执。压缩命令将结果和原操作的最小完成帧保存在原系统消息中，沿用同一回执号。提交后读取回执并复核租约，发送 `turn/ack`，附 `replyId`。同一催收返回相同的回执。用户消息的受理回执、工具占位行和未提交写入均不能确认。
 3. Worker 在入队锁内核对当前操作和租约，校验 Chat、原进程代次、完成位置和从 `replyId` 还原的操作号。匹配后清除两个事件索引中的该轮载荷，保留防重身份、位置和回执号，返回 `turn/released`。重复确认不再执行工具。
 4. 若连接中断，Server 经当前 Gateway 在原 `GET /api/turn/observe` 上带 `final=1&after=<完成位置>`。只允许核对同一 Worker 已完成的原操作。Worker 立即发 `turn/confirm` 或已有的 `turn/released`。这个流不接受启动、取消、追加或工具查询。接管后的 `epoch` 随租约更新，回执本身不变。
 

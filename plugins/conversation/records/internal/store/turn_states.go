@@ -12,7 +12,7 @@ import (
 // transcript page. An attachment placeholder is not a completed reply.
 func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error) {
 	var rows []conversationschema.ConversationMessage
-	err := publishedMessages(s.db.For(ctx).WithContext(ctx)).Select("id", "role", "turn_id", "status").
+	err := publishedMessages(s.db.For(ctx).WithContext(ctx)).Select("id, role, turn_id, status, CASE WHEN status = ? THEN events END AS events", messageapi.ConversationMessageStatusContextCompact).
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
 			sessionID, messageapi.ConversationMessageRoleAssistant, ids, messageapi.ConversationMessageRoleAssistant, ids).
 		Find(&rows).Error
@@ -29,8 +29,10 @@ func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []s
 			id = row.TurnID
 		}
 		switch row.Status {
-		case messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusContextNew, messageapi.ConversationMessageStatusContextCompact:
+		case messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusContextNew:
 			states[id] = api.TurnSucceeded
+		case messageapi.ConversationMessageStatusContextCompact:
+			states[id] = compactTurnState(row)
 		case messageapi.ConversationMessageStatusFailed:
 			states[id] = api.TurnFailed
 		case messageapi.ConversationMessageStatusStopped:

@@ -216,6 +216,17 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 	return false, nil
 }
 
+// A successful turn consumes an excerpt only if it still owns the reset.
+func finishContextReset(tx *gorm.DB, sessionID, contextID, turnID string) error {
+	cleared := tx.Model(&conversationschema.Conversation{}).
+		Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, contextID, turnID).
+		Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""})
+	if cleared.Error != nil || cleared.RowsAffected != 1 {
+		return cleared.Error
+	}
+	return finishExcerpt(tx, sessionID, contextID, conversationturn.CompactApplied)
+}
+
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
 func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
@@ -228,11 +239,13 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		DurationMs: time.Since(started).Milliseconds(),
 	}
 	db := s.connection()
-	deliveries, deliveryErr := readFiles(db.Statement.Context, sessionID, turnID)
-	if deliveryErr != nil {
-		log.Warn().Err(deliveryErr).Msg("read delivered files")
+	if out.Compaction == nil {
+		deliveries, deliveryErr := readFiles(db.Statement.Context, sessionID, turnID)
+		if deliveryErr != nil {
+			log.Warn().Err(deliveryErr).Msg("read delivered files")
+		}
+		reply.Files = append(reply.Files, deliveries...)
 	}
-	reply.Files = append(reply.Files, deliveries...)
 	return db.Transaction(func(tx *gorm.DB) error {
 		var session conversationschema.Conversation
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -242,6 +255,9 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		}
 		if err := s.checkTerminal(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
+		}
+		if out.Compaction != nil {
+			return settleCompaction(tx, sessionID, turnID, out, reply.DurationMs)
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
 			return err
@@ -255,9 +271,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			}
 		}
 		if out.ResetContext && out.Status == messageapi.ConversationMessageStatusOK {
-			if err := tx.Model(&conversationschema.Conversation{}).
-				Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, out.ContextID, turnID).
-				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""}).Error; err != nil {
+			if err := finishContextReset(tx, sessionID, out.ContextID, turnID); err != nil {
 				return err
 			}
 		}
@@ -273,11 +287,18 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 func (s *Records) FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error) {
 	ctx = database.WithTx(ctx, nil)
 	var reply conversationschema.ConversationMessage
-	err := s.db.For(ctx).WithContext(ctx).Select("id", "events").
-		Where("session_id = ? AND id = ? AND turn_id = ? AND role = ?", sessionID, "reply:"+turnID, turnID, messageapi.ConversationMessageRoleAssistant).
-		Where("status IN ?", []messageapi.ConversationMessageStatus{
-			messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
-		}).Take(&reply).Error
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "events", "status").
+		Where("session_id = ? AND turn_id = ?", sessionID, turnID).
+		Where("(id = ? AND role = ? AND status IN ?) OR (id = ? AND role = ? AND status = ?)",
+			"reply:"+turnID, messageapi.ConversationMessageRoleAssistant, []messageapi.ConversationMessageStatus{
+				messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
+			}, turnID, messageapi.ConversationMessageRoleSystem, messageapi.ConversationMessageStatusContextCompact).Take(&reply).Error
+	if err == nil && reply.ID == turnID {
+		if len(reply.Events) < 2 || compactEvent(reply).State == conversationturn.CompactRunning {
+			return "", nil, nil
+		}
+		return "reply:" + turnID, reply.Events[1:], nil
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", nil, nil
 	}

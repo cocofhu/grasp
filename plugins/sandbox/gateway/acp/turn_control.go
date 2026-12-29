@@ -14,6 +14,20 @@ import (
 )
 
 type workerKey struct{}
+type compactKey struct{}
+
+// CompactGeneration identifies the native session with prior history on the prepared worker.
+// Zero also covers older bridges that only understand prompts.
+func (c *ACPClient) CompactGeneration() uint64 { return c.compactGeneration.Load() }
+
+func WithCompaction(ctx context.Context, generation uint64) context.Context {
+	return context.WithValue(ctx, compactKey{}, generation)
+}
+
+func IsCompaction(ctx context.Context) bool {
+	_, ok := ctx.Value(compactKey{}).(uint64)
+	return ok
+}
 
 func WithWorkerGeneration(ctx context.Context, generation string) context.Context {
 	return context.WithValue(ctx, workerKey{}, generation)
@@ -41,7 +55,15 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 	}
 	op := link.TurnOperation(e.id)
 	msg := map[string]any{"op": link.TurnStart, "opId": op, "epoch": e.epoch, "text": text}
-	attachImages(msg, images)
+	if generation, ok := ctx.Value(compactKey{}).(uint64); ok {
+		if generation == 0 || c.CompactGeneration() != generation || text != "" || len(images) != 0 {
+			return nil, errors.New("compaction requires the prepared native session and no prompt")
+		}
+		delete(msg, "text")
+		msg["compactGeneration"] = generation
+	} else {
+		attachImages(msg, images)
+	}
 	turnLimitFields(msg, ctx, c.agentIdle())
 	c.redial()
 	release := c.acquireReader()

@@ -36,6 +36,7 @@ func (b *Bridge) connectedState(p provider.Session) map[string]any {
 	}
 	b.mu.Lock()
 	resumed := b.sess == p && b.sessHistory
+	generation := b.agentGeneration
 	b.mu.Unlock()
 	// connectId names the connect a frame answers: the caller fills it in
 	// for the reply to one, broadcasts carry it empty.
@@ -64,7 +65,11 @@ func (b *Bridge) connectedState(p provider.Session) map[string]any {
 	m["serviceTiers"] = ServiceTiers(b.EffectiveModel())
 	m["chatId"] = b.id
 	caps := p.Capabilities()
-	m["capabilities"] = map[string]any{"steer": caps.Steer, "resume": caps.Resume}
+	_, compact := nativeCompactor(p)
+	m["capabilities"] = map[string]any{"steer": caps.Steer, "resume": caps.Resume, "compact": compact}
+	if compact && resumed {
+		m["compactGeneration"] = generation
+	}
 	// 协议已预留的可选 usage：仅当该会话上报用量时携带累计量，否则完全省略（帧不变）。
 	if p.ReportsUsage() {
 		if u := p.CumulativeUsage(); len(u) > 0 {

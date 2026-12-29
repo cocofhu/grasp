@@ -273,7 +273,7 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	}
 	var result *gateway.ChatResult
 	var err error
-	if s.chatLogins != nil {
+	if s.chatLogins != nil && !gateway.IsCompaction(ctx) {
 		result, err = s.chatLogins.ChatTurn(ctx, row.ChatID, send)
 	} else {
 		result, err = send()

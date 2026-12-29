@@ -161,10 +161,11 @@ type Bridge struct {
 
 // queuedPrompt：入队前 InMessage 核心字段（单会话 FIFO）。
 type queuedPrompt struct {
-	Text   string            // Content
-	OpID   string            // 入站消息 id（对齐 InMessage.ID，日志 oid=）
-	Action string            // 如 chat；预留与 Router 多 action 一致
-	Images []acp.PromptImage // 图片 / 文件附件（base64）
+	CompactGeneration uint64
+	Text              string            // Content
+	OpID              string            // 入站消息 id（对齐 InMessage.ID，日志 oid=）
+	Action            string            // 如 chat；预留与 Router 多 action 一致
+	Images            []acp.PromptImage // 图片 / 文件附件（base64）
 	// MaxDuration 覆盖本回合的总时长上限（chat 帧 deadlineSec）；0 用 Bridge.turnMax。
 	MaxDuration time.Duration
 	// IdleTimeout 覆盖本回合的无动作时限（chat 帧 idleSec）；0 用 Bridge.turnIdle。
@@ -175,6 +176,7 @@ type queuedPrompt struct {
 type PromptImage = acp.PromptImage
 
 type promptTurn struct {
+	compact        bool
 	carriedUsage   map[string]provider.TokenUsage // spent before watchdog continuation; protected by turnMu
 	carriedPartial bool
 	cancel         context.CancelFunc

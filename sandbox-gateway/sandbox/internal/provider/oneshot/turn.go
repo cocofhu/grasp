@@ -17,9 +17,11 @@ import (
 // consumer goroutine and, for LogFile codecs, once more on the turn goroutine
 // after that consumer has been joined; it is never called concurrently.
 type turnAccumulator struct {
-	e     *engine
-	bg    *backgroundShells
-	input *turnInput
+	compact  bool
+	boundary *provider.Compaction
+	e        *engine
+	bg       *backgroundShells
+	input    *turnInput
 
 	usage               map[string]provider.TokenUsage
 	messageUsage        map[string]map[string]provider.TokenUsage
@@ -50,7 +52,7 @@ func newTurnAccumulator(e *engine, bg *backgroundShells, input *turnInput) *turn
 // event identifies the root, then discard all other sessions' candidates.
 func (a *turnAccumulator) observeTitle(id, title string) {
 	switch {
-	case id == "":
+	case a.compact || id == "":
 		return
 	case a.newSID == "":
 		if a.earlyTitles == nil {
@@ -70,6 +72,9 @@ func (a *turnAccumulator) apply(pr ParseResult) {
 		return
 	}
 	a.bg.event()
+	if pr.Compaction != nil && a.compact {
+		a.boundary = pr.Compaction
+	}
 	a.tracksSessionUsage = a.tracksSessionUsage || pr.TracksSessionUsage
 	a.tracksModelUsage = a.tracksModelUsage || pr.TracksModelUsage
 	if pr.SessionUsage != nil {
@@ -78,9 +83,11 @@ func (a *turnAccumulator) apply(pr ParseResult) {
 	}
 	if pr.SessionID != "" && a.newSID == "" {
 		a.newSID = pr.SessionID
-		a.e.mu.Lock()
-		a.e.sessionID = pr.SessionID
-		a.e.mu.Unlock()
+		if !a.compact {
+			a.e.mu.Lock()
+			a.e.sessionID = pr.SessionID
+			a.e.mu.Unlock()
+		}
 		for _, title := range a.earlyTitles[a.newSID] {
 			a.observeTitle(a.newSID, title)
 		}
@@ -123,7 +130,9 @@ func (a *turnAccumulator) apply(pr ParseResult) {
 		case KindToolResult:
 			a.bg.toolFinished(m.ToolCallID, m.BackgroundPID)
 		}
-		a.e.emitUpdate(m)
+		if !a.compact {
+			a.e.emitUpdate(m)
+		}
 	}
 	if a.input != nil && pr.UserMessagesConsumed > 0 {
 		a.input.consume(pr.UserMessagesConsumed)
@@ -174,7 +183,7 @@ func (a *turnAccumulator) outcome(waitErr, streamErr error, tail *provider.Outpu
 			stop = "end_turn"
 		}
 	}
-	out := turnOutcome{stopReason: stop, usage: nonEmptyUsage(a.usage), usagePartial: a.usagePartial, newSessionID: a.newSID, diagnostics: a.diagnostics, hasText: a.hasText}
+	out := turnOutcome{compaction: a.boundary, terminal: a.stop != "", stopReason: stop, usage: nonEmptyUsage(a.usage), usagePartial: a.usagePartial, newSessionID: a.newSID, diagnostics: a.diagnostics, hasText: a.hasText}
 	if waitErr != nil {
 		if streamErr != nil && !errors.Is(waitErr, context.Canceled) {
 			return out, fmt.Errorf("%v; %w; stderr: %s", streamErr, waitErr, tail.String())

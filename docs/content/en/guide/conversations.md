@@ -50,10 +50,18 @@ Send these commands on their own line in the composer:
 | Command | Effect |
 | --- | --- |
 | `/new` | Starts a fresh model context so subsequent turns no longer carry prior dialogue; earlier messages remain visible in the UI, and workspace files are untouched |
-| `/compact` | Compacts context by restarting the coding tool's session on the next turn with a concise platform-generated excerpt, useful when long threads degrade model recall |
+| `/compact` | Compacts a long conversation in the current tool session when supported. Otherwise the next turn uses a history excerpt |
 | `/skill <name> [task]` | Activates the skill defined in `skills/<name>/SKILL.md` in the agent's workspace for this turn, with an optional task description |
 
-Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
+Send `/new` and `/compact` alone, without attachments, references or annotations. External guest preview chats cannot reset context. Manage skills in [Agent Studio](/en/help/agent-studio/#files). Unknown skill names return an error.
+
+### Compact a long conversation
+
+Send `/compact` manually. It runs in queue order and affects only this conversation. In a shared conversation, members see who requested it and can follow its progress in one entry. Earlier messages remain visible and workspace files stay intact.
+
+- **Native compaction** keeps the existing session in Codex, OpenCode, Claude Code, CodeBuddy and local Cursor SDK versions that support summarization. The tool may call a model and incur charges. Expand the entry for the reported method (summary or trimming), context size and model usage. Missing counts are left out.
+- **History excerpts** are used for Kimi Code, DeepSeek Harness, Trae, older runtimes or a session that cannot be reused. On the next turn, Grasp opens a fresh tool session with key instructions and recent messages. The excerpt is marked as applied once that turn succeeds. Only the latest pending excerpt is kept. A pending `/new` takes priority. Empty contexts skip compaction.
+- **Recovery** follows the original operation after a disconnect. A failed, cancelled or unconfirmed request triggers neither another compaction nor an automatic excerpt. Continue the conversation or send `/new` to start fresh.
 
 ## Close, restart or delete a chat {#lifecycle}
 

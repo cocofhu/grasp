@@ -198,9 +198,9 @@ func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.Pe
 	if err == nil && abandoned && turns[0].PendingResult != nil {
 		err = r.commitInterrupted(id, turns[0])
 	}
-	// Context commands never dispatch a prompt or write a reply. A fenced
-	// clear revokes their permission to change a closing conversation.
-	if err != nil || abandoned || turns[0].Command.ChangesContext() {
+	// A fenced clear alone can retire a local command. Native commands
+	// still require cancellation and observation of the original operation.
+	if err != nil || abandoned || turns[0].localContextCommand() {
 		return items, nil, err
 	}
 	return items, turns[0], nil

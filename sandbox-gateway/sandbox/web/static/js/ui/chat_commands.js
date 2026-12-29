@@ -3,8 +3,8 @@ import {runtimeIcon} from './icons.js';
 const commands = {
     new: {title: '新对话', description: '在当前工作区开启新上下文', icon: 'new-request',
         status: '新对话已开始', detail: '下一条消息从新的对话上下文开始。'},
-    compact: {title: '压缩上下文', description: '带上近期对话继续', icon: 'layers',
-        status: '上下文已压缩', detail: '下一条消息将带上近期对话摘录。'},
+    compact: {title: '压缩上下文', description: '优先使用原生压缩，可能产生模型费用', icon: 'layers',
+        status: '已准备历史摘录', detail: '下一条消息将带上近期对话摘录。'},
     skill: {title: '使用技能', description: '输入本轮使用的技能名称', icon: 'skills'},
 };
 
@@ -27,17 +27,43 @@ function commandIcon(name, className, size) {
     return icon;
 }
 
-export function contextCommandNotice(command) {
+export function compactCopy(result) {
+    switch (result.state) {
+        case 'completed': {
+            const {beforeTokens, afterTokens} = result;
+            let detail = result.trimmed ? '编码工具已在原会话中裁剪历史。' : '编码工具已在原会话中生成摘要。';
+            const reported = n => Number.isSafeInteger(n) && n >= 0;
+            if (reported(beforeTokens) && reported(afterTokens)) {
+                detail += ` 上下文大小 ${beforeTokens} → ${afterTokens} tokens`;
+            } else if (reported(beforeTokens)) {
+                detail += ` 压缩前上下文大小 ${beforeTokens} tokens`;
+            } else if (reported(afterTokens)) {
+                detail += ` 压缩后上下文大小 ${afterTokens} tokens`;
+            }
+            return {status: '上下文已压缩', detail};
+        }
+        case 'skipped': return {status: '暂无可压缩内容'};
+        case 'failed': return {status: '上下文压缩失败'};
+        case 'cancelled': return {status: '已停止压缩'};
+        default: return {status: '无法确认压缩结果'};
+    }
+}
+
+export function contextCommandNotice(command, result) {
+    const copy = command === 'compact' && result ? compactCopy(result) : commands[command];
     const notice = document.createElement('div');
     notice.className = 'cc-context-notice cc-context-notice--' + command;
     notice.dataset.contextCommand = command;
     notice.setAttribute('role', 'status');
     const heading = document.createElement('div');
     heading.className = 'cc-context-heading';
-    heading.append(commandIcon(command, 'cc-context-icon', 15), commands[command].status);
-    const detail = document.createElement('p');
-    detail.textContent = commands[command].detail;
-    notice.append(heading, detail);
+    heading.append(commandIcon(command, 'cc-context-icon', 15), copy.status);
+    notice.append(heading);
+    if (copy.detail) {
+        const detail = document.createElement('p');
+        detail.textContent = copy.detail;
+        notice.append(detail);
+    }
     return notice;
 }
 

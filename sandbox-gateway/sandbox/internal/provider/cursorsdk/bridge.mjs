@@ -87,13 +87,13 @@ async function open({ agentId, cwd: dir, model, mcpServers, apiKey }) {
   if (agentId) {
     try {
       agent = await sdk.Agent.resume(agentId, agentOptions);
-      return { agentId: agent.agentId, resumed: true };
+      return { agentId: agent.agentId, ...(typeof agent.summarize === "function" ? { compact: true } : {}), resumed: true };
     } catch (err) {
       resumeError = errorText(err);
     }
   }
   agent = await sdk.Agent.create(agentOptions);
-  return { agentId: agent.agentId, resumed: false, ...(resumeError ? { resumeError } : {}) };
+  return { agentId: agent.agentId, ...(typeof agent.summarize === "function" ? { compact: true } : {}), resumed: false, ...(resumeError ? { resumeError } : {}) };
 }
 
 // checkpointed reports whether the run reached the conversation: Cursor keeps
@@ -176,7 +176,47 @@ async function send({ text, images }) {
   }
 }
 
+// The bridge creates only local agents. summarize requires a saved turn and
+// cannot accept a steer. Consume the matching summary as well as the run end.
+async function compact() {
+  if (!agent || turn) throw new Error("agent unavailable");
+  const t = { runs: [], compact: true };
+  turn = t;
+  try {
+    t.start = agent.summarize();
+    t.current = await t.start;
+    void followSummary(t);
+    return { runId: t.current.id };
+  } catch (err) {
+    if (turn === t) turn = undefined;
+    throw err;
+  }
+}
+
+async function followSummary(t) {
+  const run = t.current;
+  const frame = { type: "run_end", runId: run.id, status: "unknown" };
+  const end = run.wait().catch(() => ({ status: "error" }));
+  try {
+    for await (const message of run.stream()) {
+      if (message.type !== "summary" || message.run_id !== run.id || message.agent_id !== agent.agentId) continue;
+      if (message.status === "completed" || message.status === "error") {
+        frame.summary = message.status;
+        frame.trimmed = message.fallback === true;
+      }
+    }
+  } catch {
+    delete frame.summary;
+  }
+  const result = await end;
+  frame.status = result.status;
+  if (result.usage) frame.usage = result.usage;
+  if (turn === t) turn = undefined;
+  emit(frame);
+}
+
 async function steer({ text }) {
+  if (turn?.compact) return { outcome: "revert_to_followup" };
   const run = turn?.current;
   if (!run) return { outcome: "no_turn" };
   if (typeof run.steer !== "function") return { outcome: "revert_to_followup" };
@@ -209,7 +249,7 @@ async function models({ apiKey }) {
   return sdk.Cursor.models.list({ apiKey });
 }
 
-const handlers = { open, send, steer, cancel, models };
+const handlers = { open, send, compact, steer, cancel, models };
 
 async function handle(line) {
   let req;
