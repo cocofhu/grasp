@@ -48,6 +48,13 @@ describe('steer parts', () => {
     expect(timelineFolds([{ kind: 'message', text: 'a' }])).toBe(false)
   })
 
+  it('keeps each steer timestamp with its own message, including older steers without a time', () => {
+    const createdAt = '2026-10-28T08:01:09.123456789Z'
+    const blocks = timelineBlocks([{ kind: 'steer', text: 'one', createdAt }, { kind: 'steer', text: 'two' }])
+    expect(blocks).toMatchObject([{ text: 'one', createdAt }, { text: 'two' }])
+    expect(blocks.map((block) => block.kind === 'steer' && block.createdAt)).toEqual([createdAt, undefined])
+  })
+
   it('keeps an image-only steer block', () => {
     expect(timelineBlocks([{ kind: 'steer', text: '', imageURLs: ['data:image/png;base64,A'] }])).toMatchObject([
       { kind: 'steer', text: '', imageURLs: ['data:image/png;base64,A'] },

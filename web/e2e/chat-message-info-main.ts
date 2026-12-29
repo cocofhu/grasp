@@ -57,9 +57,15 @@ async function bootstrap() {
         h('button', { type: 'button', 'data-testid': 'finish-turn', onClick: () => { active.value[kind] = false } }, 'Finish turn'),
         h(AgentTimeline, {
           ...(kind === 'conversation'
-            ? { parts: [{ kind: 'thought', text: 'Private process detail' }, { kind: 'tool', title: 'Read', status: 'completed' }, { kind: 'message', text: 'Final answer remains visible.' }] }
+            ? { parts: [
+              { kind: 'thought', text: 'Private process detail' },
+              { kind: 'steer', text: 'Check **both** versions.', createdAt: '2026-10-28T08:01:03.123456789Z' },
+              { kind: 'tool', title: 'Read', status: 'completed' },
+              { kind: 'message', text: 'Final answer remains visible.' },
+              { kind: 'steer', text: 'Include the tests.', createdAt: '2026-10-28T08:02:20Z' },
+            ] }
             : { thought: 'Private process detail', tools: [{ title: 'Read', status: 'completed' }], text: 'Final answer remains visible.' }),
-          streaming: !!active.value[kind], completed: !active.value[kind], startedAt: metadata.startedAt, endedAt: metadata.endedAt,
+          streaming: !!active.value[kind], completed: !active.value[kind], startedAt: metadata.startedAt, endedAt: '2026-10-28T08:02:25Z',
         }),
       ])),
     ])

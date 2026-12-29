@@ -2,7 +2,7 @@ import type { AgentPart, AgentTool } from '@/plugins/api/shared/types'
 
 type TimelineBlock =
   | { kind: 'tools'; tools: AgentTool[]; key: string; last: boolean }
-  | { kind: 'thought' | 'message' | 'steer'; text: string; imageURLs?: string[]; key: string; last: boolean; index: number }
+  | { kind: 'thought' | 'message' | 'steer'; text: string; imageURLs?: string[]; createdAt?: string; key: string; last: boolean; index: number }
 
 /**
  * A settled reply folds when it has process: a thought, a tool group, a steer,
@@ -36,7 +36,7 @@ export function timelineBlocks(parts: readonly AgentPart[] | undefined): Timelin
     } else if (p.kind === 'thought' || p.kind === 'message' || p.kind === 'steer') {
       const text = p.text || ''
       if (!text.trim() && !p.imageURLs?.length) return
-      out.push({ kind: p.kind, text, imageURLs: p.imageURLs, key: `${p.kind[0]}${index}`, last: false, index })
+      out.push({ kind: p.kind, text, imageURLs: p.imageURLs, createdAt: p.createdAt, key: `${p.kind[0]}${index}`, last: false, index })
     }
   })
   if (out.length) out[out.length - 1]!.last = true

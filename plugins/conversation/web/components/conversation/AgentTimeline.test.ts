@@ -101,6 +101,25 @@ describe('AgentTimeline', () => {
     w.unmount()
   })
 
+  it('keeps each steer timestamp through live events and history replay, including old untimed events', async () => {
+    const times = ['2026-10-20T00:01:08.123456789Z', '2026-10-20T00:02:10Z']
+    const events = [
+      { op: 'event', data: { type: 'user_steer', text: 'first', createdAt: times[0] } },
+      { op: 'event', data: { type: 'user_steer', text: 'legacy' } },
+      { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } } } },
+      { op: 'event', data: { type: 'user_steer', text: 'last', createdAt: times[1] } },
+    ]
+    const live = emptyAgentTurn('live:one', true)
+    for (const event of events) applyAcp(event, live, () => '', 'Tool')
+    const w = mountTimeline({ streaming: true, parts: partsOf(live), startedAt })
+    const stamps = () => w.findAll('[data-testid="agent-timeline-steer"]').map(row => row.element.querySelector('time')?.dateTime)
+    expect(stamps()).toEqual([times[0], undefined, times[1]])
+    const [saved] = turnsFromMessages([{ role: 'assistant', sessionId: 's', id: 'one', status: 'ok', content: 'done', events, createdAt: endedAt }], () => '', 'Tool')
+    await w.setProps({ streaming: false, completed: true, endedAt, parts: partsOf(saved!) })
+    expect(stamps()).toEqual([times[0], undefined, times[1]])
+    w.unmount()
+  })
+
   it('shows steers inline while streaming and keeps them outside the fold once settled', () => {
     const steered: AgentPart[] = [
       { kind: 'message', text: 'working' },

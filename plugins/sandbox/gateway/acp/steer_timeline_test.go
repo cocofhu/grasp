@@ -27,10 +27,24 @@ func TestSteersPreserveReplyBoundariesAndInputOrder(t *testing.T) {
 
 func TestLiveTurnRecordsUserSteer(t *testing.T) {
 	c := &ACPClient{}
+	// The browser builds both live and replayed timelines from the recorded frame.
+	raw := json.RawMessage(`{"op":"event","opId":"g-1","data":{"type":"user_steer","text":"live steer","createdAt":"2026-10-28T08:01:09.123456789Z","steerAttachments":[]}}`)
+	recorded := c.recordSteerAttachments(raw)
+	var part messageapi.AcpPart
+	if err := json.Unmarshal(decodeFrame(recorded).Data, &part); err != nil {
+		t.Fatal(err)
+	}
+	if part.CreatedAt != "2026-10-28T08:01:09.123456789Z" {
+		t.Fatalf("recorded steer time = %q", part.CreatedAt)
+	}
 	res := &ChatResult{}
-	c.dispatchEventData(json.RawMessage(`{"op":"event","opId":"g-1","data":{"type":"user_steer","text":"live steer"}}`), res)
-	if !reflect.DeepEqual(res.Steers, []string{"live steer"}) {
-		t.Fatalf("steers = %v", res.Steers)
+	c.dispatchEventData(recorded, res)
+	replay := NewReply()
+	replay.Add(recorded)
+	for _, steers := range [][]string{res.Steers, replay.Steers()} {
+		if !reflect.DeepEqual(steers, []string{"live steer"}) {
+			t.Fatalf("steers = %v", steers)
+		}
 	}
 }
 
