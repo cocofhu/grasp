@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -193,5 +194,77 @@ func TestRetiredCleanupFailureDoesNotBlockRecovery(t *testing.T) {
 	s.blobs = files
 	if err := s.maintain(t.Context()); !errors.Is(err, locked) || files.attempts["old"] != 1 || recovered != "active" {
 		t.Fatalf("recovery handled %q after attempts %v: %v", recovered, files.attempts, err)
+	}
+}
+
+// A full queue of slow deletes must not consume every maintenance pass.
+// Advance the real context deadlines on the test clock.
+func TestMaintenanceResumesBothCleanupQueues(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	var rows []previewschema.PreviewShotCleanup
+	for _, id := range []string{"a1", "a2", "a3", "a4", "b1"} {
+		rows = append(rows, previewschema.PreviewShotCleanup{FileID: id, ProjectID: id[:1], DeleteAfter: 1})
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&previewschema.SessionPreviewPort{ID: 4, SessionID: "active", Port: 3000}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&[]previewschema.PreviewShot{
+		{RegistrationID: 1, ProjectID: "a", Files: []blob.Ref{blob.MakeRef("r1"), blob.MakeRef("r2"), blob.MakeRef("r3")}},
+		{RegistrationID: 2, ProjectID: "a", Files: []blob.Ref{blob.MakeRef("r4"), blob.MakeRef("sibling")}},
+		{RegistrationID: 3, ProjectID: "b", Files: []blob.Ref{blob.MakeRef("other")}},
+		{RegistrationID: 4, ProjectID: "live", LeaseUntil: 1},
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var recovered string
+	s := New(db, nil, Options{Allocation: func(_ context.Context, id, _ string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
+		recovered = id
+		return conversationapi.ChatBinding{}, nil
+	}})
+	s.shots = make(chan struct{}, 1)
+	files := &cleanupStore{attempts: map[string]int{}, remove: func(ctx context.Context, id string) error {
+		if id[0] == 'a' || id[0] == 'r' {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}}
+	s.blobs = files
+	synctest.Test(t, func(t *testing.T) {
+		for pass := 1; pass <= 3; pass++ {
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			// Allow for nonzero work outside storage calls so the fourth
+			// object is interrupted by the pass deadline, not its own timer.
+			time.Sleep(time.Millisecond)
+			err := s.maintain(ctx)
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) || recovered != "active" {
+				t.Fatalf("pass %d recovered %q, error %v", pass, recovered, err)
+			}
+			if pass == 2 && files.attempts["r4"] != 1 {
+				t.Fatalf("retired images never received a full pass: %v", files.attempts)
+			}
+		}
+	})
+	for _, id := range []string{"b1", "sibling", "other"} {
+		if files.attempts[id] != 1 {
+			t.Fatalf("expected %q to be cleaned once: %v", id, files.attempts)
+		}
+	}
+	var claimed int64
+	if err := db.Model(&previewschema.PreviewShotCleanup{}).Where("project_id = ? AND delete_after = 0", "a").Count(&claimed).Error; err != nil || claimed != 4 {
+		t.Fatalf("lost or reopened deletion claims: %d (%v)", claimed, err)
+	}
+	files.remove = nil
+	if err := s.maintain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a1", "r1"} {
+		if files.attempts[id] != 2 {
+			t.Fatalf("cursor did not wrap back to %q: %v", id, files.attempts)
+		}
 	}
 }

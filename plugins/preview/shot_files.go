@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -91,7 +92,11 @@ func (s *Service) deleteShotFile(ctx context.Context, ref blob.Ref) error {
 // FindInBatches stops paging if its callback returns an error. Defer the
 // first row error until the scan finishes so an unavailable object cannot
 // block other projects or make the error grow with the size of the queue.
-func cleanupRows[T any](ctx context.Context, query *gorm.DB, size int, clean func(T) error) error {
+func cleanupRows[T any, K comparable](ctx context.Context, query *gorm.DB, size int, after *K, primary func(T) K, clean func(T) error) error {
+	var start K
+	if *after != start {
+		query = query.Where(clause.Gt{Column: clause.PrimaryColumn, Value: *after})
+	}
 	var rows []T
 	var firstErr error
 	scanErr := query.WithContext(ctx).FindInBatches(&rows, size, func(_ *gorm.DB, _ int) error {
@@ -102,19 +107,33 @@ func cleanupRows[T any](ctx context.Context, query *gorm.DB, size int, clean fun
 			if err := clean(row); err != nil && firstErr == nil {
 				firstErr = err
 			}
+			// Resume at an interrupted row so a partially cleaned image set
+			// can use the next pass to finish its other sizes.
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			*after = primary(row)
 		}
-		return ctx.Err()
+		return nil
 	}).Error
+	if scanErr == nil {
+		*after = start
+	}
 	return errors.Join(firstErr, scanErr)
 }
 
 func (s *Service) sweepDue(ctx context.Context, query *gorm.DB) error {
+	return s.sweepDueFrom(ctx, query, new(string))
+}
+
+func (s *Service) sweepDueFrom(ctx context.Context, query *gorm.DB, after *string) error {
 	if s.blobs == nil {
 		return errShot
 	}
 	db := s.db.WithContext(ctx)
 	due := query.WithContext(ctx).Where("delete_after <= ?", time.Now().Unix())
-	return cleanupRows(ctx, due, 50, func(row previewschema.PreviewShotCleanup) error {
+	primary := func(row previewschema.PreviewShotCleanup) string { return row.FileID }
+	return cleanupRows(ctx, due, 50, after, primary, func(row previewschema.PreviewShotCleanup) error {
 		// A concurrent publication may have removed this stale candidate.
 		// Make the decision durable before touching external storage.
 		if row.DeleteAfter != 0 {

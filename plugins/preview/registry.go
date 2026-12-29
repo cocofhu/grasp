@@ -38,6 +38,7 @@ type Service struct {
 	db         *gorm.DB
 	mgr        Runtime
 	opts       Options
+	cleanup    cleanupProgress
 
 	mu      sync.Mutex
 	desktop previewapi.Desktop

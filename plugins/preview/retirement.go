@@ -24,10 +24,14 @@ func (s *Service) CollectRetired(ctx context.Context) error {
 	return s.collectRetired(ctx, 0)
 }
 
-func (s *Service) collectRetired(ctx context.Context, id uint) error {
+func (s *Service) retiredShots(ctx context.Context) *gorm.DB {
 	db := s.db.WithContext(ctx)
 	live := db.Model(&previewschema.SessionPreviewPort{}).Select("id")
-	query := db.Where("registration_id NOT IN (?)", live)
+	return db.Where("registration_id NOT IN (?)", live)
+}
+
+func (s *Service) collectRetired(ctx context.Context, id uint) error {
+	query := s.retiredShots(ctx)
 	if id != 0 {
 		query = query.Where("registration_id = ?", id)
 	}
@@ -35,7 +39,12 @@ func (s *Service) collectRetired(ctx context.Context, id uint) error {
 }
 
 func (s *Service) purgeShots(ctx context.Context, query *gorm.DB) error {
-	return cleanupRows(ctx, query, 100, func(row previewschema.PreviewShot) error {
+	return s.purgeShotsFrom(ctx, query, new(uint))
+}
+
+func (s *Service) purgeShotsFrom(ctx context.Context, query *gorm.DB, after *uint) error {
+	primary := func(row previewschema.PreviewShot) uint { return row.RegistrationID }
+	return cleanupRows(ctx, query, 100, after, primary, func(row previewschema.PreviewShot) error {
 		if len(row.Files) > 0 && s.blobs == nil {
 			return errShot
 		}

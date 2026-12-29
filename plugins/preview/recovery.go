@@ -52,16 +52,39 @@ func (s *Service) resumeInterrupted(ctx context.Context) error {
 	return nil
 }
 
+// The maintenance loop alone owns these cursors. A restart simply scans
+// from the beginning. Retry eligibility is always recorded in the database.
+type cleanupProgress struct {
+	fileID         string
+	registrationID uint
+	retiredFirst   bool
+}
+
 func (s *Service) maintain(ctx context.Context) error {
 	if s.db == nil {
 		return nil
 	}
 	expired := s.db.WithContext(ctx).Where("expires_at <= ?", time.Now().Unix()).Delete(&previewschema.PreviewAccessGrant{}).Error
-	var cleanup error
-	if s.blobs != nil {
-		cleanup = errors.Join(s.sweepDue(ctx, s.db), s.collectRetired(ctx, 0))
+	// Recover live work before a batch of slow deletes can use up the pass.
+	resumed := s.resumeInterrupted(ctx)
+	if s.blobs == nil {
+		return errors.Join(expired, resumed)
 	}
-	return errors.Join(expired, cleanup, s.resumeInterrupted(ctx))
+	// Alternate queues so either gets a fresh budget after an interrupted pass.
+	first := func() error { return s.sweepDueFrom(ctx, s.db, &s.cleanup.fileID) }
+	second := func() error { return s.purgeShotsFrom(ctx, s.retiredShots(ctx), &s.cleanup.registrationID) }
+	if s.cleanup.retiredFirst {
+		first, second = second, first
+	}
+	s.cleanup.retiredFirst = !s.cleanup.retiredFirst
+	err := errors.Join(expired, resumed, first())
+	if cause := ctx.Err(); cause != nil {
+		if errors.Is(err, cause) {
+			return err
+		}
+		return errors.Join(err, cause)
+	}
+	return errors.Join(err, second())
 }
 
 func (s *Service) runMaintenance(done chan<- struct{}) {
