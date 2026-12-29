@@ -257,14 +257,6 @@ export type SettingItem = components['schemas']['InstallationSettingItem'] & {
 
 export type BrandSettings = components['schemas']['InstallationBrandSettings']
 
-export type HealthResponse = {
-  status: string
-  ready: boolean
-  vnc_preview?: boolean
-  /** Optional 7-char (or longer) service-program SHA; omitted when unavailable. */
-  commit?: string
-}
-
 export interface AuthMeResponse {
   username: string
   expires_at: string

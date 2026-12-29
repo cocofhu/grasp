@@ -1,8 +1,5 @@
 import type { Installation, AuditFacets } from '@/plugins/api/shared/types'
 import { origin, req } from '@/plugins/api/transport/httpCore'
-import type {
-  HealthResponse,
-} from '@/plugins/api/transport/apiTypes'
 import type { components } from '@/plugins/api/schemas'
 
 type SettingsResponse = components['schemas']['InstallationSettingsResponse']
@@ -13,7 +10,6 @@ export const settingsClient = {
     req<Installation>('/installation', { method: 'PATCH', body: JSON.stringify(body) }),
   getInstallation: (opts?: { signal?: AbortSignal }) =>
     req<Installation>('/installation', opts?.signal ? { signal: opts.signal } : undefined),
-  health: () => req<HealthResponse>(`/health`),
   // platform settings (scheduling params)
   getSettings: () => req<SettingsResponse>('/settings'),
   updateSettings: (patch: SettingsPatch | Record<string, number | string>) =>

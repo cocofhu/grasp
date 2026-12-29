@@ -137,7 +137,6 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: true, found: true }))
       .mockResolvedValueOnce(jsonResponse({ preview: null }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok', ready: true }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ username: 'u', expires_at: 't' }))
@@ -165,7 +164,6 @@ describe('api req helpers', () => {
 
     await expect(sandboxApi.sandboxLog(1)).resolves.toMatchObject({ live: true })
     await expect(conversationApi.sessionPreview('r1')).resolves.toEqual({ preview: null })
-    await expect(identityApi.health()).resolves.toMatchObject({ ready: true })
 
     await expect(identityApi.getSettings()).resolves.toEqual({ items: [] })
     await expect(identityApi.updateSettings({ a: 1 })).resolves.toEqual({ items: [] })
