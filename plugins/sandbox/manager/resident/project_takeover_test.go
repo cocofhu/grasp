@@ -120,7 +120,7 @@ func TestProjectTakeoverDuringRestore(t *testing.T) {
 		}
 	}}
 	f.sbx.SetBackupStore(store)
-	_, _, err := f.sbx.EnsureRunning(t.Context(), row.ID)
+	err := f.sbx.EnsureRunningByName(t.Context(), row.Name)
 	if err == nil || store.opens != 2 || len(f.exec.restoredArchives()) != 1 || f.recovery(t).Status != sandboxstate.SandboxStatusRunning {
 		t.Fatalf("stale extraction after takeover: opens=%d restores=%d err=%v", store.opens, len(f.exec.restoredArchives()), err)
 	}
@@ -236,7 +236,7 @@ func TestProjectTakeoverMissingArchiveCanBeRepaired(t *testing.T) {
 	if err := f.store.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.EnsureRunning(ctx, row.ID); err == nil {
+	if err := f.sbx.EnsureRunningByName(ctx, row.Name); err == nil {
 		t.Fatal("reported readiness without an archive")
 	}
 	if c, err := f.sbx.Capacity(); err != nil || c.Used != 0 || f.recovery(t).RecoveryPoints[0].Key != key {
