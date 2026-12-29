@@ -25,7 +25,7 @@ func (s *Records) ChatGroup(ctx context.Context, id string) ([]api.Session, erro
 	if err != nil || source.UserID == "" || source.ProjectID == "" || source.SpaceID == "" || source.WorkspaceDeleted {
 		return nil, err
 	}
-	q := db.Select("id", "source_session_id", "title", "agent_name", "status", "created_at", "sandbox_id", "chat_id")
+	q := db.Select("id", "source_session_id", discoveryTitle, "agent_name", "status", "created_at", "sandbox_id", "chat_id")
 	return workspaceChatGroup(q, (*api.Session)(&source), false)
 }
 

@@ -43,6 +43,14 @@ func (s *Records) ArtifactSessions(ctx context.Context, user string) clause.Expr
 	return gorm.Expr("(?)", query)
 }
 
+// Discovery grants access to names, not to the underlying messages. Keep
+// the first sentence in user-facing views only. Select the marker and the
+// title in one snapshot so a concurrent rename cannot expose the old text.
+const discoveryTitle = `CASE WHEN EXISTS (
+	SELECT 1 FROM conversation_auto_titles a
+	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id AND a.has_text
+) THEN agent_name ELSE title END AS title`
+
 // HandoffCandidates scans the canonical session keys, independent of how
 // many views display each Chat. Only project membership, availability and
 // selection fields are needed. No transcript or attachment join is involved.
@@ -61,7 +69,7 @@ func (s *Records) HandoffCandidates(ctx context.Context, source *api.Session, af
 		Where("project_id = ? AND sandbox_id = ?", source.ProjectID, source.SandboxID).
 		Where("status = ? AND workspace_deleted = ? AND closed_at IS NULL", sessionstate.Running, false).
 		Where("id <> ? AND id > ? AND chat_id <> '' AND space_id <> ''", source.ID, after).
-		Select("id", "title", "user_id", "project_id", "space_id", "chat_id", "agent_name",
+		Select("id", discoveryTitle, "user_id", "project_id", "space_id", "chat_id", "agent_name",
 			"current_configuration_id", "current_model_id",
 			"current_reasoning_effort", "current_service_tier").
 		Order("id").Limit(limit).Find(&rows).Error

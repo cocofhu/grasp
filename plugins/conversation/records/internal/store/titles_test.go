@@ -24,7 +24,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	ctx := t.Context()
 	start := func(id string, auto bool) *api.Session {
 		t.Helper()
-		row := &api.Session{ID: id, ChatID: "chat-" + id, ChatVersion: 2, UserID: "alice", Title: "Initial", AutoTitle: auto, Status: sessionstate.Running}
+		row := &api.Session{ID: id, ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "chat-" + id, ChatVersion: 2, UserID: "alice", Title: "Initial", AutoTitle: auto, Status: sessionstate.Running}
 		if err := records.CreateSession(row); err != nil {
 			t.Fatal(err)
 		}
@@ -50,9 +50,36 @@ func TestConversationTitlePrecedence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	discovery := func(source *api.Session, target, want string) {
+		t.Helper()
+		group, err := records.ChatGroup(ctx, source.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidates, err := records.HandoffCandidates(ctx, source, "", 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rows := range [][]api.Session{group, candidates} {
+			found := false
+			for _, row := range rows {
+				if row.ID == target {
+					found = true
+					if row.Title != want {
+						t.Fatalf("discovery returned %q, want %q", row.Title, want)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("missing target %s", target)
+			}
+		}
+	}
+	peer := start("peer", false)
 	start("main", true)
 	send("main", "a", "  Check  v1.2 on example.com. Next task\nmore")
 	check("main", "Check v1.2 on example.com.")
+	discovery(peer, "main", "Agent")
 	finish("main", "a", "Grasp", 2)
 	send("main", "b", "Second message")
 	finish("main", "b", "Stale binding", 1)
@@ -60,6 +87,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	send("main", "c", "Another message")
 	finish("main", "c", "Native name", 2)
 	check("main", "Native name")
+	discovery(peer, "main", "Native name")
 	send("main", "d", "Change subject")
 	finish("main", "d", "Late replacement", 2)
 	check("main", "Native name")
@@ -72,6 +100,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	}
 	finish("manual", "m", "Agent title", 2)
 	check("manual", same)
+	discovery(peer, "manual", same)
 	start("legacy", false)
 	send("legacy", "l", "input")
 	finish("legacy", "l", "Agent title", 2)
