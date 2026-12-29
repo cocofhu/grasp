@@ -381,6 +381,10 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 		if cmds := extractCommands(flat); len(cmds) > 0 {
 			result.Commands = cmds
 		}
+	case kind == acpUpdateSubagent:
+		// The parent journal keeps this observation for child replay. Never
+		// advance the parent's text boundary or count a child tool as its own.
+		return
 	case kind == acpUpdateMode, kind == acpUpdateSessionInfo:
 		// silent meta
 	case isToolKind(kind):

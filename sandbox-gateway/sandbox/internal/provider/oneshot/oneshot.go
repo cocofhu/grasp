@@ -35,6 +35,7 @@ const (
 	KindStatus
 	KindError
 	KindLog
+	KindSubagent
 )
 
 // Msg is one normalized event parsed from a CLI's stdout.
@@ -46,6 +47,7 @@ type Msg struct {
 	ToolTitle  string
 	ToolStatus string
 	RawInput   json.RawMessage
+	Subagent   *provider.SubagentEvent
 	// DurationMs is how long a finished tool ran, when the CLI reports it.
 	DurationMs int64
 	// BackgroundPID is set on a KindToolResult when the call only launched a
@@ -802,6 +804,14 @@ func (e *engine) ExitInfo() (string, error) {
 func (e *engine) emitUpdate(m Msg) {
 	var update map[string]any
 	switch m.Kind {
+	case KindSubagent:
+		if m.Subagent == nil {
+			return
+		}
+		update = provider.SubagentUpdate(*m.Subagent, e.env...)
+		if update == nil {
+			return
+		}
 	case KindText:
 		update = provider.MessageChunk(m.MessageID, m.Text)
 	case KindThinking:

@@ -55,6 +55,7 @@ const (
 	acpUpdateMCPToolCallUpdate ACPSessionUpdate = "mcp_tool_call_update"
 	acpUpdateMessage           ACPSessionUpdate = "agent_message_chunk"
 	acpUpdateThought           ACPSessionUpdate = "agent_thought_chunk"
+	acpUpdateSubagent          ACPSessionUpdate = "subagent_update"
 	acpUpdatePlan              ACPSessionUpdate = "plan"
 	acpUpdateCommands          ACPSessionUpdate = "available_commands_update"
 	acpUpdateMode              ACPSessionUpdate = "current_mode_update"

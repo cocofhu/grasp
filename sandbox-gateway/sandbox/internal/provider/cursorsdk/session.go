@@ -53,6 +53,7 @@ type activeTurn struct {
 	inputs []string
 	// calls sums model-call-completed until run_end reports the total.
 	messageSeq int
+	tasks      map[string]*cursorTask
 	calls      provider.TokenUsage
 }
 
@@ -381,6 +382,7 @@ func (s *session) finishFailed(ctx context.Context, err error) (provider.TurnRes
 // endTurn detaches the turn and closes the tool calls it left running.
 func (s *session) endTurn() {
 	s.mu.Lock()
+	t := s.turn
 	s.turn = nil
 	open := make([]string, 0, len(s.openTools))
 	for id := range s.openTools {
@@ -392,6 +394,13 @@ func (s *session) endTurn() {
 	s.mu.Unlock()
 	sort.Strings(open)
 	for _, id := range open {
+		if t != nil && t.tasks[id] != nil {
+			// A parent ending does not tell us whether a child succeeded.
+			if u := provider.SubagentUpdate(provider.SubagentEvent{ID: id, Status: "unknown"}, s.env...); u != nil {
+				s.emitUpdate(u)
+			}
+			continue
+		}
 		s.emitUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed"})
 	}
 }
