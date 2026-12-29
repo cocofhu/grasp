@@ -39,6 +39,30 @@ test.describe('SandboxConsole Tab / noVNC', () => {
     await expect(page.getByRole('button', { name: /ACP 原生|ACP Native/ })).toHaveCount(0)
   })
 
+  test('查看日志时缩窄再放大窗口，终端仍能在原连接上收发数据', async ({ page }) => {
+    let connections = 0
+    await page.routeWebSocket('**/sandboxes/42/terminal**', socket => {
+      connections++
+      socket.onMessage(raw => {
+        const message = JSON.parse(raw.toString())
+        if (message.type === 'input') socket.send(message.data)
+      })
+    })
+    await page.goto('/console.html')
+    const terminal = page.locator('.xterm')
+    await expect(terminal).toBeVisible()
+    await expect.poll(() => connections).toBe(1)
+    await page.getByRole('button', { name: '日志', exact: true }).click()
+    await page.setViewportSize({ width: 640, height: 720 })
+    await expect(page.getByTestId('sandbox-console-mobile')).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.getByRole('button', { name: '终端', exact: true }).click()
+    await terminal.click()
+    await page.keyboard.type('pwd')
+    await expect(terminal).toContainText('pwd')
+    expect(connections).toBe(1)
+  })
+
   test('已移除的 ACP 标签链接回到终端，不加载未绑定会话', async ({ page }) => {
     await page.goto('/console.html?tab=acp')
     await expect(page.getByRole('button', { name: '终端', exact: true })).toHaveAttribute('data-active', 'true')

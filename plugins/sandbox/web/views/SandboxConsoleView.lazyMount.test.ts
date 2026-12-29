@@ -55,11 +55,19 @@ vi.mock('@xterm/xterm', () => {
   class Terminal {
     cols = 80
     rows = 24
+    private field = document.createElement('textarea')
     loadAddon() {}
-    open() {}
-    write() {}
-    dispose() {}
-    onData() {
+    open(host: HTMLElement) {
+      host.append(this.field)
+    }
+    write(data: string) {
+      this.field.value += data
+    }
+    dispose() {
+      this.field.remove()
+    }
+    onData(listener: (data: string) => void) {
+      this.field.addEventListener('input', () => listener(this.field.value))
       return { dispose() {} }
     }
   }
@@ -120,7 +128,7 @@ class MockWebSocket {
     MockWebSocket.all.push(this)
     queueMicrotask(() => this.onopen?.(new Event('open')))
   }
-  send() {}
+  send = vi.fn()
   close() {
     this.readyState = MockWebSocket.CLOSED
   }
@@ -386,7 +394,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     apiMocks.sandboxDesktop.mockImplementation(browser!)
   })
 
-  it('mounts IDE iframe on first IDE tab click and keeps it after switch back', async () => {
+  it('mounts the IDE iframe on first use and keeps it across tab switches and resizes', async () => {
     const wrapper = await mountConsole()
     expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
 
@@ -404,7 +412,12 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     await termBtn!.trigger('click')
     await nextTick()
 
-    expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
+    breakpointMocks.isMobile.value = true
+    await nextTick()
+    breakpointMocks.isMobile.value = false
+    await nextTick()
+    await clickTab(wrapper, 'IDE')
+    expect(wrapper.get('iframe[title="code-server"]').element).toBe(ideIframe.element)
     wrapper.unmount()
   })
 
@@ -568,18 +581,57 @@ describe('SandboxConsoleView mobile desktop-recommend', () => {
     document.body.innerHTML = ''
   })
 
-  it('starts the selected pane only on desktop and releases the terminal on mobile', async () => {
+  it('waits for desktop to start the selected pane and keeps the same terminal across resizes', async () => {
     const wrapper = await mountConsole('log')
     expect(apiMocks.sandboxLog).not.toHaveBeenCalled()
+    expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
     expect(MockWebSocket.all).toHaveLength(0)
     breakpointMocks.isMobile.value = false
     await nextTick()
     expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(1)
+    expect(MockWebSocket.all).toHaveLength(0)
     await clickTab(wrapper, '终端')
-    expect(MockWebSocket.all).toHaveLength(1)
+    const socket = MockWebSocket.all[0]!
+    const input = wrapper.get('textarea')
     breakpointMocks.isMobile.value = true
     await nextTick()
-    expect(MockWebSocket.all[0]!.readyState).toBe(MockWebSocket.CLOSED)
+    expect(socket.readyState).toBe(MockWebSocket.OPEN)
+    expect(input.isVisible()).toBe(false)
+    socket.onmessage?.(new MessageEvent('message', { data: 'background output' }))
+    breakpointMocks.isMobile.value = false
+    await nextTick()
+    expect(wrapper.get('textarea').element).toBe(input.element)
+    expect(input.isVisible()).toBe(true)
+    expect(input.element.value).toBe('background output')
+    await input.setValue('pwd')
+    expect(socket.send).toHaveBeenCalledWith(JSON.stringify({ type: 'input', data: 'pwd' }))
+    expect(MockWebSocket.all).toHaveLength(1)
+    wrapper.unmount()
+    expect(socket.readyState).toBe(MockWebSocket.CLOSED)
+  })
+
+  it('releases a hidden terminal on pagehide and defers a cached return until desktop', async () => {
+    const wrapper = await mountConsole()
+    expect(MockWebSocket.all).toHaveLength(0)
+    breakpointMocks.isMobile.value = false
+    await nextTick()
+    const socket = MockWebSocket.all[0]!
+    await clickTab(wrapper, '日志')
+    breakpointMocks.isMobile.value = true
+    await nextTick()
+    expect(socket.readyState).toBe(MockWebSocket.OPEN)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(socket.readyState).toBe(MockWebSocket.CLOSED)
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    await nextTick()
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(1)
+    breakpointMocks.isMobile.value = false
+    await nextTick()
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(2)
+    expect(MockWebSocket.all).toHaveLength(1)
+    await clickTab(wrapper, '终端')
+    expect(MockWebSocket.all).toHaveLength(2)
+    expect(wrapper.get('textarea').isVisible()).toBe(true)
     wrapper.unmount()
   })
 
