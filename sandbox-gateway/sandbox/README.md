@@ -140,6 +140,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 | --- | --- | --- |
 | `ROOT_PASSWORD` | `toor` | root 账户密码，同时作为 code-server 与 SSH 登录密码 |
 | `WORKSPACE_DIR` | `/root/workspace` | 任务目录。原仓库放在同级的 `source` 目录。会话中的 IDE 打开该会话的工作目录 |
+| `GRASP_RUNNER_TMPFS_WORKSPACE` | 空 | 仅由容器启动器设置。确认工作区使用独立 tmpfs 时传入工作区的绝对路径，不能确认时留空。项目配置不能覆盖网关的判断。 |
 | `SSH_KEY` | 空 | 一行 SSH 公钥，追加到 `~/.ssh/authorized_keys` 以免密登录（不设则用密码登录） |
 
 ### 2. 容器内 Docker（DinD）

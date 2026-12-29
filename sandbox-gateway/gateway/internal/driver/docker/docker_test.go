@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/driver"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // mockRunner records docker CLI invocations and returns canned outputs by
@@ -623,5 +625,37 @@ func TestReinstallGenerationOnContainer(t *testing.T) {
 	mock.on("inspect", "", errors.New("daemon unavailable"))
 	if _, err := d.ReinstallID(t.Context(), spec.ID); err == nil {
 		t.Fatal("a failed lookup does not confirm a missing container")
+	}
+}
+
+func TestTmpfsAccountingUsesLauncherMounts(t *testing.T) {
+	const dir = "/root/my workspace"
+	for _, tc := range []struct {
+		name   string
+		mounts []string
+		config *driver.ConfigInject
+		want   string
+	}{
+		{"container only", nil, nil, dir},
+		{"named volume", []string{"shared:" + dir}, nil, ""},
+		{"parent bind", []string{"/data:/root"}, nil, ""},
+		{"host config", nil, &driver.ConfigInject{HostPath: "/data", ConfigRoot: dir}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMock()
+			m.on("run", "cid", nil)
+			m.on("inspect", "running", nil)
+			d := New(Options{})
+			d.run = m.run
+			spec := driver.Spec{ID: "test", Image: "test", WorkspaceDir: dir, Mounts: tc.mounts, Config: tc.config, Env: map[string]string{link.TmpfsWorkspaceEnv: dir}}
+			if _, err := d.Create(t.Context(), spec); err != nil {
+				t.Fatal(err)
+			}
+			args := m.callsWith("run")[0]
+			key := link.TmpfsWorkspaceEnv + "="
+			if !containsPair(args, "-e", key+tc.want) || strings.Count(strings.Join(args, " "), key) != 1 {
+				t.Fatalf("wrong tmpfs workspace in %v", args)
+			}
+		})
 	}
 }

@@ -610,6 +610,9 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		container.Env = append(container.Env, corev1.EnvVar{Name: "WORKSPACE_DIR", Value: spec.WorkspaceDir})
 	}
 
+	// The workspace is a PVC subPath. Override any image or EnvFrom hint.
+	container.Env = append(container.Env, corev1.EnvVar{Name: link.TmpfsWorkspaceEnv})
+
 	dep := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: d.opts.Namespace, Labels: labels},
 		Spec: appsv1.DeploymentSpec{

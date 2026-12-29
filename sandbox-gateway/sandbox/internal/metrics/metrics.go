@@ -84,7 +84,8 @@ func measure(prev counters, c counters, limit float64) map[string]float64 {
 func collect(prev counters) (counters, map[string]float64) {
 	c := counters{at: time.Now(), cpu: -1, rx: -1, tx: -1}
 	quota, used, capacity := -1.0, -1.0, -1.0
-	vm := os.Getenv("E2B_SANDBOX_ID") != ""
+	tmpfsWorkspace, container := os.LookupEnv(link.TmpfsWorkspaceEnv)
+	vm := !container && os.Getenv("E2B_SANDBOX_ID") != ""
 	if vm {
 		cpus := strings.Fields(strings.SplitN(read("/proc/stat"), "\n", 2)[0])
 		if len(cpus) >= 9 {
@@ -130,15 +131,59 @@ func collect(prev counters) (counters, map[string]float64) {
 			values["memory"] = 100 * used / capacity
 		}
 	}
-	var stat, parent syscall.Stat_t
-	var fs syscall.Statfs_t
-	const workspace = "/root/workspace"
-	if syscall.Stat(workspace, &stat) == nil && syscall.Stat("/root", &parent) == nil && (vm || parent.Dev != stat.Dev) && syscall.Statfs(workspace, &fs) == nil && fs.Blocks > 0 {
-		values["diskBytes"] = float64(fs.Blocks-fs.Bfree) * float64(fs.Bsize)
-		values["diskLimit"] = float64(fs.Blocks) * float64(fs.Bsize)
-		values["disk"] = values["diskBytes"] * 100 / values["diskLimit"]
+	workspace := os.Getenv("WORKSPACE_DIR")
+	if workspace == "" {
+		workspace = "/root/workspace"
+	}
+	// A private-looking bind mount can be shared with another container.
+	// Require both the launcher's approval and the guest's mount checks.
+	if vm || (tmpfsWorkspace == workspace && workspaceTmpfs(workspace, read("/proc/self/mountinfo"))) {
+		var fs syscall.Statfs_t
+		if syscall.Statfs(workspace, &fs) == nil {
+			addDisk(values, fs, vm)
+		}
 	}
 	return c, values
+}
+
+// Encode the literal path once, as the kernel does in mountinfo. For
+// example, a literal backslash followed by 040 must not match a space.
+var mountPath = strings.NewReplacer("\\", "\\134", " ", "\\040", "\t", "\\011", "\n", "\\012")
+
+// A PVC subPath has a non-root mount root. Propagated mounts have
+// additional fields before the separator. Reject either and any aliases.
+func workspaceTmpfs(workspace, mounts string) bool {
+	workspace = mountPath.Replace(workspace)
+	var device string
+	uses := make(map[string]int)
+	for line := range strings.SplitSeq(mounts, "\n") {
+		before, after, ok := strings.Cut(line, " - ")
+		fields := strings.Fields(before)
+		if len(fields) < 5 {
+			continue
+		}
+		uses[fields[2]]++
+		if fields[4] != workspace {
+			continue
+		}
+		if device != "" || !ok || len(fields) != 6 || fields[3] != "/" || !strings.HasPrefix(after, "tmpfs ") {
+			return false
+		}
+		device = fields[2]
+	}
+	// A bind of the whole tmpfs still has root "/" but may also back another mount.
+	return device != "" && uses[device] == 1
+}
+
+func addDisk(values map[string]float64, fs syscall.Statfs_t, vm bool) {
+	// Recheck the filesystem type in case the mount changed before statfs.
+	const tmpfsMagic = 0x01021994
+	if (!vm && fs.Type != tmpfsMagic) || fs.Bsize <= 0 || fs.Blocks == 0 || fs.Bfree > fs.Blocks {
+		return
+	}
+	values["diskBytes"] = float64(fs.Blocks-fs.Bfree) * float64(fs.Bsize)
+	values["diskLimit"] = float64(fs.Blocks) * float64(fs.Bsize)
+	values["disk"] = values["diskBytes"] * 100 / values["diskLimit"]
 }
 
 func (s *Sampler) run(ctx context.Context) {
