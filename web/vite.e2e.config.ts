@@ -314,7 +314,7 @@ export default defineConfig({
     },
   ],
   resolve: {
-    dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'jspdf', 'html-to-image', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
+    dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
     alias: {
       '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -336,9 +336,6 @@ export default defineConfig({
         'installation-config': fileURLToPath(new URL('./e2e/installation-config.html', import.meta.url)),
         'dashboard-home-chat': fileURLToPath(
           new URL('./e2e/dashboard-home-chat.html', import.meta.url),
-        ),
-        'structured-export-harness': fileURLToPath(
-          new URL('./e2e/structured-export-harness.html', import.meta.url),
         ),
         'shell-loading': fileURLToPath(new URL('./e2e/shell-loading.html', import.meta.url)),
       },

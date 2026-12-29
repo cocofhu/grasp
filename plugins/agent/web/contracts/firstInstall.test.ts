@@ -20,10 +20,8 @@ import { suppressOnboarding } from './onboardingWizard'
 import {
   closeFirstInstall,
   firstInstallCompletedAt,
-  onboardingMode,
   onboardingOpen,
   markFirstInstallCompleted,
-  openRetryOnboarding,
   probeFirstInstall,
   resetFirstInstallProbe,
 } from './firstInstall'
@@ -101,11 +99,12 @@ describe('firstInstall', () => {
     expect(onboardingOpen.value).toBe(false)
   })
 
-  it('open/close and completion signal are manual controls', () => {
-    openRetryOnboarding()
+  it('closes the first-install prompt and signals completion', async () => {
+    stubEmptyInstallation()
+    await probeFirstInstall()
     expect(onboardingOpen.value).toBe(true)
-    expect(onboardingMode.value).toBe('retry')
     closeFirstInstall()
+    expect(onboardingOpen.value).toBe(false)
 
     const before = firstInstallCompletedAt.value
     markFirstInstallCompleted()

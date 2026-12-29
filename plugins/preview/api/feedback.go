@@ -26,7 +26,7 @@ type Issue struct {
 	Selector  string                          `json:"selector,omitempty"`
 	Port      int                             `json:"port,omitempty"`
 	Images    []IssueImage                    `json:"images,omitempty"`
-	Status    previewtypes.PreviewIssueStatus `json:"status"` // open | resolved
+	Status    previewtypes.PreviewIssueStatus `json:"status"`
 	CreatedAt time.Time                       `json:"createdAt"`
 }
 

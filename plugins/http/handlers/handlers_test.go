@@ -126,6 +126,34 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 
 func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, options ...sessiontest.Chatter) *harness {
 	t.Helper()
+	return newHarnessWithCatalog(t, inputs, tools, nil, options...)
+}
+
+func newOnboardingHTTPHarness(t *testing.T) *harness {
+	t.Helper()
+	return newHarnessWithCatalog(t, plugintest.NodeInputs{}, mcp.ToolInputs{}, func(db *gorm.DB, shared *agentcatalog.Shared) agentcatalog.Options {
+		connections := lifecycletest.NewConnections(db)
+		configurations := modelcatalog.NewConfigurations(db)
+		return agentcatalog.Options{
+			Shared: shared,
+			ResolveModelConfiguration: func(binding *modelrouting.AgentBinding) (string, error) {
+				cfg, err := configurations.Get(binding.ConfigurationID)
+				if err != nil {
+					return "", err
+				}
+				_, err = connections.ResolveConfiguration(string(cfg.Backend), *binding)
+				return string(cfg.Backend), err
+			},
+			ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
+				_, err := connections.ResolveConfiguration(backend, *binding)
+				return err
+			},
+		}
+	})
+}
+
+func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, configure func(*gorm.DB, *agentcatalog.Shared) agentcatalog.Options, options ...sessiontest.Chatter) *harness {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
@@ -140,8 +168,12 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)
 	}
-	profilesRoot := t.TempDir()
-	skills := agentcatalogtest.New(profilesRoot)
+	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
+	var catalogOptions agentcatalog.Options
+	if configure != nil {
+		catalogOptions = configure(db, sharedAgent)
+	}
+	skills := agentcatalogtest.NewWithOptions(t.TempDir(), catalogOptions)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, host, resident.Options{
@@ -162,7 +194,6 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 	accounts := identity.NewAuth(db, func() *config.Config { return &config.Config{} })
 	authSvc := auth.NewHTTP(accounts.Ports)
 	installationSvc := installation.New(db)
-	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	repoLifecycle := projectlifecycle.NewRepositoryLifecycle(db, repositories.NewRows(db), projects.NewRepositoryReferences(db))
 	onboardingRepositories := repositories.New(db, onboardingCredentials.ResolveGitValue, repoLifecycle)

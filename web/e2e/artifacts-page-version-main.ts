@@ -7,7 +7,6 @@ import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
 import ArtifactPreview from '../../plugins/artifact/web/components/conversation/ArtifactPreview.vue'
 import type { Artifact } from '../src/plugins/api/shared/types'
 import { api } from '../../plugins/artifact/web/lib/api/api'
-import { provideReviewAnnotate } from '../../plugins/conversation/web/lib/inbox/reviewAnnotate'
 
 const params = new URLSearchParams(location.search)
 const scenario = params.get('scenario') || 'multi'
@@ -72,7 +71,6 @@ api.artifactVersionContent = async (id, revision) => {
 const App = defineComponent({
   name: 'ArtifactsPageVersionHarness',
   setup() {
-    provideReviewAnnotate({ enabled: scenario === 'single', annotate: () => undefined })
     const artifact = ref<Artifact | null>(
       scenario === 'json' ? planJson : livePage,
     )
@@ -91,8 +89,6 @@ const App = defineComponent({
           ]),
           h(ArtifactPreview, {
             artifact: artifact.value,
-            scope: 'platform',
-            annotatable: scenario === 'single',
             hideDelete: scenario === 'single',
           }),
         ],

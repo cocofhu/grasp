@@ -78,7 +78,8 @@ func checkLateAllocationCleanup(t *testing.T, cause string) {
 		t.Fatalf("retry failed: %v", err)
 	}
 	peer.RecoverProjectSandboxes(ctx)
-	if all, err := peer.Manager().ListManaged(ctx); err != nil || len(all) != 1 || all[0].ID == guest {
+	inventory := peer.Manager().ManagedInventory(ctx)
+	if all, err := inventory.Guests, inventory.Err(); err != nil || len(all) != 1 || all[0].ID == guest {
 		t.Fatalf("wrong guest remained after retry: %+v, %v", all, err)
 	}
 }

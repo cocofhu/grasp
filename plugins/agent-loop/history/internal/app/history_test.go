@@ -20,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -233,9 +232,9 @@ func TestHistoryProvidesSteerImagesWithTheOtherAttachments(t *testing.T) {
 	}
 }
 
-func TestConversationHistoryKeepsSteersPastTheTimelineCap(t *testing.T) {
+func TestConversationHistoryKeepsSteersAcrossLongToolSequences(t *testing.T) {
 	events := []json.RawMessage{json.RawMessage(`{"op":"event","data":{"type":"user_steer","text":"keep the API stable"}}`)}
-	for i := range gateway.MaxTimelineSteps {
+	for i := range 125 {
 		events = append(events, json.RawMessage(fmt.Sprintf(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}}}`, i)))
 	}
 	if steers := conversationMessage(i18n.ZH, transcript.Message{Role: "assistant", Events: events}).Steers; len(steers) != 1 || steers[0] != "keep the API stable" {

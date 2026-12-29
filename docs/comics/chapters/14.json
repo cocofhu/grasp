@@ -87,10 +87,10 @@
       },
       "en": {
         "title": "Missing PR? Check Artifacts",
-        "summary": "Deliver finished with no PR? Check the merge_request artifact and logs for push rights!",
+        "summary": "No PR after delivery? Check the delivery artifacts and logs for permission or hosting limits.",
         "dialogue": [
           [["DeepSeek-chan", "Deliver finished, so where's my PR on GitHub?! Did my code vanish?!"]],
-          [["Kimi-chan", "Check merge_request artifact and logs! Usually token lacks push permission!"]],
+          [["Kimi-chan", "Check the delivery artifacts and logs! The token may lack permission to push."]],
           [["DeepSeek-chan", "Phew! My commits were safe locally—five seconds in artifacts solved it!"]],
           [["Claude-chan", "No PR? Skip F5—check delivery artifacts to spot scope or host limits!"]]
         ]

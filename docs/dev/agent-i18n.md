@@ -69,7 +69,7 @@ return apperr.New(http.StatusNotFound, knowledgecodes.DocumentNotFound,
 | 旧接口 | `command_has_attachments` | `AgentLoop.CommandHasAttachments` | `InvalidArgument` |
 | 通用回退 | `resource_not_found` | `Kernel.NotFound` | `NotFound` |
 
-`apperr.IsCode` 判断具体错误，`apperr.IsKind` 判断分类。两者都能沿 `%w` 和 `errors.Join` 查找原因。插件可以有同名的本地常量，完整标识和对外的 `code` 必须唯一。外部服务透传的未知错误可能没有 `id` 或 `kind`。
+`apperr.IsCode` 能沿 `%w` 和 `errors.Join` 查找具体错误。对已知错误码使用 `code.Kind()` 获取分类。插件可以有同名的本地常量，完整标识和对外的 `code` 必须唯一。外部服务透传的未知错误可能没有 `id` 或 `kind`。
 
 ### 翻译放在哪里
 

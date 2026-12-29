@@ -57,11 +57,13 @@ func (b *steerBridge) handle(conn *websocket.Conn, op string, msg map[string]any
 }
 
 // startSteerTurn runs a chat in the background and returns once it is in flight.
-func startSteerTurn(t *testing.T, c *ACPClient) <-chan *ChatResult {
+func startSteerTurn(t *testing.T, c *ACPClient) (<-chan *ChatResult, context.CancelFunc) {
 	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
 	out := make(chan *ChatResult, 1)
 	go func() {
-		res, _ := c.ChatStructured(context.Background(), "hi", nil)
+		res, _ := c.ChatStructured(ctx, "hi", nil)
 		out <- res
 	}()
 	deadline := time.Now().Add(3 * time.Second)
@@ -71,7 +73,7 @@ func startSteerTurn(t *testing.T, c *ACPClient) <-chan *ChatResult {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	return out
+	return out, cancel
 }
 
 func TestSteerDeliversIntoInFlightTurn(t *testing.T) {
@@ -90,7 +92,7 @@ func TestSteerDeliversIntoInFlightTurn(t *testing.T) {
 	if st, err := c.Steer(context.Background(), "early", nil); st != SteerNoTurn || err != nil {
 		t.Fatalf("steer without a turn = %q %v", st, err)
 	}
-	turn := startSteerTurn(t, c)
+	turn, _ := startSteerTurn(t, c)
 	opID := c.InFlightOpID()
 	images := []blob.PromptImage{{Ref: ref.String(), MimeType: "image/png", Name: "a.png"}}
 	st, err := c.Steer(context.Background(), "also this", images)
@@ -115,7 +117,7 @@ func TestSteerWithoutCapabilityIsUnsupported(t *testing.T) {
 	b := &steerBridge{capable: false, ack: SteerDelivered}
 	h, p := wsServer(t, b.handle)
 	c := connectAndClient(t, h, p)
-	turn := startSteerTurn(t, c)
+	turn, stop := startSteerTurn(t, c)
 	if st, err := c.Steer(context.Background(), "x", nil); st != SteerUnsupported || err != nil {
 		t.Fatalf("steer = %q %v", st, err)
 	}
@@ -125,7 +127,7 @@ func TestSteerWithoutCapabilityIsUnsupported(t *testing.T) {
 	if sent != 0 {
 		t.Fatal("an incapable session must not be sent steer frames")
 	}
-	_ = c.Cancel()
+	stop()
 	<-turn
 }
 
@@ -143,12 +145,12 @@ func TestSteerAckStatuses(t *testing.T) {
 			b := &steerBridge{capable: true, ack: tc.ack}
 			h, p := wsServer(t, b.handle)
 			c := connectAndClient(t, h, p)
-			turn := startSteerTurn(t, c)
+			turn, stop := startSteerTurn(t, c)
 			st, err := c.Steer(context.Background(), "x", nil)
 			if st != tc.ack || (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("steer = %q %v", st, err)
 			}
-			_ = c.Cancel()
+			stop()
 			<-turn
 		})
 	}
@@ -163,7 +165,7 @@ func TestSteerWaitEnds(t *testing.T) {
 	b := &steerBridge{capable: true}
 	h, p := wsServer(t, b.handle)
 	c := connectAndClient(t, h, p)
-	turn := startSteerTurn(t, c)
+	turn, stop := startSteerTurn(t, c)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := c.Steer(ctx, "x", nil); !errors.Is(err, context.Canceled) {
@@ -179,7 +181,7 @@ func TestSteerWaitEnds(t *testing.T) {
 		t.Fatalf("steer gave up while its turn was running: %v", err)
 	case <-time.After(4 * steerSettleWait):
 	}
-	_ = c.Cancel()
+	stop()
 	<-turn
 	select {
 	case err := <-steered:

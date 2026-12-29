@@ -17,12 +17,6 @@
           "noKey": "先登记 SSH 公钥，才能从本地连接",
           "addKey": "登记公钥",
           "adminsOnly": "SSH 连接只对管理员开放",
-          "unavailable": {
-            "preparing": "环境准备好后才能连接",
-            "closed": "会话已关闭，不能再连接",
-            "error": "环境异常，暂时不能连接",
-            "closing": "会话关闭中，暂时不能连接"
-          },
           "sshConnect": "SSH 连接",
           "cnEdition": "中国版",
           "info": "SSH 连接信息",

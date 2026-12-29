@@ -18,13 +18,16 @@ const (
 	QueueOrderDuplicate         apperr.Code = "queue_order_duplicate"
 	QueueOrderIncomplete        apperr.Code = "queue_order_incomplete"
 	QueueOrderRequired          apperr.Code = "queue_order_required"
+	QueueRecovering             apperr.Code = "queue_recovering"
 	ReferenceScopeUnavailable   apperr.Code = "reference_scope_unavailable"
 	SessionBusy                 apperr.Code = "session_busy"
 	SessionCloseRequired        apperr.Code = "session_close_required"
 	SessionClosed               apperr.Code = "session_closed"
+	SessionClosing              apperr.Code = "session_closing"
 	SessionError                apperr.Code = "session_error"
 	SessionNotFound             apperr.Code = "session_not_found"
 	SessionRecovering           apperr.Code = "session_recovering"
+	SessionReplyPending         apperr.Code = "session_reply_pending"
 	StatsRangeInvalid           apperr.Code = "stats_range_invalid"
 	StatsTimezoneInvalid        apperr.Code = "stats_timezone_invalid"
 	StatsWindowInvalid          apperr.Code = "stats_window_invalid"
@@ -33,6 +36,7 @@ const (
 	TokenStatsTimeout           apperr.Code = "token_stats_timeout"
 	TurnNotFound                apperr.Code = "turn_not_found"
 	UTCOffsetInvalid            apperr.Code = "utc_offset_invalid"
+	WorkspaceRecovering         apperr.Code = "workspace_recovering"
 )
 
 func init() {
@@ -55,13 +59,16 @@ func init() {
 		{QueueOrderDuplicate, "Conversation.QueueOrderDuplicate", apperr.KindConflict},
 		{QueueOrderIncomplete, "Conversation.QueueOrderIncomplete", apperr.KindConflict},
 		{QueueOrderRequired, "Conversation.QueueOrderRequired", apperr.KindConflict},
+		{QueueRecovering, "Conversation.QueueRecovering", apperr.KindConflict},
 		{ReferenceScopeUnavailable, "Conversation.ReferenceScopeUnavailable", apperr.KindInvalidArgument},
 		{SessionBusy, "Conversation.SessionBusy", apperr.KindConflict},
 		{SessionCloseRequired, "Conversation.SessionCloseRequired", apperr.KindConflict},
 		{SessionClosed, "Conversation.SessionClosed", apperr.KindConflict},
+		{SessionClosing, "Conversation.SessionClosing", apperr.KindConflict},
 		{SessionError, "Conversation.SessionError", apperr.KindConflict},
 		{SessionNotFound, "Conversation.SessionNotFound", apperr.KindNotFound},
 		{SessionRecovering, "Conversation.SessionRecovering", apperr.KindUnavailable},
+		{SessionReplyPending, "Conversation.SessionReplyPending", apperr.KindConflict},
 		{StatsRangeInvalid, "Conversation.StatsRangeInvalid", apperr.KindInvalidArgument},
 		{StatsTimezoneInvalid, "Conversation.StatsTimezoneInvalid", apperr.KindInvalidArgument},
 		{StatsWindowInvalid, "Conversation.StatsWindowInvalid", apperr.KindInvalidArgument},
@@ -70,6 +77,7 @@ func init() {
 		{TokenStatsTimeout, "Conversation.TokenStatsTimeout", apperr.KindTimeout},
 		{TurnNotFound, "Conversation.TurnNotFound", apperr.KindNotFound},
 		{UTCOffsetInvalid, "Conversation.UTCOffsetInvalid", apperr.KindInvalidArgument},
+		{WorkspaceRecovering, "Conversation.WorkspaceRecovering", apperr.KindConflict},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)
 	}

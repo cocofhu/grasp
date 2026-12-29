@@ -531,22 +531,39 @@ describe('SandboxConsoleView mobile desktop-recommend', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('直连密码')
+    expect(wrapper.get('[data-testid="sandbox-console-peek"]').text()).toBe('查看沙箱摘要')
 
     await wrapper.get('[data-testid="sandbox-console-peek"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="sandbox-console-summary"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="sandbox-console-summary"]').text()).toContain('沙箱摘要（只读）')
     expect(wrapper.text()).toContain('sb-42')
     expect(wrapper.text()).toContain('running')
     expect(wrapper.text()).not.toContain('secret-password')
     wrapper.unmount()
   })
 
-  it('empty session still shows recommend plus readable empty summary', async () => {
+  it('names the sandbox while loading and in the English summary', async () => {
+    const wrapper = await mountConsole(undefined, { holdMeta: true })
+    try {
+      await wrapper.get('[data-testid="sandbox-console-peek"]').trigger('click')
+      expect(wrapper.text()).toContain('正在加载沙箱')
+      await resolveHeldMeta()
+      expect(wrapper.text()).toContain('sb-42')
+      expect(catalogText(enPages, 'pages.sandboxConsole.mobile.peek')).toBe('View sandbox summary')
+      expect(catalogText(enPages, 'pages.sandboxConsole.mobile.summaryLabel')).toBe('Sandbox summary (read-only)')
+      expect(catalogText(enPages, 'pages.sandboxConsole.mobile.empty')).toBe('No sandbox data')
+      expect(catalogText(enPages, 'pages.sandboxConsole.mobile.loading')).toBe('Loading sandbox…')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('empty sandbox still shows recommend plus readable empty summary', async () => {
     const wrapper = await mountConsole(undefined, { empty: true })
     expect(wrapper.text()).toContain('推荐在桌面操作')
     await wrapper.get('[data-testid="sandbox-console-peek"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('暂无会话数据')
+    expect(wrapper.text()).toContain('暂无沙箱数据')
     expect(wrapper.find('iframe').exists()).toBe(false)
     wrapper.unmount()
   })

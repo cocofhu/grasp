@@ -25,7 +25,6 @@ type (
 	ChatModelSettings     = acp.ChatModelSettings
 	ChatResult            = acp.ChatResult
 	ChatSegment           = acp.ChatSegment
-	ChatStep              = acp.ChatStep
 	DesktopClipboardState = acp.DesktopClipboardState
 	DesktopStatus         = acp.DesktopStatus
 	Liveness              = acp.Liveness
@@ -36,9 +35,7 @@ type (
 
 const (
 	ACPStopUnset     = acp.ACPStopUnset
-	ACPStopEndTurn   = acp.ACPStopEndTurn
 	ACPStopRefusal   = acp.ACPStopRefusal
-	MaxTimelineSteps = acp.MaxTimelineSteps
 	SteerDelivered   = acp.SteerDelivered
 	SteerDeclined    = acp.SteerDeclined
 	SteerUnsupported = acp.SteerUnsupported

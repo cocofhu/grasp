@@ -20,7 +20,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { isMobile } = useBreakpoint()
-const showSessionPeek = ref(false)
+const showSandboxPeek = ref(false)
 const metaLoading = ref(true)
 const id = Number(route.params.id)
 
@@ -127,7 +127,7 @@ async function refreshMeta() {
   }
 }
 
-const sessionUptime = computed(() => {
+const sandboxUptime = computed(() => {
   const raw = sandbox.value?.createdAt
   if (!raw) return ''
   const ms = Date.now() - new Date(raw).getTime()
@@ -297,13 +297,13 @@ function disposeConsole() {
         type="button"
         class="rounded-md mt-4 min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
         data-testid="sandbox-console-peek"
-        @click="showSessionPeek = !showSessionPeek"
+        @click="showSandboxPeek = !showSandboxPeek"
       >
         {{ t('pages.sandboxConsole.mobile.peek') }}
       </button>
     </div>
     <div
-      v-if="showSessionPeek"
+      v-if="showSandboxPeek"
       class="rounded-lg mx-4 mb-6 border border-line bg-surface p-3 text-left"
       data-testid="sandbox-console-summary"
     >
@@ -316,7 +316,7 @@ function disposeConsole() {
       >{{ t('pages.sandboxConsole.mobile.name') }}: {{ sandbox.name || sandboxTitle }}
 {{ t('pages.sandboxConsole.mobile.status') }}: {{ sandbox.status }}
 {{ t('pages.sandboxConsole.mobile.containerStatus') }}: {{ sandbox.containerStatus }}
-{{ t('pages.sandboxConsole.mobile.uptime') }}: {{ sessionUptime || '—' }}
+{{ t('pages.sandboxConsole.mobile.uptime') }}: {{ sandboxUptime || '—' }}
 
 {{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desktopHint' : 'pages.sandboxConsole.mobile.editorHint') }}</pre>
     </div>

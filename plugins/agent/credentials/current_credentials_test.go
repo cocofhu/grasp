@@ -26,7 +26,6 @@ func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 			t.Fatal("empty credential store did not return an empty array")
 		}
 		s.ResolveReferences()
-		s.CredentialEnvKeys()
 		var count int64
 		if err := db.Model(&credentialtest.Record{}).Count(&count).Error; err != nil || count != 0 {
 			t.Fatal("read materialized credential slots")
@@ -67,7 +66,7 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 		if err != nil || len(listed) != 0 {
 			t.Fatal("old credentials appeared in the current store")
 		}
-		if len(s.ResolveReferences()) != 0 || len(s.CredentialEnvKeys()) != 0 {
+		if len(s.ResolveReferences()) != 0 {
 			t.Fatal("old credentials entered runtime substitutions")
 		}
 		for _, row := range rows {

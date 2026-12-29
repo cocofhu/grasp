@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import definitions from '../src/lib/icons/definitions.json' with { type: 'json' }
 
 async function animationCount(icon: Locator) {
   return icon.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished').length)
@@ -10,7 +11,8 @@ test('all registered icons are complete at rest and have real single-play hover 
   await page.goto('/icon-motion.html')
   const buttons = page.getByTestId('all-icons').locator('button')
   await expect(buttons.first()).toBeVisible()
-  expect(await buttons.count()).toBeGreaterThanOrEqual(103)
+  expect(Object.keys(definitions).length).toBeGreaterThanOrEqual(103)
+  await expect(buttons).toHaveText(Object.keys(definitions))
   const icons = buttons.locator('svg.app-icon')
   await expect(icons).toHaveCount(await buttons.count())
   expect(await icons.evaluateAll(elements => elements.every(element => element.getAnimations({ subtree: true }).length === 0))).toBe(true)

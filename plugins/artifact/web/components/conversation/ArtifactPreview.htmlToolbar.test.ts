@@ -77,10 +77,6 @@ function mountPreview(artifact: Artifact | null, extra: Record<string, unknown> 
           emits: ['click'],
           template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
         },
-        StructuredArtifactView: {
-          props: ['name', 'doc'],
-          template: '<div data-testid="structured-stub">{{ doc?.title }}</div>',
-        },
       },
     },
   })
@@ -339,39 +335,27 @@ describe('ArtifactPreview non-HTML identity bar', () => {
     document.body.innerHTML = ''
   })
 
-  it('keeps kind, name, copy, and download on the JSON header', async () => {
-    const research = {
-      title: '调研标题',
-      summary: '概述',
-      questions: [{ question: 'Q1', answer: 'A1' }],
-    }
+  it('keeps the original name, copy and download on the JSON header', async () => {
     const wrapper = mountPreview(
       art({
         id: 'research',
         name: 'research.json',
         kind: 'json',
-        content: JSON.stringify(research),
+        content: '{"topic":"cats"}',
       }),
     )
     await flushPromises()
 
     const bar = wrapper.get('[data-testid="artifact-preview-identity-bar"]')
-    expect(bar.text()).toContain('json')
-    expect(bar.text()).toContain('调研')
-    expect(bar.text()).toContain('research.json')
+    expect(bar.get('.artifact-preview-file-name').text()).toBe('research.json')
+    expect(bar.find('[data-testid="artifact-preview-file-meta"]').exists()).toBe(false)
     expect(bar.find('[data-testid="artifact-preview-copy"]').exists()).toBe(true)
     expect(bar.find('[data-testid="artifact-preview-download-raw"]').exists()).toBe(true)
     expect(bar.find('[data-testid="artifact-preview-zoom"]').exists()).toBe(true)
     const toolbar = bar.get('[data-testid="artifact-preview-toolbar"]')
     expect(bar.find('[data-testid="artifact-preview-revisions"]').exists()).toBe(true)
     expect(toolbar.get('[data-testid="artifact-preview-actions"]').attributes('role')).toBe('group')
-    const structured = toolbar.get('[data-testid="artifact-preview-mode-structured"]')
-    const raw = toolbar.get('[data-testid="artifact-preview-mode-raw"]')
-    expect(structured.attributes('aria-pressed')).toBe('true')
-    expect(raw.attributes('aria-pressed')).toBe('false')
-    await raw.trigger('click')
-    expect(raw.attributes('aria-pressed')).toBe('true')
-    expect(structured.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('[data-testid="artifact-preview-raw-json"]').text()).toBe('{"topic":"cats"}')
     expect(wrapper.find('[data-testid="html-preview-toolbar"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="html-preview-toolbar-end"]').exists()).toBe(false)
     wrapper.unmount()

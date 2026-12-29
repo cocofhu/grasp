@@ -28,7 +28,7 @@ func TestChatStreamIdleAndConnClosed(t *testing.T) {
 	shortBridgeWatch(t)
 	// Idle: server sends nothing on chat.
 	h, p := silentConnectServer(t, nil)
-	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(50 * time.Millisecond)
+	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeoutFunc(func() time.Duration { return 50 * time.Millisecond })
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestChatStreamIdleAndConnClosed(t *testing.T) {
 func TestChatStreamIdleAndCtx(t *testing.T) {
 	shortBridgeWatch(t)
 	h, p := silentConnectServer(t, nil)
-	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(50 * time.Millisecond)
+	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeoutFunc(func() time.Duration { return 50 * time.Millisecond })
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}

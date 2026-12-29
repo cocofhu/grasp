@@ -14,7 +14,7 @@ import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
-import { SANDBOX_WORKSPACE, sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '../../contracts/sandboxDisplayState'
+import { SANDBOX_WORKSPACE, sandboxConnectionAllowed, sandboxDisplayState, sandboxKeepAliveTarget, sandboxLifecycle, sandboxTarget, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { formatRemaining } from './idleCountdown'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
@@ -62,9 +62,12 @@ const REFRESH_MS = 10_000
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
 const sandboxId = computed(() => props.session.sandbox?.id || props.session.sandboxId || 0)
+const readOnly = computed(() => props.readonly || !!props.session.workspaceDeleted)
+const bound = computed(() => sandboxTarget(props.session, props.readonly))
 const display = computed(() => sandboxDisplayState({
   status: props.session.status,
   sandboxStatus: props.session.sandbox?.status,
+  containerStatus: props.session.sandbox?.containerStatus,
   paused: props.paused,
   waking: props.waking,
   busy: props.busy,
@@ -72,6 +75,14 @@ const display = computed(() => sandboxDisplayState({
 }))
 const lifecycle = computed(() => sandboxLifecycle(props.session))
 const stateLabel = computed(() => t(`pages.conversation.sandboxInfo.state.${display.value.kind}`))
+const blockedReason = computed(() => {
+  if (props.session.workspaceDeleted) return t('pages.conversation.sandboxInfo.unavailable.deleted')
+  if (props.readonly) return t('pages.conversation.sandboxInfo.unavailable.readonly')
+  const state = display.value.connection
+  return sandboxConnectionAllowed(state) ? '' : t(`pages.conversation.sandboxInfo.unavailable.${state}`)
+})
+const errorText = computed(() => (display.value.kind === 'error' && props.session.sandbox?.error) ||
+  (props.session.status === 'error' && props.session.error) || '')
 const environmentRunning = computed(() => display.value.kind === 'running' || display.value.kind === 'busy')
 
 const duration = computed(() => {
@@ -100,13 +111,13 @@ const reclaimText = computed(() => {
         : ''
   }
 })
-const showRuntimeStatus = computed(() => !!(reclaimText.value || lifecycle.value.connections))
+const showRuntimeStatus = computed(() => environmentRunning.value && !!(reclaimText.value || lifecycle.value.connections))
 const kindText = computed(() => {
   if (lifecycle.value.kind === 'snapshot') return t('pages.conversation.sandboxInfo.lifecycle.kindSnapshot')
   if (lifecycle.value.kind === 'files') return t('pages.conversation.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
-const keepAliveVisible = computed(() => !props.readonly && props.session.status === 'running' && !!props.session.sandboxId && lifecycle.value.kind === 'snapshot' && !props.session.idleReclaimExempt)
+const keepAliveVisible = computed(() => !!sandboxKeepAliveTarget(props.session, props.readonly))
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
   if (!backupAt) return ''
@@ -122,14 +133,15 @@ const repoText = computed(() => {
   return branch ? `${names} · ${branch}` : names
 })
 
-const actionLabel = computed(() => display.value.action ? t(`pages.conversation.sandboxInfo.action.${display.value.action}`) : '')
-const actionIcon = computed(() => display.value.action === 'wake' ? 'play' : 'refresh')
-const webIdeUrl = computed(() => environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
+const action = computed(() => readOnly.value || (display.value.action === 'wake' && !bound.value) ? null : display.value.action)
+const actionLabel = computed(() => action.value ? t(`pages.conversation.sandboxInfo.action.${action.value}`) : '')
+const actionIcon = computed(() => action.value === 'wake' ? 'play' : 'refresh')
+const webIdeUrl = computed(() => bound.value && display.value.connection === 'running' && props.session.sandbox?.hasCodeServer
   ? sandboxApi.sandboxIdeUrl(sandboxId.value, props.session.workDir)
   : '')
 
 watch(
-  [() => open.value && detailsOpen.value && !props.readonly, () => props.session.id],
+  [() => open.value && detailsOpen.value && !readOnly.value, () => props.session.id],
   ([visible, sessionId], _, onCleanup) => {
     taskInfo.value = undefined
     taskInfoFailed.value = false
@@ -254,12 +266,12 @@ async function copy(key: string, text: string) {
 }
 
 function runAction() {
-  if (display.value.action) emit('action', display.value.action)
+  if (action.value) emit('action', action.value)
 }
 
 /** The IDE link opens the app; a paused sandbox starts waking at the same time. */
 function onIDELaunch() {
-  if (display.value.kind === 'paused' && !props.readonly) emit('action', 'wake')
+  if (action.value === 'wake') emit('action', 'wake')
 }
 </script>
 
@@ -316,19 +328,19 @@ function onIDELaunch() {
             </span>
           </header>
           <p v-if="display.step" class="sandbox-info-note mt-2">{{ t(`pages.conversation.sandboxInfo.step.${display.step}`) }}</p>
-          <p v-if="display.kind === 'error' && (session.error || session.sandbox?.error)" class="mt-2 break-words text-xs text-err" data-testid="sandbox-info-error">
-            {{ session.error || session.sandbox?.error }}
+          <p v-if="errorText" class="mt-2 break-words text-xs text-err" data-testid="sandbox-info-error">
+            {{ errorText }}
           </p>
 
           <div class="sandbox-info-connect">
-            <template v-if="sandboxId > 0 && !readonly">
+            <template v-if="bound">
               <component
                 v-for="item in connectors"
                 :is="item.component"
                 :key="item.id"
                 :sandbox-id="sandboxId"
                 :work-dir="session.workDir"
-                :state="display.kind"
+                :state="display.connection"
                 @launch="onIDELaunch"
                 @dismiss="hide()"
               />
@@ -337,6 +349,7 @@ function onIDELaunch() {
               <Icon name="stage-ide" :size="14" aria-hidden="true" />{{ t('pages.conversation.sandboxInfo.webIde') }}
               <Icon name="arrow-right" :size="11" class="-rotate-45 text-txt3" aria-hidden="true" />
             </a>
+            <p v-if="blockedReason" class="sandbox-info-note order-last basis-full" data-testid="sandbox-info-ide-blocked">{{ blockedReason }}</p>
           </div>
 
           <section v-if="showRuntimeStatus || keepAliveVisible || backupText" class="sandbox-info-runtime" data-testid="sandbox-info-lifecycle">
@@ -368,7 +381,7 @@ function onIDELaunch() {
             </div>
           </section>
           <ConversationActions
-            v-if="!readonly && conversationActions"
+            v-if="!readOnly && conversationActions"
             class="sandbox-info-conversation"
             :session="session"
             v-on="conversationActions"
@@ -389,11 +402,11 @@ function onIDELaunch() {
             {{ t('pages.conversation.sandboxInfo.details.title') }}
           </button>
           <AppButton
-            v-if="!readonly && display.action"
+            v-if="action"
             size="sm"
             variant="primary"
             :icon="actionIcon"
-            :loading="pending === display.action"
+            :loading="pending === action"
             data-testid="sandbox-info-action"
             @click="runAction"
           >{{ actionLabel }}</AppButton>
@@ -408,7 +421,7 @@ function onIDELaunch() {
           <Transition name="ui-tip-fade">
             <div v-if="detailsOpen" class="ui-fold-inner">
               <div class="sandbox-info-details">
-                <dl v-if="!readonly" class="sandbox-info-rows">
+                <dl v-if="!readOnly" class="sandbox-info-rows">
                   <dt>{{ t('pages.conversation.sandboxInfo.details.totalTokens') }}</dt>
                   <dd class="tabular-nums" data-testid="sandbox-info-task-tokens">
                     <SandboxTokenTooltip v-if="taskInfo?.usage.reported" :usage="taskInfo.usage" />

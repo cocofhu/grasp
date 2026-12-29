@@ -6,14 +6,9 @@
   "pages": {
     "workspaceChanges": {
       "changes": "Workspace changes",
-      "turn": "Turn changes",
-      "sessionTitle": "Session changes",
       "files": "Files",
       "fileCount": "{n} files",
       "archivedAt": "Archived {time}",
-      "workspace": "Workspace",
-      "chooseWorkspace": "Select…",
-      "workspaceNumber": "Workspace {n}",
       "openDiff": "View diff",
       "detached": "Detached worktree",
       "views": "File views",
@@ -27,7 +22,6 @@
       "partial": "Some repository snapshots are unavailable",
       "loadError": "Changes could not be loaded.",
       "fileError": "The file could not be loaded.",
-      "interrupted": "Interrupted",
       "beforeDeletion": "Before deletion",
       "listLimited": "Only part of this file list is shown.",
       "linesLimited": "Showing the first {n} lines of this diff.",

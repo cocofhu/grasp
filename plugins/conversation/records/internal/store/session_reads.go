@@ -8,13 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -182,27 +179,6 @@ func conversationSourceRank(src envauth.EnvSource) int {
 	}
 	return 4
 }
-
-// AppendSystem records a platform notice in the conversation.
-func (s *Records) AppendSystem(id string, key i18n.Key, args i18n.Args) {
-	msg := conversationschema.ConversationMessage{ID: uuid.NewString(), SessionID: id, Role: messageapi.ConversationMessageRoleSystem, Content: i18n.Text(i18n.EN, key, args)}
-	if err := s.connection().Transaction(func(tx *gorm.DB) error {
-		if err := advanceHistory(tx, id); err != nil {
-			return err
-		}
-		return tx.Create(&msg).Error
-	}); err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation system message persist failed")
-	}
-}
-
-func (s *Records) messageCount(id string) int64 {
-	var count int64
-	publishedMessages(s.connection()).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND role <> ?", id, messageapi.ConversationMessageRoleSystem).Count(&count)
-	return count
-}
-
-func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 
 // ListOwned always includes active sessions. The history limit is independent
 // so archiving a large workspace cannot evict another project's live chats.

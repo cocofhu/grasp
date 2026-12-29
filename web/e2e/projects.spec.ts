@@ -624,10 +624,10 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
     writes.push(`${request.method()} ${path}`)
     if (path.endsWith('/wake')) {
       expect(request.postData()).toBeNull()
-      Object.assign(sandbox, { status: 'running', containerStatus: 'running', connected: true })
+      Object.assign(sandbox, { status: 'running', containerStatus: 'running', connected: true, hasCodeServer: true })
     } else {
-      expect(request.postDataJSON()).toEqual({ keepAlive: true })
-      sandbox.keepAlive = true
+      expect(request.postDataJSON()).toEqual({ keepAlive: !sandbox.keepAlive })
+      sandbox.keepAlive = !sandbox.keepAlive
     }
     await route.fulfill({ json: { ...sandbox, busy: false, hasAcp: true, createdAt: '', updatedAt: '' } })
   })
@@ -650,15 +650,26 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
   await expect(page.getByTestId('conversation-wake-sandbox')).toHaveCount(0)
   await page.getByTestId('sandbox-info-toggle').click()
   const toggle = page.getByTestId('sandbox-info-keep-alive')
+  const webIde = page.getByTestId('sandbox-info-web-ide')
+  await expect(webIde).toBeVisible()
   await toggle.click()
   await expect(toggle).toBeChecked()
   await page.getByTestId('conversation-close').click()
   await page.getByTestId('conversation-close-confirm').click()
+  await expect(page.getByTestId('conversation-closed-bar')).toBeVisible()
+  await page.getByTestId('sandbox-info-toggle').click()
+  await expect(page.getByTestId('sandbox-info-state')).toHaveText('运行中')
+  await expect(webIde).toHaveCount(0)
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.getByTestId('sandbox-info-toggle').click()
   await page.getByTestId('conversation-restart').click()
   await expect(page.getByTestId('conversation-input')).toBeEditable()
   expect(writes).toEqual([
     'POST /api/sandboxes/72/wake', 'PUT /api/sandboxes/72/keep-alive',
-    'POST /api/conversations/checkout/close', 'POST /api/conversations/checkout/restart',
+    'POST /api/conversations/checkout/close', 'PUT /api/sandboxes/72/keep-alive',
+    'POST /api/conversations/checkout/restart',
   ])
 })
 

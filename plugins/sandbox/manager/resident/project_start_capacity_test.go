@@ -157,7 +157,8 @@ func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	if saved, err := svc.Get(row.ID); err != nil || saved.StartState != sandboxstate.SandboxStartReleased || saved.Status != sandboxstate.SandboxStatusError {
 		t.Fatalf("unclaimed allocation not released: %+v %v", saved, err)
 	}
-	if guests, err := svc.Manager().ListManaged(ctx); err != nil || len(guests) != 1 {
+	inventory := svc.Manager().ManagedInventory(ctx)
+	if guests, err := inventory.Guests, inventory.Err(); err != nil || len(guests) != 1 {
 		t.Fatalf("expected a single guest: %d %v", len(guests), err)
 	}
 }

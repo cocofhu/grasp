@@ -5,5 +5,4 @@ export type { PreviewPort } from '@plugins/conversation/web/contracts/artifact-h
 export const api = {
   ...artifactsClient,
   listConversations: conversationApi.listConversations,
-  getConversationResources: conversationApi.getConversationResources,
 }

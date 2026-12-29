@@ -25,7 +25,6 @@ func TestSessionPageTouchAndStart(t *testing.T) {
 	if stats.TabCount < 1 {
 		t.Fatalf("stats: %+v", stats)
 	}
-	s.SetMaxTabs(8)
 	sess.Close()
 }
 

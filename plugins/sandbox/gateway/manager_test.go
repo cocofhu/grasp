@@ -254,13 +254,13 @@ func TestManagerStatusListAttachDestroy(t *testing.T) {
 		t.Errorf("Status(gone) = %q", st)
 	}
 
-	ids, err := m.List(context.Background())
-	if err != nil || len(ids) != 2 {
-		t.Fatalf("List = %v, %v", ids, err)
+	inventory := m.ManagedInventory(context.Background())
+	if err := inventory.Err(); err != nil || len(inventory.Guests) != 2 {
+		t.Fatalf("inventory = %v, %v", inventory.Guests, err)
 	}
-	statuses, err := m.ListStatuses(context.Background())
-	if err != nil || statuses[localID("gw-a")] != "running" || statuses[localID("gw-b")] != "exited" {
-		t.Fatalf("ListStatuses = %v, %v", statuses, err)
+	statuses := inventory.Statuses()
+	if statuses[localID("gw-a")] != "running" || statuses[localID("gw-b")] != "exited" {
+		t.Fatalf("statuses = %v", statuses)
 	}
 
 	sb, err := m.Attach(context.Background(), localID("gw-a"))

@@ -114,14 +114,17 @@ export function useConversations() {
   /** Publish only fields exposed by the session, never sandbox credentials or endpoints. */
   function updateSandbox(view: SandboxView, woke = false) {
     for (const row of sessions.value) {
-      if (row.sandboxId !== view.id || row.workspaceDeleted || !isConversationActive(row)) continue
+      // Closed chats still show the shared project's current idle policy.
+      if (row.sandboxId !== view.id || row.workspaceDeleted || (view.projectId && row.projectId !== view.projectId)) continue
       const sandbox = {
         ...row.sandbox,
         id: view.id, name: view.name, status: view.status, connected: view.connected,
         hasCodeServer: view.hasCodeServer, containerStatus: view.containerStatus, error: view.error,
         keepAlive: view.keepAlive, modelActiveAt: view.modelActiveAt, destroyAt: view.destroyAt,
         recoveryKind: view.recoveryKind, createdAt: view.createdAt,
-        ...(woke ? { paused: false } : {}),
+        ...(woke || view.containerStatus ? {
+          paused: !woke && row.status === 'running' && (view.containerStatus === 'stopped' || view.containerStatus === 'exited'),
+        } : {}),
       }
       upsert({ ...row, sandbox })
     }

@@ -63,13 +63,15 @@ describe('useConversations refresh vs local edits', () => {
     expect(store.sessions.value.map(row => row.id)).toEqual(['other'])
   })
 
-  it('shares sandbox changes across its live chats without exposing administrative fields', async () => {
+  it('shares sandbox changes with open and closed chats without exposing administrative fields', async () => {
     const store = useConversations()
     const sandbox = { id: 7, name: 'shared', status: 'stopped', keepAlive: false, connected: false, hasCodeServer: true, paused: true }
-    const live = { sandbox, sandboxId: sandbox.id, status: 'running' as const }
+    const live = { projectId: 'shop', sandbox, sandboxId: sandbox.id, status: 'running' as const }
     const rows = [
       session('a', live), session('b', live),
       session('ended', { ...live, status: 'closed' }),
+      session('archived', { ...live, status: 'closed', workspaceDeleted: true }),
+      session('different-project', { ...live, projectId: 'other' }),
       session('other', { ...live, sandboxId: 8, sandbox: { ...sandbox, id: 8 } }),
     ]
     store.sessions.value = rows
@@ -77,16 +79,19 @@ describe('useConversations refresh vs local edits', () => {
     listConversations.mockReturnValueOnce(pending.promise)
     const refreshing = store.refresh()
     const view = {
-      ...sandbox, keepAlive: true, password: 'fixture', busy: false,
+      ...sandbox, projectId: 'shop', keepAlive: true, password: 'fixture', busy: false,
       containerStatus: 'exited', hasAcp: false, createdAt: '', updatedAt: '',
     }
     store.updateSandbox(view)
     pending.resolve({ sessions: rows, maxSandboxes: 5 })
     await refreshing
-    expect(store.sessions.value.map(row => row.sandbox?.keepAlive)).toEqual([true, true, false, false])
+    expect(store.sessions.value.map(row => row.sandbox?.keepAlive)).toEqual([true, true, true, false, false, false])
     expect(store.sessions.value[0]?.sandbox?.paused).toBe(true)
+    expect(store.sessions.value[2]?.status).toBe('closed')
+    expect(store.sessions.value[2]?.sandbox?.paused).toBe(false)
+    expect(store.sessions.value[2]?.sandbox).not.toHaveProperty('password')
     store.updateSandbox({ ...view, status: 'running', containerStatus: 'running' }, true)
-    expect(store.sessions.value.map(row => row.sandbox?.paused)).toEqual([false, false, true, true])
+    expect(store.sessions.value.map(row => row.sandbox?.paused)).toEqual([false, false, false, true, true, true])
     expect(store.sessions.value[0]?.sandbox).not.toHaveProperty('password')
   })
 

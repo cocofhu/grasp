@@ -41,10 +41,10 @@ If you took control, leaving the page or losing the screen releases your keyboar
 
 If the screen disconnects during a Gateway handoff, click **Reconnect**, check the desktop, then enable sound again. Requests from an old tab cannot wake a sandbox you stopped manually. Start the sandbox from the sandbox manager before opening the desktop again.
 
-## Pick an element and send feedback {#annotate}
+## Pick an element and send a message {#annotate}
 
-1. Click "Pick" in the preview. Elements highlight on hover; click one to select it.
-2. Describe the issue in the feedback box and press `Ctrl/⌘ + Enter` or submit.
-3. The feedback is sent to the agent along with element coordinates and an automatic screenshot, appearing directly in the conversation. Once the agent applies the fix, the preview refreshes.
+1. Choose **Open in new tab** in the preview panel. When the page loads, click **+** beside the message box in the chat drawer and select **Pick an element**.
+2. Hover to highlight an element, then click it. The chat drawer reopens with a chip for the element beside your message.
+3. Describe the change and send your message. The agent receives the message and the element details. Attach a screenshot if you want to show how the page looks.
 
-If annotations are unavailable for a given preview, send a description in chat and attach a screenshot. Wait for the page to load before selecting an element.
+If the picker is unavailable, describe the problem in chat. If you opened the URL manually, reopen it from the preview panel to use the chat drawer.

@@ -22,7 +22,6 @@ type auditScalarArg string
 const (
 	auditScalarArgID      auditScalarArg = "artifact_id"
 	auditScalarArgName    auditScalarArg = "name"
-	auditScalarArgStatus  auditScalarArg = "status"
 	auditScalarArgError   auditScalarArg = "error"
 	auditScalarArgMessage auditScalarArg = "message"
 	auditScalarArgPort    auditScalarArg = "port"

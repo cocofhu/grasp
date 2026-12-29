@@ -26,8 +26,8 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "session_busy",
-      "id": "Conversation.SessionBusy",
+      "code": "session_closing",
+      "id": "Conversation.SessionClosing",
       "kind": "Conflict",
       "message": "session is closing"
     }

@@ -567,17 +567,6 @@ func (s *CredentialService) credentialAliasTaken(ctx context.Context, envKey, na
 	return "", false, nil
 }
 
-func credentialEnvRow(row store.Credential) bool {
-	if !currentCredential(row) || row.Purpose != envauth.CredentialPurposeMCP && row.Purpose != envauth.CredentialPurposeCustom {
-		return false
-	}
-	if row.Type != envauth.CredentialTypeMCP && row.Type != envauth.CredentialTypeCustom {
-		return false
-	}
-	key := strings.TrimSpace(row.EnvKey)
-	return key != "" && !envauth.IsSecretEnvKey(key) && !envauth.IsGitAuthorizationEnvKey(key) && !envauth.IsPlatformReservedEnvKey(key)
-}
-
 // ResolveSelectedValue returns one credential's env key and plaintext.
 // An unknown, cleared, or empty secret returns ok=false and never substitutes
 // another row of the same kind.
@@ -685,29 +674,6 @@ func rejectCodexLoginValue(provider, envKey, value string) error {
 		return nil
 	}
 	return codexoauth.ValidateLoginFile(value)
-}
-
-// CredentialEnvKeys returns the environment keys bound by active installation
-// credentials that carry a value. Callers use this set
-// to prevent a per-session environment snapshot from shadowing an installation
-// credential binding. Cleared credentials do not block Run env values.
-// The values themselves are intentionally not resolved here.
-func (s *CredentialService) CredentialEnvKeys() map[string]struct{} {
-	rows, err := s.rows.ListEnabled()
-	if err != nil {
-		return nil
-	}
-	out := make(map[string]struct{})
-	for _, row := range rows {
-		if strings.TrimSpace(row.ValueEnc) == "" {
-			continue
-		}
-		if credentialEnvRow(row) {
-			out[strings.TrimSpace(row.EnvKey)] = struct{}{}
-		}
-
-	}
-	return out
 }
 
 // ResolveReferences returns credential-id substitutions for MCP templates.

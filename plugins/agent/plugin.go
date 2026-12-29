@@ -55,7 +55,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID)
+	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID, "https://github.com", "https://api.github.com")
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{
 		Service: s, Credentials: s.Credentials, Catalog: s.Catalog, Shared: s.Shared,

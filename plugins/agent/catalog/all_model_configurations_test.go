@@ -24,8 +24,8 @@ func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, configurations, _, connection, primary := lifecycletest.ModelConfigurationFixture(t, db)
 	sharedRoot, agentRoot := t.TempDir(), t.TempDir()
-	shared, agents := agentcatalogtest.NewShared(sharedRoot), agentcatalogtest.New(agentRoot)
-	wireDefaultBindingServices(t, shared, agents, connections, configurations)
+	shared := agentcatalogtest.NewShared(sharedRoot)
+	agents := newDefaultBindingCatalog(agentRoot, shared, connections, configurations)
 	ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}
 	name := "local-all"
 	if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: clicatalog.Backend(primary.Backend), ModelBinding: ref}); err != nil {
@@ -39,8 +39,8 @@ func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(imported.ModelBinding, ref) {
 		t.Fatalf("ZIP lost dynamic binding: %+v %v", imported.ModelBinding, err)
 	}
-	shared, agents = agentcatalogtest.NewShared(sharedRoot), agentcatalogtest.New(agentRoot)
-	wireDefaultBindingServices(t, shared, agents, connections, configurations)
+	shared = agentcatalogtest.NewShared(sharedRoot)
+	agents = newDefaultBindingCatalog(agentRoot, shared, connections, configurations)
 	for _, id := range []string{name, name + "-copy"} {
 		agent, ok := agents.Get(id)
 		if !ok || !reflect.DeepEqual(agents.Effective(agent).ModelBinding, ref) {
@@ -104,8 +104,8 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatalf("dynamic mode bypassed revoked credentials: %v", err)
 	}
 	// An unrelated invalid group does not block saving/running the valid default.
-	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
-	wireDefaultBindingServices(t, shared, agents, connections, configurations)
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	agents := newDefaultBindingCatalog(t.TempDir(), shared, connections, configurations)
 	if err := agents.Save(agent); err != nil {
 		t.Fatal("unrelated revoked group blocked saving", err)
 	}

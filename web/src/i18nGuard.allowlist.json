@@ -31,12 +31,6 @@
       "[附件]"
     ]
   },
-  "plugins/artifact/web/components/conversation/PlanView.vue": {
-    "reason": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
-    "literals": [
-      "不涉及"
-    ]
-  },
   "web/src/plugins/api/shared/locale.ts": {
     "reason": "The Chinese language option is named in Chinese.",
     "literals": [

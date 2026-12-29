@@ -96,7 +96,7 @@ func TestFailedSaveCannotOverwriteStillRunningWorkspace(t *testing.T) {
 	}
 }
 
-func TestCancellationSeparatesProviderComputeStatusFromBackupCleanup(t *testing.T) {
+func TestRemovalSeparatesProviderComputeStatusFromBackupCleanup(t *testing.T) {
 	for _, tc := range []struct {
 		name, status string
 		probeFailure bool
@@ -114,7 +114,7 @@ func TestCancellationSeparatesProviderComputeStatusFromBackupCleanup(t *testing.
 			f.fg.FailDelete = true
 			f.fg.SetStatus(row.Name, tc.status)
 			f.fg.FailStatus = tc.probeFailure
-			if err := f.sbx.CancelSandbox(context.Background(), row.ID); err == nil {
+			if err := f.sbx.Destroy(context.Background(), row.ID); err == nil {
 				t.Fatal("pending snapshot cleanup reported success")
 			}
 			pending := f.recovery(t)

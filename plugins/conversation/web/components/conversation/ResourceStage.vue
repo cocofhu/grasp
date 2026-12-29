@@ -102,7 +102,7 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
     </div>
     <div v-for="id in opened" v-show="active === id" :key="sessionId + ':' + id" class="flex min-h-0 flex-1 flex-col">
       <AppPreviewPanel v-if="id === 'app'" :session-id="sessionId" :registered-preview="registeredPreview"
-        :resident-sandbox-id="sandbox?.id" fill :show-feedback="false" />
+        :resident-sandbox-id="sandbox?.id" fill />
       <SandboxPausedPlaceholder v-else-if="id !== 'log' && sandboxPaused" :waking="sandboxWaking" @resume="emit('resume')" />
       <template v-else-if="id === 'browser' || id === 'computer'">
         <NovncPreviewPanel v-if="sandbox?.id" :key="sandbox.id" :sandbox-id="sandbox.id" console fill :computer="id === 'computer'"

@@ -343,27 +343,10 @@ export interface ReactForm {
   fields: ReactFormField[]
 }
 
-// ReactAnnotation is one precise reference a human pins to a review turn:
-// a JSON path into a structured product (jsonPath), a DOM CSS selector into a
-// visual page (selector), and/or a paragraph quote excerpt from product text.
-// Optional label + note. Sent with api.reactReply and rendered into the agent's
-// review prompt. quote uses a ~500-char soft cap (truncated marks truncation).
-export interface ReactAnnotation {
-  jsonPath?: string
-  selector?: string
-  /** Page location.href at DOM pick time (SPA navigations). */
-  url?: string
-  label?: string
-  note?: string
-  /** Paragraph excerpt from a text selection ("添加到聊天"). */
-  quote?: string
-  /** True when quote was soft-truncated to the ~500-char limit. */
-  truncated?: boolean
-  /** DOM pick context: lowercase tag, visible text excerpt, clipped outerHTML. */
-  tagName?: string
-  text?: string
-  outerHTML?: string
-}
+// Only preview DOM picks are accepted for new turns. Stored messages can also
+// have field paths, quoted text and notes from earlier versions.
+export type PreviewPick = components['schemas']['ConversationSubmitAnnotation']
+export type ReactAnnotation = components['schemas']['ConversationMessageAnnotation']
 
 /** One tool call shown in the folded tool row of an agent turn. */
 export interface AgentTool {

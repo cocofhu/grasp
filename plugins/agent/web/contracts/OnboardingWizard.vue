@@ -21,21 +21,12 @@ import {
   suppressOnboarding,
   type OnboardingBootstrapResult,
   type OnboardingDraft,
-  type OnboardingMode,
   type OnboardingStepId,
 } from './onboardingWizard'
 
 type OnboardingCompletedResult = OnboardingBootstrapResult
 
-const props = withDefaults(
-  defineProps<{
-    open: boolean
-    mode?: OnboardingMode
-  }>(),
-  {
-    mode: 'firstInstall',
-  },
-)
+const props = defineProps<{ open: boolean }>()
 
 const emit = defineEmits<{
   close: []
@@ -132,10 +123,6 @@ const summaryItems = computed(() => [
   { id: 'backend', label: t('pages.onboarding.summary.model'), value: backendSummary.value },
   { id: 'agents', label: t('pages.onboarding.summary.agent'), value: DEFAULT_AGENT_NAME },
 ])
-const wizardTitle = computed(() => {
-  if ((props.mode || 'firstInstall') === 'retry') return t('pages.onboarding.titleRetry')
-  return t('pages.onboarding.title')
-})
 
 watch(
   () => props.open,
@@ -265,7 +252,7 @@ function editAgents() {
               <Icon name="sparkles" :size="20" />
             </div>
             <h2 id="onb-title" class="mt-4 text-[17px] font-semibold leading-6 text-txt" data-testid="onboarding-title">
-              {{ wizardTitle }}
+              {{ t('pages.onboarding.title') }}
             </h2>
             <p class="mt-1 text-[12px] leading-5 text-txt3">
               {{ t('pages.onboarding.railSub') }}

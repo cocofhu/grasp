@@ -29,9 +29,6 @@ func fileTools(l i18n.Tag) []map[string]any {
 	return describeGroup(toolapi.Files, l)
 }
 
-// Conversation's negative capability contract also checks the retired tool name.
-const liveUpdateTool = "live_update"
-
 func conversationHistoryTool(l i18n.Tag) map[string]any {
 	tool, _ := newToolHost(nil).tools.Lookup(toolapi.ToolName(toolNameGetHistory))
 	return tool.Describe(l)

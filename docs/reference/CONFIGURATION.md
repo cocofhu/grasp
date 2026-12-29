@@ -24,9 +24,9 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
 | `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start. |
+| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
-| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Required on every Server for device login. All replicas must share the same Redis database. Environment only. |
 | `GRASP_SANDBOX_POOLS` | `sandbox.pools` | string | `Not set` | Sensitive | Required YAML or JSON array of pools with id, control_url and a distinct credential (prefer api_key_env). HTTPS can use a private ca_file. |
 | `GRASP_SANDBOX_DEFAULT_POOL` | `sandbox.default_pool` | string | `Not set` | Public | Gateway pool for new sandboxes; existing sandboxes retain their binding |

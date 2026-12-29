@@ -137,11 +137,8 @@ type ACPClient struct {
 	// Required: an empty password fails Connect.
 	password string
 
-	// idleTimeout is the Agent no-activity limit N sent to the bridge with each
-	// turn (0 disables); idleFn, when set, supplies it per turn instead so a
-	// settings change applies from the next turn on.
-	idleTimeout time.Duration
-	idleFn      func() time.Duration
+	// Read the inactivity limit on each turn so reloaded settings apply immediately.
+	idleFn func() time.Duration
 
 	// bridgeModel is the session ACP_BRIDGE_MODEL string used at ingest to
 	// backfill weak usage keys (default/unknown/empty). Empty disables backfill.
@@ -210,12 +207,6 @@ func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClie
 	return c
 }
 
-// WithIdleTimeout sets the per-turn inactivity limit. Zero disables the bridge watch.
-func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
-	c.idleTimeout = d
-	return c
-}
-
 // WithIdleTimeoutFunc reads the no-activity limit at the start of every turn.
 func (c *ACPClient) WithIdleTimeoutFunc(f func() time.Duration) *ACPClient {
 	c.idleFn = f
@@ -226,7 +217,7 @@ func (c *ACPClient) agentIdle() time.Duration {
 	if c.idleFn != nil {
 		return c.idleFn()
 	}
-	return c.idleTimeout
+	return 0
 }
 
 // WithBridgeModel sets the ACP_BRIDGE_MODEL string used when parsing
@@ -262,11 +253,6 @@ func (c *ACPClient) WithBlobs(store blob.Store) *ACPClient {
 
 func (c *ACPClient) prepareImages(ctx context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) {
 	return blob.ResolveForWire(ctx, c.blobs, images)
-}
-
-// BridgeModel returns the configured ACP_BRIDGE_MODEL string (may be empty).
-func (c *ACPClient) BridgeModel() string {
-	return c.bridgeModel
 }
 
 // usageModel names usage the agent reports without a model: the model of the
@@ -618,17 +604,6 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 			return fmt.Errorf("%w: connection closed", ErrConnClosed)
 		}
 	}
-}
-
-// Cancel sends {op:cancel}; fire-and-forget (the bridge does not ack).
-func (c *ACPClient) Cancel() error {
-	if !c.IsConnected() {
-		return fmt.Errorf("not connected")
-	}
-	if err := c.send(map[string]any{"op": "cancel"}); err != nil {
-		return fmt.Errorf("send cancel: %w", err)
-	}
-	return nil
 }
 
 // decode decodes one frame read from the bridge, logging malformed input.

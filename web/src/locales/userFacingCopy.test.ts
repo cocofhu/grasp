@@ -22,9 +22,7 @@ describe('user-facing copy remediation keys', () => {
     messages: { en: { ...enCommon, ...enPages } },
   })
 
-  it('admin list async-state copy matches Demo lock (creating/retry/four-state)', () => {
-    expect(zh.global.t('common.buttons.creating')).toBe('创建中…')
-    expect(en.global.t('common.buttons.creating')).toBe('Creating…')
+  it('admin list async-state copy matches Demo lock (retry/four-state)', () => {
     expect(zh.global.t('common.buttons.retry')).toBe('重试')
     expect(en.global.t('common.buttons.retry')).toBe('Retry')
     expect(zh.global.t('common.asyncState.loadFailedTitle')).toBe('加载失败')

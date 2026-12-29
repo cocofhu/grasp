@@ -44,9 +44,6 @@
       "reset": "Reset",
       "refresh": "Refresh",
       "edit": "Edit",
-      "copy": "Copy",
-      "export": "Export",
-      "import": "Import",
       "delete": "Delete",
       "details": "Details",
       "close": "Close",
@@ -54,14 +51,11 @@
       "cleanupIdle": "Clean up idle",
       "console": "Console",
       "stop": "Stop",
-      "loading": "Loading…",
       "refreshing": "Refreshing…",
-      "creating": "Creating…",
       "retry": "Retry",
       "deleting": "Deleting…",
       "copying": "Copying…",
       "saving": "Saving…",
-      "starting": "Starting…",
       "cleaning": "Cleaning…"
     },
     "search": {
@@ -101,13 +95,11 @@
       "copied": "Copied"
     },
     "toast": {
-      "copied": "Copied as \"{name}\"",
       "pathCopied": "Path copied: {path}",
       "copyPathFailed": "Copy failed",
       "copyFailed": "Copy failed",
       "importedFiles": "Imported {count} file(s) into {dir}"
     },
-    "required": "Required",
     "minutes": "min",
     "relTime": {
       "justNow": "Just now",

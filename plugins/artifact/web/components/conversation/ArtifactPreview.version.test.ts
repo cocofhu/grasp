@@ -52,7 +52,7 @@ function mountPreview(artifact: Artifact | null, extra: Record<string, unknown> 
     messages: { 'zh-CN': { ...common, ...pages } },
   })
   return mount(ArtifactPreview, {
-    props: { artifact, scope: 'platform', ...extra },
+    props: { artifact, ...extra },
     attachTo: document.body,
     global: {
       plugins: [i18n],
@@ -64,7 +64,6 @@ function mountPreview(artifact: Artifact | null, extra: Record<string, unknown> 
           template:
             '<div data-testid="html-preview-stub" :data-inspectable="inspectable ? \'1\' : \'0\'"><div data-testid="html-preview-toolbar-stub"><slot name="toolbar-actions" /></div><div data-testid="html-preview-content-stub">{{ html }}</div></div>',
         },
-        StructuredArtifactView: true,
         AppModal: {
           props: ['open', 'title'],
           template: '<div v-if="open" data-testid="zoom-modal"><slot /><slot name="footer" /></div>',

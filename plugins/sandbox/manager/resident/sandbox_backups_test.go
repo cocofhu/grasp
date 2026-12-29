@@ -21,14 +21,14 @@ func (s *deleteFailStore) Delete(ctx context.Context, key string) error {
 	return s.Store.Delete(ctx, key)
 }
 
-func TestCancellationRetriesPhysicalBackupDeletion(t *testing.T) {
+func TestRemovalRetriesPhysicalBackupDeletion(t *testing.T) {
 	f := newStopFixture(t)
 	f.stop(t)
 	row := f.recovery(t)
 	key := row.RecoveryPoints[0].Key
 	store := &deleteFailStore{Store: f.store, fail: true}
 	f.sbx.SetBackupStore(store)
-	if err := f.sbx.CancelSandbox(t.Context(), f.row(t).SandboxID); err == nil {
+	if err := f.sbx.Destroy(t.Context(), f.row(t).SandboxID); err == nil {
 		t.Fatal(err)
 	}
 	pending, err := f.sbx.Get(row.ID)
