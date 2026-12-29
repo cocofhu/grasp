@@ -27,7 +27,9 @@ func (s *Service) resumeInterrupted(ctx context.Context) error {
 	}
 	var rows []previewschema.PreviewShot
 	db := s.db.WithContext(ctx)
-	if err := db.Where("lease_until > 0 AND lease_until <= ?", time.Now().Unix()).
+	// Retired rows awaiting storage retries must not occupy recovery slots.
+	live := db.Model(&previewschema.SessionPreviewPort{}).Select("id")
+	if err := db.Where("lease_until > 0 AND lease_until <= ? AND registration_id IN (?)", time.Now().Unix(), live).
 		Order("lease_until, registration_id").Limit(cap(s.shots)).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -37,9 +39,7 @@ func (s *Service) resumeInterrupted(ctx context.Context) error {
 			return err
 		}
 		if reg == nil {
-			if err := s.collectRetired(ctx, row.RegistrationID); err != nil {
-				return err
-			}
+			// Removed since the scan. The next maintenance pass will collect it.
 			continue
 		}
 		if err := s.startShot(ctx, *reg, &row); err != nil {

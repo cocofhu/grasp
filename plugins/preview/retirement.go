@@ -2,10 +2,12 @@ package preview
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // CollectRetired retries cleanup on startup and after chat removal. The
@@ -33,24 +35,33 @@ func (s *Service) collectRetired(ctx context.Context, id uint) error {
 }
 
 func (s *Service) purgeShots(ctx context.Context, query *gorm.DB) error {
-	var rows []previewschema.PreviewShot
-	return query.FindInBatches(&rows, 100, func(_ *gorm.DB, _ int) error {
-		for _, row := range rows {
-			for _, ref := range row.Files {
-				if s.blobs == nil {
-					return errShot
-				}
-				if err := s.blobs.Delete(ctx, ref); err != nil {
-					return err
-				}
-			}
-			if err := s.db.WithContext(ctx).Where("registration_id = ? AND project_id = ? AND version = ?", row.RegistrationID, row.ProjectID, row.Version).
-				Delete(&previewschema.PreviewShot{}).Error; err != nil {
+	return cleanupRows(ctx, query, 100, func(row previewschema.PreviewShot) error {
+		if len(row.Files) > 0 && s.blobs == nil {
+			return errShot
+		}
+		var pending []blob.Ref
+		var failures []error
+		for _, ref := range row.Files {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
+			if err := s.deleteShotFile(ctx, ref); err != nil {
+				pending = append(pending, ref)
+				failures = append(failures, err)
+			}
 		}
-		return nil
-	}).Error
+		match := s.db.WithContext(ctx).Where("registration_id = ? AND project_id = ? AND version = ?", row.RegistrationID, row.ProjectID, row.Version)
+		if len(pending) == 0 {
+			return match.Delete(&previewschema.PreviewShot{}).Error
+		}
+		if len(pending) < len(row.Files) {
+			// Do not overwrite a newer version or a concurrent cleaner's progress.
+			err := match.Model(&previewschema.PreviewShot{}).Where(&previewschema.PreviewShot{Files: row.Files}).
+				Select("Files").Updates(&previewschema.PreviewShot{Files: pending}).Error
+			failures = append(failures, err)
+		}
+		return errors.Join(failures...)
+	})
 }
 
 // RetireProject invalidates public addresses and authenticated browser grants
@@ -75,13 +86,12 @@ func (s *Service) RetireProject(ctx context.Context, project string, sessions []
 	if !purge {
 		return nil
 	}
-	if err := s.purgeShots(ctx, db.Where("project_id = ?", project)); err != nil {
-		return err
-	}
+	cleanup := s.purgeShots(ctx, db.Where("project_id = ?", project))
 	if s.blobs != nil {
-		if err := s.sweepDue(ctx, db.Where("project_id = ?", project)); err != nil {
-			return err
-		}
+		cleanup = errors.Join(cleanup, s.sweepDue(ctx, db.Where("project_id = ?", project)))
+	}
+	if cleanup != nil {
+		return cleanup
 	}
 	var pending int64
 	if err := db.Model(&previewschema.PreviewShotCleanup{}).Where("project_id = ?", project).Count(&pending).Error; err != nil {

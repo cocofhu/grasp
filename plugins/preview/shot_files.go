@@ -3,6 +3,7 @@ package preview
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -80,37 +81,58 @@ func (s *Service) sweepFiles(files []blob.Ref) {
 	_ = s.sweepDue(ctx, s.db.Where("file_id IN ?", fileIDs(files)))
 }
 
+// Reserve time in the maintenance pass for other files if one delete stalls.
+func (s *Service) deleteShotFile(ctx context.Context, ref blob.Ref) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return s.blobs.Delete(ctx, ref)
+}
+
+// FindInBatches stops paging if its callback returns an error. Defer the
+// first row error until the scan finishes so an unavailable object cannot
+// block other projects or make the error grow with the size of the queue.
+func cleanupRows[T any](ctx context.Context, query *gorm.DB, size int, clean func(T) error) error {
+	var rows []T
+	var firstErr error
+	scanErr := query.WithContext(ctx).FindInBatches(&rows, size, func(_ *gorm.DB, _ int) error {
+		for _, row := range rows {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := clean(row); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		return ctx.Err()
+	}).Error
+	return errors.Join(firstErr, scanErr)
+}
+
 func (s *Service) sweepDue(ctx context.Context, query *gorm.DB) error {
 	if s.blobs == nil {
 		return errShot
 	}
-	var rows []previewschema.PreviewShotCleanup
 	db := s.db.WithContext(ctx)
-	now := time.Now().Unix()
-	return query.WithContext(ctx).Where("delete_after <= ?", now).FindInBatches(&rows, 50, func(_ *gorm.DB, _ int) error {
-		for _, row := range rows {
-			// A concurrent publication may have removed this stale candidate.
-			// Make the decision durable before touching external storage.
-			if row.DeleteAfter != 0 {
-				claimed := db.Model(&row).Where("delete_after = ?", row.DeleteAfter).Update("delete_after", 0)
-				if claimed.Error != nil {
-					return claimed.Error
-				}
-				if claimed.RowsAffected == 0 {
-					continue
-				}
+	due := query.WithContext(ctx).Where("delete_after <= ?", time.Now().Unix())
+	return cleanupRows(ctx, due, 50, func(row previewschema.PreviewShotCleanup) error {
+		// A concurrent publication may have removed this stale candidate.
+		// Make the decision durable before touching external storage.
+		if row.DeleteAfter != 0 {
+			claimed := db.Model(&row).Where("delete_after = ?", row.DeleteAfter).Update("delete_after", 0)
+			if claimed.Error != nil {
+				return claimed.Error
 			}
-			ref, err := blob.ParseRef(blob.MakeRef(row.FileID).String())
-			if err != nil {
-				return err
-			}
-			if err := s.blobs.Delete(ctx, ref); err != nil {
-				return err
-			}
-			if err := db.Delete(&row).Error; err != nil {
-				return err
+			if claimed.RowsAffected == 0 {
+				return nil
 			}
 		}
-		return nil
-	}).Error
+		ref, err := blob.ParseRef(blob.MakeRef(row.FileID).String())
+		if err != nil {
+			return err
+		}
+		if err := s.deleteShotFile(ctx, ref); err != nil {
+			return err
+		}
+		return db.Delete(&row).Error
+	})
 }
