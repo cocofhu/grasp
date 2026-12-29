@@ -101,6 +101,7 @@
                 type: string
               projectId: {type: string}
               spaceId: {type: string, description: The task default workspace or the workspace of parentSessionId.}
+              expectedShared: {type: boolean, description: Reject creation with HTTP 409 if the chat audience differs from the one the user saw. Omit to accept the current policy.}
               parentSessionId: {type: string, description: Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed.}
               workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
               requestId:
@@ -130,7 +131,7 @@
       '401':
         $ref: '#/components/responses/IdentitySessionUnauthorized'
       '409':
-        description: The creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted.
+        description: The chat audience changed, the creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted.
         content:
           application/json:
             schema:

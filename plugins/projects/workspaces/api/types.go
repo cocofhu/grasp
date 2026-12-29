@@ -3,7 +3,9 @@ package api
 
 import (
 	"context"
+	"net/http"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
@@ -146,10 +148,15 @@ type RenameSpaceInput struct {
 	Revision *int64 `json:"revision"`
 }
 
+// ErrSharingChanged signals that a draft must be reviewed before publication.
+var ErrSharingChanged = apperr.New(http.StatusConflict, apperr.RequestConflict, "project sharing changed", map[string]any{"reason": "projectSharingChanged"})
+
 // SpaceInput.Repos distinguishes inheritance (nil) from an explicit empty
 // working directory. Preserve that distinction in the idempotency digest.
 type SpaceInput struct {
-	Isolated bool `json:"-"`
+	// The dashboard derives the workspace name from the first line of a draft.
+	ExpectedShared *bool `json:"expectedShared,omitempty"`
+	Isolated       bool  `json:"-"`
 	// HandoffDigest binds the full task before checkout. Only the internal
 	// handoff tool can supply it, never an HTTP workspace creation request.
 	HandoffDigest string `json:"-"`

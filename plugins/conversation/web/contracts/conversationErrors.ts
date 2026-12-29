@@ -14,6 +14,11 @@ export function conversationErrorText(e: unknown, t: Translate, te: (key: string
   return apiErrorText(body, String(e || ''), { t, te, locale })
 }
 
+export function isSharingChanged(e: unknown): boolean {
+  const body = e as ErrorBody | null
+  return errorCode(body) === 'request_conflict' && (body?.params as { reason?: string })?.reason === 'projectSharingChanged'
+}
+
 export function isSandboxLimitError(e: unknown): boolean {
   return errorCode(e as ErrorBody | null) === 'sandbox_limit'
 }

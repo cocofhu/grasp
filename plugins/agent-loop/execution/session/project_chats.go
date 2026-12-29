@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -112,7 +111,7 @@ func (s *Service) checkChatScope(ctx context.Context, row *conversationapi.Sessi
 		return err
 	}
 	if shared != messageapi.IsProjectChat(row.ID) {
-		return conversationErr(http.StatusConflict, apperr.RequestConflict, "project sharing changed")
+		return projectapi.ErrSharingChanged
 	}
 	return nil
 }

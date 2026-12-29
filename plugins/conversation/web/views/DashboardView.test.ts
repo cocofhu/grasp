@@ -94,6 +94,62 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
+  it('waits for confirmation after sharing changes while editing, including after navigation', async () => {
+    const first = await render()
+    await first.wrapper.get('[data-testid="home-input"]').setValue('Private draft')
+    first.wrapper.unmount()
+    const updated = structuredClone(projects)
+    updated[0]!.collaborative = true
+    vi.mocked(projectsApi.listProjects).mockResolvedValue({ projects: updated })
+    const { wrapper } = await render()
+    expect(wrapper.get('[data-testid="home-send"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="home-input"]').trigger('keydown', { key: 'Enter' })
+    expect(projectsApi.createSpace).not.toHaveBeenCalled()
+    expect(conversationApi.createConversation).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-chat-audience"]').trigger('click')
+    expect(projectsApi.createSpace).not.toHaveBeenCalled()
+    expect((wrapper.get('[data-testid="home-input"]').element as HTMLTextAreaElement).value).toBe('Private draft')
+    vi.mocked(conversationApi.createConversation).mockResolvedValueOnce({ ...chat, shared: true })
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    expect(projectsApi.createSpace).toHaveBeenCalledWith('notes', expect.objectContaining({ expectedShared: true }))
+    expect(conversationApi.createConversation).toHaveBeenCalledWith(expect.objectContaining({ expectedShared: true }))
+    expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('chat', expect.objectContaining({ text: 'Private draft' }))
+    wrapper.unmount()
+  })
+
+  it.each(['space', 'chat', 'response'])('preserves a stale private draft on a %s audience mismatch', async (phase) => {
+    const { wrapper } = await render()
+    const changed = { status: 409, code: 'request_conflict', params: { reason: 'projectSharingChanged' } }
+    const updated = structuredClone(projects)
+    updated[0]!.collaborative = true
+    vi.mocked(projectsApi.listProjects).mockResolvedValue({ projects: updated })
+    if (phase === 'space') vi.mocked(projectsApi.createSpace).mockRejectedValueOnce(changed)
+    if (phase === 'chat') vi.mocked(conversationApi.createConversation).mockRejectedValueOnce(changed)
+    if (phase === 'response') vi.mocked(conversationApi.createConversation).mockResolvedValueOnce({ ...chat, shared: true })
+    await wrapper.get('[data-testid="home-input"]').setValue('Keep private')
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    expect(projectsApi.createSpace).toHaveBeenCalledWith('notes', expect.objectContaining({ expectedShared: false }))
+    expect(conversationApi.createConversation).toHaveBeenCalledTimes(phase === 'space' ? 0 : 1)
+    expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+    expect((wrapper.get('[data-testid="home-input"]').element as HTMLTextAreaElement).value).toBe('Keep private')
+    expect(wrapper.get('[data-testid="home-send"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="confirm-chat-audience"]').trigger('click')
+    expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+    vi.mocked(conversationApi.createConversation).mockResolvedValueOnce({ ...chat, shared: true })
+    await wrapper.get('[data-testid="home-send"]').trigger('click')
+    await flushPromises()
+    const calls = vi.mocked(conversationApi.createConversation).mock.calls
+    expect(calls.at(-1)?.[0].expectedShared).toBe(true)
+    if (phase !== 'space') {
+      expect(calls[0]![0].requestId).not.toBe(calls[1]![0].requestId)
+      expect(projectsApi.createSpace).toHaveBeenCalledTimes(1)
+    }
+    expect(conversationApi.sendConversationTurn).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('shows tasks of the selected project and omits chat models and vendor logos', async () => {
     vi.spyOn(conversationApi, 'listConversations').mockResolvedValue({
       sessions: [{ ...chat, initialModelId: 'deepseek/deepseek-flash', currentModelId: 'openai/gpt-5' }],
@@ -208,7 +264,7 @@ describe('project dashboard', () => {
     await w.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
     expect(projectsApi.createSpace).toHaveBeenCalledWith('shop', {
-      name: 'Check this', requestId: expect.any(String),
+      name: 'Check this', requestId: expect.any(String), expectedShared: false,
     })
     expect(conversationApi.createConversation).toHaveBeenCalledWith(
       expect.objectContaining({

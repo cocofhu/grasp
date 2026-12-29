@@ -317,7 +317,7 @@ describe('useConversationLauncher', () => {
     const row = await launcher.start(space, draft(visible))
     expect(row?.id).toBe('s1')
     const requestId = mocks.createConversation.mock.calls[0]![0].requestId
-    expect(mocks.createConversation).toHaveBeenCalledWith({ requestId, agentName: 'coder', projectId: 'project', spaceId: 'space', title: undefined })
+    expect(mocks.createConversation).toHaveBeenCalledWith({ requestId, expectedShared: false, agentName: 'coder', projectId: 'project', spaceId: 'space', title: undefined })
     expect(mocks.sendConversationTurn).toHaveBeenCalledWith('s1', { clientMessageId: expect.any(String), text: visible, references: [], images: [] })
     expect(mocks.sendConversationTurn.mock.calls[0]?.[1]?.clientMessageId).not.toBe(requestId)
   })

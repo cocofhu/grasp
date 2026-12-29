@@ -500,6 +500,9 @@
     "conversation": {
       "busyClosing": "会话正在关闭，请稍后重试。",
       "busyPending": "会话还有未完成的任务，请稍后重试。",
+      "sharingChanged": "项目共享范围已变化，草稿未发送。请确认谁可以查看会话。",
+      "confirmShared": "确认改为项目共享会话",
+      "confirmPrivate": "确认改为私人会话",
       "projectChat": "项目协作者可查看并接着聊，共用沙箱、管理员配置和用量。",
       "sideChat": {
         "search": "搜索当前主会话下的侧聊",

@@ -95,7 +95,19 @@ const scope = computed(() => ({
 const draft = useChatComposerDraft()
 // A new request and a chat in the primary workspace have different destinations.
 const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + targetId.value : ''))
-const { capture, restore, restored, current } = useSessionDraft(draftKey, draft)
+const audience = computed(() => !!(targetId.value ? target.value : home.value)?.collaborative)
+const { capture, restore, restored, current, draftShared } = useSessionDraft(draftKey, draft, undefined, audience)
+const audienceChanged = computed(() => draftShared.value !== undefined && draftShared.value !== audience.value)
+function confirmAudience() {
+  draftShared.value = audience.value
+  error.value = ''
+  const saved = submission.value
+  if (saved && !saved.pending) {
+    homeSubmissions.set(draftKey.value, {
+      ...saved, error: '', snapshot: { ...saved.snapshot, expectedShared: audience.value },
+    })
+  }
+}
 const submission = computed(() => homeSubmissions.get(draftKey.value))
 watch(
   draftKey,
@@ -121,6 +133,7 @@ watchPostEffect(() => {
 const canSubmit = computed(
   () =>
     ready.value &&
+    !audienceChanged.value &&
     (!shared.value || loaded.value) &&
     !creating.value &&
     !submission.value?.pending &&
@@ -249,9 +262,20 @@ onBeforeUnmount(() => {
         @focusout="attentive = false"
         @input="typingTick++"
       >
-        <p v-if="(targetId ? target : home)?.collaborative" class="mb-2 px-2 text-xs text-txt2" data-testid="project-chat-audience">
+        <p v-if="audience" class="mb-2 px-2 text-xs text-txt2" data-testid="project-chat-audience">
           {{ t('pages.conversation.projectChat') }}
         </p>
+        <div v-if="audienceChanged" role="alert" class="mb-2 px-2 text-[13px] text-txt">
+          {{ t('pages.conversation.sharingChanged') }}
+          <button
+            class="ml-1 underline"
+            data-testid="confirm-chat-audience"
+            :disabled="creating || submission?.pending"
+            @click="confirmAudience"
+          >
+            {{ audience ? t('pages.conversation.confirmShared') : t('pages.conversation.confirmPrivate') }}
+          </button>
+        </div>
         <ChatComposer
           :draft="draft"
           :picks="[]"
@@ -311,7 +335,7 @@ onBeforeUnmount(() => {
           {{ t('projects.notReady') }}
         </button>
       </div>
-      <p v-if="error || submission?.error || projectError" role="alert" class="my-2 text-[13px] text-err">
+      <p v-if="!audienceChanged && (error || submission?.error || projectError)" role="alert" class="my-2 text-[13px] text-err">
         {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>

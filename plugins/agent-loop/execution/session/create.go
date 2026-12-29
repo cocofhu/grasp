@@ -103,14 +103,17 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if err != nil {
 		return nil, err
 	}
+	if err := s.setChatScope(ctx, row, loc, in.SourceSessionID); err != nil {
+		return nil, err
+	}
+	if in.ExpectedShared != nil && *in.ExpectedShared != messageapi.IsProjectChat(row.ID) {
+		return nil, projectapi.ErrSharingChanged
+	}
 	if first == nil {
 		loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
 		if err != nil {
 			return nil, err
 		}
-	}
-	if err := s.setChatScope(ctx, row, loc, in.SourceSessionID); err != nil {
-		return nil, err
 	}
 	row.Repos = loc.SpaceRepos
 	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
@@ -238,6 +241,7 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		name = strings.TrimSpace(in.AgentName)
 	}
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
+		ExpectedShared: in.ExpectedShared,
 		RequestID:      reservationID,
 		ReserveSession: func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) },
 		Name:           truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,

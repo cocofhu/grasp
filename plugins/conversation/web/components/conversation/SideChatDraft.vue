@@ -63,7 +63,9 @@ async function submit() {
   const firstLine = request.snapshot.text.trim().split(/\r?\n/, 1)[0] || ''
   const title = Array.from(firstLine).slice(0, CONVERSATION_TITLE_MAX).join('')
   const row = await launcher.start(
-    { projectId, id: spaceId, ready: true }, request.snapshot, title, request, 'inherit', props.parent.id,
+    { projectId, id: spaceId, ready: true },
+    { ...request.snapshot, expectedShared: !!props.parent.shared },
+    title, request, 'inherit', props.parent.id,
   )
   // A tab can close or be reopened while creation or the first send is in flight.
   if (!current() || homeSubmissions.get(key) !== request) return

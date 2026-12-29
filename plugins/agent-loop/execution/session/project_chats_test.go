@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -266,5 +267,64 @@ func TestProjectChatDatabaseGrants(t *testing.T) {
 				t.Fatal("read after revocation")
 			}
 		})
+	}
+}
+
+func TestProjectChatAudiencePrecondition(t *testing.T) {
+	s, old, team := sharedChatFixture(t)
+	ctx := t.Context()
+	before, err := s.List(ctx, "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := conversationopsapi.CreateInput{ProjectID: old.ProjectID, RequestID: uuid.NewString(), AgentName: "agentA", ExpectedShared: new(false)}
+	if _, err := s.Create(ctx, "alice", in); !errors.Is(err, projectapi.ErrSharingChanged) {
+		t.Fatalf("stale private draft: %v", err)
+	}
+	if after, err := s.List(ctx, "alice", ""); err != nil || len(before) != len(after) {
+		t.Fatalf("unexpected chat after conflict: %d %v", len(after), err)
+	}
+	in.ExpectedShared = new(true)
+	created, err := s.Create(ctx, "alice", in)
+	if err != nil || !messageapi.IsProjectChat(created.ID) {
+		t.Fatalf("confirmed sharing: %v", err)
+	}
+	grantProjectChat(t, s, old.ProjectID, false)
+	retry, err := s.Create(ctx, "alice", in)
+	if err != nil || retry.ID != created.ID {
+		t.Fatalf("retry must return the original receipt: %v", err)
+	}
+	in.RequestID = uuid.NewString()
+	if _, err := s.Create(ctx, "alice", in); !errors.Is(err, projectapi.ErrSharingChanged) {
+		t.Fatalf("stale shared draft: %v", err)
+	}
+	in.ParentSessionID = team.ID
+	side, err := s.Create(ctx, "alice", in)
+	if err != nil || !messageapi.IsProjectChat(side.ID) {
+		t.Fatalf("side chat must follow its parent: %v", err)
+	}
+}
+
+func TestProjectChatDraftWorkspacePrecondition(t *testing.T) {
+	s, old, _ := sharedChatFixture(t)
+	ctx := t.Context()
+	in := projectapi.SpaceInput{RequestID: uuid.NewString(), Name: "Draft first line", ExpectedShared: new(false)}
+	if _, err := s.projects.CreateSpace(ctx, "alice", old.ProjectID, in); !errors.Is(err, projectapi.ErrSharingChanged) {
+		t.Fatalf("stale workspace audience: %v", err)
+	}
+	list, err := s.projects.List(ctx, "alice")
+	if err != nil || len(list) != 1 || len(list[0].Spaces) != 1 {
+		t.Fatalf("stale workspace name was published: %v", err)
+	}
+	in.ExpectedShared = new(true)
+	space, err := s.projects.CreateSpace(ctx, "alice", old.ProjectID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grantProjectChat(t, s, old.ProjectID, false)
+	in.ExpectedShared = new(false)
+	retry, err := s.projects.CreateSpace(ctx, "alice", old.ProjectID, in)
+	if err != nil || retry.ID != space.ID {
+		t.Fatalf("a re-confirmed retry should reuse its workspace: %v", err)
 	}
 }

@@ -290,6 +290,63 @@ test('task rows show only the main chat of each checkout without workspace badge
   await expect(page.getByTestId('workspace-conversations')).not.toContainText('独立')
 })
 
+test('a project shared in another tab requires confirmation before the first message', async ({ page }) => {
+  await mockInstallationApi(page)
+  let collaborative = false
+  const spaces: Array<{ requestId: string; expectedShared: boolean }> = []
+  const chats: Array<{ expectedShared: boolean }> = []
+  const messages: string[] = []
+  await routeApi(page, '**/api/agents', (route) => route.fulfill({ json: [{ name: 'Assistant' }] }))
+  await routeApi(page, '**/api/projects', (route) =>
+    route.fulfill({ json: { projects: [{ ...shop, collaborative }] } }),
+  )
+  await routeApi(page, '**/api/projects/shop/spaces', (route) => {
+    const input = route.request().postDataJSON()
+    spaces.push(input)
+    // Simulate a grant between the last project refresh and the first write.
+    collaborative = true
+    if (input.expectedShared !== collaborative) {
+      return route.fulfill({
+        status: 409, json: { code: 'request_conflict', params: { reason: 'projectSharingChanged' } },
+      })
+    }
+    return route.fulfill({ json: { ...root, id: 'new', taskId: 'new-task', name: input.name } })
+  })
+  await routeApi(page, '**/api/conversations', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    chats.push(route.request().postDataJSON())
+    return route.fulfill({ json: {
+      id: 'team', projectId: shop.id, shared: collaborative, spaceId: 'new', taskId: 'new-task',
+      agentName: 'Assistant', status: 'running', title: 'Draft', userId: 'installation-config-test',
+    } })
+  })
+  await routeApi(page, '**/api/conversations/team/turns', (route) => {
+    messages.push(route.request().postDataJSON().text)
+    return route.fulfill({ json: { userMsgId: 'sent', waiting: 0 } })
+  })
+  await page.goto('/installation-config.html?view=/dashboard')
+  const input = page.getByTestId('home-input')
+  const send = page.getByTestId('home-send')
+  await input.fill('Private draft')
+  await send.click()
+  const confirm = page.getByTestId('confirm-chat-audience')
+  await expect(confirm).toBeEnabled()
+  await expect(page.getByTestId('project-chat-audience')).toBeVisible()
+  await expect(send).toBeDisabled()
+  await input.press('Enter')
+  await expect(input).toHaveValue('Private draft')
+  await confirm.click()
+  await expect(send).toBeEnabled()
+  expect(spaces).toHaveLength(1)
+  expect(chats).toHaveLength(0)
+  expect(messages).toHaveLength(0)
+  await send.click()
+  await expect.poll(() => messages).toEqual(['Private draft'])
+  expect(spaces.map((request) => request.expectedShared)).toEqual([false, true])
+  expect(spaces[0]?.requestId).toBe(spaces[1]?.requestId)
+  expect(chats).toEqual([expect.objectContaining({ expectedShared: true })])
+})
+
 test('project expansion preserves the draft and another workspace opens normally without resending', async ({ page }) => {
   await mockInstallationApi(page)
   const source = {
@@ -317,7 +374,7 @@ test('project expansion preserves the draft and another workspace opens normally
   await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [project] } }))
   await routeApi(page, '**/api/projects/shop/spaces', (route) => {
     const input = route.request().postDataJSON()
-    expect(input).toEqual({ name: 'Inspect totals', requestId: expect.any(String) })
+    expect(input).toEqual({ name: 'Inspect totals', requestId: expect.any(String), expectedShared: false })
     const task = { ...root, name: input.name,taskId:'totals', id: 'independent' }
     project.spaces.push(task)
     return route.fulfill({ json: task })
@@ -450,7 +507,7 @@ test('project expansion preserves the draft and another workspace opens normally
   await expect(composer).toHaveValue('')
   await expect(link).toHaveCount(0)
   expect(requests.map((item) => item.path)).toEqual(['/api/conversations', '/api/conversations/source/turns'])
-  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'independent' })
+  expect(requests[0]?.data).toMatchObject({ projectId: 'shop', spaceId: 'independent', expectedShared: false })
   expect(requests[0]?.data).not.toHaveProperty('text')
   expect(requests[1]?.data.text).toBe('    Inspect totals  \n')
   await composer.fill('    Review tax rounding  \n')

@@ -92,6 +92,19 @@ func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in ap
 		return api.Space{}, err
 	}
 	defer unlock()
+	// Membership changes also advance the revision checked by AddSpace.
+	// Never publish a draft-derived name under a stale sharing policy.
+	if in.ExpectedShared != nil {
+		enabled, err := s.CollaborationEnabled(ctx, project.ID)
+		if err != nil {
+			return api.Space{}, err
+		}
+		if enabled != *in.ExpectedShared {
+			return api.Space{}, api.ErrSharingChanged
+		}
+		// The precondition does not alter the workspace's idempotency key.
+		in.ExpectedShared = nil
+	}
 	shared := project.Owner != user
 	result, err := s.createSpace(ctx, project, in, shared)
 	if shared {
