@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import * as features from '@/plugins/api/features'
 import { catalogText } from '@/test/catalogText'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
@@ -175,36 +174,6 @@ function turn(id: string, role: ConversationTurn['role'], text: string): Convers
 }
 
 describe('ConversationPane', () => {
-  it('provides the active workspace to composer widgets and hides them when it disappears', async () => {
-    const previous = sessionState.value
-    const registry = vi.spyOn(features, 'getFeatures').mockReturnValue({
-      ...features.getFeatures(),
-      composerWidgets: [{
-        id: 'test.workspace', order: 1, surfaces: ['conversation'], icon: 'branch', titleKey: 'pages.workspaceChanges.changes',
-        component: { props: ['target', 'revision'], template: '<span data-testid="composer-workspace">{{ target.id }} {{ revision }}</span>' },
-        bindings: context => context.workspace,
-      }],
-    })
-    sessionState.value = {
-      ...previous,
-      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
-    }
-    const wrapper = mountPane()
-    try {
-      await flushPromises()
-      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s1 running:')
-      await wrapper.setProps({ sessionId: 's2' })
-      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s2 running:')
-      sessionState.value = { ...sessionState.value, repos: [] }
-      await flushPromises()
-      expect(wrapper.find('[data-testid="composer-workspace"]').exists()).toBe(false)
-    } finally {
-      wrapper.unmount()
-      sessionState.value = previous
-      registry.mockRestore()
-    }
-  })
-
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {
@@ -222,6 +191,11 @@ describe('ConversationPane', () => {
         'sandbox-info-toggle',
         artifactPanel ? 'conversation-panel-toggle' : 'conversation-resource-toggle',
       ])
+      const entry = () => wrapper.getComponent({ name: 'WorkspaceChangesEntry' })
+      expect(entry().props('target')).toEqual({ kind: 'conversation', id: 's1' })
+      expect(entry().props('revision')).toMatch(/^running:/)
+      await wrapper.setProps({ sessionId: 's2' })
+      expect(entry().props('target')).toEqual({ kind: 'conversation', id: 's2' })
       sessionState.value = { ...sessionState.value, repos: [] }
       await flushPromises()
       expect(toolbarIds()).toEqual([

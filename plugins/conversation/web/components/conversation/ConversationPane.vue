@@ -32,7 +32,7 @@ import SideChatDraft from './SideChatDraft.vue'
 import { draftTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
-import { resolveComposerWidgets, type ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
+import type { ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
 import ChatComposer from '../chat/ChatComposer.vue'
 import ContextCommandNotice from '../chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
@@ -564,8 +564,6 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
   } : undefined,
 }))
 
-const composerWidgets = computed(() => resolveComposerWidgets(toolbar.value))
-
 function onLimitFreed() {
   limitOpen.value = false
   if (sandboxPaused.value) void doWake()
@@ -923,7 +921,6 @@ const featurePlugins = getFeatures()
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.conversation.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="conversation-model-invalid-notice">{{ t('pages.conversation.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="conversation-model-catalog-notice">{{ t('pages.conversation.modelSelect.catalogFailed') }}</p>
-          <component :is="widget.component" v-for="widget in composerWidgets" :key="widget.id" v-bind="widget.props" />
           <ChatComposer
             :draft="draft"
             :command-skills="session.skills || []"

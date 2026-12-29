@@ -3,10 +3,9 @@
 /* Loading rotates its inner group only, including when wrapped by AppSpinner. */
 .app-icon.app-spinner, .app-icon.animate-spin, .app-icon.icon-spinner { animation: none; }
 
-/* Task and workspace controls. The passive sidebar glyphs opt out. */
+/* Task controls. The passive sidebar glyphs opt out. */
 .app-icon[data-icon="task"][data-icon-motion="once"] path:last-child,
-.app-icon[data-icon="task-list"][data-icon-motion="once"] path,
-.app-icon[data-icon="workspace-isolated"][data-icon-motion="once"] circle:first-of-type {
+.app-icon[data-icon="task-list"][data-icon-motion="once"] path {
   animation: iconMotion_taskLift 350ms ease-out
 }
 @keyframes iconMotion_taskLift {
@@ -52,7 +51,6 @@
 @keyframes iconMotion_stage_terminal_terminalPrompt{0%,100%{transform:translateX(0)}25%,45%{transform:translateX(1px)}}
 @keyframes iconMotion_stage_terminal_cursorBlink{0%,24%,50%,74%,100%{opacity:1}25%,49%,75%,94%{opacity:.15}}
 
-
 /* icon: check */
 .app-icon[data-icon="check"] .grasp-check-draw{stroke-dasharray:1}
 .app-icon[data-icon="check"][data-icon-motion="once"] .grasp-check-draw{animation:iconMotion_check_drawCheck 1050ms cubic-bezier(.3,.05,.25,1)}
@@ -65,11 +63,6 @@
 .app-icon[data-icon="check-draw"] .grasp-check-draw{stroke-dasharray:1}
 .app-icon[data-icon="check-draw"][data-icon-motion="once"] .grasp-check-draw{animation:iconMotion_check_draw_drawCheck 1050ms cubic-bezier(.3,.05,.25,1) 1}
 @keyframes iconMotion_check_draw_drawCheck{0%,12%{stroke-dashoffset:1}76%,100%{stroke-dashoffset:0}}
-
-/* icon: check-circle */
-.app-icon[data-icon="check-circle"] .check-circle-mark{stroke-dasharray:1}
-.app-icon[data-icon="check-circle"][data-icon-motion="once"] .check-circle-mark{animation:iconMotion_check_circle_drawCheck 530ms ease-in-out 1}
-@keyframes iconMotion_check_circle_drawCheck{0%{stroke-dashoffset:1}78%,100%{stroke-dashoffset:0}}
 
 /* icon: bell */
 .app-icon[data-icon="bell"] .bell-body{transform-origin:12px 3px}
@@ -99,62 +92,10 @@
 .app-icon[data-icon="arc-spinner"][data-icon-motion="once"] .motion-target{animation:iconMotion_arc_spinner_oneTurn 1150ms cubic-bezier(.3,.05,.25,1)}
 @keyframes iconMotion_arc_spinner_oneTurn{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 
-/* icon: breath-dot */
-.app-icon[data-icon="breath-dot"] .grasp-heart-core{transform-origin:12px 12px}
-.app-icon[data-icon="breath-dot"][data-icon-motion="once"] .grasp-heart-core{animation:iconMotion_breath_dot_coreBreathe 1150ms ease-in-out}
-.app-icon[data-icon="breath-dot"] .grasp-heart-ring{transform-origin:12px 12px}
-.app-icon[data-icon="breath-dot"][data-icon-motion="once"] .grasp-heart-ring{animation:iconMotion_breath_dot_ringBreathe 1150ms ease-out}
-@keyframes iconMotion_breath_dot_coreBreathe{0%,100%{transform:scale(1)}36%{transform:scale(1.12)}}
-@keyframes iconMotion_breath_dot_ringBreathe{0%,100%{transform:scale(1);opacity:1}58%{transform:scale(1.75);opacity:.12}59%{transform:scale(1.75);opacity:0}60%{transform:scale(1);opacity:0}}
-
-/* icon: bubble-idle */
-.app-icon[data-icon="bubble-idle"][data-icon-motion="once"] .grasp-bdot-a{animation:iconMotion_bubble_idle_dotThink 1050ms ease-in-out}
-.app-icon[data-icon="bubble-idle"][data-icon-motion="once"] .grasp-bdot-b{animation:iconMotion_bubble_idle_dotThink 1050ms 120ms ease-in-out}
-.app-icon[data-icon="bubble-idle"][data-icon-motion="once"] .grasp-bdot-c{animation:iconMotion_bubble_idle_dotThink 1050ms 240ms ease-in-out}
-@keyframes iconMotion_bubble_idle_dotThink{0%,65%,100%{transform:translateY(0);opacity:1}25%{transform:translateY(-1.5px);opacity:.6}}
-
 /* icon: user-hold */
 .app-icon[data-icon="user-hold"] .grasp-user-dot{transform-origin:18.6px 11.5px}
 .app-icon[data-icon="user-hold"][data-icon-motion="once"] .grasp-user-dot{animation:iconMotion_user_hold_userWait 1100ms ease-in-out}
 @keyframes iconMotion_user_hold_userWait{0%,100%{transform:scale(1);opacity:1}38%{transform:scale(1.5);opacity:.5}68%{transform:scale(.9);opacity:1}}
-
-/* icon: arrow-flow */
-.app-icon[data-icon="arrow-flow"][data-icon-motion="once"] .grasp-wake>circle{animation:iconMotion_arrow_flow_wakeStart 1000ms ease}
-.app-icon[data-icon="arrow-flow"][data-icon-motion="once"] .grasp-wake>path{animation:iconMotion_arrow_flow_flowArrow 1000ms ease-in-out}
-@keyframes iconMotion_arrow_flow_wakeStart{0%,100%{opacity:1}25%{opacity:.3}}
-@keyframes iconMotion_arrow_flow_flowArrow{0%,100%{transform:translateX(0)}40%{transform:translateX(1.5px)}}
-
-/* icon: run-live */
-.app-icon[data-icon="run-live"] .grasp-wake>path{transform-origin:12px 12px}
-.app-icon[data-icon="run-live"][data-icon-motion="once"] .grasp-wake>path{animation:iconMotion_run_live_runTrigger 1050ms ease}
-.app-icon[data-icon="run-live"][data-icon-motion="once"] .grasp-wake>circle{animation:iconMotion_run_live_runRing 1050ms ease}
-@keyframes iconMotion_run_live_runTrigger{0%,100%{transform:scale(1)}35%{transform:translateX(.6px) scale(1.06)}}
-@keyframes iconMotion_run_live_runRing{0%,100%{opacity:1}35%{opacity:.45}}
-
-/* icon: history-back */
-.app-icon[data-icon="history-back"] .clock-hand{transform-origin:12px 12px}
-.app-icon[data-icon="history-back"][data-icon-motion="once"] .clock-hand{animation:iconMotion_history_back_historyHand 1100ms ease-in-out}
-.app-icon[data-icon="history-back"][data-icon-motion="once"] .return-arrow{animation:iconMotion_history_back_historyArrow 1100ms ease-in-out}
-@keyframes iconMotion_history_back_historyHand{0%,100%{transform:rotate(0)}45%{transform:rotate(-55deg)}}
-@keyframes iconMotion_history_back_historyArrow{0%,100%{transform:translate(0,0)}38%{transform:translate(-.5px,-.5px)}}
-
-/* icon: play-continue */
-.app-icon[data-icon="play-continue"][data-icon-motion="once"] .grasp-wake>circle{animation:iconMotion_play_continue_continueDot 950ms ease}
-.app-icon[data-icon="play-continue"][data-icon-motion="once"] .grasp-wake>path{animation:iconMotion_play_continue_continueArrow 950ms ease-in-out}
-@keyframes iconMotion_play_continue_continueDot{0%,100%{opacity:1}20%{opacity:.3}}
-@keyframes iconMotion_play_continue_continueArrow{0%,100%{transform:translateX(0)}40%{transform:translateX(1.2px)}}
-
-/* icon: quiet-dot */
-.app-icon[data-icon="quiet-dot"] .grasp-quiet{transform-origin:12px 12px}
-.app-icon[data-icon="quiet-dot"][data-icon-motion="once"] .grasp-quiet{animation:iconMotion_quiet_dot_quietOnce 1150ms ease-in-out}
-@keyframes iconMotion_quiet_dot_quietOnce{0%,100%{transform:scale(1);opacity:1}40%{transform:scale(1.12);opacity:.6}}
-
-/* icon: warn-pulse */
-.app-icon[data-icon="warn-pulse"][data-icon-motion="once"] .grasp-wake>path:first-child{animation:iconMotion_warn_pulse_warnBorder 1100ms ease}
-.app-icon[data-icon="warn-pulse"] .grasp-wake>path:nth-child(2){transform-origin:12px 14px}
-.app-icon[data-icon="warn-pulse"][data-icon-motion="once"] .grasp-wake>path:nth-child(2){animation:iconMotion_warn_pulse_warnMark 1100ms ease}
-@keyframes iconMotion_warn_pulse_warnBorder{0%,100%{opacity:1}25%{opacity:.5}52%{opacity:1}}
-@keyframes iconMotion_warn_pulse_warnMark{0%,100%{transform:scaleY(1)}25%{transform:scaleY(.75)}50%{transform:scaleY(1.08)}}
 
 /* icon: chat-send */
 .app-icon[data-icon="chat-send"][data-icon-motion="once"] .motion-target{animation:iconMotion_chat_send_sendUp 1050ms cubic-bezier(.25,.6,.3,1)}
@@ -169,10 +110,6 @@
 .app-icon[data-icon="stop"] .motion-target{transform-origin:12px 12px}
 .app-icon[data-icon="stop"][data-icon-motion="once"] .motion-target{animation:iconMotion_stop_stopPress 900ms ease-in-out}
 @keyframes iconMotion_stop_stopPress{0%,100%{transform:scale(1)}25%{transform:scale(.8)}60%{transform:scale(1.03)}}
-
-/* icon: send */
-.app-icon[data-icon="send"][data-icon-motion="once"] .motion-target{animation:iconMotion_send_planeLaunch 1100ms cubic-bezier(.25,.6,.3,1)}
-@keyframes iconMotion_send_planeLaunch{0%,100%{transform:translate(0,0);opacity:1}36%{transform:translate(1.5px,-1.5px);opacity:.15}37%{transform:translate(-1.5px,1.5px);opacity:0}75%{transform:translate(0,0);opacity:1}}
 
 /* icon: play */
 .app-icon[data-icon="play"] .motion-target{transform-origin:12px 12px}
@@ -272,14 +209,6 @@
 .app-icon[data-icon="pending-chat"][data-icon-motion="once"] path:nth-of-type(3){animation:iconMotion_pending_chat_f3_24838 370ms 100ms ease-out 1 both}
 @keyframes iconMotion_pending_chat_f3_24838{0%,100%{opacity:1}38%{opacity:0.24}72%{opacity:1}}
 
-/* icon: pending-review */
-.app-icon[data-icon="pending-review"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_pending_review_d4_39998 350ms 0ms ease-in-out 1 both}
-@keyframes iconMotion_pending_review_d4_39998{0%{stroke-dasharray:1;stroke-dashoffset:1}78%,100%{stroke-dasharray:1;stroke-dashoffset:0}}
-.app-icon[data-icon="pending-review"][data-icon-motion="once"] path:nth-of-type(2){animation:iconMotion_pending_review_d4_11654 350ms 90ms ease-in-out 1 both}
-@keyframes iconMotion_pending_review_d4_11654{0%{stroke-dasharray:1;stroke-dashoffset:1}78%,100%{stroke-dasharray:1;stroke-dashoffset:0}}
-.app-icon[data-icon="pending-review"][data-icon-motion="once"] path:nth-of-type(3){animation:iconMotion_pending_review_d4_9079 350ms 180ms ease-in-out 1 both}
-@keyframes iconMotion_pending_review_d4_9079{0%{stroke-dasharray:1;stroke-dashoffset:1}78%,100%{stroke-dasharray:1;stroke-dashoffset:0}}
-
 /* icon: more-horizontal */
 .app-icon[data-icon="more-horizontal"] circle:nth-of-type(1){transform-box:fill-box;transform-origin:center}
 .app-icon[data-icon="more-horizontal"][data-icon-motion="once"] circle:nth-of-type(1){animation:iconMotion_more_horizontal_m6_43255 350ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
@@ -305,14 +234,6 @@
 .app-icon[data-icon="chart"] path:nth-of-type(5){transform-box:fill-box;transform-origin:center bottom}
 .app-icon[data-icon="chart"][data-icon-motion="once"] path:nth-of-type(5){animation:iconMotion_chart_bar5 450ms 150ms ease-out 1 both}
 @keyframes iconMotion_chart_bar5{0%,100%{transform:scaleY(1)}32%{transform:scaleY(.48)}72%{transform:scaleY(1.03)}}
-
-/* icon: board */
-.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(1){animation:iconMotion_board_f9_67263 420ms 0ms ease-out 1 both}
-@keyframes iconMotion_board_f9_67263{0%,100%{opacity:1}38%{opacity:0.4}72%{opacity:1}}
-.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(2){animation:iconMotion_board_f9_83616 420ms 75ms ease-out 1 both}
-@keyframes iconMotion_board_f9_83616{0%,100%{opacity:1}38%{opacity:0.4}72%{opacity:1}}
-.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(3){animation:iconMotion_board_f9_89349 420ms 150ms ease-out 1 both}
-@keyframes iconMotion_board_f9_89349{0%,100%{opacity:1}38%{opacity:0.4}72%{opacity:1}}
 
 /* icon: lock */
 .app-icon[data-icon="lock"] path{transform-box:fill-box;transform-origin:center}
@@ -429,22 +350,6 @@
 .app-icon[data-icon="arrow-up"][data-icon-motion="once"] path{animation:iconMotion_arrow_up_m31_14382 440ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
 @keyframes iconMotion_arrow_up_m31_14382{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,-1.5px) rotate(0deg) scale(1)}}
 
-/* icon: chevrons-down */
-.app-icon[data-icon="chevrons-down"] path:nth-of-type(1){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="chevrons-down"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_chevrons_down_m32_39998 400ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_chevrons_down_m32_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,1.1px) rotate(0deg) scale(1)}}
-.app-icon[data-icon="chevrons-down"] path:nth-of-type(2){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="chevrons-down"][data-icon-motion="once"] path:nth-of-type(2){animation:iconMotion_chevrons_down_m32_31421 400ms 100ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_chevrons_down_m32_31421{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,1.1px) rotate(0deg) scale(1)}}
-
-/* icon: swap */
-.app-icon[data-icon="swap"] path:nth-of-type(1), .app-icon[data-icon="swap"] path:nth-of-type(2){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="swap"][data-icon-motion="once"] path:nth-of-type(1), .app-icon[data-icon="swap"][data-icon-motion="once"] path:nth-of-type(2){animation:iconMotion_swap_m33_51195 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_swap_m33_51195{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(-1px,0px) rotate(0deg) scale(1)}}
-.app-icon[data-icon="swap"] path:nth-of-type(3), .app-icon[data-icon="swap"] path:nth-of-type(4){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="swap"][data-icon-motion="once"] path:nth-of-type(3), .app-icon[data-icon="swap"][data-icon-motion="once"] path:nth-of-type(4){animation:iconMotion_swap_m33_6455 480ms 80ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_swap_m33_6455{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(1px,0px) rotate(0deg) scale(1)}}
-
 /* icon: download */
 .app-icon[data-icon="download"] path:nth-of-type(1){transform-box:fill-box;transform-origin:center}
 .app-icon[data-icon="download"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_download_m34_39998 500ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
@@ -458,10 +363,6 @@
 /* icon: computer */
 .app-icon[data-icon="computer"][data-icon-motion="once"] .computer-chin{stroke-dasharray:1;animation:iconMotion_computer_chin 520ms cubic-bezier(.4,0,.2,1) 1 both}
 @keyframes iconMotion_computer_chin{0%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
-
-/* icon: ci */
-.app-icon[data-icon="ci"][data-icon-motion="once"] path{animation:iconMotion_ci_d37_14382 530ms 0ms ease-in-out 1 both}
-@keyframes iconMotion_ci_d37_14382{0%{stroke-dasharray:1;stroke-dashoffset:1}78%,100%{stroke-dasharray:1;stroke-dashoffset:0}}
 
 /* icon: dot */
 .app-icon[data-icon="dot"] circle{transform-box:fill-box;transform-origin:center}
@@ -500,11 +401,6 @@
 .app-icon[data-icon="input"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_input_m44_39998 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
 @keyframes iconMotion_input_m44_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(1.4px,0px) rotate(0deg) scale(1)}}
 
-/* icon: output */
-.app-icon[data-icon="output"] path:nth-of-type(1){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="output"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_output_m45_39998 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_output_m45_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(1.4px,0px) rotate(0deg) scale(1)}}
-
 /* icon: flask */
 .app-icon[data-icon="flask"] path{transform-box:fill-box;transform-origin:50% 90%}
 .app-icon[data-icon="flask"][data-icon-motion="once"] path{animation:iconMotion_flask_m46_14382 540ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
@@ -540,19 +436,6 @@
 .app-icon[data-icon="history"] > path{transform-box:fill-box;transform-origin:0% 71.4286%}
 .app-icon[data-icon="history"][data-icon-motion="once"] > path{animation:iconMotion_history_m51_88035 560ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
 @keyframes iconMotion_history_m51_88035{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,0px) rotate(-15deg) scale(1)}}
-
-/* icon: variable */
-.app-icon[data-icon="variable"] path:nth-of-type(1){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="variable"][data-icon-motion="once"] path:nth-of-type(1){animation:iconMotion_variable_m52_39998 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_variable_m52_39998{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(-0.7px,0px) rotate(0deg) scale(1)}}
-.app-icon[data-icon="variable"] path:nth-of-type(2){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="variable"][data-icon-motion="once"] path:nth-of-type(2){animation:iconMotion_variable_m52_41929 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_variable_m52_41929{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0.7px,0px) rotate(0deg) scale(1)}}
-
-/* icon: leave */
-.app-icon[data-icon="leave"] path:nth-of-type(2), .app-icon[data-icon="leave"] path:nth-of-type(3){transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="leave"][data-icon-motion="once"] path:nth-of-type(2), .app-icon[data-icon="leave"][data-icon-motion="once"] path:nth-of-type(3){animation:iconMotion_leave_m53_20690 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_leave_m53_20690{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(1.5px,0px) rotate(0deg) scale(1)}}
 
 /* icon: git */
 .app-icon[data-icon="git"][data-icon-motion="once"] path{animation:iconMotion_git_d54_14382 600ms 0ms ease-in-out 1 both}
@@ -624,11 +507,6 @@
 .app-icon[data-icon="star"][data-icon-motion="once"] path{animation:iconMotion_star_m64_14382 520ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
 @keyframes iconMotion_star_m64_14382{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,0px) rotate(9deg) scale(1)}}
 
-/* icon: star-filled */
-.app-icon[data-icon="star-filled"] path{transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="star-filled"][data-icon-motion="once"] path{animation:iconMotion_star_filled_m65_14382 460ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
-@keyframes iconMotion_star_filled_m65_14382{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}45%{transform:translate(0px,0px) rotate(0deg) scale(1.07)}}
-
 /* icon: help */
 .app-icon[data-icon="help"] path{transform-box:fill-box;transform-origin:center}
 .app-icon[data-icon="help"][data-icon-motion="once"] path{animation:iconMotion_help_m66_14382 480ms 0ms cubic-bezier(.25,.7,.3,1) 1 both}
@@ -640,29 +518,6 @@
 .app-icon[data-icon="calendar"] .p2{transform-box:fill-box;transform-origin:center}
 .app-icon[data-icon="calendar"][data-icon-motion="once"] .p2{animation:iconMotion_calendar_beat 650ms ease 1}
 @keyframes iconMotion_calendar_beat{0%,100%{transform:scale(1);opacity:1}45%{transform:scale(1.12);opacity:.7}}
-
-/* icon: metric-running */
-.app-icon[data-icon="metric-running"][data-icon-motion="once"] .p1{animation:iconMotion_metric_running_cue 650ms ease 1}
-@keyframes iconMotion_metric_running_cue{0%,100%{transform:translate(0,0)}45%{transform:translate(1px,0px)}}
-
-/* icon: undo */
-.app-icon[data-icon="undo"] .p1{stroke-dasharray:100}
-.app-icon[data-icon="undo"][data-icon-motion="once"] .p1{animation:iconMotion_undo_trace 580ms ease 0ms 1 both}
-@keyframes iconMotion_undo_trace{0%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}
-.app-icon[data-icon="undo"][data-icon-motion="once"] .p0{animation:iconMotion_undo_arrow 650ms ease 1}
-@keyframes iconMotion_undo_arrow{0%,100%{transform:translateX(0)}45%{transform:translateX(-1.1px)}}
-
-/* icon: redo */
-.app-icon[data-icon="redo"] .p1{stroke-dasharray:100}
-.app-icon[data-icon="redo"][data-icon-motion="once"] .p1{animation:iconMotion_redo_trace 580ms ease 0ms 1 both}
-@keyframes iconMotion_redo_trace{0%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}
-.app-icon[data-icon="redo"][data-icon-motion="once"] .p0{animation:iconMotion_redo_arrow 650ms ease 1}
-@keyframes iconMotion_redo_arrow{0%,100%{transform:translateX(0)}45%{transform:translateX(1.1px)}}
-
-/* icon: zoom-out */
-.app-icon[data-icon="zoom-out"] .p0{transform-box:fill-box;transform-origin:center}
-.app-icon[data-icon="zoom-out"][data-icon-motion="once"] .p0{animation:iconMotion_zoom_out_narrow 550ms ease 1}
-@keyframes iconMotion_zoom_out_narrow{0%,100%{transform:scaleX(1)}45%{transform:scaleX(.75)}}
 
 /* icon: layout */
 .app-icon[data-icon="layout"][data-icon-motion="once"] .p0{animation:iconMotion_layout_arrangeA 700ms ease 1}
@@ -682,60 +537,11 @@
 .app-icon[data-icon="steer"][data-icon-motion="once"] .steer-arrow{animation:iconMotion_steer_arrow 620ms cubic-bezier(.25,.7,.3,1) 1 both}
 @keyframes iconMotion_steer_arrow{0%,100%{transform:translate(0,0) scale(1);opacity:1}42%{transform:translate(.7px,-.7px) scale(1.08);opacity:.9}72%{transform:translate(-.1px,.1px) scale(1.01);opacity:1}}
 
-/* icon: priority-low */
-.app-icon[data-icon="priority-low"] .p0, .app-icon[data-icon="priority-low"] .p1, .app-icon[data-icon="priority-low"] .p2{transform-box:fill-box;transform-origin:center bottom}
-.app-icon[data-icon="priority-low"][data-icon-motion="once"] .p0, .app-icon[data-icon="priority-low"][data-icon-motion="once"] .p1, .app-icon[data-icon="priority-low"][data-icon-motion="once"] .p2{animation:iconMotion_priority_low_rise 600ms ease 1 both}
-.app-icon[data-icon="priority-low"][data-icon-motion="once"] .p1{animation-delay:80ms}
-.app-icon[data-icon="priority-low"][data-icon-motion="once"] .p2{animation-delay:160ms}
-@keyframes iconMotion_priority_low_rise{0%{transform:scaleY(.25)}65%,100%{transform:scaleY(1)}}
-
-/* icon: priority-medium */
-.app-icon[data-icon="priority-medium"] .p0, .app-icon[data-icon="priority-medium"] .p1, .app-icon[data-icon="priority-medium"] .p2{transform-box:fill-box;transform-origin:center bottom}
-.app-icon[data-icon="priority-medium"][data-icon-motion="once"] .p0, .app-icon[data-icon="priority-medium"][data-icon-motion="once"] .p1, .app-icon[data-icon="priority-medium"][data-icon-motion="once"] .p2{animation:iconMotion_priority_medium_rise 600ms ease 1 both}
-.app-icon[data-icon="priority-medium"][data-icon-motion="once"] .p1{animation-delay:80ms}
-.app-icon[data-icon="priority-medium"][data-icon-motion="once"] .p2{animation-delay:160ms}
-@keyframes iconMotion_priority_medium_rise{0%{transform:scaleY(.25)}65%,100%{transform:scaleY(1)}}
-
-/* icon: priority-high */
-.app-icon[data-icon="priority-high"] .p0, .app-icon[data-icon="priority-high"] .p1, .app-icon[data-icon="priority-high"] .p2{transform-box:fill-box;transform-origin:center bottom}
-.app-icon[data-icon="priority-high"][data-icon-motion="once"] .p0, .app-icon[data-icon="priority-high"][data-icon-motion="once"] .p1, .app-icon[data-icon="priority-high"][data-icon-motion="once"] .p2{animation:iconMotion_priority_high_rise 600ms ease 1 both}
-.app-icon[data-icon="priority-high"][data-icon-motion="once"] .p1{animation-delay:80ms}
-.app-icon[data-icon="priority-high"][data-icon-motion="once"] .p2{animation-delay:160ms}
-@keyframes iconMotion_priority_high_rise{0%{transform:scaleY(.25)}65%,100%{transform:scaleY(1)}}
-
-/* icon: sort-ascending */
-.app-icon[data-icon="sort-ascending"][data-icon-motion="once"] .p0{animation:iconMotion_sort_ascending_cue 550ms ease 1}
-@keyframes iconMotion_sort_ascending_cue{0%,100%{transform:translate(0,0)}45%{transform:translate(0px,-0.7px)}}
-
-/* icon: sort-descending */
-.app-icon[data-icon="sort-descending"][data-icon-motion="once"] .p0{animation:iconMotion_sort_descending_cue 550ms ease 1}
-@keyframes iconMotion_sort_descending_cue{0%,100%{transform:translate(0,0)}45%{transform:translate(0px,0.7px)}}
-
-/* icon: preview-expand */
-.app-icon[data-icon="preview-expand"][data-icon-motion="once"] .p0, .app-icon[data-icon="preview-expand"][data-icon-motion="once"] .p1{animation:iconMotion_preview_expand_cornerA 650ms ease 1}
-.app-icon[data-icon="preview-expand"][data-icon-motion="once"] .p2, .app-icon[data-icon="preview-expand"][data-icon-motion="once"] .p3{animation:iconMotion_preview_expand_cornerB 650ms ease 1}
-@keyframes iconMotion_preview_expand_cornerA{0%,100%{transform:translate(0,0)}45%{transform:translate(-.7px,-.7px)}}
-@keyframes iconMotion_preview_expand_cornerB{0%,100%{transform:translate(0,0)}45%{transform:translate(.7px,.7px)}}
-
 /* icon: grip */
 .app-icon[data-icon="grip"][data-icon-motion="once"] .p0, .app-icon[data-icon="grip"][data-icon-motion="once"] .p2, .app-icon[data-icon="grip"][data-icon-motion="once"] .p4{animation:iconMotion_grip_gripL 550ms ease 1}
 .app-icon[data-icon="grip"][data-icon-motion="once"] .p1, .app-icon[data-icon="grip"][data-icon-motion="once"] .p3, .app-icon[data-icon="grip"][data-icon-motion="once"] .p5{animation:iconMotion_grip_gripR 550ms ease 1}
 @keyframes iconMotion_grip_gripL{0%,100%{transform:translateX(0)}45%{transform:translateX(-.8px)}}
 @keyframes iconMotion_grip_gripR{0%,100%{transform:translateX(0)}45%{transform:translateX(.8px)}}
-
-/* icon: confirmation-check */
-.app-icon[data-icon="confirmation-check"] .p0{stroke-dasharray:100}
-.app-icon[data-icon="confirmation-check"][data-icon-motion="once"] .p0{animation:iconMotion_confirmation_check_trace 620ms ease 0ms 1 both}
-@keyframes iconMotion_confirmation_check_trace{0%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}
-
-/* icon: inbox-boot */
-.app-icon[data-icon="inbox-boot"] .motion{transform-box:view-box;transform-origin:7px 7px}
-.app-icon[data-icon="inbox-boot"][data-icon-motion="once"] .motion{animation:iconMotion_inbox_boot_spin 1000ms linear 1}
-@keyframes iconMotion_inbox_boot_spin{to{transform:rotate(360deg)}}
-
-/* icon: inbox-reply */
-.app-icon[data-icon="inbox-reply"][data-icon-motion="once"] .p0{animation:iconMotion_inbox_reply_reply 1200ms ease 1}
-@keyframes iconMotion_inbox_reply_reply{0%,100%{opacity:1}50%{opacity:.25}}
 
 /* icon: info */
 .app-icon[data-icon="info"] .p1, .app-icon[data-icon="info"] .p2{transform-box:fill-box;transform-origin:center}
@@ -779,17 +585,6 @@
 .app-icon[data-icon="users"][data-icon-motion="once"] .team-back{animation:iconMotion_users_teamJoin 600ms ease 1}
 @keyframes iconMotion_users_teamJoin{0%,100%{transform:translateX(0);opacity:1}40%{transform:translateX(1px);opacity:.5}}
 
-/* icon: bell-settings */
-.app-icon[data-icon="bell-settings"] .bell-adjust{transform-origin:12px 8px}
-.app-icon[data-icon="bell-settings"][data-icon-motion="once"] .bell-adjust{animation:iconMotion_bell_settings_bellAdjust 600ms ease 1}
-@keyframes iconMotion_bell_settings_bellAdjust{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
-
-/* icon: integration */
-.app-icon[data-icon="integration"][data-icon-motion="once"] .integration-left{animation:iconMotion_integration_integrationLeft 650ms ease 1}
-.app-icon[data-icon="integration"][data-icon-motion="once"] .integration-right{animation:iconMotion_integration_integrationRight 650ms ease 1}
-@keyframes iconMotion_integration_integrationLeft{0%,100%{transform:translateX(0)}45%{transform:translateX(1px)}}
-@keyframes iconMotion_integration_integrationRight{0%,100%{transform:translateX(0)}45%{transform:translateX(-1px)}}
-
 /* icon: image */
 .app-icon[data-icon="image"] .image-sun{transform-box:fill-box;transform-origin:center}
 .app-icon[data-icon="image"][data-icon-motion="once"] .image-sun{animation:iconMotion_image_imageSun 550ms ease 1}
@@ -802,16 +597,6 @@
   animation: iconBusyTurn 850ms linear infinite;
 }
 @keyframes iconBusyTurn { to { transform: rotate(360deg); } }
-.app-icon[data-icon="breath-dot"][data-icon-motion="busy"] .grasp-heart-core {
-  transform-origin: 12px 12px;
-  animation: iconBusyCore 2100ms ease-in-out infinite;
-}
-.app-icon[data-icon="breath-dot"][data-icon-motion="busy"] .grasp-heart-ring {
-  transform-origin: 12px 12px;
-  animation: iconBusyRing 2100ms ease-out infinite;
-}
-@keyframes iconBusyCore { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
-@keyframes iconBusyRing { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(2.1); opacity: 0; } }
 /* Glyph feedback does not alter stroke width, layout, or its host's transform. */
 @media (prefers-reduced-motion: reduce) {
   .app-icon, .app-icon *, [data-icon-motion] .icon-motion-target {
@@ -825,27 +610,14 @@
 .app-icon[data-icon="circle"][data-icon-motion="once"] > * { animation: iconMotion_circle_reveal 550ms ease 1; }
 @keyframes iconMotion_circle_reveal { 0%,100% { opacity: 1; } 45% { opacity: .55; } }
 
-/* icon: skip */
-.app-icon[data-icon="skip"][data-icon-motion="once"] > * { animation: iconMotion_skip_reveal 550ms ease 1; }
-@keyframes iconMotion_skip_reveal { 0%,100% { opacity: 1; } 45% { opacity: .55; } }
-
 /* icon: server-unavailable */
 .app-icon[data-icon="server-unavailable"][data-icon-motion="once"] > * { animation: iconMotion_server_unavailable_reveal 550ms ease 1; }
 @keyframes iconMotion_server_unavailable_reveal { 0%,100% { opacity: 1; } 45% { opacity: .55; } }
-
 
 /* icon: skills */
 .app-icon[data-icon="skills"] .skill-piece{transform-origin:12px 12px}
 .app-icon[data-icon="skills"][data-icon-motion="once"] .skill-piece{animation:iconMotion_skills_skillFit 600ms ease 1}
 @keyframes iconMotion_skills_skillFit{0%,100%{transform:translateY(0) rotate(0)}45%{transform:translateY(-.8px) rotate(3deg)}}
-
-/* icon: minimap */
-.app-icon[data-icon="minimap"][data-icon-motion="once"] .minimap-viewport{animation:iconMotion_minimap_minimapView 600ms ease 1}
-@keyframes iconMotion_minimap_minimapView{0%,100%{transform:translate(0,0)}45%{transform:translate(-1px,-1px)}}
-
-/* icon: review */
-.app-icon[data-icon="review"][data-icon-motion="once"] .review-lens{animation:iconMotion_review_reviewScan 650ms ease 1}
-@keyframes iconMotion_review_reviewScan{0%,100%{transform:translateX(0)}45%{transform:translateX(-1px)}}
 
 /* icon: branch */
 .app-icon[data-icon="branch"] .branch-routes{stroke-dasharray:1}
@@ -861,27 +633,6 @@
 .app-icon[data-icon="token"][data-icon-motion="once"] .token-layer-one{animation:iconMotion_token_tokenLayer 650ms ease 1}
 .app-icon[data-icon="token"][data-icon-motion="once"] .token-layer-two{animation:iconMotion_token_tokenLayer 650ms 90ms ease 1}
 @keyframes iconMotion_token_tokenLayer{0%,100%{transform:translateY(0)}45%{transform:translateY(-1px)}}
-
-/* icon: queue */
-.app-icon[data-icon="queue"] .queue-hand{transform-origin:17px 16px}
-.app-icon[data-icon="queue"][data-icon-motion="once"] .queue-hand{animation:iconMotion_queue_queueWait 650ms ease 1}
-@keyframes iconMotion_queue_queueWait{0%,100%{transform:rotate(0)}45%{transform:rotate(20deg)}}
-
-/* icon: pending-approval */
-.app-icon[data-icon="pending-approval"] .approval-hand{transform-origin:12px 12px}
-.app-icon[data-icon="pending-approval"][data-icon-motion="once"] .approval-hand{animation:iconMotion_pending_approval_approvalWait 600ms ease 1}
-@keyframes iconMotion_pending_approval_approvalWait{0%,100%{transform:rotate(0)}45%{transform:rotate(18deg)}}
-
-/* icon: gate */
-.app-icon[data-icon="gate"][data-icon-motion="once"] .gate-bars{animation:iconMotion_gate_gateReady 600ms ease 1}
-@keyframes iconMotion_gate_gateReady{0%,100%{opacity:1}45%{opacity:.35}}
-
-
-.app-icon[data-icon="inbox-boot"][data-icon-motion="busy"] .motion{animation:iconMotion_inbox_boot_spin 1000ms linear 1;animation-iteration-count:infinite}
-
-
-/* icon: inbox-reply */
-.app-icon[data-icon="inbox-reply"][data-icon-motion="busy"] .p0{animation:iconMotion_inbox_reply_reply 1200ms ease 1;animation-iteration-count:infinite}
 
 /* icon: infinity */
 .app-icon[data-icon="infinity"] path{transform-origin:12px 12px}

@@ -26,8 +26,6 @@ describe('loading/pending Demo-locked locale keys', () => {
     ['buttons.deleting', '删除中…', 'Deleting…'],
     ['buttons.refreshing', '正在刷新…', 'Refreshing…'],
     ['buttons.copying', '复制中…', 'Copying…'],
-    ['buttons.creating', '创建中…', 'Creating…'],
-    ['buttons.starting', '启动中…', 'Starting…'],
     ['loading.inProgress', '加载中', 'Loading'],
     ['loading.refreshing', '正在刷新', 'Refreshing'],
     ['loading.retry', '重试', 'Retry'],

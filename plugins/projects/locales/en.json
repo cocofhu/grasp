@@ -29,7 +29,6 @@
       "noMatchHint": "Try a different name or repository URL.",
       "lastUsed": "Used {time}",
       "neverUsed": "Never used",
-      "start": "Start Conversation",
       "delete": {
         "title": "Delete repository",
         "body": "Delete repository \"{name}\"? Running sessions are not affected; they keep the settings they started with.",
@@ -178,7 +177,6 @@
     "reviewNeeded": "Choose the destination and review changes before merging each repository.",
     "attachRepo": "Add a repository",
     "noTarget": "No eligible target workspace.",
-    "useProject": "Start in this project",
     "chat": "New chat",
     "projectBranch": "Branch",
     "skippedMore": "Additional files not shown",

@@ -77,13 +77,12 @@ describe('Icon geometry and compatibility', () => {
     expect(svg.attributes('width')).toBe('18')
   })
 
-  it('preserves filled pin scaling and the thinner filled-star stroke', () => {
+  it('preserves filled pin scaling', () => {
     const pin = render('pin', { size: 12 })
     expect(pin.get('g').attributes('transform')).toBe('scale(0.0234375)')
     expect(pin.html()).toContain('M878.3 392.1')
     expect(pin.get('svg').attributes('stroke')).toBe('none')
     expect(pin.get('svg').attributes('stroke-width')).toBeUndefined()
-    expect(render('star-filled').get('svg').attributes('stroke-width')).toBe('1.2')
   })
 
   it('draws completed checks from the left through the joint without a start dot', () => {
@@ -94,33 +93,14 @@ describe('Icon geometry and compatibility', () => {
     expect(render('check').get('path').attributes('d')).toBe('M5 12l5 5 9-11')
   })
 
-  it('draws equal rounded board columns', () => {
-    const board = render('board')
-    const columns = board.findAll('rect')
-    expect(columns).toHaveLength(3)
-    expect(columns.map((column) => column.attributes('x'))).toEqual(['3.1', '9.5', '15.9'])
-    expect(columns.map((column) => column.attributes('width'))).toEqual(['5', '5', '5'])
-    expect(columns.map((column) => column.attributes('y'))).toEqual(['3.6', '3.6', '3.6'])
-    expect(columns.map((column) => column.attributes('height'))).toEqual(['16.8', '16.8', '16.8'])
-    expect(columns.map((column) => column.attributes('rx'))).toEqual(['1.6', '1.6', '1.6'])
-    const boardSvg = board.get('svg')
-    expect(boardSvg.attributes('viewBox')).toBe('0 0 24 24')
-    expect(boardSvg.attributes('fill')).toBe('none')
-    expect(boardSvg.attributes('stroke')).toBe('currentColor')
-    expect(boardSvg.attributes('stroke-width')).toBe('1.7')
-    expect(boardSvg.attributes('stroke-linecap')).toBe('round')
-    expect(board.html()).not.toContain('width="4"')
-
-    expect(iconDefinitions.board.duration).toBe(570)
-
+  it('keeps the shared catalog and generated copies free of retired workflow icons', () => {
+    const removed = ['pending-approval', 'pending-review', 'board', 'inbox-boot', 'inbox-reply']
     const css = readFileSync(join(process.cwd(), 'src/styles/icon-motion.css'), 'utf8')
-    expect(css).toContain('.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(1)')
-    expect(css).toContain('.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(2)')
-    expect(css).toContain('.app-icon[data-icon="board"][data-icon-motion="once"] rect:nth-of-type(3)')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
-  })
-
-  it('keeps generated icon copies on the tightened board geometry', () => {
+    for (const name of removed) {
+      expect(iconDefinitions).not.toHaveProperty(name)
+      expect(css).not.toContain(`data-icon="${name}"`)
+    }
     const repo = join(process.cwd(), '..')
     const copies = [
       ...(selectedPlugins.has('page-harness') ? ['plugins/page-harness/assets/preview-pick.js'] : []),
@@ -128,14 +108,12 @@ describe('Icon geometry and compatibility', () => {
     ]
     for (const file of copies) {
       const src = readFileSync(join(repo, file), 'utf8')
-      expect(src, file).toContain(iconDefinitions.board.body)
-      expect(src, file).not.toContain('cx="6" cy="6" r="3"')
-      expect(src, file).not.toContain('opacity=".55"')
-      expect(src, file).not.toContain('width="4" height="16"')
+      expect(src, file).toContain(iconDefinitions.copy.body)
+      for (const name of removed) expect(src, file).not.toMatch(new RegExp(`\\b${name}\\b`))
     }
   })
 
-  it('uses a punched tag, aligned logout arrow, complete puzzle, and actual flow minimap', () => {
+  it('uses a punched tag, aligned logout arrow and complete puzzle', () => {
     const tag = render('tag')
     expect(tag.get('circle').attributes('cx')).toBe('7.5')
     expect(tag.html()).not.toContain('12 22l-8.6')
@@ -143,9 +121,6 @@ describe('Icon geometry and compatibility', () => {
     expect(logout.get('.logout-arrow').html()).toContain('M10 12h10')
     expect(logout.get('.logout-arrow').html()).toContain('m16 8 4 4-4 4')
     expect(render('skills').get('.skill-piece').attributes('d')).toMatch(/Z$/)
-    expect(render('minimap').find('.minimap-viewport').exists()).toBe(true)
-    expect(render('review').find('.review-lens').exists()).toBe(true)
-    expect(render('queue').find('.queue-hand').exists()).toBe(true)
     expect(render('image-off').get('.image-slash').attributes('d')).toBe('M3 3l18 18')
   })
 })
@@ -180,39 +155,7 @@ describe('Icon motion policy', () => {
     expect(outerIcon.attributes('data-icon-motion')).toBe('idle')
   })
 
-  it('wakes the history title once from the link or the sibling toggle', async () => {
-    vi.useFakeTimers()
-    const title = document.createElement('h3')
-    title.setAttribute('data-icon-motion-span', 'history-title')
-    title.className = 'grasp-status-host'
-    const link = document.createElement('a')
-    link.href = '/runs'
-    link.className = 'grasp-status-host'
-    const toggle = document.createElement('button')
-    title.append(link, toggle)
-    document.body.append(title)
-    const clock = render('history-back', {}, link)
-    const chevron = render('chevron-down', { interactive: false }, toggle)
-
-    await enter(toggle, chevron.get('svg').element)
-    expect(clock.attributes('data-icon-motion')).toBe('once')
-    expect(chevron.attributes('data-icon-motion')).not.toBe('once')
-    await vi.advanceTimersByTimeAsync(iconDefinitions['history-back'].duration + 40)
-    expect(clock.attributes('data-icon-motion')).toBe('idle')
-
-    toggle.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: link }))
-    link.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: toggle }))
-    await nextTick()
-    await nextTick()
-    expect(clock.attributes('data-icon-motion')).toBe('idle')
-
-    const outside = document.createElement('div')
-    document.body.append(outside)
-    link.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: outside }))
-    await nextTick()
-    await enter(link, clock.get('svg').element)
-    expect(clock.attributes('data-icon-motion')).toBe('once')
-
+  it('limits a status row icon to its nearest control', async () => {
     const plain = document.createElement('div')
     plain.className = 'grasp-status-host'
     const plainLink = document.createElement('a')
@@ -221,14 +164,14 @@ describe('Icon motion policy', () => {
     const plainToggle = document.createElement('button')
     plain.append(plainLink, plainToggle)
     document.body.append(plain)
-    const plainClock = render('history-back', {}, plainLink)
+    const plainClock = render('clock', {}, plainLink)
     await enter(plainToggle)
     expect(plainClock.attributes('data-icon-motion')).toBe('idle')
     await enter(plainLink, plainClock.get('svg').element)
     expect(plainClock.attributes('data-icon-motion')).toBe('once')
   })
 
-  it('keeps the history title still when reduced motion is on', async () => {
+  it('keeps the link icon still when reduced motion is on', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(prefers-reduced-motion: reduce)',
       media: query,
@@ -237,12 +180,11 @@ describe('Icon motion policy', () => {
       dispatchEvent() { return false },
     }))
     const title = document.createElement('h3')
-    title.setAttribute('data-icon-motion-span', 'history-title')
     const link = document.createElement('a')
-    link.href = '/runs'
+    link.href = '/history'
     title.append(link)
     document.body.append(title)
-    const clock = render('history-back', {}, link)
+    const clock = render('clock', {}, link)
     await enter(link, clock.get('svg').element)
     expect(clock.attributes('data-icon-motion')).toBe('idle')
     vi.unstubAllGlobals()
@@ -299,9 +241,7 @@ describe('Icon motion policy', () => {
 
   it('requires explicit busy for status indicators and stops when busy ends', async () => {
     const arc = render('arc-spinner')
-    const breath = render('breath-dot')
     expect(arc.attributes('data-icon-motion')).toBe('idle')
-    expect(breath.attributes('data-icon-motion')).toBe('idle')
     await arc.setProps({ busy: true })
     expect(arc.attributes('data-icon-motion')).toBe('busy')
     await arc.setProps({ busy: false })

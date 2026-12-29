@@ -29,7 +29,6 @@
       "noMatchHint": "换个名称或仓库地址试试。",
       "lastUsed": "{time}使用",
       "neverUsed": "从未使用",
-      "start": "开始对话",
       "delete": {
         "title": "删除仓库",
         "body": "确定删除仓库「{name}」？已启动的会话不受影响，它们保存了启动时的仓库配置。",
@@ -178,7 +177,6 @@
     "reviewNeeded": "选择目标工作区，检查差异后逐仓确认合并。",
     "attachRepo": "添加仓库",
     "noTarget": "没有可用的目标工作区。",
-    "useProject": "在此项目开始",
     "chat": "新会话",
     "projectBranch": "分支",
     "skippedMore": "另有文件未列出",

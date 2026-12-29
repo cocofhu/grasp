@@ -44,7 +44,7 @@ it('assembles selected plugins without a browser and resolves every label in bot
     const labels = [
       ...ui.pages.map(page => [page.id, page.titleKey]),
       ...ui.menus.flatMap(menu => [[menu.id, menu.labelKey], [menu.id, menu.groupKey]]),
-      ...[...ui.panels, ...ui.toolbarWidgets, ...ui.composerWidgets].map(item => [item.id, item.titleKey]),
+      ...[...ui.panels, ...ui.toolbarWidgets].map(item => [item.id, item.titleKey]),
     ]
     for (const [id, key] of labels) {
       if (!key) continue
