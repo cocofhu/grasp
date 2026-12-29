@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -93,7 +93,6 @@ const {
   studioTabs,
   studioTabLabel,
   showToast,
-  openSettingsInFiles,
   discardUnsavedChanges,
   requestStudioTab,
   leaveConfirmSave,
@@ -120,16 +119,6 @@ const {
   onAgentNameClick,
   syncTabFade,
 } = useAgentStudio({ embedded: () => !!props.embedded, pauseQuerySync: showDefaults })
-
-/** The env tab's "Edit" link for a managed model key lands on the Runtime card. */
-const focusModelTick = ref(0)
-async function focusCliModel() {
-  requestStudioTab('meta')
-  focusModelTick.value++
-  // Reset once the panel has seen it, so a later visit to the tab does not pulse again.
-  await nextTick()
-  focusModelTick.value = 0
-}
 
 /* ── Agent 默认配置 lives in the same list as the Agents (pinned first item), so there is no
  *    second page to switch to. ── */
@@ -567,8 +556,6 @@ const switcherEvents = {
             :draft="draft"
             context="agent"
             @toast="showToast"
-            @open-settings-file="openSettingsInFiles"
-            @edit-model="focusCliModel"
           />
 
           <AgentCapabilitiesPanel
@@ -582,7 +569,6 @@ const switcherEvents = {
             key="meta"
             :draft="draft"
             :agent-name="activeName"
-            :focus-model-tick="focusModelTick"
           />
         </Transition>
 

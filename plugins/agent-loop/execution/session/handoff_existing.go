@@ -9,7 +9,6 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -19,7 +18,7 @@ var errHandoffTarget = errors.New("handoff target unavailable")
 
 // An existing chat receives an ordinary queued user input. It must not be
 // published in the running turn's context or treated as a first message.
-func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Session, id string, turn *conversationTurn, refs []attachments.FileRef) (*conversationapi.Session, error) {
+func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Session, id string, turn *conversationTurn) (*conversationapi.Session, error) {
 	target, err := s.LoadContext(ctx, id)
 	if err != nil || !handoffPeers(source, target, id) {
 		return nil, errHandoffTarget
@@ -42,7 +41,7 @@ func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Ses
 	if err != nil {
 		return nil, err
 	}
-	admission := &conversationops.HandoffAdmission{Origin: origin, Artifacts: refs, Route: route}
+	admission := &conversationops.HandoffAdmission{Origin: origin, Route: route}
 	if _, err := s.sendConversationTurn(target, turn, nil, admission); err != nil {
 		return nil, err
 	}
@@ -70,7 +69,7 @@ func (s *Service) checkForwardedHandoff(id string, h *conversationops.HandoffAdm
 		return errHandoffTarget
 	}
 	a, ok := s.agents.Get(source.AgentName)
-	if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) || len(h.Artifacts) > 0 {
+	if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) {
 		return turnqueue.ErrPlatformAccess
 	}
 	return nil
@@ -109,8 +108,8 @@ func (s *Service) lockHandoff(ctx context.Context, source, target *conversationa
 }
 
 // commitHandoff participates in PendingStore.save. Its ordinary FIFO receipt
-// binds the full input to the target. Reserve the same source key as a new
-// chat to prevent concurrent retries from switching destinations or modes.
+// records the message. Bind each source request to its target and text so
+// retries cannot switch destinations or change the message.
 func (s *Service) commitHandoff(ctx context.Context, id string, b conversationops.AdmissionBinding, q *conversationTurn) error {
 	h := b.Handoff
 	source, err := s.LoadContext(ctx, h.Origin.SessionID)
@@ -126,14 +125,14 @@ func (s *Service) commitHandoff(ctx context.Context, id string, b conversationop
 		return errHandoffTarget
 	}
 	group, err := s.chatGroup(ctx, source)
-	if err != nil || group[0].ID != source.ID || len(h.Artifacts) > 0 {
+	if err != nil || group[0].ID != source.ID {
 		return errHandoffTarget
 	}
 	if err := s.lockHandoff(ctx, source, target); err != nil {
 		return err
 	}
 	subject := turnqueue.PlatformSubject{UserID: source.UserID, ProjectID: source.ProjectID, AgentName: source.AgentName, SandboxID: source.SandboxID, ChatVersion: source.ChatVersion}
-	if err := s.platform.CheckHandoff(ctx, h.Origin, subject, len(h.Artifacts) != 0); err != nil {
+	if err := s.platform.CheckHandoff(ctx, h.Origin, subject); err != nil {
 		return err
 	}
 	key, err := conversationops.CreationKey(source.UserID, "handoff/"+q.ClientMessageID)

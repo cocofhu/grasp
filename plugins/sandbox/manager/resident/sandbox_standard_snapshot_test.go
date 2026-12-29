@@ -32,7 +32,7 @@ func TestSnapshotWakeUsesNativeRecoveryWithoutAnotherSave(t *testing.T) {
 			var stops, starts atomic.Int32
 			f.fg.OnStop = func() { stops.Add(1) }
 			f.fg.OnStart = func(gateway.GWStartOptions) { starts.Add(1) }
-			sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
+			sb, warm, err := f.sbx.ensureObserved(t.Context(), f.observedByName(t, row.Name))
 			if err != nil || !warm || sb == nil || sb.ID != row.Name || sb.Password != row.Token {
 				t.Fatalf("snapshot recovery changed identity or failed: sandbox=%+v warm=%v err=%v", sb, warm, err)
 			}

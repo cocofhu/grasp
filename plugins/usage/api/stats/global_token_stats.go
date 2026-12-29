@@ -733,7 +733,7 @@ func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucke
 }
 
 func buildGlobalModelStats(cur *globalAgg) ([]TokenStatsModel, []GlobalTokenStatsSeries) {
-	_, ranking := buildModelStats(cur.models, "")
+	ranking := buildModelStats(cur.models)
 	topKeys := make(map[string]struct{}, len(ranking))
 	for i := range ranking {
 		row := &ranking[i]

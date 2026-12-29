@@ -16,7 +16,7 @@ import (
 // The engine then keeps stdin open for the whole turn so Steer can add input,
 // and closes it only after a result that left no message unconsumed.
 type TurnInputCodec interface {
-	StdinEncoder
+	StdinBytes(prompt string) []byte
 	TurnInput() bool
 }
 
@@ -38,9 +38,9 @@ type turnInput struct {
 	closed   bool
 }
 
-// openTurnInput writes the prompt in the background (see feedStdin) and holds
-// the input until it is written, so a steer can never reach the CLI first.
-// wait reports the prompt write.
+// openTurnInput writes asynchronously so a CLI filling stdout cannot deadlock
+// against a large prompt. Hold writeMu until the prompt is written so a steer
+// can never reach the CLI first. wait reports the prompt write.
 func openTurnInput(w io.WriteCloser, prompt []byte) (t *turnInput, wait func() error) {
 	t = &turnInput{w: w}
 	t.writeMu.Lock()
@@ -142,5 +142,5 @@ func (e *engine) Steer(text string) error {
 	if in == nil {
 		return provider.ErrNoActiveTurn
 	}
-	return in.write(tc.StdinBytes(text, nil))
+	return in.write(tc.StdinBytes(text))
 }

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type testItem struct {
@@ -643,7 +642,7 @@ func TestSessionRemoveReorder(t *testing.T) {
 	}
 }
 
-func TestSessionHooksAndLiveEvents(t *testing.T) {
+func TestSessionTurnHooks(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
 	var order []string
@@ -659,18 +658,11 @@ func TestSessionHooksAndLiveEvents(t *testing.T) {
 	s := New(cfg)
 	_, _ = s.Enqueue(&testItem{"a", ""}, nil)
 	waitFor(t, func() bool { _, ok := s.Active(); return ok })
-	if s.LiveEvents() != nil {
-		t.Fatal("no live events yet")
-	}
-	s.SetLiveEvents(nil)
 	if s.CancelRequested() {
 		t.Fatal("no cancel yet")
 	}
 	close(gate)
 	h.waitIdle(t)
-	if s.LiveEvents() != nil {
-		t.Fatal("live events must clear when idle")
-	}
 	waitFor(t, func() bool { omu.Lock(); defer omu.Unlock(); return len(order) == 3 })
 	if order[0] != "before:a" {
 		t.Fatalf("order=%v", order)
@@ -733,31 +725,41 @@ func TestRegistry(t *testing.T) {
 	}
 }
 
-func TestSessionViewAndActiveOnlyLiveEvents(t *testing.T) {
+func TestSessionViewIsolatesPendingTurnsAndSteeringMarks(t *testing.T) {
 	h := newHarness()
 	gate := h.hold("a")
-	s := New(h.config())
-	if s.SetLiveEventsIfActive([]message.AcpEvent{{Kind: "message", Text: "stale"}}) {
-		t.Fatal("an idle session took a stream")
+	cfg := h.config()
+	cfg.View = func(it *testItem) ItemView { return ItemView{ID: it.id, Sender: "member"} }
+	cfg.SteerTurn = func(context.Context, *testItem, *testItem, func(*testItem) bool) SteerResult {
+		return SteerDeclined
 	}
+	s := New(cfg)
 	if _, err := s.Enqueue(&testItem{"a", "first"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { _, ok := s.Active(); return ok })
+	waitFor(t, func() bool { return s.View().HasActive })
 	if _, err := s.Enqueue(&testItem{"b", "second"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if !s.SetLiveEventsIfActive([]message.AcpEvent{{Kind: "message", Text: "live"}}) {
-		t.Fatal("active session refused its stream")
+	if out, err := s.Steer(t.Context(), "b", nil); err != nil || out != SteerOutcomeQueued {
+		t.Fatalf("steer = %q %v", out, err)
 	}
 	v := s.View()
-	if !v.HasActive || v.Active.id != "a" || len(v.Pending) != 1 || v.Pending[0].id != "b" ||
-		len(v.LiveEvents) != 1 || v.LiveEvents[0].Text != "live" {
+	if !v.HasActive || !v.Pumping || v.Active.id != "a" || len(v.Pending) != 1 ||
+		v.Pending[0].id != "b" || v.SteerMarks["b"] != SteerMarkQueued {
 		t.Fatalf("view=%+v", v)
+	}
+	v.Pending[0] = nil
+	delete(v.SteerMarks, "b")
+	snapshot := s.Snapshot()
+	if snapshot.ActiveItem["sender"] != "member" || len(snapshot.Items) != 1 ||
+		snapshot.Items[0]["id"] != "b" || snapshot.Items[0]["sender"] != "member" ||
+		snapshot.Items[0]["steer"] != string(SteerMarkQueued) {
+		t.Fatalf("snapshot changed through view: %+v", snapshot)
 	}
 	close(gate)
 	h.waitIdle(t)
-	if v := s.View(); v.HasActive || len(v.Pending) != 0 || v.LiveEvents != nil {
+	if v := s.View(); v.HasActive || v.Pumping || len(v.Pending) != 0 || len(v.SteerMarks) != 0 {
 		t.Fatalf("idle view=%+v", v)
 	}
 }

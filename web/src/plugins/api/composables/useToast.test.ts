@@ -1,32 +1,40 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useToast } from './useToast'
 
 describe('useToast', () => {
-  it('pushes and auto-dismisses toast entries', () => {
+  const toast = useToast()
+
+  beforeEach(() => {
     vi.useFakeTimers()
-    const toast = useToast()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
     toast.toasts.value = []
+  })
+
+  it('auto-dismisses ordinary toasts after 2600ms', () => {
     toast.success('ok')
     toast.error('err')
     toast.warn('warn')
     toast.show('info')
-    expect(toast.toasts.value).toHaveLength(4)
-    vi.advanceTimersByTime(3000)
+    vi.advanceTimersByTime(2599)
+    expect(toast.toasts.value.map(item => item.type)).toEqual(['success', 'error', 'warn', 'default'])
+    vi.advanceTimersByTime(1)
     expect(toast.toasts.value).toHaveLength(0)
-    vi.useRealTimers()
   })
 
-  it('sticky toast stays until dismiss', () => {
-    vi.useFakeTimers()
-    const toast = useToast()
-    toast.toasts.value = []
-    const id = toast.showSticky('正在刷新')
-    expect(toast.toasts.value).toHaveLength(1)
-    expect(toast.toasts.value[0].sticky).toBe(true)
-    vi.advanceTimersByTime(5000)
-    expect(toast.toasts.value).toHaveLength(1)
-    toast.dismiss(id)
+  it('runs an action once and expires untouched action toasts after 5000ms', () => {
+    const action = { label: 'Retry', run: vi.fn() }
+    const first = toast.show('failed', 'error', { action })
+    const second = toast.show('interrupted', 'warn', { action })
+    vi.advanceTimersByTime(4999)
+    expect(toast.toasts.value).toHaveLength(2)
+    toast.runAction(first)
+    toast.runAction(first)
+    expect(toast.toasts.value.map(item => item.id)).toEqual([second])
+    vi.advanceTimersByTime(1)
     expect(toast.toasts.value).toHaveLength(0)
-    vi.useRealTimers()
+    expect(action.run).toHaveBeenCalledTimes(1)
   })
 })

@@ -54,10 +54,19 @@ func TestWorkspaceToolGrants(t *testing.T) {
 			checkCall(token, name, nil, slices.Contains(grants, name))
 			checkCall("foreign", name, nil, false)
 		}
-		// The authenticated executor validates modes and checks creation
-		// rights against the latest agent definition at admission time.
-		checkCall(token, handoff, map[string]any{"workspaceMode": "inherit"}, slices.Contains(grants, handoff))
-
+		checkCall(token, handoff, map[string]any{"requestId": "req", "sessionId": "side", "message": "review"}, slices.Contains(grants, handoff))
+	}
+	// Old grants may still be present on a stored session. They cannot
+	// publish tools, authorize a live turn or invoke a handler.
+	retired := []string{grantsapi.ToolWorkspaceCreate, grantsapi.ToolAgentHandoff, grantsapi.ToolListHandoffTargets, grantsapi.ToolShareArtifact}
+	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: retired})
+	checkWorkspaceToolsListed(t, h.listedTools(id), nil)
+	checkWorkspaceToolsListed(t, h.PlatformTools(h.ActiveCaps(id)), nil)
+	for _, name := range retired {
+		if err := h.RequireTool(RunnerContext(t.Context()), id, token, name); err == nil {
+			t.Errorf("retired tool %q authorized", name)
+		}
+		checkCall(token, name, nil, false)
 	}
 	h.SetActiveSession(id, nil)
 	checkWorkspaceToolsListed(t, h.listedTools(id), nil)
@@ -110,10 +119,10 @@ func TestHTTPWorkspaceCancellationAndMalformedArguments(t *testing.T) {
 	if got := post(`[]`); !strings.Contains(got, `"code":-32602`) || calls != 0 {
 		t.Fatalf("malformed arguments: %s, calls=%d", got, calls)
 	}
-	if got := post(`{"name":"draft"}`); !strings.Contains(got, `"isError":true`) || calls != 1 {
+	if got := post(`{"agentName":"draft","requestId":"open"}`); !strings.Contains(got, `"isError":true`) || calls != 1 {
 		t.Fatalf("cancelled in tool: %s, calls=%d", got, calls)
 	}
-	if got := post(`{"name":"draft"}`); !strings.Contains(got, `"isError":true`) || calls != 1 {
+	if got := post(`{"agentName":"draft","requestId":"open"}`); !strings.Contains(got, `"isError":true`) || calls != 1 {
 		t.Fatalf("cancelled before dispatch: %s, calls=%d", got, calls)
 	}
 }

@@ -188,17 +188,17 @@ func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
 }
 
 func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
-	r := projectRecords(t)
+	r := projectRecords(t).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	ctx := t.Context()
 	row := api.Session{ID: "closed", UserID: "alice", Status: sessionstate.Closed}
 	if err := r.CreateSessionWithKey(ctx, "key", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SaveHandoffMessage(ctx, &row, "first", "review"); err != nil {
-		t.Fatalf("missing initial handoff: %v", err)
+	if _, err := r.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: "first", Text: "review"}, time.Now(), nil); err != nil {
+		t.Fatalf("missing initial input: %v", err)
 	}
 	if rows, err := r.DialogueAfter(ctx, row.ID, "", 1); err != nil || len(rows) != 1 || rows[0].ID != "first" {
-		t.Fatalf("initial handoff not visible: %v %v", rows, err)
+		t.Fatalf("initial input not visible: %v %v", rows, err)
 	}
 
 	// Reference pinning happens after loading the session but before the
@@ -282,7 +282,7 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SaveHandoffMessage(t.Context(), &row, "turn", "user"); err != nil {
+	if _, err := r.SaveUserMessage(row.ID, conversationturn.UserTurn{ID: "turn", Text: "user"}, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	// The worker transaction is already closed when cancellation cleanup runs.
@@ -308,9 +308,9 @@ func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
 }
 
 func TestReferenceInstructionsRequireAnchorFromTargetSession(t *testing.T) {
-	r := projectRecords(t)
+	r := projectRecords(t).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	for _, id := range []string{"a", "other"} {
-		if err := r.SaveHandoffMessage(t.Context(), &api.Session{ID: id}, "turn-"+id, id); err != nil {
+		if _, err := r.SaveUserMessage(id, conversationturn.UserTurn{ID: "turn-" + id, Text: id}, time.Now(), nil); err != nil {
 			t.Fatal(err)
 		}
 	}

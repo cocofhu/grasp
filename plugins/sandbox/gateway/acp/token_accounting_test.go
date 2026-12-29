@@ -2,11 +2,13 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
@@ -57,11 +59,23 @@ func TestCancelledTurnPreservesUsageFromAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestReplayUsageKeepsIdentityTimeAndDeduplicatesCompletion(t *testing.T) {
-	c := &ACPClient{}
-	done := `{"op":"event","opId":"original-op","data":{"type":"prompt_done","opId":"original-op","reportedAt":"2026-08-11T23:59:00Z","stopReason":"timeout","usage":{"m":{"inputTokens":19}}}}`
-	result, err := c.ReplayTurn(rawFrames(t, done, done))
-	if !errors.Is(err, ErrSandboxTurnTimeout) || result == nil || result.Usage == nil || result.Usage.Total() != 19 || result.OpID != "original-op" || result.EndedAt.Format("2006-01-02") != "2026-08-11" {
-		t.Fatalf("replay accounting result=%+v err=%v", result, err)
+func TestResumeTurnCountsDuplicateCompletionOnce(t *testing.T) {
+	op := link.TurnOperation("original")
+	done := firstDone(op)
+	data := done["data"].(map[string]any)
+	data["reportedAt"] = "2026-08-11T23:59:00Z"
+	data["stopReason"] = "timeout"
+	data["usage"] = map[string]any{"m": map[string]int{"inputTokens": 19}}
+	snapshot := map[string]any{
+		"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true,
+		"eventLog": []any{done, done},
+	}
+	c := observerFixture(t, snapshot, nil)
+	ctx := WithExecution(WithWorkerGeneration(t.Context(), "bound"), "original", 3)
+	published := 0
+	result, err := c.ResumeTurn(ctx, "original", func(json.RawMessage) { published++ })
+	if !errors.Is(err, ErrSandboxTurnTimeout) || result == nil || result.Usage == nil || result.Usage.Total() != 19 ||
+		result.OpID != op || result.EndedAt.UTC().Format("2006-01-02T15:04:05Z") != "2026-08-11T23:59:00Z" || published != 1 {
+		t.Fatalf("resume accounting result=%+v err=%v published=%d", result, err, published)
 	}
 }

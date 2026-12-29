@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // AdmissionBinding is checked again under the workspace and session locks
@@ -23,9 +22,25 @@ type AdmissionBinding struct {
 // HandoffAdmission accompanies the proposed append only. Neither the
 // receiving worker nor its transcript inherits the source's authorization.
 type HandoffAdmission struct {
-	Origin    turnqueue.PlatformTarget
-	Artifacts []attachments.FileRef
-	Route     string
+	Origin turnqueue.PlatformTarget
+	Route  string
+}
+
+// UnmarshalJSON rejects file grants sent by an older peer instead of silently
+// dropping the field and admitting a different request.
+func (h *HandoffAdmission) UnmarshalJSON(data []byte) error {
+	type header HandoffAdmission
+	wire := struct {
+		*header
+		Artifacts []json.RawMessage
+	}{header: (*header)(h)}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if len(wire.Artifacts) != 0 {
+		return turnqueue.ErrPlatformAccess
+	}
+	return nil
 }
 
 type forwardedInput struct {
@@ -40,7 +55,7 @@ func (h QueueHooks) decodeAdmission(data []byte) (*Turn, turnqueue.Admit[*Turn],
 		return nil, nil, err
 	}
 	q := input.Turn
-	if h.CheckAdmission == nil || q == nil || q.ID == "" || q.Claim == "" || q.ResumingTurn() || q.SteerTargetID != "" {
+	if h.CheckAdmission == nil || q == nil || q.ID == "" || q.Claim == "" || q.ResumingTurn() || q.recordedContext != nil || q.SteerTargetID != "" {
 		return nil, nil, turnqueue.ErrQueueReplaced
 	}
 	if hnd := input.Binding.Handoff; hnd != nil {

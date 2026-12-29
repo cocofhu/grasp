@@ -1,13 +1,12 @@
 package session
 
 import (
-	"encoding/json"
 	"errors"
 	"testing"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
@@ -18,21 +17,17 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	// Persist the workspace normally. The sandbox is unavailable on first use.
 	blocked := projects.New(s.db, nil, nil, nil)
 	t.Cleanup(blocked.Stop)
-	tools := s.handoff()
-	tools.Projects = blocked
-	args := map[string]any{"requestId": "job-1", "agentName": source.AgentName, "prompt": "Update files in this checkout", "workspaceMode": "isolated"}
-	first, err := tools.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+	tools := s.legacyHandoff()
+	tools.checkout = blocked
+	args := legacyTask{RequestID: "job-1", AgentName: source.AgentName, Prompt: "Update files in this checkout", WorkspaceMode: workspaceapi.WorkspaceIsolate}
+	first, err := tools.seed(t.Context(), source, args)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var partial handoff.Result
-	if err := json.Unmarshal([]byte(first), &partial); err != nil {
-		t.Fatal(err)
+	if first.Ready || first.SpaceID == source.SpaceID || first.TargetSessionID != "" {
+		t.Fatalf("expected partial checkout: %+v", first)
 	}
-	if partial.Ready || partial.SpaceID == source.SpaceID || partial.TargetSessionID != "" {
-		t.Fatalf("expected partial checkout: %+v", partial)
-	}
-	if again, err := tools.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err != nil || again != first {
+	if again, err := tools.seed(t.Context(), source, args); err != nil || again != first {
 		t.Fatalf("identical request did not return the same workspace: %v / %v", again, err)
 	}
 	// A different controller sees the same unfinished request, including
@@ -41,22 +36,22 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	peer.SetProjects(s.projects, s.env)
 	peer.SetChatterForTest(receiver)
 	peer.RestoreQueuedTurns()
-	retry := peer.handoff()
+	retry := peer.legacyHandoff()
 	assertConflict := func() {
 		t.Helper()
-		raw, err := retry.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
+		raw, err := retry.seed(t.Context(), source, args)
 		var app *apperr.Error
 		if !errors.As(err, &app) || app.Code != apperr.RequestConflict {
-			t.Fatalf("expected a request conflict, got %q, %v", raw, err)
+			t.Fatalf("expected a request conflict, got %+v, %v", raw, err)
 		}
 	}
-	originalPrompt := args["prompt"]
-	args["prompt"] = "Different task"
+	originalPrompt := args.Prompt
+	args.Prompt = "Different task"
 	assertConflict()
-	args["prompt"] = originalPrompt
-	delete(args, "workspaceMode")
+	args.Prompt = originalPrompt
+	args.WorkspaceMode = ""
 	assertConflict()
-	args["workspaceMode"] = "inherit"
+	args.WorkspaceMode = workspaceapi.WorkspaceInherit
 	assertConflict()
 	if n, _ := counts(t, s.db); n != 1 || receiver.count() != 0 {
 		t.Fatalf("request was redirected: sessions=%d tasks=%d", n, receiver.count())

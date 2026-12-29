@@ -37,8 +37,6 @@ SSHKeyNotFound: {code: ssh_key_not_found, kind: NotFound}
 SSHKeyRSATooShort: {code: ssh_key_rsa_too_short, kind: InvalidArgument}
 SSHKeyTypeUnsupported: {code: ssh_key_type_unsupported, kind: InvalidArgument}
 SSHKeysUnavailable: {code: ssh_keys_unavailable, kind: Unavailable}
-SecretPlaceholderNewKey: {code: secret_placeholder_new_key, kind: InvalidArgument}
-SecretPlaceholderPublicValue: {code: secret_placeholder_public_value, kind: InvalidArgument}
 SettingAboveMax: {code: setting_above_max, kind: InvalidArgument}
 SettingBelowMin: {code: setting_below_min, kind: InvalidArgument}
 SettingMemoryTooSmall: {code: setting_memory_too_small, kind: InvalidArgument}

@@ -4,9 +4,15 @@
 
 Conversation and sessions.
 
+## Queue edits
+
+The [Agent Loop queue API](../../agent-loop/execution/api/queue.go) owns the chat HTTP payloads. A single edit takes the turn ID from the path. Reordering uses `ids`, and the response reports `ok` or `steer`. Callers of the retired workflow types should use these chat routes. The queue retains the steering outcome and the ordered items.
+
 ## Active turn replay
 
 [CommitDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner checkpoints external actions before staging the projected envelope in Redis under the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
+
+`Session.View` snapshots queue membership and steering marks. To resume an event stream, use the subscription cursor and committed deltas, including after ownership changes.
 
 The live reader applies the same committed envelope that subscribers and the next owner receive. A retry at the same position returns the first commit. A later copy of the same external receipt advances the position with an empty session update, preserving the original tool result.
 
@@ -61,7 +67,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 
 `PendingStore.StartedSessionIDs` supplies a one-column subquery for counting active conversations without reading queue payloads. `PendingStore.Depths` reads active and waiting counts for the requested sessions in one query. `ReadQueue` reads one session in delivery order and can omit payloads for change detection. Neither operation updates the writer's expected snapshot.
 
-The session, pending queue, and stream types expose the current turn state to the conversation service. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
+The session, pending queue, and stream types expose the current turn state to the conversation service. The current `send_message` tool appends an ordinary turn to the destination FIFO. Recovery must also accept a committed first turn and its receipt saved together with a new conversation by the earlier 6.0 handoff tool.
 
 ## Allowed dependencies
 

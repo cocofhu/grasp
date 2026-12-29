@@ -255,20 +255,10 @@ html:not(.light) *:hover::-webkit-scrollbar,
 html:not(.light) *.is-scrolling::-webkit-scrollbar {
   background: rgb(var(--c-base));
 }
-/* Board columns and every inner scroller on settings-style pages (artifacts,
- * notifications, agents, sandboxes, settings) inherit scrollbar-color from the
- * settings scroller. Chromium >= 121 then ignores every ::-webkit-scrollbar
- * rule and paints the native wide bar. On engines that support the pseudo, pin
- * the board root and the settings content wrapper back to the initial values
- * so the 4px rules above apply to their descendants; the settings scroller
- * itself keeps its 8px bar. Do not set these on the column itself. Engines
- * without the pseudo keep the thin standard bar from the @supports not block
- * above. */
+/* Chromium ignores ::-webkit-scrollbar when the scroller inherits
+ * scrollbar-color. Reset the settings content wrapper so inner scrollers
+ * keep their 4px bars and the outer settings scroller keeps its 8px bar. */
 @supports selector(::-webkit-scrollbar) {
-  .board-workbench {
-    scrollbar-width: initial;
-    scrollbar-color: initial;
-  }
   .settings-shell-content {
     scrollbar-width: initial;
     scrollbar-color: initial;
@@ -367,15 +357,7 @@ html.light .app-sidebar-card {
   .toolbar-control .chip {
     @apply h-5 shrink-0 py-0 leading-none;
   }
-  /*
-   * Tab / split-line clearance (plan g1.4): keep 8–12px so underlines do not
-   * sit on primary action buttons. Use these instead of per-page magic margins.
-   * - toolbar-below-tabs: stacked content under a Tab row (padding-top 10px)
-   * - toolbar-inline-row: Tab/title + actions sharing a border-b row (py 10px)
-   */
-  .toolbar-below-tabs {
-    @apply pt-2.5;
-  }
+  /* Leave 10px between primary actions and the border below inline tabs. */
   .toolbar-inline-row {
     @apply py-2.5;
   }
@@ -506,15 +488,6 @@ html.light .app-sidebar-card {
   }
 }
 
-@keyframes app-refresh-slide {
-  0% {
-    left: -32%;
-  }
-  100% {
-    left: 100%;
-  }
-}
-
 .app-spinner {
   display: block;
   transform-origin: center;
@@ -559,25 +532,6 @@ html.light .app-sidebar-card {
   margin-bottom: 6px;
 }
 
-.app-refresh-track {
-  height: 2px;
-  position: relative;
-  flex-shrink: 0;
-  background: rgb(var(--c-line));
-}
-.app-refresh-bar {
-  height: 2px;
-  width: 32%;
-  background: rgb(var(--c-accent));
-  position: absolute;
-  left: 0;
-  top: 0;
-  animation: app-refresh-slide 1.1s ease-in-out infinite;
-}
-.app-refresh-dim {
-  opacity: 0.92;
-}
-
 .app-desktop-sidebar {
   /* Floating visible: overflow visible so card shadow is not square-clipped (gray corner).
      Collapsed / docked: overflow-hidden via utility classes on the aside. */
@@ -594,8 +548,7 @@ html.light .app-sidebar-card {
   .animate-spin,
   .animate-pulse,
   .app-spinner,
-  .app-skeleton__block::after,
-  .app-refresh-bar {
+  .app-skeleton__block::after {
     animation: none !important;
   }
 
@@ -605,12 +558,6 @@ html.light .app-sidebar-card {
 
   .app-skeleton {
     animation: none;
-  }
-
-  .app-refresh-bar {
-    width: 100%;
-    left: 0;
-    opacity: 0.85;
   }
 
   .drawer-fade-enter-active,
@@ -638,7 +585,6 @@ html.light .app-sidebar-card {
   }
 
   .ui-pressable,
-  .list-card-lift,
   .app-tabs-indicator,
   .seg-indicator,
   .app-select-chevron,
@@ -884,8 +830,8 @@ html.theme-vt-capture .shell-theme-icon {
 
 /*
  * Fallback when View Transitions are unavailable (review v3).
- * Ease only color surfaces (html/body/#app and the shell). Do not retarget
- * .ui-pressable / .list-card-lift — that replaced their transform transitions.
+ * Ease only color surfaces (html/body/#app and the shell).
+ * Keep the transform transition on .ui-pressable.
  * The theme icon keeps its own opacity/transform transition.
  */
 html.theme-color-motion,
@@ -909,20 +855,6 @@ html.theme-color-motion .app-sidebar-card {
 }
 .ui-pressable:not(:disabled):active {
   transform: scale(0.97) translateY(1px);
-}
-
-.list-card-lift {
-  transition:
-    transform var(--dur-ui) var(--ease-out-expo),
-    border-color var(--dur-ui) ease,
-    background-color var(--dur-ui) ease,
-    box-shadow var(--dur-ui) ease;
-}
-.list-card-lift:hover {
-  transform: translateY(-1px);
-}
-.list-card-lift:active {
-  transform: translateY(0) scale(0.995);
 }
 
 .ui-tip-fade-enter-active,

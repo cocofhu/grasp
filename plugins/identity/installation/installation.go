@@ -1,4 +1,4 @@
-// Package installation owns installation configuration, settings and variable rules.
+// Package installation manages the installation profile and platform settings.
 package installation
 
 import (

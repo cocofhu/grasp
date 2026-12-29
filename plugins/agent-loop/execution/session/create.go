@@ -12,7 +12,6 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
@@ -72,7 +71,7 @@ func (s *Service) Create(ctx context.Context, user string, in conversationopsapi
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.reserveSession(ctx, user, in, digest, nil)
+	row, err := s.reserveSession(ctx, user, in, digest)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +79,7 @@ func (s *Service) Create(ctx context.Context, user string, in conversationopsapi
 }
 
 // reserveSession binds the complete request digest to the new session.
-// For a handoff the first turn is part of the same database transaction.
-func (s *Service) reserveSession(ctx context.Context, user string, in conversationopsapi.CreateInput, digest string, first *handoff.Task) (*conversationapi.Session, error) {
+func (s *Service) reserveSession(ctx context.Context, user string, in conversationopsapi.CreateInput, digest string) (*conversationapi.Session, error) {
 	if s.sbx == nil || s.agents == nil || s.projects == nil || s.env == nil {
 		return nil, errors.New("project service unavailable")
 	}
@@ -109,26 +107,15 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if in.ExpectedShared != nil && *in.ExpectedShared != messageapi.IsProjectChat(row.ID) {
 		return nil, projectapi.ErrSharingChanged
 	}
-	if first == nil {
-		loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
-		if err != nil {
-			return nil, err
-		}
+	loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
+	if err != nil {
+		return nil, err
 	}
-	row.Repos = loc.SpaceRepos
-	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
-	row.CreateDigest = digest
-	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
-	row.ChatID = uuid.NewString()
+	row.CreateDigest, row.SourceSessionID = digest, in.SourceSessionID
 	if err := s.bindProjectSandbox(ctx, loc, row); err != nil {
 		return nil, err
 	}
-	if first == nil {
-		err = s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row)
-	} else {
-		err = (handoff.Executor{Records: s, Share: s.shareHandoff}).Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
-	}
-	if err != nil {
+	if err := s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row); err != nil {
 		if in.RequestID != "" {
 			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 			if existing != nil || lookupErr != nil {
@@ -150,6 +137,10 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 }
 
 func (s *Service) bindProjectSandbox(ctx context.Context, loc projectapi.Location, row *conversationapi.Session) error {
+	row.Repos = loc.SpaceRepos
+	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
+	row.ProjectID, row.SpaceID, row.WorkDir = loc.ProjectID, loc.SpaceID, loc.Dir
+	row.ChatID = uuid.NewString()
 	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
 	if err != nil {
 		var lim sandboxops.ErrSandboxLimit
@@ -201,7 +192,7 @@ func (s *Service) createEmptySession(ctx context.Context, key, parentID string, 
 }
 
 // A user can start a side chat in a copy only through an existing conversation.
-// Unlike a handoff, this does not transfer a task, messages or tool permissions.
+// The side chat starts empty and gets its own turn grants.
 func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
 	if len(in.WorkspaceMode) != 0 && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "side chat must share its parent's workspace")
@@ -216,7 +207,7 @@ func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, 
 	return loc, nil
 }
 
-// Handoffs resolve their source or reserve their own copy before reaching this point.
+// Only a user opening a new main chat can request an isolated copy.
 func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
 	if in.ParentSessionID != "" {
 		return s.sideWorkspace(user, in, loc)
@@ -268,13 +259,6 @@ func (s *Service) syncStartup(row *conversationapi.Session) {
 	if sb, err := s.sbx.Get(row.SandboxID); err == nil {
 		s.applyStartup(row, sb)
 	}
-}
-
-// Validate an isolated target before its checkout reserves any durable state.
-// Opening the receiving session validates the route again after checkout.
-func (s *Service) validateHandoffTarget(name string) error {
-	_, err := s.initialRoute(name, conversationopsapi.CreateInput{})
-	return err
 }
 
 func (s *Service) initialRoute(agentName string, in conversationopsapi.CreateInput) (selection.Route, error) {

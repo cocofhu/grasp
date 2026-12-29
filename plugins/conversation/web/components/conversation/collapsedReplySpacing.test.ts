@@ -24,18 +24,13 @@ function sfcStyle(source: string): string {
 describe('collapsed reply spacing', () => {
   const style = timeline.slice(timeline.indexOf('<style scoped>'))
 
-  it('keeps process fold rows at the desktop 20px height on coarse pointers', () => {
+  it('preserves the 32px thought and 20px tool rows on coarse pointers', () => {
     const thought = block(style, '\\.agent-thought-summary')
     expect(thought).toContain('height: 32px')
     expect(thought).toContain('min-height: 32px')
     expect(thought).toContain('max-height: 32px')
     expect(thought).toContain('line-height: 32px')
     expect(thought).toContain('font-size: var(--process-size)')
-
-    const chatSummary = block(chat, '\\.chat-thought-summary')
-    expect(chatSummary).toContain('height: 20px')
-    expect(chatSummary).toContain('min-height: 20px')
-    expect(chatSummary).toContain('max-height: 20px')
 
     const toolsHead = block(tools, '\\.agent-tools-head')
     expect(toolsHead).toContain('height: 20px')
@@ -44,15 +39,12 @@ describe('collapsed reply spacing', () => {
 
     expect(style).toMatch(/@media \(pointer: coarse\)/)
     expect(style).toMatch(/\.agent-thought-summary \{ height: 32px; min-height: 32px; max-height: 32px;/)
-    expect(chat).toMatch(/@media \(pointer: coarse\)[\s\S]*\.chat-thought-summary \{ height: 20px; min-height: 20px; max-height: 20px;/)
     expect(tools).toMatch(/@media \(pointer: coarse\)[\s\S]*\.agent-tools-head \{ height: 20px; min-height: 20px; max-height: 20px;/)
 
     expect(style).not.toMatch(/@media \(max-width:\s*767px\)[^{]*\{[^}]*\.agent-thought-summary/)
-    expect(chat).not.toMatch(/@media \(max-width:\s*767px\)[^{]*\{[^}]*\.chat-thought-summary/)
     expect(tools).not.toMatch(/@media \(max-width:\s*767px\)[^{]*\{[^}]*\.agent-tools-head/)
 
     expect(style).toContain('.agent-thought { margin: 0 0 2px;')
-    expect(chat).toContain('.chat-thought { margin: 0 0 2px; }')
     expect(tools).toContain('margin: 0 0 2px;')
 
     const elapsed = block(style, '\\.agent-elapsed')
@@ -75,22 +67,12 @@ describe('collapsed reply spacing', () => {
     expect(rule).toContain('background: rgb(var(--c-line))')
   })
 
-  it('renders agent thought as 13.5px / 1.6 and chat thought as 12.5px / 1.45, both with an 8px gap', () => {
+  it('renders agent thought as 13.5px / 1.6 with an 8px gap between paragraphs', () => {
     const agentBody = block(style, '\\.agent-thought-body')
     expect(agentBody).toContain('font-size: 13.5px')
     expect(agentBody).toContain('line-height: 1.6')
     expect(style).toMatch(/\.agent-thought-body p\s*\{[^}]*margin:\s*0 0 8px/)
-    for (const [css, selector] of [
-      [chat, '\\.chat-thought-body'],
-    ] as const) {
-      const body = block(css, selector)
-      expect(body).toContain('font-size: 12.5px')
-      expect(body).toContain('line-height: 1.45')
-      expect(body).not.toContain('line-height: 1.8')
-      expect(body).not.toContain('line-height: 1.75')
-      expect(body).not.toContain('whitespace-pre-wrap')
-      expect(css).toMatch(new RegExp(`${selector} p\\s*\\{[^}]*margin:\\s*0 0 8px`))
-    }
+    expect(block(style, '\\.agent-thought-body p:last-child')).toContain('margin-bottom: 0')
     expect(timeline).not.toMatch(/agent-thought-body whitespace-pre-wrap/)
     expect(timeline).toContain('thoughtParagraphs(')
   })
@@ -170,9 +152,7 @@ describe('rendered timeline gaps', () => {
         .md p { margin: 8px 0; }
         .stream-md, .stream-md-block { display: contents; }
         .timeline { display: flex; flex-direction: column; width: 420px; }
-        .agent-thought { margin: 0 0 2px; }
-        .agent-thought-summary, .agent-tools-head { display: flex; height: 20px; align-items: center; }
-        .agent-live-message { margin: 0 0 2px; }
+        ${sfcStyle(timeline)}
         ${chat}
       </style>
       <div class="timeline" id="open">
@@ -224,6 +204,7 @@ describe('rendered timeline gaps', () => {
           outputToNext: boxGap(byId('output'), byId('after-output')),
           detailToNext: boxGap(document.querySelector('.agent-tool-detail')!, byId('after-output')),
           foldedToNext: boxGap(byId('folded-head'), byId('after-folded')),
+          thoughtHeight: byId('after-folded').getBoundingClientRect().height,
           listToNext: boxGap(byId('line'), byId('after-line')),
           conversationToProse: boxGap(byId('conversation-head'), byId('conversation-a')),
           conversationParagraphs: boxGap(byId('conversation-a'), byId('conversation-b')),
@@ -234,8 +215,10 @@ describe('rendered timeline gaps', () => {
       expect(gap.outputToNext).toBe(2)
       expect(gap.detailToNext).toBe(2)
       expect(gap.foldedToNext).toBe(2)
+      expect(gap.thoughtHeight).toBe(32)
       expect(gap.listToNext).toBe(2)
-      expect(gap.conversationToProse).toBe(2)
+      // The 2px tool margin meets the current live reply's 6px top margin.
+      expect(gap.conversationToProse).toBe(8)
       expect(gap.conversationParagraphs).toBe(8)
       expect(gap.streamParagraphs).toBe(11)
       expect(gap.tableSlack).toBe(0)

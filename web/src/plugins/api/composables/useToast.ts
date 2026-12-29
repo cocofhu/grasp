@@ -6,7 +6,6 @@ interface ToastItem {
   id: number
   message: string
   type: ToastType
-  sticky?: boolean
   action?: ToastAction
 }
 
@@ -23,17 +22,10 @@ export function useToast() {
     toasts.value = toasts.value.filter((t) => t.id !== id)
   }
 
-  function show(message: string, type: ToastType = 'default', opts?: { sticky?: boolean; action?: ToastAction }): number {
+  function show(message: string, type: ToastType = 'default', opts?: { action?: ToastAction }): number {
     const id = ++idCounter
-    toasts.value.push({ id, message, type, sticky: !!opts?.sticky, action: opts?.action })
-    if (!opts?.sticky) {
-      setTimeout(
-        () => {
-          toasts.value = toasts.value.filter((t) => t.id !== id)
-        },
-        opts?.action ? 5000 : 2600,
-      )
-    }
+    toasts.value.push({ id, message, type, action: opts?.action })
+    setTimeout(() => dismiss(id), opts?.action ? 5000 : 2600)
     return id
   }
 
@@ -43,14 +35,9 @@ export function useToast() {
     item?.action?.run()
   }
 
-  function showSticky(message: string, type: ToastType = 'default'): number {
-    return show(message, type, { sticky: true })
-  }
-
   return {
     toasts,
     show,
-    showSticky,
     dismiss,
     runAction,
     success: (message: string) => show(message, 'success'),

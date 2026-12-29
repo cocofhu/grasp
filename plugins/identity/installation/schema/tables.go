@@ -10,9 +10,9 @@ type InstallationProfile struct {
 	ID          string `gorm:"primaryKey" json:"-"`
 	Name        string `gorm:"size:191" json:"name"`
 	Description string `json:"description"`
-	// UnknownModelDisplayName is an optional installation-level display alias for the
-	// unassigned token bucket. Empty means use the default label. Does not
-	// change persisted UsageByModel keys or merge with real model buckets.
+	// UnknownModelDisplayName maps unknown usage to a model for global grouping
+	// and cost estimates. Session and project breakdowns retain their own groups.
+	// The mapping is applied at query time and leaves stored events intact.
 	UnknownModelDisplayName string    `json:"unknownModelDisplayName,omitempty"`
 	CreatedAt               time.Time `json:"createdAt"`
 	UpdatedAt               time.Time `json:"updatedAt"`

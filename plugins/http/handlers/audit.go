@@ -34,14 +34,12 @@ func (h *Handlers) auditActorFromContext(c *gin.Context) auditapi.Actor {
 	return auditapi.ActorFromUsername(sess.Username)
 }
 
-// canViewAudit reports whether the caller may list/export audit.
-// Product rule: is_admin OR users who can manage this installation (UpdateInstallation).
-// Today any authenticated user can UpdateInstallation; tests may override via
-// CanViewAudit to simulate a read-only denial.
+// Audit reads follow installation updates: the authenticated session is sufficient
+// unless the host supplies a more restrictive policy.
 func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	if h.CanViewAudit != nil {
 		username := ""
-		if sess, ok := auth.GetSession(c); ok && sess != nil {
+		if sess, ok := auth.GetSession(c); ok {
 			username = sess.Username
 		}
 		return h.CanViewAudit(username)
@@ -49,15 +47,8 @@ func (h *Handlers) canViewAudit(c *gin.Context) bool {
 	if h.Auth == nil {
 		return true
 	}
-	sess, ok := auth.GetSession(c)
-	if !ok || sess == nil {
-		return false
-	}
-	if h.Auth.IsAdmin(c.Request.Context(), sess.Username) {
-		return true
-	}
-	// Equivalent to "can UpdateInstallation": any authenticated user today.
-	return true
+	_, ok := auth.GetSession(c)
+	return ok
 }
 
 // recordAudit is a nil-safe helper for write-path instrumentation.

@@ -408,13 +408,6 @@ export interface ConversationList {
   usedSandboxes?: number
 }
 
-/** A registered repository picked for a project or workspace. */
-export interface RepoChoice {
-  repositoryId: string
-  /** Empty uses the repository's default branch. */
-  branch?: string
-}
-
 export interface ConversationCreateBody {
   expectedShared?: boolean
   parentSessionId?: string
