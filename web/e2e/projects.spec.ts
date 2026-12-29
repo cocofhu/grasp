@@ -605,7 +605,7 @@ test('removal previews chats outside the sidebar and requires confirmation of co
   await expect(sidebar.getByTestId('space-toggle-nested')).toHaveCount(0)
 })
 
-test('wake and keep-alive affect the project sandbox while close and restart target only the chat', async ({ page }) => {
+test('wake and keep-alive affect the project sandbox while close and restart target only the chat', { tag: '@mobile-ci' }, async ({ page }) => {
   await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   const sandbox = {
@@ -663,7 +663,9 @@ test('wake and keep-alive affect the project sandbox while close and restart tar
   await expect(toggle).toBeChecked()
   await toggle.click()
   await expect(toggle).not.toBeChecked()
-  await page.getByTestId('sandbox-info-toggle').click()
+  const panel = page.getByTestId('sandbox-info-panel')
+  await panel.press('Escape')
+  await expect(panel).toBeHidden()
   await page.getByTestId('conversation-restart').click()
   await expect(page.getByTestId('conversation-input')).toBeEditable()
   expect(writes).toEqual([

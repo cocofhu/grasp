@@ -95,6 +95,7 @@ const terminalBinding = computed(() => props.sandbox?.id ??
   (props.sandboxUnavailable?.kind === 'unknown' ? props.sandboxUnavailable.id : undefined))
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let retryCount = 0
+let retryDeferred = false
 const pageActive = useTerminalPage(disposeTerm, () => {
   if (props.kind === 'terminal' && props.active) initTerminal()
 })
@@ -121,6 +122,7 @@ function sendResize() {
 function clearRetry() {
   if (retryTimer) clearTimeout(retryTimer)
   retryTimer = undefined
+  retryDeferred = false
 }
 function closeSocket() {
   const sock = ws
@@ -189,7 +191,8 @@ function connectTerminal(id: number) {
       // A new sandbox id rebuilds the terminal through the watcher instead.
       if (!pageActive() || ws || !term || termSandboxId.value !== id) return
       if (props.sandbox?.id !== id) {
-        disposeTerm()
+        // The binding watcher disposes changed sandboxes. Keep scrollback while the status is unknown.
+        retryDeferred = true
         return
       }
       connectTerminal(id)
@@ -201,6 +204,10 @@ function initTerminal() {
   if (!pageActive() || !id || !termHost.value) return
   if (term && termSandboxId.value === id) {
     doFit()
+    if (retryDeferred) {
+      retryDeferred = false
+      connectTerminal(id)
+    }
     sendResize()
     return
   }

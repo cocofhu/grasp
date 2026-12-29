@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { catalogText } from '@/test/catalogText'
+import { Terminal } from '@xterm/xterm'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -180,18 +181,44 @@ describe('SandboxStageSurface', () => {
     } finally { wrapper.unmount() }
   })
 
-  it('defers a dropped socket retry until the sandbox is confirmed running again', async () => {
+  it('does not shorten a pending retry if the sandbox recovers before the delay expires', async () => {
     const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 } })
     try {
       await flushPromises()
       FakeSocket.all[0]!.drop()
       await wrapper.setProps({ sandbox: null, sandboxUnavailable: { id: 4, kind: 'unknown' } })
+      await vi.advanceTimersByTimeAsync(4_000)
+      await wrapper.setProps({ sandbox: { id: 4 }, sandboxUnavailable: undefined })
+      await flushPromises()
+      expect(FakeSocket.all).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(FakeSocket.all).toHaveLength(2)
+    } finally { wrapper.unmount() }
+  })
+
+  it('keeps scrollback and the retry budget while a dropped socket waits for a running probe', async () => {
+    const dispose = vi.spyOn(Terminal.prototype, 'dispose')
+    const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 } })
+    try {
+      await flushPromises()
+      await wrapper.setProps({ sandbox: null, sandboxUnavailable: { id: 4, kind: 'unknown' } })
+      FakeSocket.all[0]!.drop()
       await vi.advanceTimersByTimeAsync(10_000)
       expect(FakeSocket.all).toHaveLength(1)
+      expect(dispose).not.toHaveBeenCalled()
       await wrapper.setProps({ sandbox: { id: 4 }, sandboxUnavailable: undefined })
       await flushPromises()
       expect(FakeSocket.all).toHaveLength(2)
-    } finally { wrapper.unmount() }
+      expect(dispose).not.toHaveBeenCalled()
+      FakeSocket.all[1]!.drop()
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(FakeSocket.all).toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(FakeSocket.all).toHaveLength(3)
+    } finally {
+      wrapper.unmount()
+      dispose.mockRestore()
+    }
   })
 
   it('connects to a new sandbox id at once and drops the pending retry', async () => {

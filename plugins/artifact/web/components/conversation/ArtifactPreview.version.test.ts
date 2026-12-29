@@ -72,7 +72,6 @@ function mountPreview(artifact: Artifact | null, extra: Record<string, unknown> 
           emits: ['click'],
           template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
         },
-        SelectionAddToChat: true,
         RefreshStrip: true,
         HardLoadLayer: true,
       },
