@@ -23,15 +23,22 @@ func TestActivityStaysOnPrivateWorkerSocket(t *testing.T) {
 	}
 	worker := workerRouter(chats, []byte("test-worker"), "test-generation")
 	for _, tc := range []struct {
-		token string
-		want  int
-	}{{"", http.StatusForbidden}, {"wrong", http.StatusForbidden}, {"test-worker", http.StatusOK}} {
-		req := httptest.NewRequest(http.MethodGet, projectchat.ActivityPath, nil)
+		token, query string
+		want         int
+		body         string
+	}{
+		{"", "", http.StatusForbidden, ""},
+		{"wrong", "", http.StatusForbidden, ""},
+		{"wrong", "?idle=1", http.StatusForbidden, ""},
+		{"test-worker", "", http.StatusOK, `{"busy":false}`},
+		{"test-worker", "?idle=1", http.StatusOK, `{"releasable":true}`},
+	} {
+		req := httptest.NewRequest(http.MethodGet, projectchat.ActivityPath+tc.query, nil)
 		req.Header.Set("X-Grasp-Worker", tc.token)
 		res := httptest.NewRecorder()
 		worker.ServeHTTP(res, req)
-		if res.Code != tc.want || (tc.want == http.StatusOK && res.Body.String() != `{"busy":false}`) {
-			t.Fatalf("activity returned %d %s, want %d", res.Code, res.Body.String(), tc.want)
+		if res.Code != tc.want || res.Body.String() != tc.body {
+			t.Fatalf("activity%s returned %d %s, want %d %s", tc.query, res.Code, res.Body.String(), tc.want, tc.body)
 		}
 	}
 }

@@ -38,6 +38,21 @@ func TestChatBindingIdentifiesTheEffectiveToolSet(t *testing.T) {
 	}
 }
 
+func TestProjectChatIdlePolicyBelongsToSupervisor(t *testing.T) {
+	spec := Spec{Env: map[string]string{"SANDBOX_CHAT_IDLE_TIMEOUT": "15m", "SANDBOX_MAX_CHATS": "1"}}
+	project := spec.ForProject()
+	if project.Env["SANDBOX_CHAT_IDLE_TIMEOUT"] != "15m" || project.Env["SANDBOX_MAX_CHATS"] != "" {
+		t.Fatal("project lost its idle policy or inherited the standalone tab limit")
+	}
+	payload, err := makeChatConfig(spec, "/workspace", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(payload, []byte("SANDBOX_CHAT_IDLE_TIMEOUT")) || bytes.Contains(payload, []byte("SANDBOX_MAX_CHATS")) {
+		t.Fatal("supervisor policy leaked into the worker binding")
+	}
+}
+
 func TestProjectChatCredentialsStayInOnePrivateHome(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "tool"), []byte("executable"), 0700); err != nil {

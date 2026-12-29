@@ -22,7 +22,7 @@ import (
 // sandbox shell nor a later chat may inherit the first Agent's configuration.
 func (spec Spec) ForProject() Spec {
 	env := map[string]string{"GRASP_PROJECT_RUNTIME": "1"}
-	for _, k := range []string{BridgePasswordEnv, "ROOT_PASSWORD", "GIT_REPOS", EnvRepoAuthors, "GIT_USER_NAME", "GIT_USER_EMAIL", "SKIP_INNER_DOCKER", "INNER_DOCKER_STORAGE_DRIVER", "DOCKER_INSECURE_REGISTRIES", "SANDBOX_MAX_CHATS"} {
+	for _, k := range []string{BridgePasswordEnv, "ROOT_PASSWORD", "GIT_REPOS", EnvRepoAuthors, "GIT_USER_NAME", "GIT_USER_EMAIL", "SKIP_INNER_DOCKER", "INNER_DOCKER_STORAGE_DRIVER", "DOCKER_INSECURE_REGISTRIES", "SANDBOX_CHAT_IDLE_TIMEOUT"} {
 		if value, ok := spec.Env[k]; ok {
 			env[k] = value
 		}
@@ -68,7 +68,7 @@ type chatConfig struct {
 
 func makeChatConfig(spec Spec, cwd string, mcp json.RawMessage, grants []string) ([]byte, error) {
 	env := spec.runtimeEnv()
-	for _, key := range []string{"ROOT_PASSWORD", BridgePasswordEnv, "GIT_REPOS", EnvRepoAuthors, "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_RUNTIME_URL", "SSH_KEY"} {
+	for _, key := range []string{"ROOT_PASSWORD", BridgePasswordEnv, "GIT_REPOS", EnvRepoAuthors, "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_RUNTIME_URL", "SSH_KEY", "SANDBOX_CHAT_IDLE_TIMEOUT", "SANDBOX_MAX_CHATS"} {
 		delete(env, key)
 	}
 	if spec.ConfigRoot != "" {

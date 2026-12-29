@@ -71,6 +71,49 @@ func TestRuntimeActivityIgnoresObserversButProtectsWork(t *testing.T) {
 	}
 }
 
+func TestWorkerReleaseProtectsTransitionsAndOutstandingWork(t *testing.T) {
+	m := NewSessionManager("managed")
+	b := m.Default()
+	check := func(reason string) {
+		t.Helper()
+		if got := m.WorkerReleasable(); got != (reason == "") {
+			t.Fatalf("releasable = %v, hold reason = %q", got, reason)
+		}
+	}
+	check("")
+	b.ensureMu.Lock()
+	check("connecting")
+	b.ensureMu.Unlock()
+	b.enqueueMu.Lock()
+	check("admitting a prompt")
+	b.enqueueMu.Unlock()
+	b.pendingRebuild = &openSpec{resumeID: "native"}
+	check("rebuilding")
+	b.pendingRebuild = nil
+	b.reviving = true
+	check("reviving")
+	b.reviving = false
+	b.activeTurn = &promptTurn{}
+	check("running")
+	b.activeTurn = nil
+	b.evLog.pending = 1
+	check("awaiting delivery")
+	b.evLog.pending = 0
+	b.permWait["ask"] = make(chan string)
+	check("awaiting permission")
+	delete(b.permWait, "ask")
+	b.promptQueue = []queuedPrompt{{}}
+	check("queued")
+	b.promptQueue = nil
+	b.lostSession.Store("lost")
+	check("pending session reset")
+	b.lostSession.Store("")
+	b.compactPreamble = "summary"
+	check("pending excerpt")
+	b.compactPreamble = ""
+	check("")
+}
+
 // No prompt, subscriber or queued turn can mask a missed permission request.
 func TestRuntimeActivityPendingPermissions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
