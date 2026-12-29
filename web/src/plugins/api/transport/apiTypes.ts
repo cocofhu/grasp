@@ -411,7 +411,7 @@ export interface ConversationList {
   usedSandboxes?: number
 }
 
-/** A registered repository picked for a project or workspace. */
+/** @deprecated Retained for Web plugins. New conversations select a project and workspace. */
 export interface RepoChoice {
   repositoryId: string
   /** Empty uses the repository's default branch. */

@@ -148,7 +148,7 @@
       "nameRequired": "平台名称不能为空",
       "unknownModelDisplayNameLabel": "未知模型显示名",
       "unknownModelDisplayNamePlaceholder": "例如 gpt-5",
-      "unknownModelDisplayNameHelp": "仅用于用量展示，不改变已记录的数据",
+      "unknownModelDisplayNameHelp": "全局统计会把未知模型用量合并到同名模型，可按原模型或此名称筛选。费用按此模型的价格估算，原始用量记录保持不变。",
       "unknownModelDisplayNameClear": "清空显示名",
       "unknownModelDisplayNameTooLong": "显示名最多 64 个字符，请缩短后再保存。",
       "saved": "已保存",

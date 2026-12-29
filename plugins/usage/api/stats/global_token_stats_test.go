@@ -11,6 +11,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
@@ -95,7 +98,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: new("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
@@ -131,6 +134,103 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	}
 }
 
+func TestUnknownModelMappingPricesReportsWithoutChangingTheLedger(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	reports := testStats(db)
+	ledger := queries.ReaderFor(db)
+	profile := installation.New(db)
+	if _, err := pricing.Save(reports.Pricing, pricing.Table{
+		Currency: "USD", Models: map[string]pricing.ModelPrice{"priced": {Input: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const unknown = tokens.TokenUsageModelUnknown
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	seedLedger(t, db,
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "conversation", SessionID: "chat", ModelKey: unknown, InputTokens: 1_000_000},
+		ledgertest.Event{CreatedAt: now.Add(-time.Hour), Source: "conversation", SessionID: "chat", ModelKey: "priced", InputTokens: 2_000_000},
+	)
+	global := func(t *testing.T, key string) GlobalTokenStatsResult {
+		t.Helper()
+		result, err := reports.GlobalTokenStats(t.Context(), GlobalTokenStatsQuery{
+			Window: TokenStatsWindow7d, Timezone: "UTC", Now: now, ModelKey: key,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for _, tc := range []struct {
+		name           string
+		alias          *string
+		key            string
+		filteredTokens int64
+		wantRows       int
+		cost           float64
+		unpriced       int64
+	}{
+		{"unset", nil, unknown, 1_000_000, 2, 4, 1_000_000},
+		{"same model", new(" priced "), "priced", 3_000_000, 1, 6, 0},
+		{"missing price", new("unpriced"), "unpriced", 1_000_000, 2, 4, 1_000_000},
+		{"cleared", new(""), unknown, 1_000_000, 2, 4, 1_000_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.alias != nil {
+				if _, err := profile.Update(installationapi.InstallationPatch{UnknownModelDisplayName: tc.alias}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			all := global(t, "")
+			if len(all.ModelRanking) != tc.wantRows || all.KPI.Total != 3_000_000 ||
+				all.KPI.UnpricedTotal != tc.unpriced || !approxEqual(all.KPI.Cost, tc.cost) {
+				t.Fatalf("global: %+v, ranking: %+v", all.KPI, all.ModelRanking)
+			}
+			checkUnknownModelFilters(t, global, tc.key, tc.filteredTokens)
+			checkOriginalUsage(t, ledger, reports.Pricing, tc.unpriced, tc.cost)
+		})
+	}
+}
+
+func checkUnknownModelFilters(t *testing.T, global func(*testing.T, string) GlobalTokenStatsResult, key string, filteredTokens int64) {
+	const unknown = tokens.TokenUsageModelUnknown
+	t.Helper()
+	raw := global(t, unknown)
+	if raw.KPI.Total != 1_000_000 || len(raw.ModelRanking) != 1 {
+		t.Fatalf("original filter: %+v", raw)
+	}
+	model := raw.ModelRanking[0]
+	if model.ModelKey != key {
+		t.Fatalf("original filter returned %+v, want model key %q", model, key)
+	}
+	if key == unknown {
+		if !model.Unknown || model.Name != "" {
+			t.Fatalf("unmapped: %+v", model)
+		}
+		return
+	}
+	if got := global(t, key).KPI.Total; got != filteredTokens {
+		t.Fatalf("filter %q: got %d tokens, want %d", key, got, filteredTokens)
+	}
+}
+
+func checkOriginalUsage(t *testing.T, ledger *queries.Reader, settings pricing.Settings, unpriced int64, cost float64) {
+	t.Helper()
+	const unknown = tokens.TokenUsageModelUnknown
+	info, err := ReadConversationTask(t.Context(), ledger, settings, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := info.Usage
+	if len(u.ByModel) != 2 || u.ByModel[unknown].InputTokens != 1_000_000 || u.ByModel["priced"].InputTokens != 2_000_000 ||
+		u.Total != 3_000_000 || u.UnpricedTotal != unpriced || u.Cost == nil || !approxEqual(*u.Cost, cost) {
+		t.Fatalf("session: %+v", u)
+	}
+	rows, err := ledger.Events(t.Context(), api.EventFilter{}, api.EventCursor{})
+	if err != nil || len(rows) != 2 || rows[0].ModelKey != unknown || rows[1].ModelKey != "priced" {
+		t.Fatalf("stored rows changed: %+v %v", rows, err)
+	}
+}
+
 func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket_filter.db"))
 	if err != nil {
@@ -148,7 +248,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: new("kimi-k3")}); err != nil {
 		t.Fatal(err)
 	}
 	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
@@ -328,5 +428,3 @@ func assertTokenPartsMatchModelTotals(t *testing.T, rows []TokenStatsModel) {
 		}
 	}
 }
-
-func aliasPtr(s string) *string { return &s }

@@ -148,7 +148,7 @@
       "nameRequired": "Installation name cannot be empty",
       "unknownModelDisplayNameLabel": "Unknown model display name",
       "unknownModelDisplayNamePlaceholder": "e.g. gpt-5",
-      "unknownModelDisplayNameHelp": "For display in usage reports; recorded data is unchanged",
+      "unknownModelDisplayNameHelp": "Global reports group unknown usage under this model. You can filter by either name. Cost estimates use this model’s price. Original usage records stay unchanged.",
       "unknownModelDisplayNameClear": "Clear display name",
       "unknownModelDisplayNameTooLong": "Display name must be at most 64 characters.",
       "saved": "Saved",

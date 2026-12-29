@@ -75,7 +75,6 @@ const {
   onCtxAction,
   rows,
   openPath,
-  openPathOrCreate,
   selectDefaultFile,
   resetForSelect,
   snapshot,
@@ -109,7 +108,7 @@ const filesGridStyle = computed(() => {
 
 defineExpose({
   filesStep, resetForSelect, snapshot, restoreAfterDiscard, closeExplorerMore, selectDefaultFile,
-  openPath, openPathOrCreate,
+  openPath,
 })
 </script>
 

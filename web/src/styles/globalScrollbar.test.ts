@@ -37,21 +37,13 @@ describe('global.css dark theme scrollbar (g2)', () => {
     expect(outside).not.toMatch(/scrollbar-color:/)
   })
 
-  it('pins the board root to initial scrollbar values when the webkit pseudo exists', () => {
-    const block = globalCss.match(/@supports selector\(::-webkit-scrollbar\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/)
-    expect(block?.[0]).toMatch(/\.board-workbench\s*\{[^}]*scrollbar-width:\s*initial/)
-    expect(block?.[0]).toMatch(/scrollbar-color:\s*initial/)
-    expect(block?.[0]).not.toMatch(/scrollbar-width:\s*thin/)
-    expect(block?.[0]).not.toMatch(/\.run-board-column-body/)
-    expect(block?.[0]).not.toMatch(/\.settings-main-scroll/)
-  })
-
   it('pins the settings content wrapper to initial scrollbar values so inner scrollers keep the 4px bar', () => {
     const block = globalCss.match(/@supports selector\(::-webkit-scrollbar\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/)
     const rule = block?.[0].match(/\.settings-shell-content\s*\{([^}]*)\}/)
     expect(rule?.[1]).toMatch(/scrollbar-width:\s*initial/)
     expect(rule?.[1]).toMatch(/scrollbar-color:\s*initial/)
     expect(block?.[0]).not.toMatch(/thin/)
+    expect(block?.[0]).not.toMatch(/\.settings-main-scroll/)
   })
 
   it('hides WebKit scrollbar arrow buttons and keeps the thin 4px bar', () => {

@@ -300,7 +300,7 @@ describe('NotificationsView pagination (g1/g2/g4)', () => {
     await flushPromises()
     const callsAfterMount = vi.mocked(api.listNotifications).mock.calls.length
     const n = useSessionNotifications()
-    await n.refresh({ source: 'manual' })
+    await n.refresh()
     expect(n.unreadCount.value).toBe(25)
     expect(n.previewItems.value).toHaveLength(NOTIFICATION_PANEL_LIMIT)
     const previewIds = n.previewItems.value.map((x) => x.sessionId)

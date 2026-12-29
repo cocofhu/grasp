@@ -112,3 +112,25 @@ test.describe('Agent 工具调用时间线', () => {
     })
   }
 })
+
+test.describe('touch timeline with reduced motion', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 720 }, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('the current thought row stays tappable and keyboard accessible in dark mode', async ({ page }) => {
+    await page.goto('/agent-tool-timeline.html?theme=dark')
+    await page.getByTestId('agent-timeline-elapsed').tap()
+    const thought = page.getByTestId('agent-timeline-thought').first()
+    const summary = thought.locator('summary')
+    await expect(summary).toBeVisible()
+    await expect(summary).toHaveCSS('height', '32px')
+    await expect(summary).toHaveCSS('transition-duration', '0s')
+    await summary.tap()
+    await expect(thought).toHaveAttribute('open')
+    await expect(thought.locator('.agent-thought-body')).toHaveCSS('font-size', '13.5px')
+    await summary.focus()
+    await expect(summary).toBeFocused()
+    await summary.press('Enter')
+    await expect(thought).not.toHaveAttribute('open')
+    await expect(summary).toBeFocused()
+  })
+})

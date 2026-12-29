@@ -28,7 +28,6 @@
     },
     "loading": {
       "inProgress": "加载中",
-      "refreshing": "正在刷新",
       "retry": "重试",
       "timeout": "请求超时",
       "failed": "加载失败",
