@@ -141,6 +141,26 @@ func prepareFixtureReferences(s *Service, ctx context.Context, scope chatref.Ref
 	return refs, nil
 }
 
+func requireMentionTargets(t *testing.T, actor string, result chatref.SearchResult, err error, want ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("%s mention search: %v", actor, err)
+	}
+	items, ok := result.Items.([]chatref.ConversationCandidate)
+	if !ok || result.Error != nil {
+		t.Fatalf("%s unexpected mention result: %+v", actor, result)
+	}
+	got := make([]string, len(items))
+	for i, item := range items {
+		got[i] = item.Target
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s mention targets: got %v, want %v", actor, got, want)
+	}
+}
+
 func TestProjectMentionsBeforeAndAfterFirstMessage(t *testing.T) {
 	plugintest.Requires(t, "reference/conversation")
 	s, db, _, id, plugins := referenceFixture(t)
@@ -158,41 +178,22 @@ func TestProjectMentionsBeforeAndAfterFirstMessage(t *testing.T) {
 		return plugins.Searcher().SearchLaunchReferences(ctx, actor, "agentA", nil, q)
 	}
 	personal, err := plugins.Searcher().SearchLaunchReferences(ctx, "alice", "agentA", nil, chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation})
-	if err != nil || len(personal.Items.([]chatref.ConversationCandidate)) != 2 {
-		t.Fatalf("personal search: %+v %v", personal, err)
-	}
+	requireMentionTargets(t, "alice", personal, err, id, "outside")
 	row := grantSharedChat(t, s, old)
 	if _, err := launch("other"); err == nil {
 		t.Fatal("non-member searched a shared project")
 	}
+	draft := q
+	draft.Targets = []string{id, "outside", "missing"}
 	for _, actor := range []string{"alice", "bob"} {
 		res, err := launch(actor)
-		if err != nil {
-			t.Fatal(err)
-		}
-		items := res.Items.([]chatref.ConversationCandidate)
-		if len(items) != 2 ||
-			!slices.ContainsFunc(items, func(c chatref.ConversationCandidate) bool { return c.Target == id }) ||
-			!slices.ContainsFunc(items, func(c chatref.ConversationCandidate) bool { return c.Target == row.ID }) {
-			t.Fatalf("%s launch candidates: %+v", actor, items)
-		}
-		draft := q
-		draft.Targets = []string{id, "outside", "missing"}
+		requireMentionTargets(t, actor, res, err, id, row.ID)
+
 		res, err = plugins.Searcher().SearchLaunchReferences(ctx, actor, "agentA", nil, draft)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if selected := res.Items.([]chatref.ConversationCandidate); len(selected) != 1 || selected[0].Target != id {
-			t.Fatalf("%s selected project chats: %+v", actor, selected)
-		}
+		requireMentionTargets(t, actor, res, err, id)
+
 		res, err = plugins.Searcher().SearchReferences(ctx, row.ID, actor, chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation, ProjectID: "other"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		items = res.Items.([]chatref.ConversationCandidate)
-		if len(items) != 1 || items[0].Target != id {
-			t.Fatalf("%s saved chat candidates: %+v", actor, items)
-		}
+		requireMentionTargets(t, actor, res, err, id)
 	}
 	gate := newGateChat(true)
 	defer gate.release()
@@ -227,9 +228,7 @@ func TestProjectMentionsBeforeAndAfterFirstMessage(t *testing.T) {
 	}
 	grantProjectChat(t, s, old.ProjectID, false)
 	owner, err := launch("alice")
-	if err != nil || len(owner.Items.([]chatref.ConversationCandidate)) != 2 {
-		t.Fatalf("owner's shared side chat lost its project scope: %+v %v", owner, err)
-	}
+	requireMentionTargets(t, "alice", owner, err, id, row.ID)
 	if _, err := launch("bob"); err == nil {
 		t.Fatal("revoked member searched the project")
 	}
