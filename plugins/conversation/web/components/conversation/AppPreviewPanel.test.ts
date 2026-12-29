@@ -311,6 +311,30 @@ describe('AppPreviewPanel without desktop', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it('offers resume for a paused port, keeps external URLs available and waits before reconnecting the proxy', async () => {
+    const port = { sessionId: 'run-1', kind: 'port', port: 5173, proxyUrl: '/preview/run-1/5173/', healthy: true }
+    const wrapper = mountPanel({ registeredPreview: port, sandboxPaused: true })
+    try {
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      const wake = wrapper.get('[data-testid="react-artifact-sandbox-resume"]')
+      await wake.trigger('click')
+      expect(wrapper.emitted('resume')).toHaveLength(1)
+      await wrapper.setProps({ sandboxWaking: true })
+      expect(wake.attributes('disabled')).toBeDefined()
+      await wrapper.setProps({ registeredPreview: { ...port, kind: 'url', port: 0, url: 'https://example.com/' } })
+      expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/')
+      expect(wrapper.find('[data-testid="react-artifact-sandbox-resume"]').exists()).toBe(false)
+      await wrapper.setProps({
+        registeredPreview: port, sandboxPaused: false, sandboxWaking: false,
+        sandboxUnavailable: { id: 42, kind: 'waking' },
+      })
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="app-preview-unavailable"]').exists()).toBe(true)
+      await wrapper.setProps({ sandboxUnavailable: undefined, residentSandboxId: 42 })
+      expect(wrapper.get('iframe').attributes('src')).toBe(port.proxyUrl)
+    } finally { wrapper.unmount() }
+  })
+
   it('shows the registered app through the sandboxed proxy and follows changes', async () => {
     const wrapper = mountPanel({ registeredPreview: null, residentSandboxId: 42 })
     try {

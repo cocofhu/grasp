@@ -281,16 +281,17 @@ const editTargets = computed(() => {
   return out
 })
 const sandboxId = computed(() => session.value?.sandboxId || session.value?.sandbox?.id || 0)
-const sandboxResource = computed(() => {
+const stageSandbox = computed(() => {
   const row = session.value
-  if (!row || props.embedded || row.workspaceDeleted || status.value !== 'running') return null
+  if (!row || props.embedded || row.workspaceDeleted || status.value !== 'running') return
   // Live events can supply the preview's sandbox ID before the full summary arrives.
-  if (!row.sandbox) return row.sandboxId && row.sandboxId > 0 ? { id: row.sandboxId } : null
+  if (!row.sandbox) return row.sandboxId && row.sandboxId > 0 ? { resource: { id: row.sandboxId } } : undefined
   const source = sandboxTarget(row, false)
-  if (!source || sandboxRuntimeKind(source.status, source.containerStatus) !== 'running') return null
-  return { id: source.id, hasCodeServer: source.hasCodeServer }
+  if (!source || source.containerStatus === 'not_found') return
+  const kind = sandboxRuntimeKind(source.status, source.containerStatus)
+  if (kind !== 'running') return { unavailable: { id: source.id, kind } }
+  return { resource: { id: source.id, hasCodeServer: source.hasCodeServer } }
 })
-const sandboxResourceLoading = computed(() => status.value === 'starting' && !sandboxResource.value)
 const showStartup = computed(() => status.value === 'starting' && !!session.value)
 
 // --- transcript scroll ----------------------------------------------------
@@ -660,8 +661,9 @@ const featurePlugins = getFeatures()
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
           :session-id="props.sessionId"
-          :sandbox="sandboxResource"
-          :sandbox-loading="sandboxResourceLoading"
+          :sandbox="stageSandbox?.resource ?? null"
+          :sandbox-unavailable="stageSandbox?.unavailable"
+          :sandbox-loading="status === 'starting'"
           :sandbox-paused="!embedded && sandboxPaused"
           :sandbox-waking="sandboxWaking"
           :sandbox-log-id="sandboxId"

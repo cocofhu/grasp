@@ -159,6 +159,41 @@ describe('SandboxStageSurface', () => {
     wrapper.unmount()
   })
 
+  it('only preserves an existing terminal through an unknown probe of the same binding', async () => {
+    const unknown = { id: 4, kind: 'unknown' as const }
+    const wrapper = mountSurface({ kind: 'terminal', sandboxUnavailable: unknown })
+    try {
+      await flushPromises()
+      expect(FakeSocket.all).toHaveLength(0)
+      await wrapper.setProps({ sandbox: { id: 4 }, sandboxUnavailable: undefined })
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      await wrapper.setProps({ sandbox: null, sandboxUnavailable: unknown })
+      expect(socket.readyState).not.toBe(3)
+      await wrapper.setProps({ sandboxUnavailable: { id: 5, kind: 'unknown' } })
+      expect(socket.readyState).toBe(3)
+      expect(FakeSocket.all).toHaveLength(1)
+      await wrapper.setProps({ sandbox: { id: 5 }, sandboxUnavailable: undefined })
+      await flushPromises()
+      await wrapper.setProps({ sandbox: null })
+      expect(FakeSocket.all[1]!.readyState).toBe(3)
+    } finally { wrapper.unmount() }
+  })
+
+  it('defers a dropped socket retry until the sandbox is confirmed running again', async () => {
+    const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 } })
+    try {
+      await flushPromises()
+      FakeSocket.all[0]!.drop()
+      await wrapper.setProps({ sandbox: null, sandboxUnavailable: { id: 4, kind: 'unknown' } })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(FakeSocket.all).toHaveLength(1)
+      await wrapper.setProps({ sandbox: { id: 4 }, sandboxUnavailable: undefined })
+      await flushPromises()
+      expect(FakeSocket.all).toHaveLength(2)
+    } finally { wrapper.unmount() }
+  })
+
   it('connects to a new sandbox id at once and drops the pending retry', async () => {
     const wrapper = mountSurface({ kind: 'terminal', sandbox: { id: 4 } })
     await flushPromises()

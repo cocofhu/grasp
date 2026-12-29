@@ -22,6 +22,7 @@ import { fileBadge } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { AppPreviewPickPayload } from '@plugins/conversation/web/contracts/previewPickUrl'
 import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
@@ -71,6 +72,7 @@ const props = withDefaults(
     hideAppPreview?: boolean
     /** Optional sandbox supplied by a standalone conversation (Conversation). */
     sandbox?: { id: number; hasCodeServer?: boolean } | null
+    sandboxUnavailable?: UnavailableSandbox
     sandboxLoading?: boolean
     /** Conversation: the provider paused the sandbox; sandbox tabs show a resume placeholder. */
     sandboxPaused?: boolean
@@ -1228,6 +1230,7 @@ onBeforeUnmount(() => {
         kind="terminal"
         :session-id="sessionId"
         :sandbox="sandboxView"
+        :sandbox-unavailable="sandboxUnavailable"
         :loading="sandboxLoadingState"
         :active="activeTab === 'terminal'"
         class="min-h-0 flex-1"
@@ -1297,7 +1300,11 @@ onBeforeUnmount(() => {
         :session-id="sessionId"
         :registered-preview="registeredPreview"
         :resident-sandbox-id="sandboxId"
+        :sandbox-unavailable="sandboxUnavailable"
+        :sandbox-paused="sandboxPaused"
+        :sandbox-waking="sandboxWaking"
         fill
+        @resume="emit('resume')"
         @pick="onRemotePick"
         @staged-pick="emit('stagedPick', $event)"
       />

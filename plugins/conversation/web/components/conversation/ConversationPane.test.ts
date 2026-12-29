@@ -9,7 +9,7 @@ beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import { turnsFromMessages } from '../../lib/conversation/acpTurn'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
-import type { ConversationResources } from '@/plugins/api/transport/apiTypes'
+import type { ConversationResources, ConversationSandboxInfo } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 import ConversationStage from './ConversationStage.vue'
 
@@ -23,6 +23,9 @@ const box = vi.hoisted(() => ({
     status: string
     workspaceDeleted?: boolean
     projectId: string
+    spaceId?: string
+    sandboxId?: number
+    sandbox?: ConversationSandboxInfo
     repos: Array<{ position: number; repositoryId: string; name: string; repoUrl: string; repoDirName: string; branch: string }>
     initialModelId?: string
     initialConfigurationId?: string
@@ -974,10 +977,19 @@ describe('ConversationPane', () => {
       sessionState.value = row
       await flushPromises()
       expect(stage.props('sandbox')).toEqual({ id: 12, hasCodeServer: true })
+      sessionState.value = { ...row, sandbox: { ...sandbox, containerStatus: 'unknown' } }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'unknown' })
+      sessionState.value = { ...row, sandbox: { ...sandbox, containerStatus: 'not_found' } }
+      await flushPromises()
+      expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toBeUndefined()
       statusState.value = 'closed'
       sessionState.value = { ...row, status: 'closed' }
       await flushPromises()
       expect(stage.props('sandbox')).toBeNull()
+      expect(stage.props('sandboxUnavailable')).toBeUndefined()
       const info = wrapper.getComponent({ name: 'SandboxInfoButton' })
       info.vm.$emit('keepAlive', true)
       await flushPromises()

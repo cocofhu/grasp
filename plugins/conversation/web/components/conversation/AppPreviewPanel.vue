@@ -2,6 +2,8 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@plugins/conversation/web/contracts/client'
+import SandboxPausedPlaceholder from '@plugins/sandbox/web/contracts/SandboxPausedPlaceholder.vue'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
 import { getFeatures } from '@/plugins/api/features'
@@ -19,11 +21,15 @@ const props = withDefaults(
     /** Standalone conversations provide their own sandbox and active preview (null when none). */
     registeredPreview?: PreviewPort | null
     residentSandboxId?: number | null
+    sandboxUnavailable?: UnavailableSandbox
+    sandboxPaused?: boolean
+    sandboxWaking?: boolean
   }>(),
   { compact: false, fill: false },
 )
 
 const emit = defineEmits<{
+  (e: 'resume'): void
   (e: 'pick', payload: AppPreviewPickPayload): void
   (e: 'staged-pick', payload: AppPreviewPickPayload | null): void
 }>()
@@ -241,8 +247,23 @@ const issueDirectTicket = computed(() => {
           :url="(preview.url || '').trim()"
           :title="previewLabel"
         />
+        <SandboxPausedPlaceholder
+          v-if="activePort && sandboxPaused"
+          :waking="sandboxWaking"
+          @resume="emit('resume')"
+        />
+        <div
+          v-else-if="activePort && sandboxUnavailable"
+          class="m-auto p-4 text-center text-xs text-txt3"
+          role="status"
+          data-testid="app-preview-unavailable"
+        >
+          {{ sandboxUnavailable.kind === 'waking'
+            ? t('pages.conversation.sandboxInfo.state.waking')
+            : t(`pages.conversation.sandboxInfo.unavailable.${sandboxUnavailable.kind}`) }}
+        </div>
         <NovncPreviewPanel
-          v-if="NovncPreviewPanel && sandboxId != null"
+          v-else-if="NovncPreviewPanel && sandboxId != null"
           v-show="!urlTabActive"
           :sandbox-id="sandboxId"
           :target-port="activePort ?? undefined"

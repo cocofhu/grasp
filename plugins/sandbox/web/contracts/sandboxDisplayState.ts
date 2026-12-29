@@ -17,6 +17,14 @@ export type SandboxDisplayKind =
 
 export type SandboxConnectionState = Exclude<SandboxDisplayKind, 'busy'> | 'closed' | 'closing' | 'chatError' | 'starting'
 
+type SandboxRuntimeKind = Exclude<SandboxDisplayKind, 'busy' | 'paused'>
+
+/** A bound guest whose status prevents opening a new live surface. */
+export interface UnavailableSandbox {
+  id: number
+  kind: Exclude<SandboxRuntimeKind, 'running'>
+}
+
 /** Status dot color: ok = green, pending = amber pulse, idle = gray, err = red. */
 export type SandboxTone = 'ok' | 'pending' | 'idle' | 'err'
 
@@ -56,7 +64,7 @@ const TONES: Record<SandboxDisplayKind, SandboxTone> = {
 }
 
 /** Read the persisted lifecycle and the live guest observation independently of chat status. */
-export function sandboxRuntimeKind(status?: string, containerStatus?: string): SandboxDisplayKind {
+export function sandboxRuntimeKind(status?: string, containerStatus?: string): SandboxRuntimeKind {
   switch (status?.trim().toLowerCase()) {
     case 'pulling':
     case 'creating': return 'preparing'
@@ -84,7 +92,7 @@ export function sandboxRuntimeKind(status?: string, containerStatus?: string): S
 export function sandboxDisplayState(input: SandboxDisplayInput): SandboxDisplayState {
   const status = input.sandboxStatus?.trim().toLowerCase()
   const step = status === 'pulling' || status === 'creating' ? status : undefined
-  let kind = sandboxRuntimeKind(status, input.containerStatus)
+  let kind: SandboxDisplayKind = sandboxRuntimeKind(status, input.containerStatus)
   if (!status && input.status === 'starting') kind = 'preparing'
   const active = input.status === 'running'
   const wakeable = active && input.paused && (kind === 'running' || kind === 'stopped')
