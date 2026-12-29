@@ -5,10 +5,12 @@ import { EMBED_IMAGE_PREVIEW_KEY } from '../../lib/inbox/embedImagePreview'
 import { renderChatMarkdown } from '@/plugins/api/shared/markdown'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
+import ChatUserTurn from './ChatUserTurn.vue'
 
 const props = withDefaults(
   defineProps<{
     text: string
+    createdAt?: string
     imageUrls?: string[]
     label: string
   }>(),
@@ -63,7 +65,7 @@ function openPreview(image: { url: string; name: string }) {
 </script>
 
 <template>
-  <div class="agent-steer-group" data-testid="agent-timeline-steer">
+  <ChatUserTurn v-slot="{ timeTitle }" class="agent-steer-group" data-testid="agent-timeline-steer" :copy-text="bodyText" :created-at="createdAt">
     <div v-if="images.length" class="agent-steer-attachments" data-testid="agent-steer-attachments">
       <div
         v-for="(image, index) in images"
@@ -85,7 +87,7 @@ function openPreview(image: { url: string; name: string }) {
         />
       </div>
     </div>
-    <div v-if="hasBody" class="agent-steer" data-testid="agent-steer-bubble">
+    <div v-if="hasBody" class="agent-steer" data-testid="agent-steer-bubble" :title="timeTitle">
       <span class="agent-steer-badge agent-steer-text-badge" data-testid="agent-steer-text-badge">{{ label }}</span>
       <div class="agent-steer-body chat-prose md" :class="{ 'agent-steer-body-block': hasBlockMarkdown }">
         <span class="agent-steer-markdown" v-html="html" />
@@ -99,19 +101,16 @@ function openPreview(image: { url: string; name: string }) {
       test-id-prefix="agent-steer-image-preview"
       @close="imagePreview.closeChatImagePreview"
     />
-  </div>
+  </ChatUserTurn>
 </template>
 
 <style scoped>
 .agent-steer-group {
   align-self: flex-end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
   max-width: 88%;
   margin: 10px 0 8px;
 }
+.agent-steer-attachments + .agent-steer { margin-top: 12px; }
 .agent-steer {
   position: relative;
   max-width: 100%;

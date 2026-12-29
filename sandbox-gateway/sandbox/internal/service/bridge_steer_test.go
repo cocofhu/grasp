@@ -82,6 +82,9 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 	readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_begin" })
 
 	images := []PromptImage{{Data: "aGk=", MimeType: "image/png"}, {Data: "aGk=", MimeType: "text/plain", Name: "notes.txt"}}
+	var acceptedAt time.Time
+	sess.beforeReply = func() { acceptedAt = time.Now() }
+	started := time.Now()
 	if got := b.SteerTurn(Operation{OpID: "op-A"}, "steer-1", "  also check tests  ", images); got != SteerDelivered {
 		t.Fatalf("status = %q", got)
 	}
@@ -90,12 +93,18 @@ func TestSteerTurnDeliversIntoRunningTurn(t *testing.T) {
 		t.Fatalf("user_steer belongs to the steered turn, got opId=%q", ev.OpID)
 	}
 	var data struct {
-		SteerID   string   `json:"steerId"`
-		Text      string   `json:"text"`
-		ImageURLs []string `json:"imageURLs"`
-		FileNames []string `json:"fileNames"`
+		CreatedAt time.Time `json:"createdAt"`
+		SteerID   string    `json:"steerId"`
+		Text      string    `json:"text"`
+		ImageURLs []string  `json:"imageURLs"`
+		FileNames []string  `json:"fileNames"`
 	}
-	_ = json.Unmarshal(ev.Data, &data)
+	if err := json.Unmarshal(ev.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.CreatedAt.Before(started) || data.CreatedAt.After(acceptedAt) {
+		t.Fatalf("steer createdAt %v outside request window [%v, %v]", data.CreatedAt, started, acceptedAt)
+	}
 	if data.SteerID != "steer-1" || data.Text != "also check tests" || len(data.ImageURLs) != 1 || len(data.FileNames) != 1 {
 		t.Fatalf("user_steer = %+v", data)
 	}

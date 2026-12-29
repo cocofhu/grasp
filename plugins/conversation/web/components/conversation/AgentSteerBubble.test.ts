@@ -6,6 +6,7 @@ import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import { EMBED_IMAGE_PREVIEW_KEY } from '../../lib/inbox/embedImagePreview'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
+import ChatCopyButton from '../chat/ChatCopyButton.vue'
 import AgentSteerBubble from './AgentSteerBubble.vue'
 
 function mountBubble(props: Record<string, unknown>, provide: Record<symbol, unknown> = {}) {
@@ -32,6 +33,30 @@ describe('AgentSteerBubble', () => {
     expect(w.get('.agent-steer-body').classes()).toContain('agent-steer-body-block')
   })
 
+  it('copies the original Markdown without the badge or thumbnail count', () => {
+    const text = 'Check **both**\n\n- API\n- UI'
+    const w = mountBubble({ text: text + '\n[attachments] spec.pdf, 1 image', imageUrls: ['https://example.com/a.png'] })
+    expect(w.getComponent(ChatCopyButton).props('text')).toBe(text + '\n[attachments] spec.pdf')
+    expect(w.find('[data-testid="chat-user-actions"] time').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('omits an invalid timestamp and keeps text copyable', () => {
+    const w = mountBubble({ text: 'one more thing', createdAt: 'invalid' })
+    expect(w.find('time').exists()).toBe(false)
+    expect(w.get('[data-testid="agent-steer-bubble"]').attributes('title')).toBeUndefined()
+    expect(w.getComponent(ChatCopyButton).props('text')).toBe('one more thing')
+    w.unmount()
+  })
+
+  it('can show the time on an image without offering to copy the thumbnail count', () => {
+    const createdAt = '2026-10-28T08:00:25Z'
+    const w = mountBubble({ text: '[附件] 图片 ×1', imageUrls: ['https://example.com/a.png'], createdAt })
+    expect(w.get('time').attributes('datetime')).toBe(createdAt)
+    expect(w.findComponent(ChatCopyButton).exists()).toBe(false)
+    w.unmount()
+  })
+
   it('shows an image-only steer as badged thumbnails without an empty bubble', () => {
     const w = mountBubble({
       text: '[附件] 图片 ×1',
@@ -43,6 +68,7 @@ describe('AgentSteerBubble', () => {
     expect(image.get('[data-testid="agent-steer-image-thumb"]').classes()).toEqual(expect.arrayContaining(['h-20', 'w-20']))
     expect(image.get('[data-testid="agent-steer-image-badge"]').text()).toBe('引导')
     expect(w.find('[data-testid="agent-steer-bubble"]').exists()).toBe(false)
+    expect(w.find('[data-testid="chat-user-actions"]').exists()).toBe(false)
     expect(w.find('[data-testid="agent-steer-text-badge"]').exists()).toBe(false)
     expect(w.get('[data-testid="agent-timeline-steer"]').text()).not.toMatch(/附件|图片 ×/u)
   })
@@ -55,6 +81,7 @@ describe('AgentSteerBubble', () => {
     expect(w.findAll('[data-testid="agent-steer-image-badge"]').map((badge) => badge.text())).toEqual(['引导', '引导'])
     expect(w.get('[data-testid="agent-steer-text-badge"]').text()).toBe('引导')
     expect(w.get('.agent-steer-markdown').text()).toBe('按钮换成蓝色')
+    expect(w.getComponent(ChatCopyButton).props('text')).toBe('按钮换成蓝色')
     expect(w.find('.agent-steer-label').exists()).toBe(false)
   })
 
