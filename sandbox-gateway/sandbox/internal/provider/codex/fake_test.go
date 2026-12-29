@@ -190,6 +190,8 @@ func runFakeAppServer() {
 				continue
 			}
 			f.turn = "compression"
+			f.notify("thread/name/updated", map[string]any{"threadId": "child", "threadName": "Child title"})
+			f.notify("thread/name/updated", map[string]any{"threadName": "Late title"})
 			f.notify("turn/started", map[string]any{"threadId": "child", "turn": map[string]any{"id": "child"}})
 			f.notify("turn/started", map[string]any{"turn": map[string]any{"id": f.turn}})
 			f.notify("item/completed", map[string]any{"turnId": "stale", "item": map[string]any{"type": "contextCompaction"}})

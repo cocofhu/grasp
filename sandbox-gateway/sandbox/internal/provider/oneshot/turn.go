@@ -31,6 +31,7 @@ type turnAccumulator struct {
 	tracksModelUsage    bool
 	sessionUsage        *provider.TokenUsage
 	newSID              string
+	earlyTitles         map[string]provider.PendingTitles
 	stop                string
 	diagnostics         []Msg
 	hasText             bool
@@ -47,7 +48,29 @@ func newTurnAccumulator(e *engine, bg *backgroundShells, input *turnInput) *turn
 	return &turnAccumulator{e: e, bg: bg, input: input, usage: map[string]provider.TokenUsage{}, resultSeen: make(chan struct{})}
 }
 
+// A title cannot bind the session. Keep early names only until a normal
+// event identifies the root, then discard all other sessions' candidates.
+func (a *turnAccumulator) observeTitle(id, title string) {
+	switch {
+	case a.compact || id == "":
+		return
+	case a.newSID == "":
+		if a.earlyTitles == nil {
+			a.earlyTitles = make(map[string]provider.PendingTitles)
+		}
+		names := a.earlyTitles[id]
+		names.Add(title)
+		a.earlyTitles[id] = names
+	case id == a.newSID:
+		a.e.emit(provider.UpdateFrame(id, provider.TitleUpdate(title)))
+	}
+}
+
 func (a *turnAccumulator) apply(pr ParseResult) {
+	if pr.SessionTitle != "" {
+		a.observeTitle(pr.SessionID, pr.SessionTitle)
+		return
+	}
 	a.bg.event()
 	if pr.Compaction != nil && a.compact {
 		a.boundary = pr.Compaction
@@ -65,6 +88,10 @@ func (a *turnAccumulator) apply(pr ParseResult) {
 			a.e.sessionID = pr.SessionID
 			a.e.mu.Unlock()
 		}
+		for _, title := range a.earlyTitles[a.newSID] {
+			a.observeTitle(a.newSID, title)
+		}
+		a.earlyTitles = nil
 	}
 	if pr.UsageIsTotal && len(pr.Usage) > 0 {
 		if zeroUsage(pr.Usage) && !zeroUsage(a.usage) {

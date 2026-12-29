@@ -60,6 +60,8 @@ Keep the same `requestId` when retrying a creation request. HTTP 200 can include
 
 ## Chats and sandboxes {#lifecycle}
 
+Supply a nonempty `title` when creating a main or side chat to give it a fixed name. Otherwise, when the first text message starts running, Grasp uses its first sentence, up to 60 characters. For `/skill`, only the text after the skill name counts. An attachment or command without text keeps the default name. Grasp adopts the first usable name in event order, skipping placeholders and echoes of the first sentence. A manual rename stops automatic updates. Grasp makes no extra model request for a title.
+
 `POST /api/conversations/{id}/close` closes just that chat. Use `POST /api/conversations/{id}/restart` to restart a closed or failed chat in its original workspace.
 
 Chats in a project share a `sandboxId`. Send `{"keepAlive":true}` to `PUT /api/sandboxes/{sandboxId}/keep-alive` to prevent automatic idle reclamation. Explicit stop and wake requests use `POST /api/sandboxes/{sandboxId}/stop` and `POST /api/sandboxes/{sandboxId}/wake`. These actions affect the whole project.

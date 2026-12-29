@@ -370,3 +370,20 @@ func TestClaudeAuthEnvCapsBackgroundWait(t *testing.T) {
 		t.Fatalf("explicit ceiling overridden: %q", v)
 	}
 }
+
+func TestNativeTitleMetadata(t *testing.T) {
+	c := &codec{}
+	title := c.ParseLine([]byte(`{"type":"ai-title","aiTitle":"Main topic","session_id":"root"}`))
+	if title.SessionID != "root" || title.SessionTitle != "Main topic" || len(title.Msgs) > 0 {
+		t.Fatalf("native title: %+v", title)
+	}
+	for _, line := range []string{
+		`{"type":"ai-title","aiTitle":"Child topic","session_id":"other","parent_tool_use_id":"tool"}`,
+		`{"type":"ai-title","aiTitle":"Child topic","agent_id":"other"}`,
+		`{"type":"ai-title","session_id":"unknown"}`,
+	} {
+		if got := c.ParseLine([]byte(line)); got.SessionID != "" || got.SessionTitle != "" {
+			t.Fatalf("unexpected metadata: %+v", got)
+		}
+	}
+}

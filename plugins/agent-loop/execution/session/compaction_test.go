@@ -140,6 +140,9 @@ func (fixture *compactFixture) server(t *testing.T) *httptest.Server {
 			}
 			events := sandboxtest.TurnEvents(
 				map[string]any{"op": "event", "opId": op, "data": map[string]any{
+					"type": "session_update", "update": map[string]string{"sessionUpdate": "session_info_update", "title": "private-summary"},
+				}},
+				map[string]any{"op": "event", "opId": op, "data": map[string]any{
 					"type": "context_command", "opId": op, "command": "/compact",
 					"compaction": map[string]any{"state": "completed", "trimmed": true, "beforeTokens": 700, "afterTokens": 90, "summary": "private-summary"},
 				}},
@@ -153,7 +156,7 @@ func (fixture *compactFixture) server(t *testing.T) *httptest.Server {
 				return
 			}
 			var d link.TurnDelivery
-			if c.ReadJSON(&d) != nil || !sandboxtest.ValidDelivery(d, r) || d.Position != 2 {
+			if c.ReadJSON(&d) != nil || !sandboxtest.ValidDelivery(d, r) || d.Position != len(events) {
 				t.Errorf("invalid receipt %#v", d)
 				return
 			}
@@ -201,11 +204,13 @@ func TestCompactReconnectAndConfirm(t *testing.T) {
 	if !result.Trimmed || !result.UsagePartial || result.AfterTokens == nil || *result.AfterTokens != 90 || result.BeforeTokens == nil || *result.BeforeTokens != 700 {
 		t.Fatalf("lost compaction facts %#v", result)
 	}
-	if reply, events, err := s.FinalReply(t.Context(), row.ID, id); err != nil || reply != "reply:"+id || gateway.FinalPosition(id, events) != 2 {
+	if reply, events, err := s.FinalReply(t.Context(), row.ID, id); err != nil || reply != "reply:"+id || gateway.FinalPosition(id, events) != 3 {
 		t.Fatal("missing durable receipt", err)
 	}
 	if saved, err := s.Load(row.ID); err != nil || saved.ContextResetPending != "" || saved.ContextID != row.ContextID || fixture.acks.Load() != 1 || fixture.starts.Load() != 3 {
 		t.Fatalf("reset or duplicate operation: %v, %d starts, %d acks", err, fixture.starts.Load(), fixture.acks.Load())
+	} else if saved.Title != "first" {
+		t.Fatalf("compaction replay changed the title to %q", saved.Title)
 	}
 }
 

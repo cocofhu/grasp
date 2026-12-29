@@ -39,8 +39,14 @@ func TestCompactRequiresMatchingItemAndTurn(t *testing.T) {
 			if rec.text("agent_message_chunk") != "" {
 				t.Fatal("summary leaked")
 			}
+			if titles := rec.updates("session_info_update"); len(titles) != 0 {
+				t.Fatalf("title emitted during compaction: %v", titles)
+			}
 			if _, err := prompt(t, s, nil, "hello"); err != nil || s.SessionID() != sid {
 				t.Fatalf("resume: %v", err)
+			}
+			if titles := rec.updates("session_info_update"); mode != "unsupported" && (len(titles) != 1 || titles[0]["title"] != "Late title") {
+				t.Fatalf("missing deferred title on next prompt: %v", titles)
 			}
 		})
 	}

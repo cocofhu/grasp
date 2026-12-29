@@ -963,6 +963,7 @@ test('shared chats open from a card beside their main chat and keep independent 
   await expect(page.getByTestId('side-chat-tab-new')).toBeVisible()
   expect(posts).toHaveLength(2)
   expect(posts[0]).toMatchObject({ projectId: shop.id, spaceId: task.id, workspaceMode: 'inherit', parentSessionId: main.id })
+  expect(posts[0]).not.toHaveProperty('title')
   expect(posts[1]).toMatchObject({ text: '补充测试' })
   expect(destinations).toEqual(['/api/conversations', '/api/conversations/new/turns'])
   if (!small) {

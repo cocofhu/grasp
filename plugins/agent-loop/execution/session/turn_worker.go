@@ -179,6 +179,9 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 				row, err = c.svc.SaveUserMessage(c.id, userInput(q), started, c.svc.References.Pin)
 				return err
 			})
+			if err == nil && row.TitleSourceID != "" {
+				c.svc.workspaceChanged(row.TitleSourceID)
+			}
 			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user conversationops.SavedTurn, started time.Time, err error) {
@@ -226,8 +229,22 @@ func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, 
 	if q.Command.Name == chatcmd.Compact {
 		result.Compaction, result.Events = compactOutcome(q.ID, out.Events)
 		result.Text, result.ErrorText = "", ""
+		return c.commitResult(ctx, q, started, result)
 	}
-	return c.commitResult(ctx, q, started, result)
+	// Check both the user text and the expanded prompt. Only the selected
+	// title needs to survive a failed commit in the turn checkpoint.
+	c.mu.Lock()
+	titles := c.reply.SessionTitles()
+	c.mu.Unlock()
+	names := conversationturn.TitleContext{Current: prep.row.Title, Text: userInput(q).TitleText(), Prompt: in.Prompt}
+	if title := names.NativeTitle(titles); title != "" {
+		result.SessionTitle, result.ChatID, result.ChatVersion = title, prep.row.ChatID, prep.row.ChatVersion
+	}
+	err := c.commitResult(ctx, q, started, result)
+	if err == nil && result.SessionTitle != "" && prep.row.SourceSessionID != "" {
+		c.svc.workspaceChanged(prep.row.SourceSessionID)
+	}
+	return err
 }
 
 // On the first unsuccessful write, keep the generated output in the active

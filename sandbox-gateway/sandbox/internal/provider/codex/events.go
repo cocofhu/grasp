@@ -116,6 +116,24 @@ func (s *session) applyNotification(n notification) {
 		return
 	}
 	switch n.Method {
+	case "thread/name/updated":
+		var p struct {
+			ThreadID   string `json:"threadId"`
+			ThreadName string `json:"threadName"`
+		}
+		if json.Unmarshal(n.Params, &p) != nil || p.ThreadID == "" {
+			return
+		}
+		s.mu.Lock()
+		// Only a prompt can carry a delayed title to the conversation.
+		active := p.ThreadID == s.threadID && s.turn != nil && !s.turn.compact
+		if p.ThreadID == s.threadID && !active {
+			s.pendingTitles.Add(p.ThreadName)
+		}
+		s.mu.Unlock()
+		if active && p.ThreadName != "" {
+			s.emitUpdate(provider.TitleUpdate(p.ThreadName))
+		}
 	case "thread/started":
 		var p struct {
 			Thread childThread `json:"thread"`

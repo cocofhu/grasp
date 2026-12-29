@@ -30,12 +30,15 @@ read -r envelope
 printf '%s\n' "$envelope" >> input
 [ -n "$saved" ] || exit 1
 if [ "$saved" = rejected ]; then exit 1; fi
+printf '{"type":"ai-title","session_id":"other","aiTitle":"Other thread"}\n'
+printf '{"type":"ai-title","session_id":"%s","aiTitle":"Early title"}\n' "$saved"
 if [ "$saved" != none ]; then
   n=130; trigger=manual
   if [ "$saved" = empty ]; then n=0; fi
   if [ "$saved" = auto ]; then trigger=auto; fi
   printf '{"type":"system","subtype":"compact_boundary","session_id":"%s","compact_metadata":{"trigger":"%s","pre_tokens":%s,"post_tokens":34}}\n' "$saved" "$trigger" "$n"
 fi
+printf '{"type":"ai-title","session_id":"%s","aiTitle":"Late title"}\n' "$saved"
 printf '{"type":"result","subtype":"success","num_turns":1,"session_id":"%s","result":"internal"}\n' "$saved"
 `
 				if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
