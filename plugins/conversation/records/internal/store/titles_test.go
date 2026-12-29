@@ -11,9 +11,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -39,13 +39,13 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	}
 	send := func(id, turnID, text string) {
 		t.Helper()
-		if _, err := records.SaveUserMessage(id, turn.UserTurn{ID: turnID, Text: text}, time.Now(), nil); err != nil {
+		if _, err := records.SaveUserMessage(id, conversationturn.UserTurn{ID: turnID, Text: text}, time.Now(), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	finish := func(id, turnID, title string, version uint64) {
 		t.Helper()
-		result := turn.TurnResult{Text: "reply", Status: message.ConversationMessageStatusOK, SessionTitle: title, ChatID: "chat-" + id, ChatVersion: version}
+		result := conversationturn.TurnResult{Text: "reply", Status: messageapi.ConversationMessageStatusOK, SessionTitle: title, ChatID: "chat-" + id, ChatVersion: version}
 		if err := records.SaveTurnResult(id, turnID, time.Now(), result, func(context.Context, string, string) ([]attachments.ArtifactAttachment, error) { return nil, nil }); err != nil {
 			t.Fatal(err)
 		}

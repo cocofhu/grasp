@@ -50,6 +50,12 @@ func applyFirstTitle(tx *gorm.DB, id, text string) error {
 	return tx.Model(&conversationschema.Conversation{}).Where("id = ?", id).UpdateColumn("title", title).Error
 }
 
+// Provider defaults are display placeholders, never a supplied subject.
+const (
+	openCodeDefaultTitle = "grasp"
+	untitledSession      = "untitled"
+)
+
 // Retire the provisional title only for the binding that produced this
 // result. Losing a race to a rename or a restart is a successful no-op.
 func applyNativeTitle(tx *gorm.DB, id string, out conversationturn.TurnResult) error {
@@ -58,7 +64,7 @@ func applyNativeTitle(tx *gorm.DB, id string, out conversationturn.TurnResult) e
 	}
 	title := automaticTitle(out.SessionTitle, false)
 	switch strings.ToLower(title) {
-	case "", "grasp", "untitled", "new session", "new chat", "new conversation":
+	case "", openCodeDefaultTitle, untitledSession, "new session", "new chat", "new conversation":
 		return nil
 	}
 	current := tx.Model(&conversationschema.Conversation{}).Select("id").
