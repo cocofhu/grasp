@@ -14,12 +14,12 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -27,9 +27,9 @@ import (
 )
 
 type sendReceipt struct {
-	TargetSessionID string         `json:"sessionId"`
-	HandoffID       string         `json:"messageId"`
-	Status          handoff.Status `json:"status"`
+	TargetSessionID string                               `json:"sessionId"`
+	HandoffID       string                               `json:"messageId"`
+	Status          messageapi.ConversationMessageStatus `json:"status"`
 }
 type handoffEntry struct {
 	s              *Service
@@ -119,7 +119,7 @@ func (f *handoffEntry) call(t *testing.T, host *mcp.Host, target, request string
 		return sendReceipt{}
 	}
 	var receipt sendReceipt
-	if !deny && (json.Unmarshal([]byte(rpc.Result.Content[0].Text), &receipt) != nil || receipt.Status != handoff.Queued || receipt.TargetSessionID != target || uuid.Validate(receipt.HandoffID) != nil) {
+	if !deny && (json.Unmarshal([]byte(rpc.Result.Content[0].Text), &receipt) != nil || receipt.Status != messageapi.ConversationMessageStatusQueued || receipt.TargetSessionID != target || uuid.Validate(receipt.HandoffID) != nil) {
 		t.Errorf("invalid handoff receipt: %+v", receipt)
 	}
 	return receipt

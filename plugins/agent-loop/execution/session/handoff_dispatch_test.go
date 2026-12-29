@@ -34,7 +34,7 @@ func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
 	old := New(s.db, gate, s.agents, s.repositories)
 	old.SetProjects(s.projects, s.env)
 	old.SetChatterForTest(newRestoreChat(false))
-	target := runWorkspaceTool(t, old.firstTurnFixture, source, map[string]any{"agentName": source.AgentName, "prompt": "cancel now"})
+	target := seedLegacyTurn(t, old, source, legacyTask{AgentName: source.AgentName, Prompt: "cancel now"})
 	id := target.TargetSessionID
 	queue := old.findQueue(id)
 	defer func() {
@@ -102,8 +102,8 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	before := newRestoreChat(true)
 	old.SetChatterForTest(before)
 	const prompt = "review after activation"
-	args := map[string]any{"requestId": "activation", "agentName": source.AgentName, "prompt": prompt}
-	target := runWorkspaceTool(t, old.firstTurnFixture, source, args)
+	args := legacyTask{RequestID: "activation", AgentName: source.AgentName, Prompt: prompt}
+	target := seedLegacyTurn(t, old, source, args)
 	id := target.TargetSessionID
 	queue := old.findQueue(id)
 	if queue == nil {
@@ -145,7 +145,7 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 	leaveAbandonedHead(t, old, id)
 	restarted.RestoreQueuedTurns()
 	restarted.RestoreQueuedTurns()
-	if replay := runWorkspaceTool(t, restarted.firstTurnFixture, source, args); replay != target {
+	if replay := seedLegacyTurn(t, restarted, source, args); replay != target {
 		t.Fatalf("retry changed the target: %+v, want %+v", replay, target)
 	}
 	if q := restarted.findQueue(id); q != nil {
@@ -186,7 +186,7 @@ func TestOverlappingControllersDispatchOnce(t *testing.T) {
 	old.SetProjects(s.projects, s.env)
 	before, after := newRestoreChat(false), newRestoreChat(true)
 	old.SetChatterForTest(before)
-	target := runWorkspaceTool(t, old.firstTurnFixture, source, map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	target := seedLegacyTurn(t, old, source, legacyTask{AgentName: source.AgentName, Prompt: "review"})
 	id := target.TargetSessionID
 	release := sync.OnceFunc(func() { close(gate.release) })
 	defer release()
@@ -255,7 +255,7 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 	finish := sync.OnceFunc(func() { close(chat.release) })
 	defer release()
 	defer finish()
-	target := runWorkspaceTool(t, owner.firstTurnFixture, source, map[string]any{"agentName": source.AgentName, "prompt": "review"})
+	target := seedLegacyTurn(t, owner, source, legacyTask{AgentName: source.AgentName, Prompt: "review"})
 	id := target.TargetSessionID
 	waitFor(t, "owner preparing", func() bool {
 		select {

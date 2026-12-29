@@ -130,7 +130,7 @@ func (s *Service) CreateSessionTool(ctx context.Context, call toolapi.Invocation
 	if err != nil {
 		return badSessionInput, true
 	}
-	row, err := s.reserveSession(ctx, parent.UserID, args, digest, nil)
+	row, err := s.reserveSession(ctx, parent.UserID, args, digest)
 	if err != nil {
 		return "could not create side chat: check agent, model and requestId", true
 	}
