@@ -16,18 +16,24 @@ export function mergePages(target: Messages, pages: unknown, path = 'pages') {
   if (!isMessages(pages)) throw new Error(`${path}: expected page messages`)
   for (const [name, value] of Object.entries(pages)) {
     const key = `${path}.${name}`
-    if (!name || name.includes('.') || Object.hasOwn(Object.prototype, name)) throw new Error(`Invalid translation key ${key}`)
+    if (!name || name.includes('.') || name === '__proto__' || name === 'prototype' || Object.hasOwn(Object.prototype, name)) {
+      throw new Error(`Invalid translation key ${key}`)
+    }
+    // Treat catalogs as dictionaries. Never follow an inherited branch or invoke an accessor.
+    const existing = Object.getOwnPropertyDescriptor(target, name)
+    let message = value
     if (isMessages(value)) {
-      const branch = target[name] ?? {}
+      const branch: unknown = existing ? existing.value : Object.create(null)
       if (!isMessages(branch)) throw new Error(`Duplicate translation ${key}`)
       mergePages(branch, value, key)
-      target[name] = branch
+      if (existing) continue
+      message = branch
     } else {
-      if (Object.hasOwn(target, name)) throw new Error(`Duplicate translation ${key}`)
+      if (existing) throw new Error(`Duplicate translation ${key}`)
       const items = Array.isArray(value) ? value : [value]
       if (!items.length || items.some(item => typeof item !== 'string' || !item.trim())) throw new Error(`Empty translation ${key}`)
-      target[name] = value
     }
+    Object.defineProperty(target, name, { value: message, enumerable: true, writable: true, configurable: true })
   }
 }
 

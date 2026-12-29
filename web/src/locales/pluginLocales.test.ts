@@ -64,6 +64,39 @@ describe('error catalog assembly', () => {
 })
 
 describe('page catalog assembly', () => {
+  it.each(['__proto__', 'constructor', 'prototype', 'toString'])('rejects the reserved key %s at every level', name => {
+    const pages = { inbox: { title: 'Inbox' } }
+    expect(() => mergePages(pages, { [name]: 'Text' })).toThrow(`Invalid translation key pages.${name}`)
+    expect(() => mergePages(pages, { inbox: { [name]: { link: 'Open' } } }))
+      .toThrow(`Invalid translation key pages.inbox.${name}`)
+    expect(pages).toEqual({ inbox: { title: 'Inbox' } })
+  })
+
+  it('creates independent branches and leaves inherited messages untouched', () => {
+    const inherited = { inbox: { title: 'Other' } }
+    const pages = Object.create(inherited)
+    mergePages(pages, { inbox: { title: 'Inbox' } })
+    mergePages(pages, { inbox: { actions: ['Open', 'Close'] } })
+    expect(inherited.inbox).toEqual({ title: 'Other' })
+    expect(Object.hasOwn(pages, 'inbox')).toBe(true)
+    expect(JSON.parse(JSON.stringify(pages))).toEqual({ inbox: { title: 'Inbox', actions: ['Open', 'Close'] } })
+    expect(() => mergePages(pages, { inbox: { actions: [] } })).toThrow('Duplicate translation pages.inbox.actions')
+  })
+
+  it('defines a new translation without calling an inherited setter', () => {
+    const write = vi.fn()
+    const pages = Object.create(Object.defineProperty({}, 'label', { set: write }))
+    mergePages(pages, { label: 'Title' })
+    expect(write).not.toHaveBeenCalled()
+    expect(Object.entries(pages)).toEqual([['label', 'Title']])
+  })
+
+  it('rejects empty or mixed translation arrays', () => {
+    for (const actions of [[], ['Open', ' '], ['Open', 1]]) {
+      expect(() => mergePages({}, { actions })).toThrow('Empty translation pages.actions')
+    }
+  })
+
   it('merges independent page branches without overwriting host or plugin text', () => {
     const pages = { inbox: { menu: { pick: 'Pick' } } }
     mergePages(pages, { inbox: { menu: { session: 'Reference' } } })
