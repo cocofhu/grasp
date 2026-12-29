@@ -30,10 +30,11 @@ import (
 )
 
 const (
-	initCommand    = "init"
-	setupCommand   = "setup-code"
-	rotateCommand  = "rotate-secrets"
-	upgradeCommand = "upgrade-projects"
+	initCommand          = "init"
+	setupCommand         = "setup-code"
+	rotateCommand        = "rotate-secrets"
+	upgradeCommand       = "upgrade-projects"
+	onlineUpgradeCommand = "upgrade-online"
 
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
 	// requests. It is also the grace shown on the draining banner.
@@ -59,6 +60,11 @@ func main() {
 		}
 		if _, err := fmt.Println(id); err != nil {
 			log.Fatal().Err(err).Msg("print installation id")
+		}
+		return
+	case onlineUpgradeCommand:
+		if err := serverschema.UpgradeOnline(process, cfg.Database); err != nil {
+			log.Fatal().Err(err).Msg("upgrade PostgreSQL schema online")
 		}
 		return
 	case upgradeCommand:
@@ -109,6 +115,11 @@ func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop
 }
 
 func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
+	switch os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") {
+	case "", "46", "55":
+	default:
+		return errors.New("invalid GRASP_ROLLOUT_SOURCE_TABLES")
+	}
 	process, stop := context.WithCancelCause(process)
 	defer stop(nil)
 	services, release, err := assemble(process, cfg)
@@ -322,21 +333,27 @@ func servePublic(app *atomic.Pointer[http.Handler], port string, stop context.Ca
 	return srv, nil
 }
 
-func loadServerConfig(args []string) (*config.Config, string, string) {
+func serverCommand(args []string) (action, cfgPath string) {
 	// Config: single YAML file (CONFIG_PATH, default "config.yaml"); on K8s
 	// it is typically mounted from a ConfigMap at deploy time.
-	cfgPath := os.Getenv("CONFIG_PATH")
+	cfgPath = os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
 		cfgPath = "config.yaml"
 	}
-	action := ""
-	if len(args) > 0 && (args[0] == upgradeCommand || args[0] == setupCommand || args[0] == rotateCommand || args[0] == initCommand) {
-		action = args[0]
-		args = args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case upgradeCommand, onlineUpgradeCommand, setupCommand, rotateCommand, initCommand:
+			action, args = args[0], args[1:]
+		}
 	}
 	if len(args) > 0 {
 		cfgPath = args[0]
 	}
+	return action, cfgPath
+}
+
+func loadServerConfig(args []string) (*config.Config, string, string) {
+	action, cfgPath := serverCommand(args)
 	if err := config.Load(cfgPath); err != nil {
 		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
 	}

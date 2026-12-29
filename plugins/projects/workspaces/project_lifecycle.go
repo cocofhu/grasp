@@ -213,6 +213,11 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	if !validAction(previous, in) {
 		return empty, conflict("invalid project transition")
 	}
+	// A legacy writer does not honor the project fence or deletion tombstone.
+	// Do not start a transition. A preview, retry or resume is still safe.
+	if s.legacyProjectWriters && !previous.Pending && in.Confirmation != "" {
+		return empty, unavailable()
+	}
 	p, err := s.store.Owned(ctx, user, id)
 	if err != nil {
 		return empty, lookupError(err)

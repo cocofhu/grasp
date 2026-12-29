@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- PostgreSQL 完整版新增 `upgrade-online`，在兼容版本运行期间可为两种已核准的旧结构在线增加表。部署前请按[滚动升级说明](deploy/README.md#postgresql-在线加表)准备兼容版本。
+
 - 修复容器中后台任务仍在运行时，沙箱可能被误判为空闲的问题。
 
 - 修复项目监控把宿主机或共享卷的磁盘用量计入沙箱的问题。最新样本缺少磁盘数据时显示「—」，历史曲线和区间统计仍可查看。

@@ -74,6 +74,10 @@ func validateServiceRequest(user string, in sandboxapi.ServiceInput, row sandbox
 func (s *Service) ProjectService(ctx context.Context, user, id string, in sandboxapi.ServiceInput, resolve func(string, string) (string, error)) (sandboxapi.ServiceReply, error) {
 	var reply sandboxapi.ServiceReply
 	invalid := sandboxrecords.ErrServiceChanged
+	// Legacy workspace removal does not check service dependencies.
+	if s.legacyProjectWriters && (in.Action == sandboxapi.ServiceSave || in.Action == sandboxapi.ServiceStart) {
+		return reply, invalid
+	}
 	if in.Actor == "" {
 		in.Actor = user
 	}

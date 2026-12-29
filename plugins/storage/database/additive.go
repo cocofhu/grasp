@@ -20,11 +20,11 @@ func (s *Schema) UpgradeAdditive(cfg config.DatabaseConfig, sources map[string][
 	}
 	defer func() { _ = Close(db) }()
 	return withSchemaLock(db, func(tx *gorm.DB) error {
-		return s.upgradePinned(tx, cfg, sources)
+		return s.upgradePinned(tx, cfg, sources, nil)
 	})
 }
 
-func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources map[string][]string) error {
+func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources map[string][]string, online *OnlineUpgradePlan) error {
 	expected, err := s.expectedSchema(tx)
 	if err != nil {
 		return err
@@ -44,12 +44,20 @@ func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources m
 	if _, err := s.installationID(tx, cfg.TenantID); err != nil {
 		return err
 	}
+	if online != nil && fingerprint(expected) != online.TargetFingerprint {
+		return errors.New("unexpected online upgrade target schema")
+	}
 	if state.ProductID == s.productID && state.Fingerprint == fingerprint(expected) && actual.String() == expected {
 		return nil
 	}
 	extras, ok := sources[state.ProductID]
 	if !ok || len(s.productID) != 64 {
 		return errors.New("unsupported upgrade source")
+	}
+	if online != nil {
+		if err := online.checkSource(state, actual, extras); err != nil {
+			return err
+		}
 	}
 	if err := verifyAdditiveSource(tx, state, expected, actual, extras); err != nil {
 		return err

@@ -38,3 +38,12 @@ func (s *Schema) StartBootstrapForTest(db *gorm.DB) error {
 	}
 	return db.Create(&bootstrap{ID: 1, ProductID: s.productID, Fingerprint: fingerprint(contract)}).Error
 }
+
+func (s *Schema) ExpectedFingerprintForTest(db *gorm.DB) (string, error) {
+	expected, err := s.expectedSchema(db)
+	return fingerprint(expected), err
+}
+
+func (s *Schema) AcceptsSuccessorForTest(db *gorm.DB, transition string) bool {
+	return s.acceptsSuccessor(db, transition)
+}
