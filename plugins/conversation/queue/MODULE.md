@@ -4,6 +4,10 @@
 
 Conversation and sessions.
 
+## Queue edits
+
+The [Agent Loop queue API](../../agent-loop/execution/api/queue.go) owns the chat HTTP payloads. A single edit takes the turn ID from the path. Reordering uses `ids`, and the response reports `ok` or `steer`. Callers of the retired workflow types should use these chat routes. The queue retains the steering outcome and the ordered items.
+
 ## Active turn replay
 
 [CommitDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner checkpoints external actions before staging the projected envelope in Redis under the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
