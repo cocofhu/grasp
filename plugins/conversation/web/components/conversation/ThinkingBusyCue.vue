@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
  * Local thinking-row cue: a small accent lamp plus a same-hue gray sheen.
- * Scoped here so sidebar / canvas breath dots keep the shared busy keyframes.
  */
 withDefaults(defineProps<{
   label: string
