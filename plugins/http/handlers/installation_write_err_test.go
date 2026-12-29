@@ -23,8 +23,6 @@ func TestWriteInstallationErrBranches(t *testing.T) {
 		code int
 	}{
 		{installationapi.ErrEmptyInstallationName, http.StatusBadRequest},
-		{installationapi.ErrSecretPlaceholderOnNewKey, http.StatusBadRequest},
-		{installationapi.ErrSecretPlaceholderOnPublicValue, http.StatusBadRequest},
 		{installationapi.ErrUnknownModelDisplayNameTooLong, http.StatusBadRequest},
 		{installationapi.ErrInstallationMissing, http.StatusNotFound},
 		{errors.New("boom"), http.StatusInternalServerError},

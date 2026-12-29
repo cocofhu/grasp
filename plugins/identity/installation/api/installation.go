@@ -15,7 +15,10 @@ var (
 	ErrInstallationMissing            = errors.New("installation not initialized")
 	ErrEmptyInstallationName          = apperr.New(http.StatusBadRequest, identitycodes.InstallationNameRequired, "enter an installation name", nil)
 	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, identitycodes.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
-	ErrSecretPlaceholderOnNewKey      = apperr.New(http.StatusBadRequest, identitycodes.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
+
+	// Deprecated: installation profile updates no longer accept shared variables.
+	ErrSecretPlaceholderOnNewKey = apperr.New(http.StatusBadRequest, identitycodes.SecretPlaceholderNewKey, "a new or renamed key cannot keep the masked value", nil)
+	// Deprecated: installation profile updates no longer accept shared variables.
 	ErrSecretPlaceholderOnPublicValue = apperr.New(http.StatusBadRequest, identitycodes.SecretPlaceholderPublicValue, "a value that is no longer secret cannot keep the mask", nil)
 )
 
