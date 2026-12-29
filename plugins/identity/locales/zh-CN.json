@@ -31,8 +31,6 @@
     "maintenance_conflict": "平台在当前状态下无法执行维护。",
     "maintenance_unavailable": "平台维护服务暂不可用。",
     "model_display_name_too_long": "显示名最多 64 个字符，请缩短后再保存。",
-    "secret_placeholder_new_key": "新密钥或重命名的键不能使用打码占位值，请重新填写明文",
-    "secret_placeholder_public_value": "取消 Secret 后不能保留打码值，请重新填写公开值",
     "setting_above_max": "{setting} 不能大于 {max}",
     "setting_below_min": "{setting} 不能小于 {min}",
     "setting_memory_too_small": "沙箱内存覆盖必须为 0（跟随网关）或至少 1024 MiB",
