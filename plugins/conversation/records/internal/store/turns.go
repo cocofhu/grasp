@@ -216,6 +216,17 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 	return false, nil
 }
 
+// A successful turn consumes an excerpt only if it still owns the reset.
+func finishContextReset(tx *gorm.DB, sessionID, contextID, turnID string) error {
+	cleared := tx.Model(&conversationschema.Conversation{}).
+		Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, contextID, turnID).
+		Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""})
+	if cleared.Error != nil || cleared.RowsAffected != 1 {
+		return cleared.Error
+	}
+	return finishExcerpt(tx, sessionID, contextID, conversationturn.CompactApplied)
+}
+
 // SaveTurnResult persists the reply with its delivered files, settles the
 // user row and session flags, and ledgers the usage.
 func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, out conversationturn.TurnResult,
@@ -260,16 +271,8 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			}
 		}
 		if out.ResetContext && out.Status == messageapi.ConversationMessageStatusOK {
-			cleared := tx.Model(&conversationschema.Conversation{}).
-				Where("id = ? AND context_id = ? AND context_reset_turn_id = ?", sessionID, out.ContextID, turnID).
-				Updates(map[string]any{"context_reset_pending": "", "context_reset_turn_id": ""})
-			if cleared.Error != nil {
-				return cleared.Error
-			}
-			if cleared.RowsAffected == 1 {
-				if err := finishExcerpt(tx, sessionID, out.ContextID, conversationturn.CompactApplied); err != nil {
-					return err
-				}
+			if err := finishContextReset(tx, sessionID, out.ContextID, turnID); err != nil {
+				return err
 			}
 		}
 		now := time.Now()
