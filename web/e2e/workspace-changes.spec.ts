@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { savedWorkspaceChanges as saved } from '../src/test/workspaceChanges'
-import type { WorkspaceChangedPath } from '../../plugins/workspace-changes/web/workspaceChangesClient'
+import { archivedWorkspaceChanges, goWorkspaceChanges, savedWorkspaceChanges as saved } from '../src/test/workspaceChanges'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -161,17 +160,7 @@ test('workspace changes stays within the dark narrow viewport', async ({ page },
 })
 
 test('change card opens the selected repository from an archived snapshot', async ({ page }, testInfo) => {
-  const opsFile: WorkspaceChangedPath = {
-    id: 'ops', path: 'service.yaml', status: 'M', added: 1, deleted: 0,
-    hasPatch: true, hasBefore: true, hasAfter: true,
-  }
-  await mockChanges(page, {
-    canRefresh: false,
-    snapshot: { ...saved, repos: [
-      saved.repos[0],
-      { ...saved.repos[1], branch: '', to: 'ee42e132c517e7508e464dfe2a77880fac15ce61', fileCount: 1, added: 1, files: [opsFile] },
-    ] },
-  })
+  await mockChanges(page, { canRefresh: false, snapshot: archivedWorkspaceChanges })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/workspace-changes.html')
   await page.getByTestId('workspace-changes').click()
@@ -191,14 +180,7 @@ test('change card opens the selected repository from an archived snapshot', asyn
 })
 
 test('code diffs preserve line markers and syntax colors in both themes', async ({ page }, testInfo) => {
-  const goFile: WorkspaceChangedPath = {
-    id: 'go', path: 'server/readiness.go', status: 'M', added: 3, deleted: 2,
-    hasPatch: true, hasBefore: true, hasAfter: true,
-  }
-  await mockChanges(page, {
-    canRefresh: false,
-    snapshot: { ...saved, repos: [{ ...saved.repos[0], fileCount: 1, added: 3, deleted: 2, files: [goFile] }] },
-  })
+  await mockChanges(page, { canRefresh: false, snapshot: goWorkspaceChanges })
 
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const theme of ['light', 'dark']) {

@@ -1,8 +1,10 @@
 import type { ApiSchemas } from '@/plugins/api'
 
-// Keep the browser fixture in the type-checked test helpers. The comparison
+type WorkspaceChangeSnapshot = ApiSchemas['schemas']['WorkspaceChangeSnapshot']
+
+// Keep the browser fixtures in the type-checked test helpers. The comparison
 // references identify worktree snapshots, which can change without a commit.
-export const savedWorkspaceChanges: ApiSchemas['schemas']['WorkspaceChangeSnapshot'] = {
+export const savedWorkspaceChanges: WorkspaceChangeSnapshot = {
   id: 'saved', workspace: 'workspace-a', capturedAt: '2026-11-20T08:22:00Z',
   repos: [
     {
@@ -32,4 +34,30 @@ export const savedWorkspaceChanges: ApiSchemas['schemas']['WorkspaceChangeSnapsh
       files: [], added: 0, deleted: 0, fileCount: 0,
     },
   ],
+}
+
+export const archivedWorkspaceChanges: WorkspaceChangeSnapshot = {
+  ...savedWorkspaceChanges,
+  repos: [
+    savedWorkspaceChanges.repos[0],
+    {
+      ...savedWorkspaceChanges.repos[1], branch: '', to: 'ee42e132c517e7508e464dfe2a77880fac15ce61',
+      fileCount: 1, added: 1,
+      files: [{
+        id: 'ops', path: 'service.yaml', status: 'M', added: 1, deleted: 0,
+        hasPatch: true, hasBefore: true, hasAfter: true,
+      }],
+    },
+  ],
+}
+
+export const goWorkspaceChanges: WorkspaceChangeSnapshot = {
+  ...savedWorkspaceChanges,
+  repos: [{
+    ...savedWorkspaceChanges.repos[0], fileCount: 1, added: 3, deleted: 2,
+    files: [{
+      id: 'go', path: 'server/readiness.go', status: 'M', added: 3, deleted: 2,
+      hasPatch: true, hasBefore: true, hasAfter: true,
+    }],
+  }],
 }
