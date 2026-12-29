@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch, computed } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -115,8 +115,7 @@ async function loadMeta() {
   }
 }
 
-// While the console is open the server counts each fetch as activity, keeping a
-// project sandbox alive and its countdown current.
+// Keep status and countdown current while the desktop console is visible.
 const META_REFRESH_MS = 60_000
 let metaPoll: number | undefined
 async function refreshMeta() {
@@ -150,6 +149,11 @@ function initTerminal() {
   term.loadAddon(fit)
   term.open(termHost.value)
   doFit()
+  ro = new ResizeObserver(() => {
+    doFit()
+    sendResize()
+  })
+  ro.observe(termHost.value)
 
   const sock = new WebSocket(api.sandboxTerminalWsUrl(id))
   ws = sock
@@ -220,41 +224,36 @@ function retryIde() {
   ideLoaded.value = false
   ideFrameKey.value += 1
 }
-watch(tab, (t) => {
-  if (t === 'terminal') nextTick(() => { initTerminal(); doFit() })
-  if (t === 'ide') ideMounted.value = true
-  if (t === 'novnc') novncMounted.value = true
-  if (t === 'computer') computerMounted.value = true
-  if (t === 'log') fetchLog()
+// Only a terminal needs to wait for the initial metadata request. In particular,
+// archived logs can load immediately without opening a PTY or waking the guest.
+const activeTab = computed(() => {
+  if (isMobile.value || (tab.value === 'terminal' && metaLoading.value)) return null
+  return tab.value
 })
-
 const pageActive = useTerminalPage(disposeConsole, startConsole)
 
-onMounted(async () => {
-  tab.value = initialConsoleTab()
-  if (isMobile.value) {
-    await loadMeta()
-    return
-  }
-  if (tab.value === 'ide') ideMounted.value = true
-  if (tab.value === 'novnc') novncMounted.value = true
-  if (tab.value === 'computer') computerMounted.value = true
-  await loadMeta()
+onMounted(() => {
+  void loadMeta()
   startConsole()
 })
+watch(activeTab, startConsole, { flush: 'post' })
 
 function startConsole() {
-  if (!pageActive() || isMobile.value || metaLoading.value || metaPoll !== undefined) return
-  metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
-  nextTick(() => {
-    if (!pageActive() || ro) return
-    initTerminal()
-    ro = new ResizeObserver(() => {
-      doFit()
-      sendResize()
-    })
-    if (termHost.value) ro.observe(termHost.value)
-  })
+  if (!pageActive()) return
+  const current = activeTab.value
+  if (!current) {
+    disposeConsole()
+    return
+  }
+  if (metaPoll === undefined) metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
+  if (current === 'terminal') {
+    if (term) doFit()
+    else initTerminal()
+  }
+  if (current === 'ide') ideMounted.value = true
+  if (current === 'novnc') novncMounted.value = true
+  if (current === 'computer') computerMounted.value = true
+  if (current === 'log') void fetchLog()
 }
 
 function disposeConsole() {

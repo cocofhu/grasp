@@ -252,6 +252,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
       await flushPromises()
       expect(wrapper.findAll('button').some(b => /浏览器|电脑/.test(b.text()))).toBe(false)
       expect(wrapper.get('button[data-active="true"]').text()).toContain('终端')
+      expect(MockWebSocket.all).toHaveLength(1)
       expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
       expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
     } finally {
@@ -292,6 +293,47 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
     await flushPromises()
     expect(MockWebSocket.all).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('loads archived logs directly and refreshes on a cached return without opening a PTY', async () => {
+    apiMocks.sandboxLog.mockResolvedValueOnce({ content: 'archived output', live: false, found: true })
+    const wrapper = await mountConsole('log', { holdMeta: true })
+    expect(wrapper.text()).toContain('archived output')
+    await resolveHeldMeta(sandboxView({ status: 'stopped', connected: false }))
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(1)
+    expect(MockWebSocket.all).toHaveLength(0)
+
+    await clickTab(wrapper, '终端')
+    const original = MockWebSocket.all[0]!
+    await clickTab(wrapper, '日志')
+    expect(original.readyState).toBe(MockWebSocket.OPEN)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(original.readyState).toBe(MockWebSocket.CLOSED)
+    apiMocks.sandboxLog.mockResolvedValueOnce({ content: 'updated output', live: true, found: true })
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('updated output')
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(3)
+    expect(MockWebSocket.all).toHaveLength(1)
+    await clickTab(wrapper, '终端')
+    expect(MockWebSocket.all).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('uses the current tab when metadata finishes after a switch', async () => {
+    const wrapper = await mountConsole('terminal', { holdMeta: true })
+    await clickTab(wrapper, '日志')
+    await resolveHeldMeta()
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(1)
+    expect(MockWebSocket.all).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it.each(['novnc', 'computer'])('opens a PTY for ?tab=%s only on the terminal fallback', async tab => {
+    const wrapper = await mountConsole(tab)
+    expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(hasDesktop)
+    expect(MockWebSocket.all).toHaveLength(hasDesktop ? 0 : 1)
     wrapper.unmount()
   })
 
@@ -370,6 +412,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     const wrapper = await mountConsole('ide')
     await flushPromises()
     expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
+    expect(MockWebSocket.all).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -507,6 +550,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
 describe('SandboxConsoleView mobile desktop-recommend', () => {
   beforeEach(() => {
     breakpointMocks.isMobile.value = true
+    MockWebSocket.all = []
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket)
     vi.stubGlobal(
       'ResizeObserver',
@@ -522,6 +566,21 @@ describe('SandboxConsoleView mobile desktop-recommend', () => {
     vi.unstubAllGlobals()
     vi.clearAllMocks()
     document.body.innerHTML = ''
+  })
+
+  it('starts the selected pane only on desktop and releases the terminal on mobile', async () => {
+    const wrapper = await mountConsole('log')
+    expect(apiMocks.sandboxLog).not.toHaveBeenCalled()
+    expect(MockWebSocket.all).toHaveLength(0)
+    breakpointMocks.isMobile.value = false
+    await nextTick()
+    expect(apiMocks.sandboxLog).toHaveBeenCalledTimes(1)
+    await clickTab(wrapper, '终端')
+    expect(MockWebSocket.all).toHaveLength(1)
+    breakpointMocks.isMobile.value = true
+    await nextTick()
+    expect(MockWebSocket.all[0]!.readyState).toBe(MockWebSocket.CLOSED)
+    wrapper.unmount()
   })
 
   it('shows desktop recommend first and expands a read-only summary without terminal/iframe', async () => {
