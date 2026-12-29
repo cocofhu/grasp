@@ -109,9 +109,19 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	check("empty", "Initial")
 	send("empty", "g", strings.Repeat("🚀", 62))
 	check("empty", strings.Repeat("🚀", 59)+"…")
+}
 
-	row := start("delete", true)
-	if err := records.DeleteSessionRows(ctx, row, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
+func TestDeleteSessionClearsAutoTitle(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	records := store.NewRecords(db)
+	row := &api.Session{ID: "delete", UserID: "alice", AutoTitle: true, Status: sessionstate.Running}
+	if err := records.CreateSession(row); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Take(&conversationschema.ConversationAutoTitle{}, "session_id = ?", row.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := records.DeleteSessionRows(t.Context(), row, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var count int64
