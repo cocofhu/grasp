@@ -36,22 +36,10 @@ export interface PreviewPort {
   healthy: boolean
   registeredAt?: string
   /** "direct" when direct preview is on. */
-  mode?: 'direct' | 'vnc' | string
+  mode?: 'direct'
   /** Browser-facing http://IP:port/ when mode=direct. */
   directUrl?: string
 }
-
-export interface PreviewIssue {
-  id: string
-  sessionId: string
-  body: string
-  selector?: string
-  port?: number
-  images?: ClarifyImage[]
-  status: string
-  createdAt: string
-}
-
 
 export interface MCPServer {
   name: string

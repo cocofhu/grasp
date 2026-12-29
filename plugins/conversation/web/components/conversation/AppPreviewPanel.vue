@@ -7,7 +7,6 @@ import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
 import { getFeatures } from '@/plugins/api/features'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
 import ExternalUrlPreviewFrame from './ExternalUrlPreviewFrame.vue'
-import PreviewFeedbackChat from './PreviewFeedbackChat.vue'
 import RefreshStrip from '@/components/ui/RefreshStrip.vue'
 import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
@@ -17,19 +16,16 @@ const props = withDefaults(
     sessionId: string
     compact?: boolean
     fill?: boolean
-    /** When false, hide PreviewFeedbackChat (review ReAct is the primary dialogue). */
-    showFeedback?: boolean
     /** Standalone conversations provide their own sandbox and active preview (null when none). */
     registeredPreview?: PreviewPort | null
     residentSandboxId?: number | null
   }>(),
-  { compact: false, fill: false, showFeedback: true },
+  { compact: false, fill: false },
 )
 
 const emit = defineEmits<{
   (e: 'pick', payload: AppPreviewPickPayload): void
   (e: 'staged-pick', payload: AppPreviewPickPayload | null): void
-  (e: 'issues-changed'): void
 }>()
 
 const { t } = useI18n()
@@ -37,7 +33,6 @@ const NovncPreviewPanel = getFeatures().desktop?.panel
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
-const pickedSelector = ref('')
 let loadGen = 0
 let loadAbort: AbortController | null = null
 
@@ -105,16 +100,6 @@ async function loadSandbox(gen: number) {
   const sbx = await api.getConversation(sessionId)
   if (gen !== loadGen || props.sessionId !== sessionId) return
   applySandboxView(sbx.sandbox || null)
-}
-
-function onPick(payload: AppPreviewPickPayload) {
-  pickedSelector.value = payload.selector
-  emit('pick', payload)
-}
-
-function onStagedPick(payload: AppPreviewPickPayload | null) {
-  if (payload) pickedSelector.value = payload.selector
-  emit('staged-pick', payload)
 }
 
 async function loadPreview(opts?: { silent?: boolean }) {
@@ -263,8 +248,8 @@ const issueDirectTicket = computed(() => {
           :target-port="activePort ?? undefined"
           fill
           :compact="compact"
-          @pick="onPick"
-          @staged-pick="onStagedPick"
+          @pick="emit('pick', $event)"
+          @staged-pick="emit('staged-pick', $event)"
         >
           <template v-if="activePort" #toolbar-extra>
             <DirectPreviewLauncher
@@ -301,15 +286,6 @@ const issueDirectTicket = computed(() => {
           {{ t('pages.appPreview.sandboxRecycled') }}
         </div>
       </div>
-      <PreviewFeedbackChat
-        v-if="!compact && showFeedback && preview"
-        :session-id="sessionId"
-        :port="activePort ?? 0"
-        :selector="pickedSelector"
-        :compact="fill"
-        @clear-selector="pickedSelector = ''"
-        @issues-changed="emit('issues-changed')"
-      />
     </template>
   </div>
 </template>

@@ -378,35 +378,13 @@
       "directOpenTab": "Open in new tab",
       "directOpenTabShort": "Open directly in new tab",
       "externalUrlHint": "External URL opens directly; pick-annotate is unavailable on cross-origin sites.",
-      "feedback": {
-        "title": "Report issue · to the agent",
-        "empty": "No feedback yet. Spot a problem in the preview? Write it down for the agent.",
-        "placeholder": "Describe the problem you found in the preview…",
-        "send": "Submit issue",
-        "sending": "Submitting…",
-        "hint": "Ctrl/⌘ + Enter to submit",
-        "attached": "Attached element:",
-        "detach": "Remove",
-        "delete": "Delete this issue",
-        "expandHistory": "Show history ({n})",
-        "collapseHistory": "Hide history",
-        "requirePick": "You can pick an element in the preview to locate the issue (optional)",
-        "mustPick": "Pick an element in the preview before submitting",
-        "requireScreenshot": "Element screenshot is required; cannot submit if capture failed",
-        "requireBody": "Enter issue text before submitting",
-        "status": {
-          "open": "Open",
-          "resolved": "Resolved"
-        }
-      },
       "directLauncherHint": "Click the address or Open in new tab to include the agent chat. Opening the address directly leaves Pick and Chat disabled until you reopen it from here.",
       "directChatUnavailable": "The preview opened without the chat drawer this time. Continue the conversation here.",
       "directPopupBlocked": "The browser blocked the new tab. Click here to open the preview."
     },
     "clarifyBootLoader": {
       "stepPulling": {
-        "title": "Pulling image…",
-        "hint": "First use of this Agent backend downloads the sandbox runtime; this can take a while."
+        "title": "Pulling image…"
       },
       "stepSandbox": {
         "title": "Preparing the workspace…"
@@ -416,9 +394,6 @@
       },
       "checklist": {
         "title": "Starting Agent",
-        "done": "Environment ready",
-        "doneMeta": "{n} steps · {d}",
-        "doneMetaNoTime": "{n} steps",
         "sandbox": "Start sandbox",
         "workspace": "Prepare workspace",
         "agent": "Connect Agent"
@@ -435,8 +410,7 @@
       "jumpTo": "Jump to: {title}",
       "loadedHistory": "Loaded questions only",
       "loadEarlier": "Load earlier messages",
-      "loadingEarlier": "Loading earlier messages…",
-      "attachmentMessage": "Image or attachment message"
+      "loadingEarlier": "Loading earlier messages…"
     },
     "conversationWorkspace": {
       "sidebar": "Sidebar",
@@ -542,7 +516,6 @@
         "unavailable": "Unavailable",
         "unavailableSelection": "The selected model or group is unavailable. Choose another model to continue.",
         "catalogFailed": "The model list did not load. The saved model stays selected.",
-        "catalogFailedDefault": "The model list did not load. The default primary model stays in use.",
         "reasoningEffort": "Reasoning effort",
         "fastMode": "Fast mode",
         "fastModeHint": "Faster responses, higher usage",
@@ -570,7 +543,6 @@
         "manage": "Manage Agents"
       },
       "home": {
-        "start": "Start Chat",
         "noAgent": "Choose an Agent first"
       },
       "link": {

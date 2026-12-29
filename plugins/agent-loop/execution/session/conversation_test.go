@@ -50,7 +50,7 @@ import (
 // SendWithReferences queues a user turn with explicit @ picks and returns the
 // number of turns ahead of it. References only come from refs; the text is
 // never parsed for @.
-func (s *Service) SendWithReferences(id, user, text string, images []blob.PromptImage, refs []chatref.ReferenceInput, picks ...messageapi.ReactAnnotation) (int, error) {
+func (s *Service) SendWithReferences(id, user, text string, images []blob.PromptImage, refs []chatref.ReferenceInput, picks ...messageapi.PreviewPick) (int, error) {
 	result, err := s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Images: images, References: refs, Annotations: picks})
 	return result.Waiting, err
 }
@@ -195,7 +195,7 @@ func TestConversationPreviewPickStaysOutOfMessageText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pick := messageapi.ReactAnnotation{Selector: "#heading", OuterHTML: "<h1>Old title</h1>"}
+	pick := messageapi.PreviewPick{Selector: "#heading", OuterHTML: "<h1>Old title</h1>"}
 	if _, err := conversation.SendWithReferences(view.ID, "alice", "", nil, nil, pick); err != nil {
 		t.Fatal(err)
 	}

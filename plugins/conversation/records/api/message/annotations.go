@@ -18,13 +18,18 @@ const (
 	ContextRestore = "restore"
 )
 
-// ReactAnnotation is one precise reference a user attached to a chat turn.
-// JSONPath (structured product field), Selector (visual DOM element), and/or
-// Quote (paragraph excerpt from a text selection) may be set; Note carries the
-// human's instruction for that spot. Truncated marks soft-capped quotes.
-// URL is the page location.href at DOM pick time (SPA navigations).
-// TagName / Text / OuterHTML describe a picked DOM element so the agent can
-// tell repeated components apart; they are clipped when rendered.
+// PreviewPick is the input accepted by the normal and embedded turn endpoints.
+type PreviewPick struct {
+	Selector  string `json:"selector,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Label     string `json:"label,omitempty"`
+	TagName   string `json:"tagName,omitempty"`
+	Text      string `json:"text,omitempty"`
+	OuterHTML string `json:"outerHTML,omitempty"`
+}
+
+// ReactAnnotation is stored in messages and pending turns. Field paths, quotes
+// and notes are retained for older rows when reading or resuming a session.
 type ReactAnnotation struct {
 	JSONPath  string `json:"jsonPath,omitempty"`
 	Selector  string `json:"selector,omitempty"`
@@ -70,7 +75,7 @@ func writePickContext(l i18n.Tag, b *strings.Builder, a ReactAnnotation) {
 }
 
 // NormalizePreviewPicks keeps only bounded DOM-pick fields from a preview chat.
-func NormalizePreviewPicks(picks []ReactAnnotation, limit int) []ReactAnnotation {
+func NormalizePreviewPicks(picks []PreviewPick, limit int) []ReactAnnotation {
 	var out []ReactAnnotation
 	for _, pick := range picks {
 		selector := strings.TrimSpace(pick.Selector)

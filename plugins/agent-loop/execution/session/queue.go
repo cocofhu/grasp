@@ -14,6 +14,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -182,7 +183,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 	}
 	turn := &conversationTurn{
 		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer, Embedded: input.Embedded,
-		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
+		Text: input.Text, Images: input.Images, Annotations: message.NormalizePreviewPicks(input.Annotations, 8),
 	}
 	if input.ClientMessageID == "" {
 		return ack, false, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId is required", nil)

@@ -336,6 +336,13 @@ export interface components {
             /** @description Typically credential, repository, agent, platform or system. */
             source: string;
         };
+        /** @description A stored DOM pick or a field or text annotation from an older message. */
+        ConversationMessageAnnotation: components["schemas"]["ConversationSubmitAnnotation"] & {
+            jsonPath?: string;
+            note?: string;
+            quote?: string;
+            truncated?: boolean;
+        };
         /** @description Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults. */
         ConversationModelInput: {
             configurationId?: string | null;
@@ -469,7 +476,7 @@ export interface components {
             title?: string;
         };
         ConversationSavedMessage: {
-            annotations?: components["schemas"]["ConversationSubmitAnnotation"][];
+            annotations?: components["schemas"]["ConversationMessageAnnotation"][];
             content: string;
             /** Format: date-time */
             createdAt: string;
@@ -550,16 +557,13 @@ export interface components {
             /** Format: int64 */
             outputTokens: number;
         };
+        /** @description A DOM element selected in a preview. Entries without a usable selector are ignored. */
         ConversationSubmitAnnotation: {
-            jsonPath?: string;
             label?: string;
-            note?: string;
             outerHTML?: string;
-            quote?: string;
             selector?: string;
             tagName?: string;
             text?: string;
-            truncated?: boolean;
             url?: string;
         };
         /** @description An attachment with inline base64 data or a stored blob reference. */
@@ -1657,7 +1661,6 @@ export interface components {
         SessionPreview: {
             directUrl?: string;
             healthy: boolean;
-            keepalivePid?: number;
             kind?: string;
             label?: string;
             mode?: string;

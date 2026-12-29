@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { queueSteerMark, type MessageReference, type ConversationMessage, type ConversationMessagePage, type Conversation } from '@/plugins/api/transport/apiTypes'
-import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import type { ChatExecution, ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import { createTurnCancellation } from './turnCancellation'
 import { createWsReconnectController } from './wsReconnect'
 import { createSessionStateCursor, validSessionFrame } from '../chat/sessionQueue'
@@ -1353,7 +1353,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     }
   }
 
-  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = [], observer?: ConversationSendObserver) {
+  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: PreviewPick[] = [], observer?: ConversationSendObserver) {
     const id = sessionId.value
     const epoch = chatEpoch
     references = references.filter(hasReferenceSource)

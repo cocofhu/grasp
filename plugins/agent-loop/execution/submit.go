@@ -9,7 +9,6 @@ import (
 	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
@@ -60,7 +59,6 @@ func (s Submitter) Send(target SubmitTarget, turn *Turn, inputs []chatref.Refere
 	if err := CheckSessionStatus(target.Status); err != nil {
 		return 0, err
 	}
-	turn.Annotations = message.NormalizePreviewPicks(turn.Annotations, 8)
 	if strings.TrimSpace(turn.Text) == "" && len(turn.Images) == 0 && len(turn.References) == 0 && len(turn.Annotations) == 0 && len(inputs) == 0 {
 		return 0, apperr.New(http.StatusBadRequest, agentloopcodes.ContentRequired, "message is empty", nil)
 	}

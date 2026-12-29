@@ -5,8 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import zhCommon from '@/locales/zh-CN/common.json'
 import enCommon from '@/locales/en/common.json'
-import zhPages from '@/locales/zh-CN/pages.json'
-import enPages from '@/locales/en/pages.json'
 
 function leafKeys(node: unknown, prefix = ''): string[] {
   if (typeof node === 'string') return [prefix]
@@ -64,13 +62,11 @@ describe('loading/pending Demo-locked locale keys', () => {
     }
   })
 
-  it('keeps the preview submission copy without unused generic progress labels', () => {
+  it('excludes unused generic progress labels', () => {
     for (const path of ['buttons.sending', 'buttons.submitting', 'status.cancelling']) {
       expect(atPath(zhCommon.common, path)).toBeUndefined()
       expect(atPath(enCommon.common, path)).toBeUndefined()
     }
-    expect(zhPages.pages.appPreview.feedback.sending).toBe('提交中…')
-    expect(enPages.pages.appPreview.feedback.sending).toBe('Submitting…')
   })
 
 })

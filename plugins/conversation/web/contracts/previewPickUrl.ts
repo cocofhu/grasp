@@ -1,4 +1,4 @@
-import type { ReactAnnotation } from '@/plugins/api/shared/types'
+import type { PreviewPick } from '@/plugins/api/shared/types'
 
 /**
  * Path (+ search + hash) from a full href for compact pick/chip labels.
@@ -38,7 +38,7 @@ export type AppPreviewPickPayload = {
   url?: string
 }
 
-/** Matches the server clamp in models.RenderAnnotations. */
+/** Match the server clamp in message.NormalizePreviewPicks. */
 export const PICK_TEXT_MAX = 120
 export const PICK_HTML_MAX = 1024
 
@@ -48,8 +48,8 @@ function clip(s: string | undefined, max: number): string | undefined {
   return v.length > max ? `${v.slice(0, max)}…` : v
 }
 
-/** DOM pick → review annotation (chip label plus the element context the agent needs). */
-export function previewPickAnnotation(payload: AppPreviewPickPayload): ReactAnnotation {
+/** DOM pick → conversation annotation (chip label plus the element context the agent needs). */
+export function previewPickAnnotation(payload: AppPreviewPickPayload): PreviewPick {
   const url = (payload.url || '').trim()
   const tagName = (payload.tagName || '').trim().toLowerCase()
   return {
@@ -63,7 +63,7 @@ export function previewPickAnnotation(payload: AppPreviewPickPayload): ReactAnno
 }
 
 
-export function appendPreviewPick(picks: ReactAnnotation[], payload: AppPreviewPickPayload, limit: number) {
+export function appendPreviewPick(picks: PreviewPick[], payload: AppPreviewPickPayload, limit: number) {
   if (picks.length >= limit) return
   const pick = previewPickAnnotation({
     ...payload,

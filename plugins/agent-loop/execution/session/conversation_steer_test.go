@@ -70,7 +70,7 @@ func startSteerOn(t *testing.T, conversation *Service, chat conversationChatter)
 }
 
 // queueBehindRunningTurn starts "one" and queues "two"; it returns two's id.
-func queueBehindRunningTurn(t *testing.T, conversation *Service, id string, gate *gateChat, picks ...messageapi.ReactAnnotation) string {
+func queueBehindRunningTurn(t *testing.T, conversation *Service, id string, gate *gateChat, picks ...messageapi.PreviewPick) string {
 	t.Helper()
 	if _, err := conversation.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestConversationSteerDeclinedWaitsForTheRunningTurn(t *testing.T) {
 func TestConversationSteerKeepsPreparedInputAsOwnTurn(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true), status: gateway.SteerDelivered}
 	conversation, id := startSteerConversation(t, chat)
-	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat, messageapi.ReactAnnotation{Selector: "#a", Label: "button", URL: "http://localhost/"})
+	two := queueBehindRunningTurn(t, conversation, id, chat.gateChat, messageapi.PreviewPick{Selector: "#a", Label: "button", URL: "http://localhost/"})
 	if out, err := conversation.SteerQueued(context.Background(), id, "alice", two); err != nil || out != turnqueue.SteerOutcomeNext {
 		t.Fatalf("steer = %q %v", out, err)
 	}

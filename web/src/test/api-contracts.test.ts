@@ -137,9 +137,6 @@ describe('api req helpers', () => {
       .mockResolvedValueOnce(jsonResponse({ stopped: 1, skipped: 0, failed: 0 }))
       .mockResolvedValueOnce(jsonResponse({ content: 'log', live: true, found: true }))
       .mockResolvedValueOnce(jsonResponse({ preview: null }))
-      .mockResolvedValueOnce(jsonResponse({ issues: [] }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'i1', sessionId: 'r', body: 'b', status: 'open', createdAt: 't' }))
-      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'ok', ready: true }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
@@ -168,11 +165,6 @@ describe('api req helpers', () => {
 
     await expect(sandboxApi.sandboxLog(1)).resolves.toMatchObject({ live: true })
     await expect(conversationApi.sessionPreview('r1')).resolves.toEqual({ preview: null })
-    await expect(conversationApi.listPreviewIssues('r1')).resolves.toEqual({ issues: [] })
-    await expect(conversationApi.createPreviewIssue('r1', 'body', '#x', 5173, [])).resolves.toMatchObject({
-      id: 'i1',
-    })
-    await expect(conversationApi.deletePreviewIssue('r1', 'i1')).resolves.toEqual({ status: 'ok' })
     await expect(identityApi.health()).resolves.toMatchObject({ ready: true })
 
     await expect(identityApi.getSettings()).resolves.toEqual({ items: [] })

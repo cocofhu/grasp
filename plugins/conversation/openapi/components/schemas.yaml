@@ -184,7 +184,7 @@ ConversationSavedMessage:
     annotations:
       type: array
       items:
-        $ref: '#/components/schemas/ConversationSubmitAnnotation'
+        $ref: '#/components/schemas/ConversationMessageAnnotation'
     events:
       type: array
       items: {}
@@ -532,17 +532,25 @@ ConversationSubmitImage:
     history: {type: boolean}
 ConversationSubmitAnnotation:
   type: object
+  description: A DOM element selected in a preview. Entries without a usable selector are ignored.
   properties:
-    jsonPath: {type: string}
     selector: {type: string}
     url: {type: string}
     label: {type: string}
-    note: {type: string}
-    quote: {type: string}
-    truncated: {type: boolean}
     tagName: {type: string}
     text: {type: string}
     outerHTML: {type: string}
+ConversationMessageAnnotation:
+  type: object
+  description: A stored DOM pick or a field or text annotation from an older message.
+  allOf:
+    - $ref: '#/components/schemas/ConversationSubmitAnnotation'
+    - type: object
+      properties:
+        jsonPath: {type: string}
+        note: {type: string}
+        quote: {type: string}
+        truncated: {type: boolean}
 ConversationQueueEmbedInvalid:
   type: object
   required: [code, message]
@@ -650,5 +658,4 @@ SessionPreview:
     mode: {type: string}
     directUrl: {type: string}
     healthy: {type: boolean}
-    keepalivePid: {type: integer}
     registeredAt: {type: string, format: date-time}

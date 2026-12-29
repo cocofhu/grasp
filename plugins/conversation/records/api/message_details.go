@@ -16,7 +16,7 @@ type Image struct {
 	History   bool   `json:"history,omitempty"`
 }
 
-// Annotation is a user's marked part of a page or product.
+// Annotation presents stored DOM picks and legacy field or quote annotations.
 type Annotation struct {
 	JSONPath  string `json:"jsonPath,omitempty"`
 	Selector  string `json:"selector,omitempty"`

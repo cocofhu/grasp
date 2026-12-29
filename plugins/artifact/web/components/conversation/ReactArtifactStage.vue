@@ -1327,7 +1327,6 @@ onBeforeUnmount(() => {
         :registered-preview="registeredPreview"
         :resident-sandbox-id="sandboxId"
         fill
-        :show-feedback="false"
         @pick="onRemotePick"
         @staged-pick="emit('stagedPick', $event)"
       />

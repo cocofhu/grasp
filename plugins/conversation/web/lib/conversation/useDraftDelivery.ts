@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@plugins/projects/web/contracts/client'
 import { newClientMessageId } from '../../contracts/clientMessageId'
 import type { ChatComposerDraft } from '../chat/useChatComposerDraft'
-import type { ReactAnnotation } from '@/plugins/api/shared/types'
+import type { PreviewPick } from '@/plugins/api/shared/types'
 import type { useConversationChat } from './useConversationChat'
 import { clearDelivery, deliveries, drafts, recordDelivery, useSessionDraft, type Draft } from '../../contracts/sessionDrafts'
 
@@ -15,7 +15,7 @@ import { clearDelivery, deliveries, drafts, recordDelivery, useSessionDraft, typ
 export function useDraftDelivery(
   sessionId: Ref<string>,
   draft: ChatComposerDraft,
-  picks: Ref<ReactAnnotation[]>,
+  picks: Ref<PreviewPick[]>,
   chat: Pick<ReturnType<typeof useConversationChat>, 'send' | 'link'>,
   embedded: boolean,
 ) {

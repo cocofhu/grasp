@@ -53,10 +53,10 @@ func TestSteerDuringBindPreservesFirstPrompt(t *testing.T) {
 func TestSteerDuringBaselinePreservesFirstPrompt(t *testing.T) {
 	t.Run("text", func(t *testing.T) { verifySteerBeforeDispatch(t, true, nil) })
 	t.Run("annotated", func(t *testing.T) {
-		verifySteerBeforeDispatch(t, true, []messageapi.ReactAnnotation{{Selector: "#heading", Label: "heading", URL: "http://localhost/"}})
+		verifySteerBeforeDispatch(t, true, []messageapi.PreviewPick{{Selector: "#heading", Label: "heading", URL: "http://localhost/"}})
 	})
 }
-func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messageapi.ReactAnnotation) {
+func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messageapi.PreviewPick) {
 	t.Helper()
 	var mu sync.Mutex
 	var ops []string
@@ -94,7 +94,7 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messag
 			},
 		})
 	}
-	send := func(text string, picks []messageapi.ReactAnnotation) string {
+	send := func(text string, picks []messageapi.PreviewPick) string {
 		t.Helper()
 		ack, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: text, Annotations: picks})
 		if err != nil {

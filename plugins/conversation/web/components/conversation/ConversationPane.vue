@@ -49,7 +49,7 @@ import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
 import { inlineReferences, MAX_REFERENCES, referenceLabel, referenceTargetKey } from '../../contracts/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
-import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/plugins/api/shared/types'
+import type { ClarifyImage, PreviewPick, ReactQuestion } from '@/plugins/api/shared/types'
 import { imgSrc } from '@/plugins/api/shared/imageSource'
 import { lastMessageText } from '../../lib/chat/messagePreview'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
@@ -362,7 +362,7 @@ function asideReferences(turn: { text?: string; references?: MessageReference[] 
   if (!refs.length || !turn.text) return refs
   return inlineReferences(turn.text, refs, (r) => referenceLabel(r, defaultRepo.value)).rest
 }
-const picks = ref<ReactAnnotation[]>([])
+const picks = ref<PreviewPick[]>([])
 const canSubmit = computed(() => !!input.value.trim() || !!attach.attachments.value.length || !!mention.refs.value.length || !!picks.value.length)
 
 const delivery = useDraftDelivery(toRef(props, 'sessionId'), draft, picks, chat, !!embedded)

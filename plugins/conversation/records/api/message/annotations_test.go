@@ -90,9 +90,9 @@ func TestRenderAnnotationsClipsPickContext(t *testing.T) {
 }
 
 func TestNormalizePreviewPicksCountsOnlyUsableSelectors(t *testing.T) {
-	picks := []ReactAnnotation{
+	picks := []PreviewPick{
 		{Selector: "  "},
-		{Selector: "  #save ", Text: "Save\n   changes", Note: "untrusted", Quote: "untrusted", TagName: strings.Repeat("ç", 33)},
+		{Selector: "  #save ", Text: "Save\n   changes", TagName: strings.Repeat("ç", 33)},
 		{Selector: "#cancel"},
 	}
 	want := ReactAnnotation{Selector: "#save", Text: "Save changes", TagName: strings.Repeat("ç", 32) + "…"}
