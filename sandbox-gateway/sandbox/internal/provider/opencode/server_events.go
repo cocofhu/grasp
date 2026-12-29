@@ -46,9 +46,9 @@ type messageInfo struct {
 }
 
 type tokens struct {
-	Input     int64 `json:"input"`
-	Output    int64 `json:"output"`
-	Reasoning int64 `json:"reasoning"`
+	Input     *int64 `json:"input"`
+	Output    *int64 `json:"output"`
+	Reasoning int64  `json:"reasoning"`
 	Cache     struct {
 		Read  int64 `json:"read"`
 		Write int64 `json:"write"`
@@ -247,18 +247,14 @@ func (s *session) partUpdated(p part) {
 		s.mu.Unlock()
 		return
 	}
+	if p.Type == "step-finish" {
+		s.observeStep(key, p.Tokens)
+		s.mu.Unlock()
+		return
+	}
 	if st == nil {
 		st = &partState{}
 		s.parts[key] = st
-	}
-	t := s.turn
-	if p.Type == "step-finish" && p.Tokens != nil {
-		t.usage.InputTokens += p.Tokens.Input
-		t.usage.OutputTokens += p.Tokens.Output + p.Tokens.Reasoning
-		t.usage.CacheReadTokens += p.Tokens.Cache.Read
-		t.usage.CacheWriteTokens += p.Tokens.Cache.Write
-		t.reported = true
-		s.parts[key] = settledPart
 	}
 	s.mu.Unlock()
 

@@ -45,6 +45,7 @@ type session struct {
 	turn     *activeTurn
 	roles    map[string]string // message id -> role, this session only
 	parts    map[partKey]*partState
+	ledger   *provider.UsageLedger[stepHistory]
 	cumUsage map[string]provider.TokenUsage
 	// openTools are tool calls shown as running; a turn that ends before
 	// they report closes them as failed.
@@ -82,6 +83,8 @@ type activeTurn struct {
 	errText   string
 	usage     provider.TokenUsage
 	reported  bool
+	partial   bool
+	steps     []finishedStep
 }
 
 func newSession(srv *server, opts provider.OpenOptions, env []string, onEvent func(json.RawMessage), cleanup func()) *session {
@@ -225,7 +228,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	defer s.turnMu.Unlock()
 	text, err := provider.WithAttachments(text, images)
 	if err != nil {
-		return s.finishFailed(ctx, err)
+		return provider.EndFailed(ctx, s.emit, s.id, provider.RedactDiagnostic(err.Error(), s.env))
 	}
 	t := &activeTurn{done: make(chan struct{}), since: time.Now().UnixMilli(), posted: 1,
 		users: map[string]bool{}, answered: map[string]bool{}}
@@ -238,8 +241,7 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 			// started must stop before the next turn may run.
 			s.halt()
 		}
-		s.endTurn()
-		return s.finishFailed(ctx, err)
+		return s.failTurn(ctx, t, err)
 	}
 	select {
 	case <-t.done:
@@ -256,16 +258,14 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		s.halt()
 		return s.finishTurn(ctx, t, true)
 	case <-s.done:
-		s.endTurn()
-		return s.finishFailed(ctx, fmt.Errorf("opencode serve exited during the turn: %s", s.srv.exitText()))
+		return s.failTurn(ctx, t, fmt.Errorf("opencode serve exited during the turn: %s", s.srv.exitText()))
 	}
 	s.mu.Lock()
 	aborted, failed := t.aborted, t.errText != ""
 	s.mu.Unlock()
 	if !aborted && !failed {
 		if err := s.awaitSubagents(ctx); errors.Is(err, provider.ErrSubagentHostExited) {
-			s.endTurn()
-			return s.finishFailed(ctx, fmt.Errorf("opencode serve exited while subagents were running: %s", s.srv.exitText()))
+			return s.failTurn(ctx, t, fmt.Errorf("opencode serve exited while subagents were running: %s", s.srv.exitText()))
 		} else if err != nil {
 			return s.finishTurn(ctx, t, true)
 		}
@@ -464,6 +464,14 @@ func (s *session) running(ctx context.Context) (self bool, children []string, er
 	return self, children, nil
 }
 
+// failTurn keeps any steps reported before a transport failure.
+func (s *session) failTurn(ctx context.Context, t *activeTurn, err error) (provider.TurnResult, error) {
+	s.mu.Lock()
+	t.errText = err.Error()
+	s.mu.Unlock()
+	return s.finishTurn(ctx, t, ctx.Err() != nil)
+}
+
 // finishTurn settles usage and stop reason, emits prompt_done and returns the
 // error contract the bridge expects for each cancel cause.
 func (s *session) finishTurn(ctx context.Context, t *activeTurn, interrupted bool) (provider.TurnResult, error) {
@@ -479,17 +487,17 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, interrupted boo
 	if interrupted {
 		return provider.EndInterrupted(ctx, s.emit, s.id, usage)
 	}
-	res := provider.TurnResult{Usage: usage}
+	res := provider.TurnResult{Usage: usage, UsagePartial: t.partial}
 	if errText != "" {
 		res.StopReason = "failed"
-		res.UsagePartial = len(usage) > 0
+		res.UsagePartial = res.UsagePartial || len(usage) > 0
 		msg := provider.RedactDiagnostic(errText, s.env)
 		s.emitError(msg)
 		s.emitPromptDone(res.StopReason, usage, res.UsagePartial)
 		return res, errors.New(msg)
 	}
 	res.StopReason = "end_turn"
-	s.emitPromptDone(res.StopReason, usage, false)
+	s.emitPromptDone(res.StopReason, usage, res.UsagePartial)
 	return res, nil
 }
 
@@ -497,6 +505,7 @@ func (s *session) finishTurn(ctx context.Context, t *activeTurn, interrupted boo
 // the transcript, settles its parts and closes the tool calls it left running.
 func (s *session) endTurn() {
 	s.mu.Lock()
+	t := s.turn
 	s.turn = nil
 	for id := range s.parts {
 		s.parts[id] = settledPart
@@ -507,14 +516,13 @@ func (s *session) endTurn() {
 	}
 	clear(s.openTools)
 	s.mu.Unlock()
+	if t != nil && t.reported {
+		s.checkpointSteps(t)
+	}
 	sort.Strings(open)
 	for _, id := range open {
 		s.emitUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "failed"})
 	}
-}
-
-func (s *session) finishFailed(ctx context.Context, err error) (provider.TurnResult, error) {
-	return provider.EndFailed(ctx, s.emit, s.id, provider.RedactDiagnostic(err.Error(), s.env))
 }
 
 func (s *session) Done() <-chan struct{} { return s.done }
