@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -6,9 +7,10 @@ import ProjectIcon from './ProjectIcon.vue'
 import { useProjects } from './useProjects'
 
 defineProps<{ occupied: (id: string) => boolean }>()
-const emit = defineEmits<{ select: [id: string]; search: [] }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const { t } = useI18n()
-const { projects, home, manager, editingIcon: editing } = useProjects()
+const router = useRouter()
+const { projects, home, manager } = useProjects()
 </script>
 <template>
   <div class="project-slot">
@@ -45,6 +47,9 @@ const { projects, home, manager, editingIcon: editing } = useProjects()
       </template>
       <template #footer="{ close }">
         <div class="project-actions">
+          <button type="button" data-picker-opt data-testid="project-archives" @click="close(); router.push({ path: '/project', query: { tab: 'archives' } })">
+            <Icon name="folder" :size="16" />{{ t('projects.life.archives') }}
+          </button>
           <button
             type="button"
             data-picker-opt
@@ -52,33 +57,6 @@ const { projects, home, manager, editingIcon: editing } = useProjects()
             @click="close(); manager = { kind: 'project' }"
           >
             <Icon name="plus" :size="16" />{{ t('projects.newProject') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="edit-mark"
-            @click="close(); editing = home"
-          >
-            <Icon name="edit" :size="16" />{{ t('projects.editIcon') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="project-chats"
-            @click="close(); emit('search')"
-          >
-            <Icon name="history" :size="16" />{{ t('projects.allChats') }}
-          </button>
-          <button
-            v-if="home"
-            type="button"
-            data-picker-opt
-            data-testid="project-inspect"
-            @click="close(); manager = { kind: 'inspect', projectId: home.id, spaceId: home.defaultSpaceId }"
-          >
-            <Icon name="settings" :size="16" />{{ t('projects.inspectProject') }}
           </button>
         </div>
       </template>
@@ -201,7 +179,7 @@ const { projects, home, manager, editingIcon: editing } = useProjects()
 }
 [data-testid='task-project-panel'] .project-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
 }
 [data-testid='task-project-panel'] .project-actions button[data-picker-opt] {
   width: auto;

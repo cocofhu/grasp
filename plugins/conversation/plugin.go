@@ -28,6 +28,7 @@ type Outputs struct {
 	Queues              *turnqueue.PendingStore
 	ExecutionRecords    *turnqueue.ExecutionRecords
 	ProjectSessions     api.ProjectSessions
+	PreviewQueries      api.PreviewQueries
 	FileDeliveryReplies api.FileDeliveryReplies
 	Notifications       *notification.Service                           `cap:"conversation.notifications"`
 	ArtifactPins        api.ArtifactPins                                `cap:"conversation.artifact-pins"`
@@ -45,8 +46,9 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		PlatformStatus:   platformstatus.New(ledgerqueries.ReaderFor(db), records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),
 		Queues:           s.Queues.WithDeltas(in.Deltas),
 		ExecutionRecords: turnqueue.NewExecutionRecords(db),
-		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
-		Notifications: s.Notifications,
-		ArtifactPins:  s.Records, ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
+		PreviewQueries:   s.Records, ProjectSessions: s.Records,
+		FileDeliveryReplies: records.NewFileDeliveryReplies(db),
+		Notifications:       s.Notifications,
+		ArtifactPins:        s.Records, ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
 	}, nil
 }

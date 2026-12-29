@@ -33,6 +33,16 @@ func doctorFixture(t *testing.T) (*Service, *sandboxtest.FakeGateway) {
 func TestDoctorHandoff(t *testing.T) {
 	svc, fg := doctorFixture(t)
 	ctx := t.Context()
+	// The production project registry does not contain diagnostic IDs.
+	svc.SetProjectActive(func(context.Context, string, string) bool { return false })
+	for _, id := range []string{"archived", doctorPrefix + "untrusted"} {
+		if _, err := svc.ProjectSandbox(ctx, id, id, nil); !errors.Is(err, errSandboxNotReady) {
+			t.Fatalf("regular allocation for %q did not enforce the project barrier: %v", id, err)
+		}
+		if _, err := svc.ProjectSandboxInPool(ctx, id, id, nil, "pool"); !errors.Is(err, errSandboxNotReady) {
+			t.Fatalf("pool allocation for %q did not enforce the project barrier: %v", id, err)
+		}
+	}
 	name, err := svc.createDoctorSandbox(ctx, 5*time.Second)
 	if err != nil || name == "" || !fg.Has(name) {
 		t.Fatalf("expected a live diagnostic guest, got %q, %v", name, err)

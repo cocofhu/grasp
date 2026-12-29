@@ -146,6 +146,11 @@ func TestDeleteRetainedChatGroupBeyondSidebar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	collections := 0
+	s.SetPreviewRetirement(func(context.Context) error {
+		collections++
+		return nil
+	})
 	failure := errors.New("retire failed")
 	var calls int
 	s.SetWorkspaceRetirement(func(tx *gorm.DB, ids []string) error {
@@ -161,6 +166,9 @@ func TestDeleteRetainedChatGroupBeyondSidebar(t *testing.T) {
 	if err := s.Delete(ctx, main.ID, main.UserID); !errors.Is(err, failure) {
 		t.Fatal("expected injected retirement failure", err)
 	}
+	if collections != 1 {
+		t.Fatal("retired previews for a rolled-back deletion", collections)
+	}
 	saved, err := s.Require(main.ID, main.UserID)
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +180,9 @@ func TestDeleteRetainedChatGroupBeyondSidebar(t *testing.T) {
 	deleted, err := s.DeleteChats(ctx, main.ID, main.UserID)
 	if err != nil || len(deleted) != 202 || calls != 2 {
 		t.Fatal(len(deleted), calls, err)
+	}
+	if collections != 2 {
+		t.Fatal("missing preview retirement after successful deletion", collections)
 	}
 	for _, other := range others {
 		if _, err := s.Require(other.ID, other.UserID); err != nil {

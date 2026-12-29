@@ -139,11 +139,12 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("agent-loop.Outputs.StoreInteraction is nil")
 		}
 		result.Preview, err = registry.Register(host, "preview", pluginPreview.Inputs{
-			Preview: boot.Preview,
-			DB:      out.Storage.DB,
-			Blobs:   out.Storage.Blobs,
-			Catalog: out.Agent.Catalog,
-			Project: result.AgentLoop.Project,
+			Preview:  boot.Preview,
+			DB:       out.Storage.DB,
+			Blobs:    out.Storage.Blobs,
+			Sessions: out.Conversation.PreviewQueries,
+			Catalog:  out.Agent.Catalog,
+			Project:  result.AgentLoop.Project,
 		}, pluginPreview.Register)
 		if err != nil {
 			return err

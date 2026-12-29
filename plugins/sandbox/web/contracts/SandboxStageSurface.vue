@@ -38,6 +38,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** The terminal socket dropped or the IDE needed a retry; the host should re-resolve the sandbox. */
   lost: []
+  connected: []
 }>()
 
 const { t } = useI18n()
@@ -144,6 +145,7 @@ function connectTerminal(id: number) {
   sock.binaryType = 'arraybuffer'
   sock.onopen = () => {
     if (ws !== sock) return
+    emit('connected')
     sendResize()
   }
   sock.onmessage = (ev) => {
@@ -214,6 +216,8 @@ function initTerminal() {
   })
   ro.observe(termHost.value)
 }
+
+defineExpose({ focus: () => term?.focus() })
 
 // Chats in the same sandbox can belong to different checkouts.
 watch(() => props.sessionId, disposeTerm)

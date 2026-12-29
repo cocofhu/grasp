@@ -58,3 +58,11 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, r
 		return retire(tx)
 	})
 }
+
+// OtherProjectSessions reports a count only, including any sessions whose
+// original member grant has since been revoked.
+func (s *Records) OtherProjectSessions(ctx context.Context, owner, id string) (int, error) {
+	var count int64
+	err := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).Where("project_id = ? AND (user_id <> ? OR user_id IS NULL)", id, owner).Count(&count).Error
+	return int(count), err
+}

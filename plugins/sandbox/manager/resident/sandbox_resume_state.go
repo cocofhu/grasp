@@ -46,6 +46,9 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 	if row.ProjectOwner != observed.ProjectOwner || row.ProjectID != observed.ProjectID || row.Name != observed.Name || (row.Status != sandboxstate.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
 		return nil, false, sandboxapi.ErrWorkspaceBusy
 	}
+	if s.blockedProject(ctx, row.ProjectOwner, row.ProjectID) {
+		return nil, false, errSandboxNotReady
+	}
 	if !row.HasProject() {
 		return nil, false, errors.New("sandbox has no project owner")
 	}

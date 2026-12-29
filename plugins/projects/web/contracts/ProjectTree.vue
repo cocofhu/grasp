@@ -8,6 +8,7 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useProjects } from './useProjects'
 import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 
+import Icon from '@/components/ui/Icon.vue'
 import TaskRow from '../components/projects/TaskRow.vue'
 import { projectColor } from './ProjectIcon.vue'
 import SidebarChatSearch from '@plugins/conversation/web/contracts/SidebarChatSearch.vue'
@@ -72,6 +73,9 @@ const current = computed(() => {
       @navigate="$emit('navigate')"
     />
     <template v-if="!chatFilter && home">
+      <button type="button" class="nav-item w-full" data-testid="project-search" @click="chatFilter = 'search'">
+        <Icon name="search" :size="17" />{{ t('projects.search') }}
+      </button>
       <div v-if="tasks.length" class="project" :style="{ '--project-color': projectColor(home.id, home.icon) }">
         <TaskRow
           v-for="space in tasks"

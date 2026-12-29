@@ -62,7 +62,8 @@ type Service struct {
 	projects            projectapi.Service
 	env                 sandboxops.ProjectRuntime
 	conversationRows
-	blobs blob.Store
+	blobs           blob.Store
+	collectPreviews func(context.Context) error
 
 	sbx          ConversationResidents
 	agents       conversationAgentCatalog
@@ -187,6 +188,24 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 func (s *Service) SetBlobStore(store blob.Store) {
 	s.blobs = store
 	s.collectAttachments()
+}
+
+// SetPreviewRetirement reconciles orphaned registrations on startup and after
+// successful deletions. A rolled-back chat retains its registrations and files.
+func (s *Service) SetPreviewRetirement(collect func(context.Context) error) {
+	s.collectPreviews = collect
+	s.collectRetiredPreviews()
+}
+
+func (s *Service) collectRetiredPreviews() {
+	if s.collectPreviews == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := s.collectPreviews(ctx); err != nil {
+		log.Warn().Err(err).Msg("conversation: could not reclaim retired preview images")
+	}
 }
 
 func (s *Service) collectAttachments() {

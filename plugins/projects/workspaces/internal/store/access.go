@@ -9,7 +9,7 @@ import (
 // ownedProjects is the exact ownership predicate. Request keys and conditional
 // writes must keep this restriction even if list visibility expands.
 func ownedProjects(db *gorm.DB, owner string) *gorm.DB {
-	return db.Model(&Project{}).Where("owner = ?", owner)
+	return activeProjects(db.Model(&Project{})).Where("owner = ?", owner)
 }
 
 // ownedBy applies the same rule when a catalog check has to scan all owners.

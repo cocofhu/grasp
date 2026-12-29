@@ -119,6 +119,7 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 		return err
 	}
 	if remove {
+		s.collectRetiredPreviews()
 		s.collectAttachments()
 	}
 	for _, row := range rows {

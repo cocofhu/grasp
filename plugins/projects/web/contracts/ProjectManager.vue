@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppButton from '@/components/ui/AppButton.vue'
+import Icon from '@/components/ui/Icon.vue'
+import ProjectIcon from './ProjectIcon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import { api } from '@plugins/projects/web/contracts/client'
 import { newClientMessageId } from '@plugins/conversation/web/contracts/clientMessageId'
@@ -53,6 +55,11 @@ const title = computed(() =>
     ? space.value?.name || t('projects.inspect')
     : t(project.value ? 'projects.newWorkspace' : 'projects.newProject'),
 )
+const editor = shallowRef<{ id: string; back: () => void }>()
+watch(manager, () => { editor.value = undefined })
+watch(readyRepos, repos => {
+  if (editor.value && !repos.some(repo => repo.repositoryId === editor.value?.id)) editor.value = undefined
+})
 const fields = ref<InstanceType<typeof SpaceFields>>()
 const retry = ref<InstanceType<typeof SpaceRetry>>()
 const creating = ref(false)
@@ -60,6 +67,7 @@ const busy = computed(() => creating.value || !!retry.value?.busy)
 const error = ref('')
 let attempt: { key: string; id: string } | undefined
 function dismiss() {
+  if (editor.value) return editor.value.back()
   if (!busy.value) manager.value = undefined
 }
 async function create() {
@@ -123,25 +131,42 @@ function startChat() {
   <AppModal
     v-else-if="manager && (manager.kind === 'project' || space)"
     open
-    :width="inspect ? 680 : 546"
+    :width="inspect ? 584 : 546"
     :title="title"
     :close-label="t('common.buttons.close')"
     trap-focus
     close-on-esc
     @close="dismiss"
   >
-    <div class="space-y-4">
-      <p v-if="project && space" class="break-words text-xs text-txt3">
-        {{ t(inspect ? 'projects.location' : 'projects.title') }} · {{ spacePath(project, space) }}
+    <template v-if="inspect && project && space" #header>
+      <div v-if="editor" class="workspace-heading">
+        <button type="button" class="back" :aria-label="t('projects.backToSpace')" @click="dismiss">
+          <Icon name="arrow-left" :size="17" />
+        </button>
+        <span>{{ t('projects.setup') }}</span>
+      </div>
+      <div v-else class="workspace-heading">
+        <ProjectIcon :project-id="project.id" :draft="project.icon" :size="20" />
+        <span v-if="space.id !== project.defaultSpaceId" class="parent truncate">{{ project.name }}</span>
+        <Icon v-if="space.id !== project.defaultSpaceId" name="chevron-right" :size="14" class="text-txt3" />
+        <span class="truncate" :title="space.name">{{ space.name }}</span>
+        <span v-if="space.id === project.defaultSpaceId" class="default-tag">{{ t('projects.baselineSpace') }}</span>
+      </div>
+    </template>
+    <div :class="inspect ? 'inspector' : 'space-y-4'">
+      <p v-if="!inspect && project && space" class="break-words text-xs text-txt3">
+        {{ t('projects.title') }} · {{ spacePath(project, space) }}
       </p>
       <template v-if="inspect && space && project">
         <p v-if="space.removalPending" class="text-warn">{{ t('projects.resumeRemoval') }}</p>
         <template v-else>
+          <template v-if="!editor">
           <SpaceNameEditor v-if="editingSpace" :key="'rename-' + space.id" :space="space" @close="editingSpace = false" />
           <AppButton v-else variant="ghost" :data-testid="'rename-space-' + space.id" @click="editingSpace = true">
             {{ t('projects.renameSpace') }}
           </AppButton>
-          <section v-if="space.kind === 'default' && copies.length" class="space-y-1">
+          </template>
+          <section v-if="!editor && space.kind === 'default' && copies.length" class="space-y-1">
             <strong>{{ t('projects.copies') }}</strong>
             <div v-for="copy in copies" :key="copy.id" class="flex items-center justify-between gap-3">
               <button
@@ -162,6 +187,7 @@ function startChat() {
             </div>
           </section>
           <SpaceRetry
+            v-show="!editor"
             v-if="!space.ready || space.repos.some((repo) => !repo.ready)"
             :baseline="space.id === project.defaultSpaceId"
             ref="retry"
@@ -169,13 +195,17 @@ function startChat() {
             :space="space"
           />
           <p v-if="space.ready && !space.repos.length" class="text-sm text-txt2">{{ t('projects.noRepo') }}</p>
-          <p v-if="space.ready && readyRepos.length && space.id !== project.defaultSpaceId" class="text-xs text-txt3">
-            {{ t('projects.reviewNeeded') }}
-          </p>
-          <div v-for="repo in readyRepos" :key="space.id + ':' + repo.repositoryId" class="space-y-2">
-            <RepoReview :project="project" :space="space" :repo="repo" />
-            <WorktreeSetup :project="project" :space="space" :repo="repo" />
+          <div v-if="!editor && readyRepos.length" class="repos-title">
+            <h3>{{ t('projects.spaceRepos') }}</h3><span>{{ readyRepos.length }}</span>
           </div>
+          <article v-for="repo in readyRepos" :key="space.id + ':' + repo.repositoryId"
+            v-show="!editor || editor.id === repo.repositoryId" :class="{ checkout: !editor }">
+            <RepoReview v-show="!editor" :project="project" :space="space" :repo="repo" />
+            <WorktreeSetup :project="project" :space="space" :repo="repo"
+              :editing="editor?.id === repo.repositoryId"
+              @edit="editor = { id: repo.repositoryId, back: $event }"
+              @done="editor = undefined" />
+          </article>
         </template>
       </template>
       <SpaceFields
@@ -186,7 +216,7 @@ function startChat() {
       />
       <p v-if="error" role="alert" class="text-sm text-err">{{ error }}</p>
     </div>
-    <template #footer>
+    <template v-if="!editor" #footer>
       <AppButton variant="ghost" :disabled="busy" @click="dismiss">{{
         t(inspect ? 'common.buttons.close' : 'common.buttons.cancel')
       }}</AppButton>
@@ -194,6 +224,8 @@ function startChat() {
         v-if="inspect && project && space?.id === project.defaultSpaceId"
         variant="primary"
         :disabled="busy || !space.ready"
+        icon="plus"
+        :glow="false"
         data-testid="project-new-workspace"
         @click="manager = { kind: 'workspace', projectId: project.id }"
         >{{ t('projects.newWorkspace') }}</AppButton
@@ -217,3 +249,29 @@ function startChat() {
     </template>
   </AppModal>
 </template>
+
+<style scoped>
+.workspace-heading:deep(.project-icon) { flex: none; }
+:global([role="dialog"]:has(.workspace-heading) > div:first-child > button:focus-visible) {
+  outline: 2px solid rgb(var(--c-txt) / .24);
+  outline-offset: -2px;
+}
+.workspace-heading, .repos-title { display: flex; gap: 9px; align-items: center; min-width: 0; }
+.workspace-heading { font-size: 15px; font-weight: 600; }
+.workspace-heading :deep(svg), .default-tag { flex: none; }
+.parent { color: rgb(var(--c-txt3)); max-width: 33%; font-size: 13px; font-weight: 450; }
+.back { width: 28px; height: 28px; display: grid; place-items: center; margin-left: -5px; border-radius: 6px; }
+.back:hover { background: rgb(var(--c-elevated)); }
+.inspector { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.repos-title { font-size: 13px; font-weight: 550; gap: 7px; }
+.default-tag, .repos-title span {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  background: rgb(var(--c-txt) / .05);
+  color: rgb(var(--c-txt2));
+}
+.checkout { border: 1px solid rgb(var(--c-line)); border-radius: 11px; min-width: 0; }
+</style>

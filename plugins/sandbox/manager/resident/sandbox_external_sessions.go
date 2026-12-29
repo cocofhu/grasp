@@ -21,7 +21,7 @@ func (s *Service) AuthorizeSSH(username string, id uint) error {
 
 func (s *Service) sshTarget(ctx context.Context, username string, id uint) (*sandboxrecord.Resident, error) {
 	row, err := sandboxrecords.NewRecords(s.db).GetOwned(ctx, id, username)
-	if err != nil || row.CleanupPending {
+	if err != nil || row.CleanupPending || s.blockedProject(ctx, username, row.ProjectID) {
 		return nil, errSSHNoAccess(id)
 	}
 	return row, nil

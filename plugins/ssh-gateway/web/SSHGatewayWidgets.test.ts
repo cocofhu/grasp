@@ -17,7 +17,7 @@ import { clearSSHGateway } from './composables/useSSHGateway'
 // The source tree can include this plugin even when the product omits its widgets and messages.
 const registry = createFeatureRegistry()
 for (const { owner, plugin } of features.getFeatures().plugins) {
-  if (owner === 'identity' || owner === 'sandbox') registry.add(owner, plugin)
+  if (owner === 'identity' || owner === 'projects' || owner === 'sandbox') registry.add(owner, plugin)
 }
 registry.add('ssh-gateway', gateway)
 const withGateway = registry.features()

@@ -37,6 +37,16 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 			Projects []api.Project `json:"projects"`
 		}{projects}, err
 	}))
+	routes.GET("/projects/shared", auth(func(c *gin.Context, user string) (any, error) {
+		return s.SharedProjects(c.Request.Context(), user)
+	}))
+	routes.GET("/projects/archives", auth(func(c *gin.Context, user string) (any, error) { return s.Archives(c.Request.Context(), user) }))
+	routes.POST("/projects/:projectId/lifecycle", auth(post(s.Lifecycle)))
+	const membership = "/projects/:projectId/members"
+	routes.GET(membership, auth(func(c *gin.Context, user string) (any, error) {
+		return s.Members(c.Request.Context(), user, c.Param("projectId"))
+	}))
+	routes.POST(membership, auth(post(s.ChangeMember)))
 	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
 		return s.CreateProject(ctx, user, in)
 	})))
@@ -46,6 +56,7 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.PATCH("/projects/:projectId/setup", auth(post(func(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
 		return s.ConfigureSetup(ctx, user, projectID, in)
 	})))
+	routes.POST("/projects/:projectId/repositories", auth(post(s.AddRepository)))
 	const spaces = "/projects/:projectId/spaces"
 	routes.POST(spaces, auth(post(func(ctx context.Context, user, projectID, _ string, in api.SpaceInput) (api.Space, error) {
 		return s.CreateSpace(ctx, user, projectID, in)

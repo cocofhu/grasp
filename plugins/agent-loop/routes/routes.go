@@ -14,6 +14,9 @@ type PreviewHandlers interface {
 	CreatePreviewIssue(*gin.Context)
 	DeletePreviewIssue(*gin.Context)
 	GetSessionPreview(*gin.Context)
+	GetThumbnail(*gin.Context)
+	RefreshThumbnail(*gin.Context)
+	ClearThumbnail(*gin.Context)
 	ListPreviewIssues(*gin.Context)
 }
 
@@ -45,6 +48,9 @@ func Mount(g Groups, h Handlers) {
 	session.POST("/close", h.CloseConversation)
 	session.POST("/restart", h.RestartConversation)
 	session.GET("/preview", h.GetSessionPreview)
+	session.GET("/preview/thumbnail", h.GetThumbnail)
+	session.POST("/preview/thumbnail/refresh", h.RefreshThumbnail)
+	session.DELETE("/preview/thumbnail", h.ClearThumbnail)
 	session.GET("/preview-issues", h.ListPreviewIssues)
 	session.POST("/preview-issues", h.CreatePreviewIssue)
 	session.DELETE("/preview-issues/:issueId", h.DeletePreviewIssue)

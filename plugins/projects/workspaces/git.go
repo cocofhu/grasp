@@ -32,7 +32,8 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 	if sb == nil {
 		return unavailable()
 	}
-	project, err := s.project(ctx, user, projectID)
+	// An archive has already fenced new users before this internal backup preflight.
+	project, err := s.store.Owned(ctx, user, projectID)
 	if err != nil {
 		return err
 	}

@@ -128,12 +128,17 @@ onBeforeUnmount(() => generation++)
 </script>
 
 <template>
-  <section class="min-w-0 space-y-3 rounded-lg border border-line p-3 text-[13px]">
-    <div class="flex flex-wrap items-center gap-2">
-      <Icon name="git" :size="15" class="shrink-0 text-accent" />
-      <strong class="truncate" :title="repo.name">{{ repo.name }}</strong>
-      <code class="truncate text-xs text-txt2" :title="repo.branch">{{ repo.branch }}</code>
-      <code v-if="repo.baseSha" class="text-xs text-txt3" :title="repo.baseSha">{{ repo.baseSha.slice(0, 8) }}</code>
+  <section class="min-w-0 space-y-3 p-4 text-[13px]">
+    <div class="checkout-row">
+      <span class="checkout-icon"><Icon name="git" :size="20" /></span>
+      <div class="min-w-0">
+        <div class="truncate text-sm font-semibold" :title="repo.name">{{ repo.name }}</div>
+        <div class="checkout-ref">
+          <Icon name="branch" :size="13" /><code class="truncate" :title="repo.branch">{{ repo.branch }}</code>
+          <code v-if="repo.baseSha" class="text-txt3" :title="repo.baseSha">{{ repo.baseSha.slice(0, 8) }}</code>
+        </div>
+      </div>
+      <span v-if="!source" class="checkout-ready"><Icon name="check-circle" :size="14" />{{ t('projects.repoReady') }}</span>
       <span
         v-if="target"
         data-testid="merge-status"
@@ -207,3 +212,26 @@ onBeforeUnmount(() => generation++)
     </div>
   </section>
 </template>
+
+<style scoped>
+.checkout-row, .checkout-ref, .checkout-ready { display: flex; align-items: center; }
+.checkout-row { gap: 12px; }
+.checkout-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 10px;
+  color: rgb(var(--c-txt));
+  background: rgb(var(--c-txt) / .05);
+}
+.checkout-ref { margin-top: 3px; color: rgb(var(--c-txt2)); font-size: 12px; gap: 5px; }
+.checkout-ref :deep(svg) { flex: none; }
+.checkout-ready { gap: 5px; margin-left: auto; font-size: 12px; flex: none; color: light-dark(#087c5c,#6cdfbc); }
+@media (max-width: 480px) {
+  .checkout-row { gap: 8px; flex-wrap: wrap; }
+  .checkout-row > div { flex: 1; }
+  .checkout-icon { width: 32px; height: 32px; }
+}
+</style>

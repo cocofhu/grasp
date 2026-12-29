@@ -13,6 +13,9 @@ import (
 
 // New creates a Preview service using the existing test database owners.
 func New(db *gorm.DB, mgr preview.Runtime, opts preview.Options) *preview.Service {
+	if opts.Sessions == nil {
+		opts.Sessions = conversation.NewRecords(db)
+	}
 	if opts.Allocation == nil {
 		opts.Allocation = Bindings(db).Allocation
 	}
