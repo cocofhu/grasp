@@ -838,3 +838,25 @@ func pollSubagents(t *testing.T, every time.Duration) {
 	provider.SubagentPoll = every
 	t.Cleanup(func() { provider.SubagentPoll = old })
 }
+
+func TestThreadTitleScopedToRoot(t *testing.T) {
+	var r recorder
+	s := &session{threadID: "root", onEvent: r.add}
+	notify := func(id, title string) {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]string{"threadId": id, "threadName": title})
+		s.applyNotification(notification{Method: "thread/name/updated", Params: raw})
+	}
+	notify("root", "Idle title")
+	notify("child", "Child title")
+	if s.pendingTitle != "Idle title" || len(r.snapshot()) != 0 {
+		t.Fatalf("unexpected idle event: %+v", r.snapshot())
+	}
+	s.turn = &activeTurn{id: "active"}
+	notify("child", "Child title")
+	notify("root", "Root title")
+	u := r.updates("session_info_update")
+	if len(u) != 1 || u[0]["title"] != "Root title" {
+		t.Fatalf("updates: %+v", u)
+	}
+}

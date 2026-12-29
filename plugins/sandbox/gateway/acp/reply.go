@@ -35,6 +35,9 @@ func (p *Reply) Text() string {
 	return p.r.VisibleText()
 }
 
+// SessionTitle is optional native metadata, separate from assistant text.
+func (p *Reply) SessionTitle() string { return p.r.sessionTitle }
+
 // Steers is the input the turn took mid-flight, in order.
 func (p *Reply) Steers() []string {
 	return append([]string(nil), p.r.Steers...)

@@ -27,6 +27,7 @@ type Session struct {
 	ID                     string                     `json:"id"`
 	UserID                 string                     `json:"userId"`
 	Title                  string                     `json:"title"`
+	AutoTitle              bool                       `gorm:"-" json:"-"` // Creation only.
 	AvatarShape            string                     `json:"-"`
 	AvatarColor            string                     `json:"-"`
 	AgentName              string                     `json:"agentName"`

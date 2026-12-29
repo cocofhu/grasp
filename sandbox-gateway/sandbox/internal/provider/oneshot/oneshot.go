@@ -58,9 +58,11 @@ type Msg struct {
 
 // ParseResult is what a codec extracts from a single stdout line.
 type ParseResult struct {
-	Msgs      []Msg
-	SessionID string
-	Usage     map[string]provider.TokenUsage
+	// A title-only event must never establish or change the native session.
+	SessionTitle string
+	Msgs         []Msg
+	SessionID    string
+	Usage        map[string]provider.TokenUsage
 	// UsageIsTotal marks an authoritative per-turn snapshot. A nonempty total
 	// replaces prior streamed samples, which may use different model aliases.
 	UsageIsTotal bool

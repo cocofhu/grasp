@@ -41,12 +41,13 @@ type session struct {
 	// turnMu serializes Prompt; one turn runs on the session at a time.
 	turnMu sync.Mutex
 
-	mu       sync.Mutex
-	turn     *activeTurn
-	roles    map[string]string // message id -> role, this session only
-	parts    map[partKey]*partState
-	ledger   *provider.UsageLedger[stepHistory]
-	cumUsage map[string]provider.TokenUsage
+	mu           sync.Mutex
+	turn         *activeTurn
+	roles        map[string]string // message id -> role, this session only
+	parts        map[partKey]*partState
+	ledger       *provider.UsageLedger[stepHistory]
+	cumUsage     map[string]provider.TokenUsage
+	pendingTitle string
 	// openTools are tool calls shown as running; a turn that ends before
 	// they report closes them as failed.
 	openTools map[string]bool
@@ -146,9 +147,14 @@ func (s *session) handshake(ctx context.Context, resumeID string) error {
 		return ctx.Err()
 	}
 	if resumeID != "" {
-		err := s.srv.call(ctx, http.MethodGet, sprintfPath("/session/%s", resumeID), nil, nil)
+		var info struct {
+			Title string `json:"title"`
+		}
+		err := s.srv.call(ctx, http.MethodGet, sprintfPath("/session/%s", resumeID), nil, &info)
 		if err == nil {
-			s.id = resumeID
+			s.mu.Lock()
+			s.id, s.pendingTitle = resumeID, info.Title
+			s.mu.Unlock()
 			return nil
 		}
 		if !isNotFound(err) {
@@ -175,7 +181,9 @@ func (s *session) handshake(ctx context.Context, resumeID string) error {
 	if created.ID == "" {
 		return errors.New("opencode create session: no session id")
 	}
+	s.mu.Lock()
 	s.id = created.ID
+	s.mu.Unlock()
 	return nil
 }
 
@@ -240,7 +248,12 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 		users: map[string]bool{}, answered: map[string]bool{}}
 	s.mu.Lock()
 	s.turn = t
+	title := s.pendingTitle
+	s.pendingTitle = ""
 	s.mu.Unlock()
+	if title != "" && title != "Grasp" {
+		s.emitUpdate(provider.TitleUpdate(title))
+	}
 	if err := s.post(ctx, text, ""); err != nil {
 		if rejected := (*httpError)(nil); !errors.As(err, &rejected) {
 			// No answer: the server may have taken the prompt. Whatever it

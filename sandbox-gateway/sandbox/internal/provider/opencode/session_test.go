@@ -648,3 +648,20 @@ func TestProbeChecksNativeSessionWithoutSendingPrompt(t *testing.T) {
 		t.Fatal("probe dispatched a prompt")
 	}
 }
+
+func TestUpdatedSessionTitle(t *testing.T) {
+	var r recorder
+	s := &session{id: "root", onEventFrame: r.add}
+	s.onEvent(json.RawMessage(`{"type":"session.updated","properties":{"info":{"id":"root","title":"Idle title"}}}`))
+	if s.pendingTitle != "Idle title" || len(r.snapshot()) != 0 {
+		t.Fatalf("unexpected idle event: %+v", r.snapshot())
+	}
+	s.turn = &activeTurn{}
+	s.onEvent(json.RawMessage(`{"type":"session.updated","properties":{"info":{"id":"child","title":"Child title"}}}`))
+	s.onEvent(json.RawMessage(`{"type":"session.updated","properties":{"info":{"id":"root","title":"Grasp"}}}`))
+	s.onEvent(json.RawMessage(`{"type":"session.updated","properties":{"info":{"id":"root","title":"Root title"}}}`))
+	u := r.updates("session_info_update")
+	if len(u) != 1 || u[0]["title"] != "Root title" {
+		t.Fatalf("updates: %+v", u)
+	}
+}

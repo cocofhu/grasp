@@ -107,6 +107,25 @@ func (s *session) onEvent(raw json.RawMessage) {
 	switch ev.Type {
 	case "message.updated", "message.part.updated", "message.part.delta":
 		s.onMessageEvent(ev)
+	case "session.updated":
+		var p struct {
+			Info struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+			} `json:"info"`
+		}
+		if json.Unmarshal(ev.Properties, &p) != nil || p.Info.ID == "" || p.Info.Title == "" || p.Info.Title == "Grasp" {
+			return
+		}
+		s.mu.Lock()
+		active := p.Info.ID == s.id && s.turn != nil
+		if p.Info.ID == s.id && !active {
+			s.pendingTitle = p.Info.Title
+		}
+		s.mu.Unlock()
+		if active {
+			s.emitUpdate(provider.TitleUpdate(p.Info.Title))
+		}
 	case "session.created":
 		var p struct {
 			Info struct {

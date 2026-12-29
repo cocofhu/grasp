@@ -9,7 +9,6 @@ import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { newClientMessageId } from '../../contracts/clientMessageId'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
 import { drafts, homeSubmissions, useSessionDraft, type HomeSubmission } from '../../contracts/sessionDrafts'
-import { CONVERSATION_TITLE_MAX } from '../../contracts/useConversations'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
 import { useConversationLauncher } from '../../lib/conversation/useConversationLauncher'
 import ChatComposer from '../chat/ChatComposer.vue'
@@ -60,12 +59,10 @@ async function submit() {
     : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
   restored.value = request.id
   homeSubmissions.set(key, request)
-  const firstLine = request.snapshot.text.trim().split(/\r?\n/, 1)[0] || ''
-  const title = Array.from(firstLine).slice(0, CONVERSATION_TITLE_MAX).join('')
   const row = await launcher.start(
     { projectId, id: spaceId, ready: true },
     { ...request.snapshot, expectedShared: !!props.parent.shared },
-    title, request, 'inherit', props.parent.id,
+    '', request, 'inherit', props.parent.id,
   )
   // A tab can close or be reopened while creation or the first send is in flight.
   if (!current() || homeSubmissions.get(key) !== request) return

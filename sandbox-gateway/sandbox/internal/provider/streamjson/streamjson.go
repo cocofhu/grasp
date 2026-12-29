@@ -329,6 +329,7 @@ func (u *wireUsage) UnmarshalJSON(b []byte) error {
 }
 
 type streamEvent struct {
+	AITitle         string               `json:"aiTitle"`
 	ParentToolUseID string               `json:"parent_tool_use_id"`
 	AgentID         string               `json:"agent_id"`
 	ToolUseResult   json.RawMessage      `json:"tool_use_result"`
@@ -363,6 +364,12 @@ func (d *codec) parseLine(line []byte, tasks *claudeTasks) oneshot.ParseResult {
 	}
 	// A forwarded frame has no authority over the parent session, usage,
 	// steering receipts, or terminal state, even when its call is unknown.
+	if ev.Type == "ai-title" {
+		if ev.ParentToolUseID != "" || ev.AgentID != "" || ev.AITitle == "" {
+			return oneshot.ParseResult{}
+		}
+		return oneshot.ParseResult{SessionID: ev.SessionID, SessionTitle: ev.AITitle}
+	}
 	if ev.ParentToolUseID != "" {
 		return tasks.childFrame(ev.ParentToolUseID, ev)
 	}

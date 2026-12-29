@@ -126,6 +126,28 @@ describe('useConversationChat', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('reloads the persisted title after subscribing late and after a native update', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      await flushPromises()
+      const frame = { type: 'session', event: 'queue_state', busy: false, items: [] }
+      mocks.getConversation.mockResolvedValue(session({ title: 'First sentence' }))
+      socket.emit({ ...frame, title: 'First sentence' })
+      await flushPromises()
+      expect(chat.session.value?.title).toBe('First sentence')
+      // A delayed event must read back the latest edit, not overwrite it.
+      mocks.getConversation.mockResolvedValue(session({ title: 'Manual rename' }))
+      socket.emit({ ...frame, sessionChanged: true, title: 'Native name' })
+      await flushPromises()
+      expect(chat.session.value?.title).toBe('Manual rename')
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('waits for the authoritative queue after deciding once, even when another tab won', async () => {
     const { chat, app } = mountChat()
     try {

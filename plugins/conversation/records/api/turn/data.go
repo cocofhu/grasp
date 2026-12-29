@@ -28,6 +28,10 @@ type SavedUser struct {
 }
 
 type TurnResult struct {
+	// Only the original binding can name the session, including on replay.
+	SessionTitle string
+	ChatID       string
+	ChatVersion  uint64
 	Claim        string
 	ContextID    string
 	Execution    *message.ChatExecution

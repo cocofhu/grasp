@@ -70,6 +70,7 @@ func (d *codec) ParseLine(line []byte) oneshot.ParseResult {
 // ── per-turn parser ────────────────────────────────────────────────────────
 
 type turn struct {
+	sessionID   string
 	activeModel string
 	deltaSeen   map[string]bool // messageId -> already streamed via deltas
 	usageSeen   map[string]int64
@@ -91,8 +92,19 @@ func (t *turn) ParseLine(line []byte) oneshot.ParseResult {
 				t.activeModel = s.SelectedModel
 			}
 			if s.SessionID != "" {
+				t.sessionID = s.SessionID
 				r.SessionID = s.SessionID
 			}
+		}
+
+	case "session.title_changed":
+		var data struct {
+			Title     string `json:"title"`
+			SessionID string `json:"sessionId"`
+		}
+		if json.Unmarshal(ev.Data, &data) == nil && data.Title != "" && t.sessionID != "" &&
+			(ev.SessionID == "" || ev.SessionID == t.sessionID) && (data.SessionID == "" || data.SessionID == t.sessionID) {
+			r.SessionID, r.SessionTitle = t.sessionID, data.Title
 		}
 
 	case "assistant.message_delta":

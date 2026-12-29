@@ -115,7 +115,7 @@ func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turn
 	if result.RowsAffected != 1 {
 		return errors.New("handoff user message was not inserted")
 	}
-	return nil
+	return applyFirstTitle(s.db.For(ctx).WithContext(ctx), row.ID, text)
 }
 
 // SaveUserMessage publishes the admitted input with its execution-time references.
@@ -164,6 +164,9 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 			}
 			userMsg = stored
 			return nil
+		}
+		if err := applyFirstTitle(tx, sessionID, input.Text); err != nil {
+			return err
 		}
 		updates := map[string]any{"last_active_at": &started, "history_revision": gorm.Expr("history_revision + 1")}
 		session := tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID)
@@ -253,6 +256,9 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 			return err
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {
+			return err
+		}
+		if err := applyNativeTitle(tx, sessionID, out); err != nil {
 			return err
 		}
 		if out.Status != messageapi.ConversationMessageStatusOK {

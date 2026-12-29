@@ -17,6 +17,7 @@ The record store owns session identity, membership in a project and workspace, e
 <!-- BEGIN GENERATED: owned tables -->
 - `Conversation`
 - `ConversationAttachment`
+- `ConversationAutoTitle`
 - `ConversationCreationKey`
 - `ConversationMessage`
 - `ConversationSender`
@@ -43,6 +44,8 @@ Conversation owns the [history payload](api/message/history.go), [delivered file
 Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.
 
 Only the account owner may read a session. Each session has its own revocable chat binding. Lifecycle writes compare the binding version. While closing a chat, tool grants are revoked and the saved binding remains available for cleanup retries. Deleting a session leaves only the digest of its creation key so a replay cannot reclaim the former artifact namespace. Deleting a workspace retains its conversation history as read-only unless the user explicitly chooses to delete those conversations too.
+
+Only new sessions created without an explicit title get a pending automatic title row. The first published text supplies the fallback. The first usable native title from the current binding or an explicit title edit retires the row under the session lock. Queued drafts and pre-existing sessions are excluded.
 
 Session creation assigns a built-in avatar shape and color. Replaying the creation key returns the stored session, including later avatar edits. Title and avatar updates are independent. The store updates both avatar fields together and scopes the write to the owner and a live workspace.
 

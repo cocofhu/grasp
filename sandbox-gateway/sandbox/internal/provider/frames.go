@@ -23,6 +23,11 @@ func UpdateFrame(session string, update map[string]any) map[string]any {
 	return map[string]any{"type": "session_update", "sessionId": session, "update": update}
 }
 
+// TitleUpdate carries a name the provider already supplied. It never requests one.
+func TitleUpdate(title string) map[string]any {
+	return map[string]any{"sessionUpdate": "session_info_update", "title": title}
+}
+
 // ChunkUpdate streams text as kind (agent_message_chunk, agent_thought_chunk).
 func ChunkUpdate(kind, text string) map[string]any {
 	return map[string]any{"sessionUpdate": kind, "content": map[string]any{"type": "text", "text": text}}

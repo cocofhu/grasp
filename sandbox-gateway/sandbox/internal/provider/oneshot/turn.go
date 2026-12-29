@@ -46,6 +46,12 @@ func newTurnAccumulator(e *engine, bg *backgroundShells, input *turnInput) *turn
 }
 
 func (a *turnAccumulator) apply(pr ParseResult) {
+	if pr.SessionTitle != "" {
+		if pr.SessionID != "" && pr.SessionID == a.newSID {
+			a.e.emit(provider.UpdateFrame(pr.SessionID, provider.TitleUpdate(pr.SessionTitle)))
+		}
+		return
+	}
 	a.bg.event()
 	a.tracksSessionUsage = a.tracksSessionUsage || pr.TracksSessionUsage
 	a.tracksModelUsage = a.tracksModelUsage || pr.TracksModelUsage
