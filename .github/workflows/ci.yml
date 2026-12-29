@@ -3,14 +3,11 @@ name: ci
 # Always-on entry point for branch protection.
 #
 # - `gate`: repo-wide cheap checks (unchanged name; may already be required).
-# - `changes`: one paths-filter decides which jobs below run on a PR. On pushes
+# - `changes`: plan the affected jobs and matrix entries from the PR merge. On pushes
 #   to main and release/modules all matrices run.
 # - `go-hygiene` / `go-race` / `server-image`: cross-module checks.
-# - `ci-required`: single fan-in check. Fails when any job above failed or was
-#   cancelled, then waits for the path-filtered sibling workflows (ci-server,
-#   ci-gateway, ci-sandbox, ci-web, ci-docs, ci-agent-e2e, e2e-restart,
-#   security, fuzz) of the same commit and fails when any of them did not succeed.
-#   Skipped / not triggered = not affected = OK.
+# - `ci-required`: require the planned jobs to succeed, then wait for the
+#   path-filtered sibling workflows of the same commit and event.
 #   Branch protection also requires the separate pr-policy check, which reruns
 #   on label changes.
 on:
@@ -42,6 +39,8 @@ jobs:
           echo "Go application → ci-server; web/ → ci-web; sandbox-gateway/sandbox|scripts → ci-sandbox; sandbox-gateway/gateway → ci-gateway; docs/ → ci-docs."
       - name: Assert no Approving brand remnants
         run: node scripts/assert-no-approving-brand.mjs
+      - name: CI job selection and gate regressions
+        run: python3 .github/scripts/test-ci-plan.py
       - name: CI tool download regressions
         run: python3 .github/scripts/test-ci-tool-downloads.py
       - name: actionlint
@@ -81,130 +80,39 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
-      server: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server == 'true' }}
-      gateway: ${{ github.event_name != 'pull_request' || steps.filter.outputs.gateway == 'true' }}
-      sandbox: ${{ github.event_name != 'pull_request' || steps.filter.outputs.sandbox == 'true' }}
-      plugin_bindings: ${{ github.event_name != 'pull_request' || steps.filter.outputs.plugin_bindings == 'true' }}
-      server_image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server_image == 'true' }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name != 'pull_request'
-      - uses: dorny/paths-filter@v3
-        id: filter
-        if: github.event_name == 'pull_request'
         with:
-          filters: |
-            plugin_bindings:
-              - "cmd/gen-plugins/**"
-              - "cmd/grasp/**"
-              - "kernel/**"
-              - "internal/buildmanifest/**"
-              - "internal/archguard/**"
-              - "profiles/**"
-              - "plugins/**"
-              - "web/src/plugins/**"
-              - "web/scripts/**"
-              - ".github/workflows/ci.yml"
-            server:
-              - "sandbox-gateway/link/**"
-              - "deploy/grasp/**"
-              - "scripts/**"
-              - "docs/reference/CONFIGURATION.md"
-              - "cmd/**"
-              - "internal/**"
-              - "kernel/**"
-              - "profiles/**"
-              - "architecture.json"
-              - "go.mod"
-              - "go.sum"
-              - "plugins/**"
-              - "scripts/build-profile.py"
-              - "scripts/check-reference-source.py"
-              - "plugins/reference/testdata/guide/**"
-              - "scripts/check-cluster.py"
-              - "scripts/backend_probe.py"
-              - "scripts/real-backend-smoke.py"
-              - "deploy/**"
-              - "scripts/check-postgres-ha.py"
-              - "scripts/check-object-store.py"
-              - "web/src/data/**"
-              - ".github/workflows/ci.yml"
-            gateway:
-              - "start.sh"
-              - "compose.release.yaml"
-              - "docker-compose.yml"
-              - "sandbox-gateway/scripts/gateway_fixture.py"
-              - "sandbox-gateway/link/**"
-              - "sandbox-gateway/gateway/**"
-              - ".github/workflows/ci.yml"
-            sandbox:
-              - "sandbox-gateway/link/**"
-              - "sandbox-gateway/sandbox/**"
-              - ".github/workflows/ci.yml"
-            server_image:
-              - "sandbox-gateway/link/**"
-              - "deploy/grasp/**"
-              - "scripts/**"
-              - "docs/reference/CONFIGURATION.md"
-              - "cmd/**"
-              - "internal/**"
-              - "kernel/**"
-              - "profiles/**"
-              - "architecture.json"
-              - "go.mod"
-              - "go.sum"
-              - "plugins/**"
-              - "scripts/build-profile.py"
-              - "scripts/check-reference-source.py"
-              - "plugins/reference/testdata/guide/**"
-              - "scripts/check-cluster.py"
-              - "scripts/backend_probe.py"
-              - "scripts/real-backend-smoke.py"
-              - "deploy/**"
-              - "scripts/check-postgres-ha.py"
-              - "scripts/check-object-store.py"
-              - "web/**"
-              - "sandbox-gateway/sandbox/**"
-              - "scripts/build-sandbox-runtime.sh"
-              - "scripts/assert-no-approving-brand.mjs"
-              - "scripts/real-backend-smoke.*"
-              - ".github/scripts/trivy-image.sh"
-              - ".github/trivy-server-ignore.yaml"
-              - ".dockerignore"
-              - ".github/workflows/ci.yml"
+          fetch-depth: 2
+          sparse-checkout: /.github/scripts/ci_plan.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Plan jobs from the merge diff
+        id: plan
+        run: python3 .github/scripts/ci_plan.py plan
 
   # gofmt + goimports + go mod tidy + generated-code drift, per Go module.
   go-hygiene:
     needs: changes
-    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.sandbox == 'true'
+    if: fromJSON(needs.changes.outputs.plan).go-hygiene != null
     name: go-hygiene (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {name: server, dir: ., key: server}
-          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
-          - {name: link, dir: sandbox-gateway/link, key: gateway}
-          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).go-hygiene }}
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v7
-        if: needs.changes.outputs[matrix.key] == 'true'
       - uses: actions/setup-go@v7
-        if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: ${{ matrix.dir }}/go.sum
       - name: gofmt
-        if: needs.changes.outputs[matrix.key] == 'true'
         run: |
           unformatted="$(gofmt -l .)"
           if [[ -n "$unformatted" ]]; then
@@ -213,7 +121,6 @@ jobs:
             exit 1
           fi
       - name: goimports
-        if: needs.changes.outputs[matrix.key] == 'true'
         run: |
           unformatted="$(go run golang.org/x/tools/cmd/goimports@v0.49.0 -l .)"
           if [[ -n "$unformatted" ]]; then
@@ -222,46 +129,38 @@ jobs:
             exit 1
           fi
       - name: go mod tidy
-        if: needs.changes.outputs[matrix.key] == 'true'
         run: |
           go mod tidy
           git diff --exit-code -- go.mod go.sum || { echo "::error::run go mod tidy in ${{ matrix.dir }}"; exit 1; }
       - name: Verify kernel dependency isolation
-        if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
+        if: matrix.name == 'server'
         run: go test ./internal/archguard -run '^TestKernelDependencies$' -count=1
       - name: Session module contract drift
-        if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
+        if: matrix.name == 'server'
         run: go test ./internal/docguard ./plugins/http/router
 
   # Concurrency-heavy run / sandbox / bridge code: race detector per module.
   # server is split so no single job runs much over ~10 minutes.
   go-race:
     needs: changes
-    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.sandbox == 'true'
+    if: fromJSON(needs.changes.outputs.plan).go-race != null
     name: go-race (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {name: server-core, dir: ., key: server}
-          - {name: server-handlers, dir: ., key: server}
-          - {name: server-rest, dir: ., key: server}
-          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
-          - {name: link, dir: sandbox-gateway/link, key: gateway}
-          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).go-race }}
     # Empty images skip services for every other race matrix entry.
     services:
       redis:
-        image: ${{ matrix.name == 'gateway' && needs.changes.outputs.gateway == 'true' && 'redis:7-alpine' || '' }}
+        image: ${{ matrix.name == 'gateway' && 'redis:7-alpine' || '' }}
         ports:
           - 6379/tcp
         options: >-
           --health-cmd="redis-cli ping"
           --health-interval=5s --health-timeout=5s --health-retries=20
       postgres:
-        image: ${{ matrix.name == 'gateway' && needs.changes.outputs.gateway == 'true' && 'postgres:16' || '' }}
+        image: ${{ matrix.name == 'gateway' && 'postgres:16' || '' }}
         env:
           POSTGRES_USER: grasp_test
           POSTGRES_PASSWORD: grasp-test
@@ -276,14 +175,11 @@ jobs:
         working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v7
-        if: needs.changes.outputs[matrix.key] == 'true'
       - uses: actions/setup-go@v7
-        if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: ${{ format('{0}/go.sum', matrix.dir) }}
       - name: go test -race
-        if: needs.changes.outputs[matrix.key] == 'true'
         env:
           CGO_ENABLED: "1"
           GROUP: ${{ matrix.name }}
@@ -315,7 +211,7 @@ jobs:
           fi
           go test -race -count=1 -timeout 25m "${targets[@]}"
       - name: Repeat asynchronous chat regressions
-        if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server-core'
+        if: matrix.name == 'server-core'
         run: >-
           go test -race -count=20 -timeout 5m
           -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffConcurrentAndRestartReplay|TestHandoffIndependentControllersShareOneAdmission|TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
@@ -325,7 +221,7 @@ jobs:
   # publish-image). No push, no secrets, so fork PRs run it too.
   server-image:
     needs: changes
-    if: needs.changes.outputs.server_image == 'true'
+    if: fromJSON(needs.changes.outputs.plan).server-image
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -342,10 +238,11 @@ jobs:
           build-args: |
             GIT_COMMIT=${{ github.sha }}
             GITHUB_SHA=${{ github.sha }}
+          # Only main seeds shared layers. PR exports compete with them for cache space.
           cache-from: |
             type=gha,scope=grasp-server-image
             type=gha,scope=grasp-e2e
-          cache-to: type=gha,mode=max,scope=grasp-server-image,ignore-error=true
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=grasp-server-image,ignore-error=true' || '' }}
       - name: Scan the built server image
         id: trivy
         run: ./.github/scripts/trivy-image.sh server "$RUNNER_TEMP/trivy-server.json"
@@ -358,13 +255,13 @@ jobs:
 
   real-backend-e2e:
     needs: changes
-    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true' || needs.changes.outputs.gateway == 'true'
+    if: fromJSON(needs.changes.outputs.plan).real-backend-e2e != null
+    name: real-backend-e2e (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        profile: [full, development, headless, minimal, core-only, without-page-harness]
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).real-backend-e2e }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -372,13 +269,13 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
-        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
+        if: matrix.browser
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install browser dependencies
-        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
+        if: matrix.browser
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
@@ -395,8 +292,13 @@ jobs:
         env:
           PROFILE: ${{ matrix.profile }}
         run: env -i PATH="$PATH" HOME="$HOME" python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+      - name: Verify the browser composition without Artifact (${{ matrix.extra }})
+        if: matrix.extra
+        env:
+          PROFILE: ${{ matrix.extra }}
+        run: env -i PATH="$PATH" HOME="$HOME" python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
       - name: Verify plugin installation, shared HTTP and MCP service, Web build and physical removal
-        if: matrix.profile == 'full' && needs.changes.outputs.plugin_bindings == 'true'
+        if: matrix.bindings
         run: bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
       - name: Verify reordered providers and single-tool onboarding
         if: matrix.profile == 'minimal'
@@ -410,13 +312,15 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: real-backend-${{ matrix.profile }}
-          path: ${{ runner.temp }}/${{ matrix.profile }}-smoke
+          path: |
+            ${{ runner.temp }}/${{ matrix.profile }}-smoke
+            ${{ matrix.extra && format('{0}/{1}-smoke', runner.temp, matrix.extra) || '' }}
           retention-days: 7
           if-no-files-found: ignore
 
   minimal-feature-build:
     needs: changes
-    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
+    if: fromJSON(needs.changes.outputs.plan).minimal-feature-build
     # Playwright installs Chromium's system dependencies from Ubuntu Noble.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -470,16 +374,6 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e:minimal
-      - name: Install isolated S3 test server
-        run: |
-          python3 -m venv "$RUNNER_TEMP/s3-test"
-          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
-          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
-      - name: Remove Artifact from the source tree and verify both browser compositions
-        run: |
-          for profile in web-without-artifact web-without-artifact-with-reference; do
-            env -i PATH="$PATH" HOME="$HOME" python3 scripts/build-profile.py "$profile" --output "$RUNNER_TEMP/$profile" --verify --smoke
-          done
 
   ci-required:
     name: ci-required
@@ -492,18 +386,14 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Jobs in this workflow
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS"
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" || "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
-            echo "::error::a job in this workflow failed or was cancelled"
-            exit 1
-          fi
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Require exactly the planned jobs to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/ci_plan.py verify
       - name: Path-filtered sibling workflows
         env:
           GH_TOKEN: ${{ github.token }}
