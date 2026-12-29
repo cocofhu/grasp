@@ -1170,9 +1170,13 @@ test('monitor uses the selected interval and displays server peak values', async
   await page.goto('/installation-config.html?view=/project&lang=en')
   await page.getByRole('button', { name: 'Resource usage', exact: true }).first().click()
   await expect(page.getByText('40.0%')).toBeVisible()
+  const disk = page.getByRole('button', { name: /Workspace disk/ })
+  await expect(disk.locator('strong')).toHaveText('—')
   await page.getByRole('button', { name: '1h', exact: true }).click()
   await expect(page.getByText('97.0%')).toBeVisible()
   await expect(page.locator('.chart canvas').first()).toBeVisible()
+  await disk.click()
+  await expect(page.locator('.chart.empty-row')).toBeVisible()
 })
 
 test('project services keep the shell between tabs and distinguish health from process state', async ({ page }) => {

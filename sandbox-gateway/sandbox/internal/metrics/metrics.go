@@ -130,15 +130,53 @@ func collect(prev counters) (counters, map[string]float64) {
 			values["memory"] = 100 * used / capacity
 		}
 	}
-	var stat, parent syscall.Stat_t
-	var fs syscall.Statfs_t
-	const workspace = "/root/workspace"
-	if syscall.Stat(workspace, &stat) == nil && syscall.Stat("/root", &parent) == nil && (vm || parent.Dev != stat.Dev) && syscall.Statfs(workspace, &fs) == nil && fs.Blocks > 0 {
-		values["diskBytes"] = float64(fs.Blocks-fs.Bfree) * float64(fs.Bsize)
-		values["diskLimit"] = float64(fs.Blocks) * float64(fs.Bsize)
-		values["disk"] = values["diskBytes"] * 100 / values["diskLimit"]
+	workspace := os.Getenv("WORKSPACE_DIR")
+	if workspace == "" {
+		workspace = "/root/workspace"
+	}
+	if vm || workspaceTmpfs(workspace, read("/proc/self/mountinfo")) {
+		var fs syscall.Statfs_t
+		if syscall.Statfs(workspace, &fs) == nil {
+			addDisk(values, fs, vm)
+		}
 	}
 	return c, values
+}
+
+// A container can see a different device at the workspace while statfs still
+// counts the entire node. Only accept a whole tmpfs mounted at this path.
+// A bind of a subtree (including a PVC subPath) has a non-root mount root.
+func workspaceTmpfs(workspace, mounts string) bool {
+	var device string
+	uses := make(map[string]int)
+	for line := range strings.SplitSeq(mounts, "\n") {
+		before, after, ok := strings.Cut(line, " - ")
+		fields := strings.Fields(before)
+		if len(fields) < 5 {
+			continue
+		}
+		uses[fields[2]]++
+		if fields[4] != workspace {
+			continue
+		}
+		if device != "" || !ok || len(fields) < 6 || fields[3] != "/" || !strings.HasPrefix(after, "tmpfs ") {
+			return false
+		}
+		device = fields[2]
+	}
+	// A bind of the whole tmpfs still has root "/" but may also back another mount.
+	return device != "" && uses[device] == 1
+}
+
+func addDisk(values map[string]float64, fs syscall.Statfs_t, vm bool) {
+	// Recheck the filesystem type in case the mount changed before statfs.
+	const tmpfsMagic = 0x01021994
+	if (!vm && fs.Type != tmpfsMagic) || fs.Bsize <= 0 || fs.Blocks == 0 || fs.Bfree > fs.Blocks {
+		return
+	}
+	values["diskBytes"] = float64(fs.Blocks-fs.Bfree) * float64(fs.Bsize)
+	values["diskLimit"] = float64(fs.Blocks) * float64(fs.Bsize)
+	values["disk"] = values["diskBytes"] * 100 / values["diskLimit"]
 }
 
 func (s *Sampler) run(ctx context.Context) {

@@ -9,6 +9,8 @@ keywords: [回收, 恢复, E2B, 快照, Docker, Kubernetes, backup, sandbox_back
 
 每个项目使用一个沙箱，项目内的任务、工作区与会话都在这里运行。「设置 → 常规」中的空闲时长仅对 E2B 生效，默认 **6 小时（360 分钟）**。Docker 与 Kubernetes 沙箱不会因空闲自动回收。所有后端共用全局容量上限，默认 **15 个**沙箱。
 
+项目监控只显示能确认范围的磁盘数据。Docker 和 Kubernetes 中，直接挂载到工作区的独立 tmpfs 可显示用量。普通目录挂载和 PVC 子目录可能共享节点文件系统，此时磁盘值显示为「—」，其他指标继续采集。E2B 使用客机内的工作区文件系统统计。
+
 ![动画：Docker / Kubernetes 停止时保存归档并删除容器，再次使用时重建恢复；E2B 空闲到期后快照暂停，恢复时保留内存。](/assets/help/video/lifecycle-zh.mp4)
 
 | 行为 | Docker | Kubernetes | E2B |
