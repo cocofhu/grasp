@@ -152,10 +152,15 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 	if token != "" && strings.Contains(text, token) {
 		text, isErr = ErrUnauthorized.Error(), true
 	}
-	args = redactToolArgs(p.Name, args)
 	loggedResult := text
-	if entry, ok := h.tools.Lookup(toolapi.ToolName(p.Name)); ok && !isErr && entry.OmitBody != "" {
-		loggedResult = fmt.Sprintf("[%s body omitted: %d bytes]", entry.OmitBody, len(text))
+	if entry, ok := h.tools.Lookup(toolapi.ToolName(p.Name)); ok {
+		args = redactToolArgs(p.Name, args)
+		if !isErr && entry.OmitBody != "" {
+			loggedResult = fmt.Sprintf("[%s body omitted: %d bytes]", entry.OmitBody, len(text))
+		}
+	} else {
+		// No registered provider defines what is safe to log for an unknown tool.
+		args = nil
 	}
 	if isErr {
 		log.Warn().Str("session_id", sessionID).Str("tool", p.Name).Str("result", trunc(text, 300)).Msg("mcp tool call failed")
@@ -169,20 +174,16 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 	return h.ok(req, toolResult(text, isErr))
 }
 
-// Keep private tasks, file contents and retired page-tool arguments out of
-// audit callbacks, including for rejected calls.
+// Keep private tasks and file contents out of audit callbacks, including for rejected calls.
 func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
-	case grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages, grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
+	case grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages:
 		return nil
 	case string(toolNameGetArtifact):
 		return map[string]any{"artifact_id": whitelistArg(args, "artifact_id"), "ref": whitelistArg(args, "ref")}
 	case string(toolNameRegisterArtifact), string(toolNameSendArtifact):
 		return map[string]any{"name": whitelistArg(args, "name")}
 	default:
-		if strings.HasPrefix(name, "page_") {
-			return nil
-		}
+		return args
 	}
-	return args
 }

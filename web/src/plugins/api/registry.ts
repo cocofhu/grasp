@@ -68,7 +68,7 @@ function assemble(entries: Entry[]) {
   const pages = new Map<string, WebPage>()
   const menus: WebMenu[] = []
   const panels: ConversationPanel[] = []
-  const conversationWidgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [], composer: [] }
+  const conversationWidgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [] }
   let session: WebSession | undefined
   let reference: ReferenceFeature | undefined
   let artifacts: ArtifactFeature | undefined
@@ -147,7 +147,6 @@ function assemble(entries: Entry[]) {
     menus: Object.freeze(navigation),
     panels: Object.freeze(sortItems(panels)), reference, artifacts, desktop,
     toolbarWidgets: Object.freeze(sortItems(conversationWidgets.toolbar)),
-    composerWidgets: Object.freeze(sortItems(conversationWidgets.composer)),
     plugins: Object.freeze(entries.map(({ owner, plugin }) => ({ owner, plugin }))),
   })
 }

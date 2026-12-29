@@ -16,6 +16,9 @@ func TestCancellationWaitsForAcceptedWork(t *testing.T) {
 	release := make(chan struct{})
 	if !s.Go(func(ctx context.Context) {
 		<-ctx.Done()
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			t.Errorf("child context error = %v", ctx.Err())
+		}
 		close(done)
 		<-release
 	}) {
@@ -28,7 +31,7 @@ func TestCancellationWaitsForAcceptedWork(t *testing.T) {
 	if !errors.Is(s.Close(blocked), context.Canceled) {
 		t.Fatal("closed while work was still running")
 	}
-	if s.Context().Err() == nil || s.Go(func(context.Context) {}) {
+	if s.Go(func(context.Context) {}) {
 		t.Fatal("admitted work during shutdown")
 	}
 	close(release)

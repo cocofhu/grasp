@@ -5,8 +5,6 @@ import { theme } from '@/plugins/api/shared/theme'
 /** Default Agent created during initial setup. */
 export const DEFAULT_AGENT_NAME = 'Assistant'
 
-export type OnboardingMode = 'firstInstall' | 'retry'
-
 export type OnboardingStepId = 'prefs' | 'credentials' | 'model' | 'summary' | 'done'
 
 type OnboardingStep = {
@@ -14,7 +12,7 @@ type OnboardingStep = {
   labelKey: string
 }
 
-/** Same steps in every mode, one topic per page; `done` is the success page after generating. */
+/** One topic per page. `done` is the success page after generating. */
 export const ONBOARDING_STEPS: OnboardingStep[] = [
   { id: 'prefs', labelKey: 'pages.onboarding.steps.prefs' },
   { id: 'credentials', labelKey: 'pages.onboarding.steps.credentials' },

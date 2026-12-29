@@ -114,7 +114,6 @@ type Recovery interface {
 	WorkspaceLeases
 	Resumption
 	RecoveryCandidates() ([]sandboxrecord.RecoveryCandidate, error)
-	MarkCleanupPending(id uint) (bool, error)
 	ReconcileRecovery(id uint, owner string, previous sandboxstate.SandboxStatus, kind sandboxstate.SandboxRecoveryKind, status, message string) error
 	RecordCleanupFailure(id uint, message string, workloadReleased bool) error
 }

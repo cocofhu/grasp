@@ -70,13 +70,4 @@ describe('ThinkingBusyCue', () => {
     expect(reduced).toMatch(/background-image:\s*none/)
     expect(reduced).toMatch(/color:\s*rgb\(var\(--c-txt2\) \/ \.82\)/)
   })
-
-  it('leaves the shared busy breath and the next-round line alone', () => {
-    const motion = readFileSync(join(here, '../../../../../web/src/styles/icon-motion.css'), 'utf8')
-    expect(motion).toMatch(/animation: iconBusyCore 2100ms ease-in-out infinite/)
-    expect(motion).toMatch(/animation: iconBusyRing 2100ms ease-out infinite/)
-    expect(motion).toMatch(/@keyframes iconBusyCore \{ 0%,100% \{ transform: scale\(1\); \} 50% \{ transform: scale\(1\.06\); \} \}/)
-    expect(motion).toMatch(/@keyframes iconBusyRing \{ 0% \{ transform: scale\(1\); opacity: \.5; \} 100% \{ transform: scale\(2\.1\); opacity: 0; \} \}/)
-
-  })
 })

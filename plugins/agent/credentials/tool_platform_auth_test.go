@@ -68,7 +68,7 @@ func checkToolAccountLifecycle(t *testing.T, test toolAuthCase) {
 	if err != nil || len(items) != 1 || items[0].Name != "Renamed account" || strings.Contains(string(encoded), "test-key") {
 		t.Fatalf("credential DTO lost or exposed secret: %s %v", encoded, err)
 	}
-	if len(credentials.CredentialEnvKeys()) != 0 {
+	if refs := credentials.ResolveReferences(); len(refs) != 1 || refs["credential:"+key.ID] != "rotated-test-key" {
 		t.Fatal("tool credentials were injected without an explicit binding")
 	}
 	if err := credentials.Clear(key.ID); err != nil {

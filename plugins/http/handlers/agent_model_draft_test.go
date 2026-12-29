@@ -16,15 +16,16 @@ import (
 )
 
 func TestUnconfiguredAgentDraftDoesNotDeriveModelBinding(t *testing.T) {
-	agents := agentcatalogtest.New(t.TempDir())
+	validated := false
+	agents := agentcatalogtest.NewWithOptions(t.TempDir(), agentcatalogtest.Options{
+		ValidateModelBinding: func(_ string, binding *modelrouting.AgentBinding) error {
+			validated = true
+			return modelrouting.ValidateConfigurationReference(binding)
+		},
+	})
 	if err := agents.Save(agentapi.Agent{Name: "draft", AcpBackend: "cursor", Env: map[string]string{"PROJECT": "demo"}}); err != nil {
 		t.Fatal(err)
 	}
-	validated := false
-	agents.SetModelBindingResolver(func(_ string, binding *modelrouting.AgentBinding) error {
-		validated = true
-		return modelrouting.ValidateConfigurationReference(binding)
-	})
 	h := &handlers.Handlers{}
 	catalog := cataloghttp.Handlers{Catalog: agents, Transport: h.CatalogTransport()}
 	gin.SetMode(gin.TestMode)

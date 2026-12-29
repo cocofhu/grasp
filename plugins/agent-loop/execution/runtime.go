@@ -392,7 +392,8 @@ func admissionRejected(err error) bool {
 		return true
 	}
 	app, ok := errors.AsType[*apperr.Error](err)
-	return ok && (app.Code == apperr.RequestConflict || app.Code == conversationcodes.SessionBusy)
+	// Older queue owners report the same rejected workspace admission as SessionBusy.
+	return ok && (app.Code == apperr.RequestConflict || app.Code == conversationcodes.SessionBusy || app.Code == conversationcodes.WorkspaceRecovering)
 }
 
 // RestoreQueuedTurns also finds turns committed after the startup scan by

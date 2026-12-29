@@ -299,7 +299,7 @@ func TestACPChatIdleTimeout(t *testing.T) {
 		}
 		// chat: intentionally send nothing -> idle watchdog trips
 	})
-	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(60 * time.Millisecond)
+	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeoutFunc(func() time.Duration { return 60 * time.Millisecond })
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -372,20 +372,8 @@ func TestACPNotConnectedGuards(t *testing.T) {
 	if _, err := c.ChatStream(context.Background(), "x", nil, nil); !errors.Is(err, ErrConnClosed) {
 		t.Errorf("ChatStream guard = %v", err)
 	}
-	if err := c.Cancel(); err == nil {
-		t.Error("Cancel guard should error when not connected")
-	}
-}
-
-func TestACPCancel(t *testing.T) {
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		if op == "connect" {
-			_ = conn.WriteJSON(connectedFrame(msg, "s"))
-		}
-	})
-	c := connectAndClient(t, h, p)
-	if err := c.Cancel(); err != nil {
-		t.Errorf("Cancel: %v", err)
+	if c.cancelTurnAndWait("turn", time.Second, nil) {
+		t.Error("cancel confirmed while disconnected")
 	}
 }
 

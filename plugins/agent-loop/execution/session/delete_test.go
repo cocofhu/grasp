@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sync"
 	"testing"
@@ -20,6 +21,29 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
+
+func requireConversationConflict(t *testing.T, err error, code apperr.Code) {
+	t.Helper()
+	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != code || problem.Status != http.StatusConflict {
+		t.Fatalf("expected 409 %s, got %v", code, err)
+	}
+}
+
+func TestClosingConflictsRemainDistinctFromClosedSessions(t *testing.T) {
+	s, row := readySource(t)
+	ctx := t.Context()
+	s.releasing.Store(row.ID, struct{}{})
+	_, err := s.Close(ctx, row.ID, row.UserID)
+	requireConversationConflict(t, err, conversationcodes.SessionClosing)
+	_, err = s.Restart(ctx, row.ID, row.UserID)
+	requireConversationConflict(t, err, conversationcodes.SessionClosing)
+	requireConversationConflict(t, s.Delete(ctx, row.ID, row.UserID), conversationcodes.SessionClosing)
+	requireConversationConflict(t, s.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, []string{row.SpaceID}), conversationcodes.SessionClosing)
+	s.releasing.Delete(row.ID)
+	if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func newDeletionSide(t *testing.T, s *Service, parent *conversationapi.Session) string {
 	t.Helper()
@@ -241,6 +265,9 @@ func TestDeleteJustClosedChat(t *testing.T) {
 	if _, err := s.Close(ctx, main.ID, main.UserID); err != nil {
 		t.Fatal(err)
 	}
+	requireConversationConflict(t, s.checkSessionsIdle(ctx, []string{main.ID}), conversationcodes.SessionReplyPending)
+	_, restartErr := s.Restart(ctx, main.ID, main.UserID)
+	requireConversationConflict(t, restartErr, conversationcodes.SessionReplyPending)
 	// Simulate an asynchronous cancellation acknowledgement after Close.
 	timer := time.AfterFunc(60*time.Millisecond, finish)
 	defer timer.Stop()

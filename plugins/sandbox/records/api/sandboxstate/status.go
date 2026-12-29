@@ -11,7 +11,6 @@ const (
 	SandboxObservationExited   SandboxObservationStatus = "exited"
 	SandboxObservationNotFound SandboxObservationStatus = "not_found"
 	SandboxObservationUnknown  SandboxObservationStatus = "unknown"
-	SandboxObservationCreating SandboxObservationStatus = "creating"
 	SandboxObservationPending  SandboxObservationStatus = "pending"
 	SandboxObservationError    SandboxObservationStatus = "error"
 )

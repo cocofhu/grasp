@@ -4,7 +4,6 @@ import ArtifactEmptyPreview from '../../components/conversation/ArtifactEmptyPre
 import ArtifactFilePreview from '../../components/conversation/ArtifactFilePreview.vue'
 import ArtifactJsonPreview from '../../components/conversation/ArtifactJsonPreview.vue'
 import ArtifactMarkdownPreview from '../../components/conversation/ArtifactMarkdownPreview.vue'
-import StructuredArtifactView, { isStructuredArtifactName } from '../../components/conversation/StructuredArtifactView.vue'
 import { isJsonArtifact } from '@/plugins/api/shared/highlightJson'
 
 const mediaKinds = ['video', 'audio', 'pdf', 'file'] as const
@@ -13,7 +12,6 @@ type MediaKind = (typeof mediaKinds)[number]
 type ArtifactPreviewBranch =
   | { kind: MediaKind }
   | { kind: 'html' }
-  | { kind: 'structured'; doc: unknown }
   | { kind: 'json' }
   | { kind: 'image' }
   | { kind: 'markdown' }
@@ -49,20 +47,6 @@ export const artifactPreviewRegistry = {
     priority: 20,
     component: HtmlPreview,
     match: ({ kind, content }) => kind === 'html' && content ? { kind: 'html' } : null,
-  },
-  structured: {
-    priority: 30,
-    component: StructuredArtifactView,
-    match: ({ name, content }) => {
-      if (!isStructuredArtifactName(name)) return null
-      const raw = content.trim()
-      if (!raw) return null
-      try {
-        return { kind: 'structured', doc: JSON.parse(raw) as unknown }
-      } catch {
-        return null
-      }
-    },
   },
   json: {
     priority: 40,
@@ -102,8 +86,4 @@ export function resolveArtifactPreview(input: ArtifactPreviewInput) {
     if (branch) return { branch, component }
   }
   return emptyArtifactPreview
-}
-
-export function resolveArtifactPreviewBranch(input: ArtifactPreviewInput): ArtifactPreviewBranch {
-  return resolveArtifactPreview(input).branch
 }

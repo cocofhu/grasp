@@ -109,15 +109,14 @@ func TestContextMarkerAndNativeResetAreAtomic(t *testing.T) {
 
 func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 	r := projectRecords(t)
-	if err := r.BindOpeningResident("missing", 8, "configuration", "model", "", ""); err == nil {
-		t.Fatal("missing session accepted")
-	}
-	if err := r.BindOpeningResident("a", 8, "configuration", "model", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	row, err := r.Load("a")
+	previous, err := r.Load("a")
 	if err != nil {
 		t.Fatal(err)
+	}
+	next := *previous
+	next.Status, next.SandboxID, next.ChatID = sessionstate.Starting, 8, "replacement"
+	if ok, err := r.TransitionChat(t.Context(), previous, &next); err != nil || !ok {
+		t.Fatalf("start replacement: %v %v", ok, err)
 	}
 	complete := func(observed *api.Session, status sessionstate.Status) bool {
 		t.Helper()
@@ -127,20 +126,25 @@ func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 		}
 		return changed
 	}
-	for _, modify := range []func(*api.Session){func(stale *api.Session) { stale.SandboxID = 7 }, func(stale *api.Session) { stale.ChatID = "old" }, func(stale *api.Session) { stale.ChatVersion++ }} {
-		stale := *row
+	for _, modify := range []func(*api.Session){
+		func(stale *api.Session) { stale.ID = "missing" },
+		func(stale *api.Session) { stale.SandboxID = 7 },
+		func(stale *api.Session) { stale.ChatID = "old" },
+		func(stale *api.Session) { stale.ChatVersion++ },
+	} {
+		stale := next
 		modify(&stale)
 		if complete(&stale, sessionstate.Running) || complete(&stale, sessionstate.Error) || r.MarkResidentGone(&stale, "gone") {
 			t.Fatal("accepted stale callback")
 		}
 	}
-	if !complete(row, sessionstate.Running) || complete(row, sessionstate.Running) || complete(row, sessionstate.Error) {
+	if !complete(&next, sessionstate.Running) || complete(&next, sessionstate.Running) || complete(&next, sessionstate.Error) {
 		t.Fatal("non-idempotent recovery")
 	}
 	if len(r.StartingOrRunningWithResident()) != 5 || len(r.SessionsWithResidentStatus(8, sessionstate.Running)) != 1 {
 		t.Fatal("incorrect running sessions")
 	}
-	if !r.MarkResidentGone(row, "gone") {
+	if !r.MarkResidentGone(&next, "gone") {
 		t.Fatal("failed to detach lost resident")
 	}
 	if b, err := r.ChatBinding(t.Context(), "b"); err != nil || !b.Running || b.SandboxID != 7 {
@@ -190,8 +194,11 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 	if err := r.CreateSessionWithKey(ctx, "key", &row); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SaveHandoffMessage(ctx, &row, "first", "review"); err != nil || !r.HasDialogue(row.ID) {
+	if err := r.SaveHandoffMessage(ctx, &row, "first", "review"); err != nil {
 		t.Fatalf("missing initial handoff: %v", err)
+	}
+	if rows, err := r.DialogueAfter(ctx, row.ID, "", 1); err != nil || len(rows) != 1 || rows[0].ID != "first" {
+		t.Fatalf("initial handoff not visible: %v %v", rows, err)
 	}
 
 	// Reference pinning happens after loading the session but before the
@@ -213,8 +220,8 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 		func(_ i18n.Tag, err error) string { return err.Error() }, "claim"); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("late preparation failure after deletion: %v", err)
 	}
-	if r.HasDialogue(row.ID) {
-		t.Fatal("late input or preparation failure recreated deleted history")
+	if rows, err := r.DialogueAfter(ctx, row.ID, "", 1); err != nil || len(rows) != 0 {
+		t.Fatalf("dialogue after deletion and late input: %v %v", rows, err)
 	}
 }
 

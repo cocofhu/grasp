@@ -69,7 +69,6 @@ type ACPStopReason string
 
 const (
 	ACPStopUnset      ACPStopReason = ""
-	ACPStopEndTurn    ACPStopReason = "end_turn"
 	acpStopFailed     ACPStopReason = "failed"
 	ACPStopRefusal    ACPStopReason = "refusal"
 	acpStopCancelled  ACPStopReason = "cancelled"

@@ -32,7 +32,7 @@ function session(patch: Partial<Conversation> = {}): Conversation {
   return {
     id: 's1', userId: 'alice', title: 't', agentName: 'claude', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0,
-    sandboxId: 12,
+    projectId: 'app', spaceId: 'main', sandboxId: 12,
     repos: [{ position: 0, repositoryId: 'p', name: 'cocofhu/grasp', repoUrl: 'https://github.com/cocofhu/grasp', repoDirName: 'grasp', branch: 'main' }],
     sandbox: {
       id: 12, name: 'grasp-conversation-7f3a', status: 'running', keepAlive: false, connected: true, hasCodeServer: true,
@@ -145,6 +145,62 @@ describe('SandboxInfoButton', () => {
     expect(wrapper.emitted('keepAlive')).toEqual([[true]])
   })
 
+  it('keeps the running sandbox and idle policy when the chat closes, without granting IDE access', async () => {
+    const row = session()
+    row.sandbox!.keepAlive = true
+    const wrapper = await render({ session: row })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-state')?.textContent).toBe('运行中')
+    expect(q('sandbox-info-web-ide')).not.toBeNull()
+    expect(q('sandbox-info-keep-alive')?.getAttribute('aria-checked')).toBe('true')
+
+    await wrapper.setProps({ session: { ...row, status: 'closed' } })
+    await flushPromises()
+    expect(q('sandbox-info-panel')).not.toBeNull()
+    expect(q('sandbox-info-state')?.textContent).toBe('运行中')
+    expect(q('sandbox-info-ide-blocked')?.textContent).toContain('聊天已关闭')
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-reclaim')?.textContent).toBe('已关闭')
+    q('sandbox-info-keep-alive')!.click()
+    expect(wrapper.emitted('keepAlive')).toEqual([[false]])
+    expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
+    q('sandbox-info-action')!.click()
+    expect(wrapper.emitted('action')).toEqual([['restart']])
+  })
+
+  it.each([
+    ['stopped', 'not_found', '已停止'],
+    ['running', 'exited', '已停止'],
+    ['running', 'unknown', '状态未知'],
+    ['error', 'running', '异常'],
+    ['unknown', undefined, '状态未知'],
+  ])('displays %s / %s even when a closed chat has no pause flag', async (status, containerStatus, label) => {
+    const row = session({ status: 'closed' })
+    row.sandbox = { ...row.sandbox!, status: status!, containerStatus }
+    const wrapper = await render({ session: row })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-state')?.textContent).toBe(label)
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-reclaim')).toBeNull()
+    expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
+    expect(q('sandbox-info-keep-alive')).not.toBeNull()
+  })
+
+  it('disallows a deleted workspace and mismatched sandbox references', async () => {
+    const wrapper = await render({ session: session({ workspaceDeleted: true, status: 'closed' }) })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-ide-blocked')?.textContent).toContain('工作区已删除')
+    expect(q('sandbox-info-action')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    await wrapper.setProps({ session: session({ sandboxId: 777 }) })
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    await wrapper.setProps({ session: session({ spaceId: '' }) })
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('loads task usage only in expanded details and shows Token breakdowns', async () => {
     taskInfo.value = {
       usage: {
@@ -242,6 +298,12 @@ describe('SandboxInfoButton', () => {
     const wrapper = await render({ readonly: true })
     await openPanel(wrapper)
     expect(q('sandbox-info-ide')).toBeNull()
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-ide-blocked')?.textContent).toContain('只读')
+    await wrapper.setProps({ session: session({ status: 'closed' }) })
+    expect(q('sandbox-info-action')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -257,8 +319,16 @@ describe('SandboxInfoButton', () => {
 
     wrapper = await render({ session: session({ status: 'error', error: 'clone failed' }) })
     await openPanel(wrapper)
-    expect(q('sandbox-info-dot')?.dataset.tone).toBe('err')
+    expect(q('sandbox-info-state')?.textContent).toBe('运行中')
     expect(q('sandbox-info-error')!.textContent).toContain('clone failed')
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
+    const broken = session()
+    broken.sandbox = { ...broken.sandbox!, status: 'error', error: 'sandbox failed' }
+    await wrapper.setProps({ session: broken })
+    expect(q('sandbox-info-dot')?.dataset.tone).toBe('err')
+    expect(q('sandbox-info-error')!.textContent).toContain('sandbox failed')
+    expect(q('sandbox-info-action')).toBeNull()
     wrapper.unmount()
     mounted.pop()
 

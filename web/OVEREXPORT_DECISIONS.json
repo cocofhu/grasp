@@ -63,30 +63,6 @@
       "reason": "attachment-internal constant"
     },
     {
-      "symbol": "captureStructuredElement",
-      "file": "conversation/exportStructuredArtifact.ts",
-      "decision": "converge",
-      "reason": "export-internal helper"
-    },
-    {
-      "symbol": "measureStructuredExportBox",
-      "file": "conversation/exportStructuredArtifact.ts",
-      "decision": "converge",
-      "reason": "export-internal helper"
-    },
-    {
-      "symbol": "TEST_SCREENSHOT_WAIT_MS",
-      "file": "conversation/exportStructuredArtifact.ts",
-      "decision": "converge",
-      "reason": "export-internal test timing constant"
-    },
-    {
-      "symbol": "triggerBlobDownload",
-      "file": "conversation/exportStructuredArtifact.ts",
-      "decision": "converge",
-      "reason": "export-internal helper"
-    },
-    {
       "symbol": "injectIntoHtml",
       "file": "shared/htmlPreviewSandbox.ts",
       "decision": "converge",

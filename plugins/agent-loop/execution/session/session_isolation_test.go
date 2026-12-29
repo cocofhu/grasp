@@ -76,6 +76,22 @@ func assertSiblingReplies(t *testing.T, s *Service, b *conversationapi.Session, 
 	}
 }
 
+func TestClosingChatPreservesSharedSandbox(t *testing.T) {
+	s, a, b := sameWorkspacePair(t, nil)
+	closed, err := s.Close(t.Context(), a.ID, a.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed.Status != sessionstate.Closed || closed.Sandbox == nil ||
+		closed.Sandbox.ID != b.SandboxID || closed.Sandbox.Status != sandboxstate.SandboxStatusRunning {
+		t.Fatalf("closed chat status %s, shared sandbox %+v", closed.Status, closed.Sandbox)
+	}
+	if _, err := s.SendWithReferences(b.ID, b.UserID, "after A closed", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertSiblingReplies(t, s, b, 1)
+}
+
 func TestSiblingAdmissionDuringSlowClose(t *testing.T) {
 	entered, unblock := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(unblock) })

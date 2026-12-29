@@ -18,13 +18,8 @@ const (
 	ContextRestore = "restore"
 )
 
-// ReactAnnotation is one precise reference a user attached to a chat turn.
-// JSONPath (structured product field), Selector (visual DOM element), and/or
-// Quote (paragraph excerpt from a text selection) may be set; Note carries the
-// human's instruction for that spot. Truncated marks soft-capped quotes.
-// URL is the page location.href at DOM pick time (SPA navigations).
-// TagName / Text / OuterHTML describe a picked DOM element so the agent can
-// tell repeated components apart; they are clipped when rendered.
+// ReactAnnotation decodes historical rows and requests. Keep the JSON field
+// order stable because the serialized input identifies an existing receipt.
 type ReactAnnotation struct {
 	JSONPath  string `json:"jsonPath,omitempty"`
 	Selector  string `json:"selector,omitempty"`

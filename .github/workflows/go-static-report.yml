@@ -33,10 +33,10 @@ jobs:
         run: |
           "$RUNNER_TEMP/grasp-analysis/deadcode" -test -filter '^github.com/cocofhu/grasp/' ./... |
             tee "$RUNNER_TEMP/deadcode.txt"
-      - name: Report possible nil dereferences in run
+      - name: Report possible nil dereferences in conversation execution
         run: |
           status=0
-          "$RUNNER_TEMP/grasp-analysis/nilaway" -test=false ./internal/run >"$RUNNER_TEMP/nilaway.txt" 2>&1 || status=$?
+          "$RUNNER_TEMP/grasp-analysis/nilaway" -test=false ./plugins/agent-loop/execution/... >"$RUNNER_TEMP/nilaway.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/nilaway.txt"
           # Exit 3 is the standalone analyzer's diagnostics exit status.
           if [[ "$status" != 0 && "$status" != 3 ]]; then exit "$status"; fi

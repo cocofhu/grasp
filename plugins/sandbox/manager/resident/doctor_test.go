@@ -80,7 +80,8 @@ func assertNoDoctorGuest(t *testing.T, svc *Service) {
 	t.Helper()
 	waitFor(t, "diagnostic reservation and guest to be released", func() bool {
 		rows, err := sandboxrecords.NewRecords(svc.db).StartupResidents()
-		guests, listErr := svc.mgr.ListManaged(t.Context())
+		inventory := svc.mgr.ManagedInventory(t.Context())
+		guests, listErr := inventory.Guests, inventory.Err()
 		return err == nil && len(rows) == 0 && listErr == nil && len(guests) == 0
 	})
 }

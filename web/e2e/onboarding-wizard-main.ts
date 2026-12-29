@@ -5,7 +5,6 @@ import { i18n } from '../src/plugins/api/shared/i18n'
 import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
 import { setTheme } from '../src/plugins/api/shared/theme'
 import OnboardingWizard from '../../plugins/agent/web/contracts/OnboardingWizard.vue'
-import type { OnboardingMode } from '../../plugins/agent/web/contracts/onboardingWizard'
 import { useAuth } from '../src/plugins/api/composables/useAuth'
 
 async function boot() {
@@ -15,7 +14,6 @@ async function boot() {
   setTheme('dark')
 
   useAuth().setUser({ username: 'onboarding', expiresAt: '2099-01-01T00:00:00Z', isAdmin: true })
-  const mode: OnboardingMode = params.get('mode') === 'retry' ? 'retry' : 'firstInstall'
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -37,15 +35,8 @@ async function boot() {
       return () =>
         h('div', [
           h(RouterView),
-          // Shows the empty workspace CTA alongside the wizard.
-          h(
-            'p',
-            { 'data-testid': 'onboarding-empty-desc' },
-            String(i18n.global.t('pages.onboarding.emptyDesc')),
-          ),
           h(OnboardingWizard, {
             open: open.value,
-            mode,
             onClose: () => {
               open.value = false
             },

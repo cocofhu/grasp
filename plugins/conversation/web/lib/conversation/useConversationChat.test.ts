@@ -1331,6 +1331,40 @@ describe('useConversationChat', () => {
     } finally { app.unmount() }
   })
 
+  it('refreshes idle policy in a closed chat without reconnecting or losing the live container status', async () => {
+    const sandbox = { id: 9, name: 'sb', status: 'running', connected: false, hasCodeServer: true, keepAlive: true }
+    const closed = session({ status: 'closed', projectId: 'shop', sandboxId: 9 })
+    mocks.getConversation.mockResolvedValue({ ...closed, sandbox: { ...sandbox, containerStatus: 'running' } })
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const subscription = FakeSocket.all.slice()
+      let complete!: () => void
+      mocks.getConversation.mockImplementationOnce(() => new Promise(resolve => {
+        complete = () => resolve({ ...closed, sandbox: { ...sandbox, containerStatus: 'running' } })
+      }))
+      const pending = chat.refreshSession()
+      const store = useConversations()
+      store.updateSandbox({
+        ...sandbox, projectId: 'shop', containerStatus: 'running', keepAlive: false,
+        busy: false, hasAcp: false, createdAt: '', updatedAt: '',
+      })
+      await flushPromises()
+      expect(chat.session.value?.sandbox).toMatchObject({ status: 'running', keepAlive: false, containerStatus: 'running' })
+      complete()
+      await pending
+      expect(chat.session.value?.sandbox?.keepAlive).toBe(false)
+      mocks.listConversations.mockResolvedValueOnce({ sessions: [{ ...closed, sandbox: { ...sandbox, keepAlive: false } }] })
+      await store.refresh()
+      await flushPromises()
+      expect(chat.session.value?.sandbox).toMatchObject({ keepAlive: false, containerStatus: 'running' })
+      expect(chat.closed.value).toBe(true)
+      expect(chat.canSend.value).toBe(false)
+      expect(mocks.wakeSandbox).not.toHaveBeenCalled()
+      expect(FakeSocket.all).toEqual(subscription)
+    } finally { app.unmount() }
+  })
+
   it('rechecks live details when the sidebar sees a sandbox pause or another controller closes the chat', async () => {
     const sandbox = { id: 9, name: 'sb', status: 'running', connected: true, keepAlive: false }
     mocks.getConversation.mockResolvedValue(session({ sandboxId: 9, sandbox }))

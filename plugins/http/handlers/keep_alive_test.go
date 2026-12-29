@@ -52,7 +52,11 @@ func TestSandboxKeepAliveSharedAcrossProjectChats(t *testing.T) {
 		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &view) != nil || view.KeepAlive != nil || view.Sandbox == nil || !view.Sandbox.KeepAlive {
 			t.Fatalf("chat %s missing shared policy: %d %s", id, res.Code, res.Body)
 		}
+		if res := h.do(http.MethodPost, "/api/conversations/"+id+"/close", nil); res.Code != http.StatusOK {
+			t.Fatalf("closing chat %s: %d %s", id, res.Code, res.Body)
+		}
 	}
+	// The owner can change policy with all chats closed, without waking the sandbox.
 	update(false)
 	saved, err := h.sandboxService().Get(row.ID)
 	if err != nil || saved.KeepAlive || saved.ModelActiveAt == nil || !saved.ModelActiveAt.After(original) {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/kernel/i18n"
-	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -67,8 +66,9 @@ func TestRecoveryRequiresHistoryRevision(t *testing.T) {
 	check(db.Transaction(func(tx *gorm.DB) error {
 		return r.StopDiscardedInputs(database.WithTx(t.Context(), tx), "chat", []string{"first"})
 	}))
-	r.AppendSystem("chat", conversationmsg.StatusRestartStopped, nil)
-	checkUnchangedHistory(t, reader)
+	check(r.WriteContextChange(t.Context(), "chat", api.ContextChange{
+		TurnID: "compact", Claim: "claim", Pending: messageapi.ContextCommandCompact,
+	}, time.Now()))
 }
 
 func TestHistoryRevisionRollsBackWithInterruptedReply(t *testing.T) {

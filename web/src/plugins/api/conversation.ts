@@ -21,8 +21,7 @@ export type ConversationWidgetContext = {
   workspace?: ConversationWorkspace
 }
 
-/** Where a feature widget appears: the conversation toolbar, or above the composer. */
-export type ConversationWidgetPlacement = 'toolbar' | 'composer'
+export type ConversationWidgetPlacement = 'toolbar'
 
 export interface ConversationWidget {
   id: string

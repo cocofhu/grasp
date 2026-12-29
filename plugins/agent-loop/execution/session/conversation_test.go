@@ -23,6 +23,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
+	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -130,7 +131,13 @@ func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation
 	}
 	mgr := makeManager(fg)
 	root := t.TempDir()
-	skills := agentcatalogtest.New(root)
+	configurations := modelcatalog.NewConfigurations(db)
+	skills := agentcatalogtest.NewWithOptions(root, agentcatalog.Options{
+		ResolveModelConfiguration: func(binding *modelrouting.AgentBinding) (string, error) {
+			cfg, err := configurations.Get(binding.ConfigurationID)
+			return string(cfg.Backend), err
+		},
+	})
 	if err := skills.Save(agentapi.Agent{
 		Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(),
 		Files: []agentapi.AgentFile{{Path: "rules/a.md", Content: "# a"}},

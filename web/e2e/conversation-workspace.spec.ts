@@ -368,6 +368,94 @@ test('Conversation slash commands open in the composer and support keyboard and 
   await expect(input).toBeFocused()
 })
 
+async function openSandboxWorkspace(page: Page, initial: 'running' | 'unknown' | 'stopped') {
+  await mockInstallationApi(page)
+  const sandbox = {
+    id: 42, name: 'shared', status: 'running', recoveryKind: 'snapshot',
+    containerStatus: initial, paused: initial === 'stopped',
+  }
+  const session = {
+    id: 'shared-chat', title: 'Shared workspace', agentName: 'Demo', status: 'running',
+    sandboxId: sandbox.id, projectId: 'project', spaceId: 'space', sandbox,
+  }
+  const preview = {
+    sessionId: session.id, kind: 'port', port: 8899, mode: 'direct', healthy: true,
+    directUrl: 'http://127.0.0.1:8899/',
+  }
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: session.id, artifacts: [], preview } })
+    await route.fulfill({ json: session })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({
+    type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1,
+    revision: 1, seq: 0, busy: false, items: [], status: 'running',
+  })))
+  await page.routeWebSocket('**/sandbox-vnc/42/ws', ws => ws.send(JSON.stringify({ type: 'ready', url: preview.directUrl })))
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await page.getByTestId('conversation-panel-toggle').click()
+  return sandbox
+}
+
+test('a paused port preview wakes its own sandbox and restores the direct link', async ({ page }) => {
+  const sandbox = await openSandboxWorkspace(page, 'stopped')
+  const wakes: string[] = []
+  await routeApi(page, '**/api/sandboxes/42/wake', async route => {
+    wakes.push(route.request().method())
+    sandbox.containerStatus = 'running'
+    sandbox.paused = false
+    await route.fulfill({ json: sandbox })
+  })
+  await page.getByTestId('react-artifact-card-app').click()
+  const app = page.getByTestId('app-preview')
+  await app.getByTestId('react-artifact-sandbox-resume').click()
+  await expect(app.getByTestId('app-preview-direct-open')).toBeVisible()
+  expect(wakes).toEqual(['POST'])
+})
+
+test('an unknown sandbox probe does not report a recycled port preview', async ({ page }) => {
+  const sandbox = await openSandboxWorkspace(page, 'unknown')
+  await page.getByTestId('react-artifact-card-app').click()
+  await expect(page.getByTestId('app-preview-unavailable')).toContainText('暂时无法确认沙箱状态')
+  await expect(page.getByTestId('app-preview-no-sandbox')).toHaveCount(0)
+  await expect(page.getByTestId('app-preview-direct-open')).toHaveCount(0)
+  sandbox.containerStatus = 'running'
+  await page.getByTestId('sandbox-info-toggle').click()
+  await expect(page.getByTestId('app-preview-direct-open')).toBeVisible()
+})
+
+test('an open terminal survives a transient unknown sandbox probe on the same socket', async ({ page }) => {
+  let connections = 0
+  const input: string[] = []
+  await page.routeWebSocket('**/sandboxes/42/terminal**', ws => {
+    connections++
+    ws.onMessage(raw => {
+      const message = JSON.parse(raw.toString())
+      if (message.type === 'input') input.push(message.data)
+    })
+  })
+  const sandbox = await openSandboxWorkspace(page, 'running')
+  await page.getByTestId('react-artifact-card-terminal').click()
+  const terminal = page.getByTestId('react-artifact-terminal-pane').locator('.xterm')
+  await expect(terminal).toBeVisible()
+  await expect.poll(() => connections).toBe(1)
+  for (const observed of ['unknown', 'running'] as const) {
+    sandbox.containerStatus = observed
+    const toggle = page.getByTestId('sandbox-info-toggle')
+    await toggle.click()
+    await expect(page.getByTestId('sandbox-info-state')).toHaveText(observed === 'unknown' ? '状态未知' : '运行中')
+    await toggle.click()
+    await expect(terminal).toBeVisible()
+  }
+  await terminal.click()
+  await page.keyboard.type('ok')
+  await expect.poll(() => input.join('')).toContain('ok')
+  expect(connections).toBe(1)
+})
+
 const directPreviewCase = withoutPageHarness
   ? 'a direct Conversation preview opens without a toolbar or a drawer ticket'
   : 'a direct Conversation preview streams the reply to a message with a picked element'

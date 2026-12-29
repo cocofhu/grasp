@@ -91,6 +91,7 @@ describe('useShutdownState', () => {
     )
     await pollShutdownHealth()
     expect(shutdownState.mode).toBe('normal')
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/health', { cache: 'no-store' })
     expect(serviceCommit.value).toBe('b01bb39')
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok', ready: true }), { status: 200 }))

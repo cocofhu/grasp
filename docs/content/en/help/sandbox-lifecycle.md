@@ -31,7 +31,9 @@ Manual pause, bulk cleanup and automatic suspension check all chats in the proje
 
 Exit the built-in terminal and release desktop input control before pausing. Viewing the desktop alone does not prevent suspension. Once interaction ends, an otherwise idle sandbox past its deadline can suspend on the next scan. Before release, the Server checks the Runner again through the pool’s Gateway. If it cannot determine activity, it keeps the sandbox running.
 
-Use **Keep running** in the sandbox info panel for E2B. The project sandbox stores this setting. It stays active even after you close the chat. It continues to consume a capacity slot.
+Closing a chat releases its process. The sandbox info panel still shows the state of the shared project sandbox. Open a running chat to connect via Web IDE or SSH.
+
+Project owners can change **Keep running** for E2B in the sandbox info panel even after closing all chats in the workspace. The setting applies to the entire project. When enabled, the running sandbox stays active and occupies a capacity slot. Changing the setting does not wake a paused sandbox.
 
 Stopping a reply affects only the turn selected when you pressed Stop. Even if you retry later, subsequent messages keep their original order. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 

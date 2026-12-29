@@ -18,8 +18,6 @@ var (
 	// ErrCapacity is returned when the global tab cap is reached and no tab can
 	// be evicted to make room.
 	ErrCapacity = errors.New("preview capacity reached")
-	// ErrInvalidMaxTabs is returned when SetMaxTabs is called with n < 1.
-	ErrInvalidMaxTabs = errors.New("max tabs must be at least 1")
 	// ErrInternalEndpointMissing indicates a missing or unusable desktop launch.
 	ErrInternalEndpointMissing = errors.New("sandbox desktop launch missing")
 )
@@ -662,18 +660,6 @@ func (s *Service) Stats() StatsSnapshot {
 		MaxTabs:        s.reg.maxTabs,
 		ContainerCount: len(s.containers),
 	}
-}
-
-// SetMaxTabs updates the global tab cap at runtime. Shrinking does not evict
-// existing sessions; LRU applies only when new sessions open while at capacity.
-func (s *Service) SetMaxTabs(n int) error {
-	if n < 1 {
-		return ErrInvalidMaxTabs
-	}
-	s.mu.Lock()
-	s.reg.maxTabs = n
-	s.mu.Unlock()
-	return nil
 }
 
 // CloseSession tears down one session.

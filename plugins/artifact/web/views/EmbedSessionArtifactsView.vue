@@ -150,7 +150,6 @@ onUnmounted(() => {
       remote-kind="off"
       hide-app-preview
       inline-content
-      :annotatable="false"
     />
     <div
       v-else-if="phase === 'connecting'"

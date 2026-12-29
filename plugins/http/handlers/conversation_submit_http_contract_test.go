@@ -2,17 +2,23 @@ package handlers_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -157,4 +163,53 @@ type m4ConversationSubmitChatter struct {
 func (c *m4ConversationSubmitChatter) Steer(_ context.Context, _ uint, text string, _ []blob.PromptImage) (gateway.SteerStatus, error) {
 	c.steered <- text
 	return gateway.SteerDelivered, nil
+}
+
+func TestLegacyAnnotationReceiptReplay(t *testing.T) {
+	hn := newHarness(t)
+	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
+	const id = "annotation-replay"
+	sb := sandboxschema.Sandbox{
+		Name: sandboxtest.LocalID(id), ProjectID: id, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning,
+	}
+	seedM4HTTPRows(t, hn, &sb)
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
+		ID: id, UserID: "admin", SandboxID: sb.ID, ProjectID: sb.ProjectID, SpaceID: "root", Status: sessionstate.Running,
+	})
+	post := map[string]func(string) *httptest.ResponseRecorder{
+		"browser": func(body string) *httptest.ResponseRecorder {
+			return hn.do(http.MethodPost, "/api/conversations/"+id+"/turns", json.RawMessage(body))
+		},
+	}
+	if embedSelected() {
+		valid := m4ConversationQueueBearer(t, hn, id, "admin")
+		post["embedded"] = func(body string) *httptest.ResponseRecorder {
+			return hn.doEmbed(http.MethodPost, "/embed-api/conversations/"+id+"/turns", json.RawMessage(body), valid)
+		}
+	}
+
+	for _, steer := range []bool{false, true} {
+		key, original := uuid.NewString(), uuid.NewString()
+		// Freeze the pre-cleanup JSON layout independently of the current input type.
+		wire := fmt.Sprintf(`{"clientMessageId":"%s","text":"edit","annotations":[{"jsonPath":"title","quote":"Title","truncated":true},{"selector":"#title","note":"move","tagName":"h1"}],"steer":%t}`, key, steer)
+		receipt := turnqueueschema.ChatReceipt{
+			SessionID: id, RequestID: key, TurnID: original, Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(wire))),
+		}
+		status, field, want := http.StatusAccepted, "userMsgId", original
+		if steer {
+			receipt.SteerOutcome = string(turnqueue.SteerOutcomeJoined)
+			status, field, want = http.StatusOK, "steer", receipt.SteerOutcome
+		}
+		seedM4HTTPRows(t, hn, &receipt)
+		for route, send := range post {
+			if w := send(wire); w.Code != status || parseJSON(t, w)[field] != want {
+				t.Fatalf("%s retry did not reuse the %s receipt: %d %s", route, field, w.Code, w.Body)
+			}
+			for _, changed := range []string{strings.Replace(wire, "edit", "different", 1), strings.Replace(wire, "move", "keep", 1)} {
+				if w := send(changed); w.Code != http.StatusConflict || parseJSON(t, w)["code"] != string(apperr.RequestConflict) {
+					t.Fatalf("%s changed request should conflict with the %s receipt: %d %s", route, field, w.Code, w.Body)
+				}
+			}
+		}
+	}
 }

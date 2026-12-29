@@ -219,6 +219,20 @@ describe('ChatUserMessage markdown', () => {
     w.unmount()
   })
 
+  it('keeps historical excerpts, paths and notes in saved message chips', () => {
+    const w = mount(ChatUserMessage, {
+      props: { text: 'Edit', annotations: [{ jsonPath: 'fields.title', quote: 'Old title', note: 'Rename' }, { quote: 'Excerpt' }] },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })] },
+    })
+    const chip = w.get('[data-chip-kind="quote"]')
+    expect(chip.text()).toBe('❝Old title')
+    expect(chip.attributes('title')).toContain('fields.title')
+    expect(chip.attributes('aria-label')).toContain('Rename')
+    expect(w.get('[data-chip-kind="unbound"]').text()).toContain('Excerpt')
+    expect(w.get('.chat-prose').text()).toBe('Edit')
+    w.unmount()
+  })
+
   it('renders structured picks as separate chips', () => {
     const w = mount(ChatUserMessage, {
       props: { text: '调整标题', annotations: [{ selector: '#title' }] },

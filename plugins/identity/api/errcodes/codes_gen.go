@@ -35,7 +35,6 @@ const (
 	MaintenanceConflict          apperr.Code = "maintenance_conflict"
 	MaintenanceUnavailable       apperr.Code = "maintenance_unavailable"
 	ModelDisplayNameTooLong      apperr.Code = "model_display_name_too_long"
-	Nonce                        apperr.Code = "nonce"
 	SSHKeyExists                 apperr.Code = "ssh_key_exists"
 	SSHKeyIDInvalid              apperr.Code = "ssh_key_id_invalid"
 	SSHKeyInvalid                apperr.Code = "ssh_key_invalid"
@@ -89,7 +88,6 @@ func init() {
 		{MaintenanceConflict, "Identity.MaintenanceConflict", apperr.KindConflict},
 		{MaintenanceUnavailable, "Identity.MaintenanceUnavailable", apperr.KindUnavailable},
 		{ModelDisplayNameTooLong, "Identity.ModelDisplayNameTooLong", apperr.KindInvalidArgument},
-		{Nonce, "Identity.Nonce", apperr.KindUnauthorized},
 		{SSHKeyExists, "Identity.SSHKeyExists", apperr.KindAlreadyExists},
 		{SSHKeyIDInvalid, "Identity.SSHKeyIDInvalid", apperr.KindInvalidArgument},
 		{SSHKeyInvalid, "Identity.SSHKeyInvalid", apperr.KindInvalidArgument},

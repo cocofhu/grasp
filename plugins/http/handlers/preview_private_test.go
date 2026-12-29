@@ -16,7 +16,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
+func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) uint {
 	t.Helper()
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
@@ -39,6 +39,26 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
+	}
+	return row.ID
+}
+
+func TestClosingSiblingKeepsProjectPreviewReachable(t *testing.T) {
+	hn := newHarness(t)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "still running")
+	}))
+	t.Cleanup(up.Close)
+	id := seedPrivatePathPreview(t, hn, up.URL)
+	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
+		ID: "sibling", UserID: "admin", ProjectID: "project", SandboxID: id, Status: sessionstate.Running,
+	})
+	if res := hn.do(http.MethodPost, "/api/conversations/sibling/close", nil); res.Code != http.StatusOK {
+		t.Fatalf("close sibling: %d %s", res.Code, res.Body)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/preview/private-session/5174/", nil)
+	if res := serve(hn, req); res.Code != http.StatusOK || res.Body.String() != "still running" {
+		t.Fatalf("preview after closing sibling: %d %s", res.Code, res.Body)
 	}
 }
 

@@ -35,10 +35,10 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 	}
 	for _, id := range ids {
 		if s.runtime.ConversationRecoveryPending(id) {
-			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still recovering")
+			return conversationErr(http.StatusConflict, conversationcodes.QueueRecovering, "message queue is recovering")
 		}
 		if c := s.lookup(id); c != nil && !c.sess.Ready() {
-			return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
+			return sessionReplyPending()
 		}
 	}
 	return checkPendingWriters(database.NewHandle(s.db).For(ctx).WithContext(ctx), ids)
@@ -49,7 +49,7 @@ func (s *Service) checkSessionsIdle(ctx context.Context, ids []string) error {
 func checkPendingWriters(db *gorm.DB, ids []string) error {
 	pending, err := turnqueue.HasAnyPending(db, ids)
 	if err == nil && pending {
-		return conversationErr(http.StatusConflict, conversationcodes.SessionBusy, "session is still stopping")
+		return sessionReplyPending()
 	}
 	return err
 }
@@ -63,6 +63,8 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 	for _, row := range rows {
 		switch row.Status {
 		case sessionstate.Closed, sessionstate.Error:
+		case sessionstate.Closing:
+			return nil, sessionClosing()
 		default:
 			return nil, conversationErr(http.StatusConflict, conversationcodes.SessionCloseRequired, "close sessions before workspace removal")
 		}

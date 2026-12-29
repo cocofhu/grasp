@@ -47,21 +47,15 @@ type GitHubDeviceFlowService struct {
 
 // NewGitHubDeviceFlowService reads the client ID on every call so a config
 // reload takes effect without a restart.
-func NewGitHubDeviceFlowService(creds *CredentialService, clientID func() string) *GitHubDeviceFlowService {
+func NewGitHubDeviceFlowService(creds *CredentialService, clientID func() string, webBase, apiBase string) *GitHubDeviceFlowService {
 	return &GitHubDeviceFlowService{
 		creds:    creds,
 		clientID: clientID,
-		webBase:  "https://github.com",
-		apiBase:  "https://api.github.com",
+		webBase:  strings.TrimRight(webBase, "/"),
+		apiBase:  strings.TrimRight(apiBase, "/"),
 		client:   &http.Client{Timeout: 10 * time.Second},
 		now:      time.Now,
 	}
-}
-
-// SetBaseURLs points the service at another GitHub (tests use httptest).
-func (s *GitHubDeviceFlowService) SetBaseURLs(web, api string) {
-	s.webBase = strings.TrimRight(web, "/")
-	s.apiBase = strings.TrimRight(api, "/")
 }
 
 // SetClock replaces the time source used for intervals and expiry.

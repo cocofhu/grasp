@@ -13,8 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
-func wireDefaultBindingServices(t *testing.T, shared *agentcatalog.Shared, agents *agentcatalog.Service, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) {
-	t.Helper()
+func newDefaultBindingCatalog(root string, shared *agentcatalog.Shared, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) *agentcatalog.Service {
 	resolve := func(binding *modelrouting.AgentBinding) (string, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return "", err
@@ -26,11 +25,13 @@ func wireDefaultBindingServices(t *testing.T, shared *agentcatalog.Shared, agent
 		_, err = connections.ResolveConfiguration(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
-	agents.SetSharedAgent(shared)
-	agents.SetModelConfigurationResolver(resolve)
-	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
-		_, err := connections.ResolveConfiguration(backend, *binding)
-		return err
+	return agentcatalogtest.NewWithOptions(root, agentcatalog.Options{
+		Shared:                    shared,
+		ResolveModelConfiguration: resolve,
+		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
+			_, err := connections.ResolveConfiguration(backend, *binding)
+			return err
+		},
 	})
 }
 
@@ -41,8 +42,8 @@ func TestAgentBindingIsIndependentOfSharedWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, agents := agentcatalogtest.NewShared(t.TempDir()), agentcatalogtest.New(t.TempDir())
-	wireDefaultBindingServices(t, shared, agents, connections, configurations)
+	shared := agentcatalogtest.NewShared(t.TempDir())
+	agents := newDefaultBindingCatalog(t.TempDir(), shared, connections, configurations)
 	if err := agents.Save(agentapi.Agent{Name: "local", AcpBackend: "cursor", ModelBinding: modelrouting.ConfigurationReference(local.ID), Env: map[string]string{runtime.EnvCodeBuddyRegion: "internal"}}); err != nil {
 		t.Fatal(err)
 	}

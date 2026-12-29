@@ -75,7 +75,7 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 // whitelistArg reads a single scalar from the allow-listed keys only.
 func whitelistArg(args map[string]any, key string) string {
 	switch key {
-	case string(auditScalarArgID), string(auditScalarArgName), string(auditScalarArgStatus), string(auditScalarArgError), string(auditScalarArgMessage), string(auditScalarArgPort), string(auditScalarArgLabel), string(auditScalarArgRef):
+	case string(auditScalarArgID), string(auditScalarArgName), string(auditScalarArgError), string(auditScalarArgMessage), string(auditScalarArgPort), string(auditScalarArgLabel), string(auditScalarArgRef):
 	default:
 		return ""
 	}

@@ -317,7 +317,8 @@
     operationId: listConversationEnvironmentKeys
     tags:
     - conversation
-    summary: List injected environment keys and their sources
+    summary: List injected environment keys for internal diagnostics
+    description: Internal diagnostics only. Returns names and sources for the owning user, never the values.
     security:
     - InstallationSession: []
     responses:
