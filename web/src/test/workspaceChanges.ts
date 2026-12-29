@@ -1,10 +1,6 @@
-import type { ApiSchemas } from '@/plugins/api'
-
-type WorkspaceChangeSnapshot = ApiSchemas['schemas']['WorkspaceChangeSnapshot']
-
-// Keep the browser fixtures in the type-checked test helpers. The comparison
-// references identify worktree snapshots, which can change without a commit.
-export const savedWorkspaceChanges: WorkspaceChangeSnapshot = {
+// The workspace-changes plugin checks these fixtures against its selected API.
+// Keep the data independent of optional schemas in smaller Web builds.
+export const savedWorkspaceChanges = {
   id: 'saved', workspace: 'workspace-a', capturedAt: '2026-11-20T08:22:00Z',
   repos: [
     {
@@ -36,7 +32,7 @@ export const savedWorkspaceChanges: WorkspaceChangeSnapshot = {
   ],
 }
 
-export const archivedWorkspaceChanges: WorkspaceChangeSnapshot = {
+export const archivedWorkspaceChanges = {
   ...savedWorkspaceChanges,
   repos: [
     savedWorkspaceChanges.repos[0],
@@ -51,7 +47,7 @@ export const archivedWorkspaceChanges: WorkspaceChangeSnapshot = {
   ],
 }
 
-export const goWorkspaceChanges: WorkspaceChangeSnapshot = {
+export const goWorkspaceChanges = {
   ...savedWorkspaceChanges,
   repos: [{
     ...savedWorkspaceChanges.repos[0], fileCount: 1, added: 3, deleted: 2,
