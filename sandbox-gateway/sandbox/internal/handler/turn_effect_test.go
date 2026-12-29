@@ -50,7 +50,11 @@ func installCountingAgent(t *testing.T) string {
 
 func turnWorker(t *testing.T, gen string) string {
 	t.Helper()
-	chats := service.NewSessionManager("chat")
+	return serveTurnWorker(t, gen, service.NewSessionManager("chat"))
+}
+
+func serveTurnWorker(t *testing.T, gen string, chats *service.ChatManager) string {
+	t.Helper()
 	t.Cleanup(chats.Close)
 	r := gin.New()
 	r.GET("/ws", WebSocket(chats))

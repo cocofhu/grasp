@@ -286,7 +286,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 	return &conversationapi.Session{
 		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
 		// Older manual renames cannot retire the automatic title marker.
-		AutoTitle:      !s.deferAutoTitles && strings.TrimSpace(in.Title) == "",
+		AutoTitle:      !s.legacyConversationWriters && strings.TrimSpace(in.Title) == "",
 		InitialModelID: route.ModelID, Status: sessionstate.Starting, LastActiveAt: &now,
 		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
 		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,

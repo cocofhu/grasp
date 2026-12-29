@@ -50,7 +50,10 @@ func (b *Bridge) pumpPromptQueue() {
 		return
 	}
 	b.ensureSelectableModel()
-	b.recycleStaleAgent()
+	b.queueMu.Lock()
+	compactHead := len(b.promptQueue) > 0 && b.promptQueue[0].CompactGeneration != 0
+	b.queueMu.Unlock()
+	b.recycleStaleAgent(compactHead)
 	// Model fallback may reconnect under ensureMu, so take enqueueMu only
 	// after it finishes. Keep the queue pop / restore / turn reservation
 	// atomic with Connect and watcher cleanup.
@@ -74,13 +77,22 @@ func (b *Bridge) pumpPromptQueue() {
 		return
 	}
 	item := b.promptQueue[0]
+	if compactHead && item.CompactGeneration == 0 {
+		// Cancellation may have promoted a prompt while we checked the agent.
+		// Recheck the platform binding before admitting that prompt.
+		b.queueMu.Unlock()
+		b.turnMu.Unlock()
+		b.enqueueMu.Unlock()
+		go b.pumpPromptQueue()
+		return
+	}
 	b.promptQueue = b.promptQueue[1:]
 	b.queueMu.Unlock()
 
 	b.mu.Lock()
 	p := b.sess
 	ctx := b.agentCtx
-	if b.BeginPlatformTurn != nil && link.IsTurnOperation(item.OpID) {
+	if b.BeginPlatformTurn != nil && item.CompactGeneration == 0 && link.IsTurnOperation(item.OpID) {
 		b.platformGeneration = b.agentGeneration
 	}
 	b.mu.Unlock()
@@ -97,7 +109,8 @@ func (b *Bridge) pumpPromptQueue() {
 	oid := item.OpID
 	turnCtx, cancelCause := context.WithCancelCause(ctx)
 	cancelTurn := func() { cancelCause(context.Canceled) }
-	th := &promptTurn{cancel: cancelTurn, cancelCause: cancelCause, opID: oid, userText: item.Text, imageCount: userImageCount(item.Images), started: time.Now(), loopC: make(chan struct{}, 1)}
+	compact := item.CompactGeneration != 0 || item.Action == UserChatCommand && strings.TrimSpace(item.Text) == "/compact"
+	th := &promptTurn{compact: compact, cancel: cancelTurn, cancelCause: cancelCause, opID: oid, userText: item.Text, imageCount: userImageCount(item.Images), started: time.Now(), loopC: make(chan struct{}, 1)}
 	th.lastActivity.Store(time.Now().UnixNano())
 	b.activeTurn = th
 	b.turnMu.Unlock()
@@ -207,6 +220,10 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		b.recordUserTurnDone(item)
 		b.pumpPromptQueue()
 	}()
+	if item.CompactGeneration != 0 {
+		b.runCompact(turnCtx, p, item, oid)
+		return
+	}
 	if b.BeginPlatformTurn != nil && link.IsTurnOperation(oid) {
 		finish := b.BeginPlatformTurn(turnCtx, oid)
 		defer finish()
@@ -499,6 +516,20 @@ func (b *Bridge) ChatWithLimits(text string, op Operation, action string, images
 	if strings.TrimSpace(opID) == "" {
 		return errors.New("missing chat operation ID")
 	}
+	return b.enqueue(op, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
+}
+
+// Compact uses the same admission fence and replay log as a managed prompt.
+// Ordinary text, including a literal slash command, never selects this path.
+func (b *Bridge) Compact(op Operation, generation uint64) error {
+	if generation == 0 || op.Epoch <= 0 || !link.IsTurnOperation(op.OpID) {
+		return ErrStaleExecution
+	}
+	return b.enqueue(op, queuedPrompt{Text: "/compact", OpID: op.OpID, Action: "compact", CompactGeneration: generation})
+}
+
+func (b *Bridge) enqueue(op Operation, item queuedPrompt) error {
+	opID := op.OpID
 	b.enqueueMu.Lock()
 	if err := b.advanceExecution(op); err != nil {
 		b.enqueueMu.Unlock()
@@ -540,7 +571,7 @@ func (b *Bridge) ChatWithLimits(text string, op Operation, action string, images
 		}
 		b.admittedOps[opID] = true
 	}
-	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
+	b.promptQueue = append(b.promptQueue, item)
 	b.queueMu.Unlock()
 	b.enqueueMu.Unlock()
 	// The pump owns turnMu for its single-worker reservation. Do not keep

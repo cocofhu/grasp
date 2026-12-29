@@ -1,6 +1,6 @@
 import type { TokenAccountingStatus } from '../transport/apiTypes'
 import type { components } from '../../../lib/api/generated/openapi'
-import type { ContextCommand } from '@plugins/conversation/web/contracts/chatCommands'
+import type { Compaction, ContextCommand } from '@plugins/conversation/web/contracts/chatCommands'
 
 type InstallationWireDetails = components['schemas']['InstallationDetails']
 export type Installation = Pick<InstallationWireDetails, 'name' | 'description'>
@@ -241,6 +241,7 @@ export interface ChatExecution {
 /** Message-local facts shared by chat views. */
 export interface ChatMessageMetadata {
   contextCommand?: ContextCommand
+  compaction?: Compaction
   createdAt?: string
   at?: string
   startedAt?: string

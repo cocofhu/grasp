@@ -56,8 +56,8 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
-	legacyProjectWriters bool
-	deferAutoTitles      bool
+	legacyProjectWriters      bool
+	legacyConversationWriters bool
 
 	platform            *turnqueue.PlatformAccess
 	requireTool         func(context.Context, string, string, string) error
@@ -142,8 +142,8 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 	db := stores.DB
 	source := os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES")
 	s := &Service{
-		legacyProjectWriters: source == "46",
-		deferAutoTitles:      source == "46" || source == "55",
+		legacyProjectWriters:      source == "46",
+		legacyConversationWriters: source == "46" || source == "55",
 
 		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
 		sbx:              sbx, agents: agents, repositories: stores.Repositories,

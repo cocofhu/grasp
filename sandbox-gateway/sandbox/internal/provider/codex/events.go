@@ -64,6 +64,9 @@ func (s *session) currentTurn(ref turnRef) *activeTurn {
 	if t == nil || (ref.ThreadID != "" && ref.ThreadID != s.threadID) {
 		return nil
 	}
+	if t.compact && (ref.TurnID == "" || ref.ThreadID == "") {
+		return nil
+	}
 	if t.id == "" || (ref.TurnID != "" && ref.TurnID != t.id) {
 		return nil
 	}
@@ -122,7 +125,8 @@ func (s *session) applyNotification(n notification) {
 			return
 		}
 		s.mu.Lock()
-		active := p.ThreadID == s.threadID && s.turn != nil
+		// Only a prompt can carry a delayed title to the conversation.
+		active := p.ThreadID == s.threadID && s.turn != nil && !s.turn.compact
 		if p.ThreadID == s.threadID && !active {
 			s.pendingTitles.Add(p.ThreadName)
 		}
@@ -136,6 +140,22 @@ func (s *session) applyNotification(n notification) {
 		}
 		if json.Unmarshal(n.Params, &p) == nil {
 			s.noteChildName(p.Thread)
+		}
+	case "turn/started":
+		// thread/compact/start returns an empty receipt, unlike turn/start.
+		// The first root turn after the exclusive dispatch supplies its id.
+		var p struct {
+			ThreadID string `json:"threadId"`
+			Turn     struct {
+				ID string `json:"id"`
+			} `json:"turn"`
+		}
+		if json.Unmarshal(n.Params, &p) == nil && p.ThreadID == s.threadID {
+			s.mu.Lock()
+			if t := s.turn; t != nil && t.compact && t.id == "" {
+				t.id = p.Turn.ID
+			}
+			s.mu.Unlock()
 		}
 	case "turn/completed":
 		var p struct {
@@ -227,7 +247,7 @@ func (s *session) applyItem(n notification) {
 		}
 		_ = json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
-		if t == nil || p.SummaryIndex == 0 {
+		if t == nil || t.compact || p.SummaryIndex == 0 {
 			return
 		}
 		s.mu.Lock()
@@ -244,7 +264,7 @@ func (s *session) applyItem(n notification) {
 		}
 		_ = json.Unmarshal(n.Params, &p)
 		t := s.currentTurn(p.turnRef)
-		if t == nil || p.Delta == "" {
+		if t == nil || t.compact || p.Delta == "" {
 			return
 		}
 		s.mu.Lock()
@@ -266,6 +286,13 @@ func (s *session) applyItem(n notification) {
 			return
 		}
 		s.mu.Lock()
+		if t.compact {
+			if n.Method == "item/completed" && p.Item.Type == "contextCompaction" {
+				t.compacted = true
+			}
+			s.mu.Unlock()
+			return
+		}
 		streamed := t.streamed[p.Item.ID]
 		s.mu.Unlock()
 		if p.Item.Type == "collabAgentToolCall" || p.Item.Type == "subAgentActivity" {

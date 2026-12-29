@@ -129,6 +129,7 @@ type Messages interface {
 }
 
 type Settings interface {
+	HasContextHistory(ctx context.Context, sessionID, contextID string) (bool, error)
 	WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error
 	SaveCurrentModelSelection(ctx context.Context, expected *api.Session, configuration, model, effort, tier string) (bool, error)
 	RememberAppliedRoute(id, configuration, model, effort, tier string) error

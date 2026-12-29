@@ -23,6 +23,12 @@ func (g *GatewayClient) DialTurn(ctx context.Context, s *Sandbox, operation stri
 	return link.DialTurn(ctx, tr, client.controlURL+sandboxPath(native)+link.StreamSuffix, client.apiKey, s.runtimeBinding, operation)
 }
 
+func WithCompaction(ctx context.Context, generation uint64) context.Context {
+	return acp.WithCompaction(ctx, generation)
+}
+
+func IsCompaction(ctx context.Context) bool { return acp.IsCompaction(ctx) }
+
 func WithWorkerGeneration(ctx context.Context, generation string) context.Context {
 	return acp.WithWorkerGeneration(ctx, generation)
 }

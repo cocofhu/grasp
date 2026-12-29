@@ -1,6 +1,9 @@
 package api
 
-import sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+import (
+	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+)
 
 // SessionPatch edits only the provided fields. The shape and color form a single choice.
 type SessionPatch struct {
@@ -9,6 +12,8 @@ type SessionPatch struct {
 }
 
 type ContextChange struct {
+	ContextID  string
+	Compaction *turn.Compaction
 	Admitted   bool
 	TurnID     string
 	Claim      string

@@ -181,9 +181,10 @@ type ACPClient struct {
 
 	// steerable mirrors capabilities.steer of the latest connected frame;
 	// steerWaits routes op:steer_ack to the Steer call waiting for it.
-	steerable  atomic.Bool
-	steerMu    sync.Mutex
-	steerWaits map[string]pendingSteer
+	steerable         atomic.Bool
+	compactGeneration atomic.Uint64
+	steerMu           sync.Mutex
+	steerWaits        map[string]pendingSteer
 }
 
 // NewACPClient builds a client for the Runtime session stream.

@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -21,6 +22,9 @@ func (s *Records) StopDiscardedInputs(ctx context.Context, sessionID string, ids
 	// A withdrawn draft has no independent transcript entry. Keep its
 	// receipt so a delayed retry cannot enqueue it again.
 	if err := s.DeleteQueuedUsers(ctx, sessionID, ids); err != nil {
+		return err
+	}
+	if err := discardCompactions(db, sessionID, ids); err != nil {
 		return err
 	}
 	if err := releaseDiscarded(db, sessionID, ids); err != nil {
@@ -66,7 +70,16 @@ func unfinishedTurnStart(db *gorm.DB, sessionID, turnID string) (time.Time, erro
 			Where("session_id = ? AND turn_id = ? AND role = ? AND status <> ?", sessionID, turnID, messageapi.ConversationMessageRoleAssistant, messageapi.ConversationMessageStatusUnset)).
 		Take(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return time.Time{}, nil
+		// Keep the ordinary recovery path independent of event payloads.
+		var marker conversationschema.ConversationMessage
+		err = compactMarkers(db, sessionID).Select("id", "created_at", "status", "events").Where("id = ?", turnID).Take(&marker).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return time.Time{}, nil
+		}
+		if err != nil || compactEvent(marker).State != conversationturn.CompactRunning {
+			return time.Time{}, err
+		}
+		return marker.CreatedAt, nil
 	}
 	return user.CreatedAt, err
 }
@@ -135,6 +148,13 @@ func (s *Records) finishClaimedTurn(sessionID, turnID, claim string, status mess
 		if err != nil {
 			return err
 		}
+		if input.Status == messageapi.ConversationMessageStatusContextCompact {
+			state := conversationturn.CompactUnknown
+			if status == messageapi.ConversationMessageStatusStopped {
+				state = conversationturn.CompactCancelled
+			}
+			return abandonCompaction(tx, sessionID, turnID, state)
+		}
 		if input.Status == messageapi.ConversationMessageStatusQueued {
 			return publishQueuedUser(tx, &conversationschema.ConversationMessage{
 				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: messageapi.ConversationMessageRoleUser,
@@ -166,7 +186,8 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		// An uncommitted context command can still apply under the next claim.
 		return false, nil
 	}
-	if user.Role == messageapi.ConversationMessageRoleSystem || user.Status != messageapi.ConversationMessageStatusUnset {
+	running := compactEvent(user).State == conversationturn.CompactRunning
+	if !running && (user.Role == messageapi.ConversationMessageRoleSystem || user.Status != messageapi.ConversationMessageStatusUnset) {
 		return true, nil
 	}
 	reason := i18n.Text(i18n.EN, conversationmsg.StatusRestartStopped, nil)
@@ -176,6 +197,9 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		}
 		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
+		}
+		if running {
+			return abandonCompaction(tx, sessionID, turnID, conversationturn.CompactUnknown)
 		}
 		return stopInterruptedTurn(tx, user, reason)
 	})

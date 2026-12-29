@@ -11,14 +11,14 @@ import (
 // Preparation may outlive the controller. Commit the selected process along
 // with the dispatch checkpoint and check ownership again at the actual write.
 func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationTurn, prep conversationTurnPrep) (context.Context, error) {
-	if c.svc.env != nil {
+	if c.svc.env != nil && !gateway.IsCompaction(ctx) {
 		if client := c.svc.env.SessionClient(c.id); client != nil {
 			q.WorkerGeneration = client.WorkerGeneration()
 			q.WorkerChatID, q.RuntimeBinding = client.ChatID(), client.RuntimeBinding()
 		}
 	}
 	var caps *grantsapi.AgentCapabilities
-	if c.svc.platform != nil && q.WorkerGeneration != "" {
+	if c.svc.platform != nil && q.WorkerGeneration != "" && !gateway.IsCompaction(ctx) {
 		agent, err := c.svc.selection.Agent(prep.row)
 		if err != nil {
 			return ctx, err

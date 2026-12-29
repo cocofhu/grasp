@@ -120,6 +120,11 @@ func (spec launchConfig) environment(id, home, configRoot string) []string {
 		}
 		values[k] = v
 	}
+	// Runtime-wide operator policy survives the isolated worker environment.
+	const disableCompact = "GRASP_DISABLE_NATIVE_COMPACTION"
+	if disabled := os.Getenv(disableCompact); disabled != "" {
+		values[disableCompact] = disabled
+	}
 	for key, rel := range map[string]string{
 		"HOME": ".", "TMPDIR": ".tmp", "XDG_CONFIG_HOME": ".config", "XDG_CACHE_HOME": ".cache", "XDG_STATE_HOME": ".local/state", "XDG_DATA_HOME": ".local/share",
 	} {

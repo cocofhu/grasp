@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 )
 
@@ -72,5 +73,33 @@ func TestRolloutSharedChatAdmission(t *testing.T) {
 	page, err := peer.MessagePage(shared.ID, "bob", "", 30)
 	if err != nil || len(page.Messages) != 2 || page.Messages[0].Sender != "bob" {
 		t.Fatal("stored sender", page, err)
+	}
+}
+
+func TestRolloutCompactRemainsLocal(t *testing.T) {
+	for _, source := range []string{"46", "55"} {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv("GRASP_ROLLOUT_SOURCE_TABLES", source)
+			s, row := readySource(t)
+			s.SetChatterForTest(newRestoreChat(false))
+			compactSend(t, s, row, "first")
+			waitFor(t, "first message", s.findQueue(row.ID).Idle)
+			id := compactSend(t, s, row, "/compact")
+			waitFor(t, "context command", s.findQueue(row.ID).Idle)
+			updated, err := s.Require(row.ID, row.UserID)
+			if err != nil || updated.ContextResetPending != chatcmd.Compact {
+				t.Fatal("missing local context reset", err)
+			}
+			messages, err := s.Messages(row.ID, row.UserID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range messages {
+				if m.ID == id && len(m.Events) == 0 {
+					return
+				}
+			}
+			t.Fatal("expected a legacy command marker without native compaction events")
+		})
 	}
 }

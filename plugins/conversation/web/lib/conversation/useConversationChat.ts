@@ -1064,6 +1064,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         phase.value = frame.phase || ''
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
         break
+      case 'context_compaction':
+        void refetchMessages()
+        break
       case 'workspace_changed':
         if (!transport.conversationChatProtocols) {
           void refreshAfterChange(sessions)
