@@ -15,6 +15,7 @@ it.each([
   }
   expect(busy('recovery')).toContain(recovery)
   expect(busy('closing')).toContain(closing)
+  expect(conversationErrorText({ code: 'session_busy', message: 'session is closing' }, t, te, locale)).toContain(closing)
   expect(busy('pending')).toContain(pending)
   expect(busy('unknown')).toBe(messages.errors.session_busy)
   expect(conversationErrorText({ code: 'session_busy', message: 'workspace recovery in progress' }, t, te, locale)).toContain(recovery)

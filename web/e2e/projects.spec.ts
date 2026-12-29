@@ -1094,7 +1094,10 @@ test('project services keep the shell between tabs and distinguish health from p
   const service = { id: 's1', runId: 'r1', revision: 2, runVersion: 2, name: 'Web app', port: 3000, directory: '.', spaceId: root.id, repositoryId: 'app' }
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
-  await routeApi(page, '**/api/sandboxes', route => route.fulfill({ json: [{ id: 23, projectId: shop.id, status: 'stopped' }] }))
+  await routeApi(page, /\/api\/sandboxes\?projectId=shop$/, async route => {
+    expect(route.request().method()).toBe('GET')
+    await route.fulfill({ json: [{ id: 23, projectId: shop.id, status: 'stopped' }] })
+  })
   await routeApi(page, '**/api/projects/shop/services', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: [service] })
     const input = route.request().postDataJSON()

@@ -8,7 +8,7 @@ export function conversationErrorText(e: unknown, t: Translate, te: (key: string
   if (errorCode(body) === 'session_busy') {
     const reason = (body?.params as { reason?: unknown } | undefined)?.reason
     if (reason === 'recovery' || (!reason && body?.message === 'workspace recovery in progress')) return t('errors.session_recovering')
-    if (reason === 'closing') return t('pages.conversation.busyClosing')
+    if (reason === 'closing' || (!reason && body?.message === 'session is closing')) return t('pages.conversation.busyClosing')
     if (reason === 'pending') return t('pages.conversation.busyPending')
   }
   return apiErrorText(body, String(e || ''), { t, te, locale })
