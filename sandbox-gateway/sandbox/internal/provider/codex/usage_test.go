@@ -82,10 +82,19 @@ func TestNativeUsageSurvivesRunnerRestartAndStaysWithThread(t *testing.T) {
 		t.Fatalf("next turn=%+v err=%v", next, err)
 	}
 	opts.ResumeSessionID = "unrelated-thread"
-	other, _ := open(t, opts)
+	other, rec := open(t, opts)
 	got, err := prompt(t, other, nil, "usage-first")
-	if err != nil || got.Usage["default"] != first.Usage["default"] || !got.UsagePartial {
+	// Without this thread's own checkpoint even a completed turn's only
+	// snapshot might be a replay. Its usage is unknown, not measured zero.
+	if err != nil || got.Usage != nil || !got.UsagePartial || len(other.CumulativeUsage()) != 0 {
 		t.Fatalf("unrelated resumed thread without prior checkpoint=%+v err=%v", got, err)
+	}
+	if done := rec.ofType("prompt_done"); len(done) != 1 || done[0]["usage"] != nil {
+		t.Fatalf("unattributable request reported as measured: %v", done)
+	}
+	next, err = prompt(t, other, nil, "usage-next")
+	if err != nil || next.Usage["default"] != first.Usage["default"] || next.UsagePartial {
+		t.Fatalf("next turn after checkpoint=%+v err=%v", next, err)
 	}
 }
 
@@ -118,22 +127,27 @@ func TestInterruptedResumeWithoutUsageCheckpoint(t *testing.T) {
 	}
 }
 
-func TestInterruptedUsageWithoutCheckpointKeepsMeasurableGrowth(t *testing.T) {
+func TestUsageWithoutCheckpointKeepsMeasurableGrowth(t *testing.T) {
 	request := provider.TokenUsage{InputTokens: 690, OutputTokens: 220, CacheReadTokens: 193523}
 	for _, tc := range []struct {
 		name, resume, prompt string
+		interrupted, partial bool
 	}{
-		{"new thread single request", "", "usage-interrupt"},
-		{"resume with new request after replay", "previous", "usage-replay-growth"},
+		{"new thread single request", "", "usage-first", false, false},
+		{"new thread after failed resume", "thread-gone", "usage-first", false, false},
+		{"interrupted new thread single request", "", "usage-interrupt", true, true},
+		{"interrupted resume after replay", "previous", "usage-replay-growth", true, true},
+		{"completed resume after replay", "previous", "usage-replay-completed", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, rec := open(t, provider.OpenOptions{ResumeSessionID: tc.resume})
 			res, err := prompt(t, s, nil, tc.prompt)
-			if !errors.Is(err, context.Canceled) || !res.UsagePartial || res.Usage["default"] != request || s.CumulativeUsage()["default"] != request {
+			if tc.interrupted && !errors.Is(err, context.Canceled) || !tc.interrupted && err != nil ||
+				res.UsagePartial != tc.partial || res.Usage["default"] != request || s.CumulativeUsage()["default"] != request {
 				t.Fatalf("result=%+v cumulative=%+v err=%v", res, s.CumulativeUsage(), err)
 			}
-			if done := rec.ofType("prompt_done"); len(done) != 1 || done[0]["usagePartial"] != true {
-				t.Fatalf("missing partial measurement: %v", done)
+			if done := rec.ofType("prompt_done"); len(done) != 1 || done[0]["usage"] == nil || (done[0]["usagePartial"] == true) != tc.partial {
+				t.Fatalf("prompt_done=%v want partial=%v", done, tc.partial)
 			}
 		})
 	}

@@ -211,7 +211,13 @@ func TestUnidentifiedTurnEndsTheAppServer(t *testing.T) {
 func TestResumeBindsOnlyTheRequestedTurn(t *testing.T) {
 	for _, text := range []string{"resume-usage hello", "early-events"} {
 		t.Run(text, func(t *testing.T) {
-			s, rec := open(t, provider.OpenOptions{ResumeSessionID: "thread-restored"})
+			opts := provider.OpenOptions{StateDir: t.TempDir(), ResumeSessionID: "thread-restored"}
+			// Both requests after this checkpoint belong to the new turn.
+			base := threadUsage{Total: &provider.TokenUsage{InputTokens: 1000}}
+			if !provider.SaveUsageBaseline(opts.StateDir, "codex/"+opts.ResumeSessionID, &base) {
+				t.Fatal("saving usage checkpoint")
+			}
+			s, rec := open(t, opts)
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			res, err := prompt(t, s, ctx, text)
@@ -225,7 +231,7 @@ func TestResumeBindsOnlyTheRequestedTurn(t *testing.T) {
 				t.Fatalf("completions = %v", done)
 			}
 			want := provider.TokenUsage{InputTokens: 170, OutputTokens: 60, CacheReadTokens: 30}
-			if res.Usage["default"] != want || s.CumulativeUsage()["default"] != want {
+			if res.UsagePartial || res.Usage["default"] != want || s.CumulativeUsage()["default"] != want {
 				t.Fatalf("resumed usage = %+v, cumulative = %+v", res.Usage, s.CumulativeUsage())
 			}
 		})

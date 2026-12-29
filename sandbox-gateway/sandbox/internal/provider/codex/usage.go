@@ -32,8 +32,7 @@ type threadUsage struct {
 
 type turnUsage struct {
 	first, latest *provider.TokenUsage
-	// initial is the inferred pre-turn total, used only for a thread for
-	// which no checkpoint exists.
+	// initial is the inferred pre-turn total for a new thread.
 	initial *provider.TokenUsage
 	partial bool
 }
@@ -57,8 +56,9 @@ func (t *turnUsage) observe(total, last usageSnapshot) {
 }
 
 // settleUsage differences against the last confirmed native total, even
-// after a restart or interrupt. An interrupted turn may report exactly the
-// previous turn's total and last request under its own new turn ID.
+// after a restart or interrupt. The thread/resume response has no usage
+// baseline. Even a completed turn may replay the previous turn's total and
+// last request under its own new turn ID before reporting new consumption.
 func (s *session) settleUsage(t turnUsage) (map[string]provider.TokenUsage, bool) {
 	if t.latest == nil {
 		return nil, true
@@ -74,19 +74,17 @@ func (s *session) settleUsage(t turnUsage) (map[string]provider.TokenUsage, bool
 			return nil, true
 		}
 		t.partial = t.partial || !atLeast(*t.first, *base)
-	} else {
-		// A new thread can report just one real request. On a resume
-		// without a checkpoint the attribution is provisional.
+	} else if s.opts.ResumeSessionID != s.threadID {
+		// A new thread can report just one real request.
 		base = t.initial
-		t.partial = t.partial || s.opts.ResumeSessionID == s.threadID
 	}
 	b.Total = t.latest
 	if !provider.SaveUsageBaseline(s.opts.StateDir, key, b) {
 		t.partial = true
 	}
 	if base == nil {
-		// No reliable initial request. Only later increases are
-		// attributable to this turn.
+		// Without a reliable starting point, count only later increases.
+		// This may omit a real first request, so the result is partial.
 		if *t.first == *t.latest {
 			return nil, true
 		}
