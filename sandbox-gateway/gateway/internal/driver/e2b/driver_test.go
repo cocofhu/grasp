@@ -956,8 +956,12 @@ func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {
 	if d.opts.BootTimeout <= 0 || d.opts.Lease != time.Hour || d.opts.RenewInterval != time.Hour/3 {
 		t.Fatal("driver defaults are invalid")
 	}
-	if _, err := NewUnstarted(opts); err != nil {
+	peer, err := New(opts)
+	if err != nil {
 		t.Fatalf("second replica rejected: %v", err)
+	}
+	if err := peer.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)
