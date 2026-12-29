@@ -4,6 +4,9 @@ name: e2e-restart
 # fixture supplies the exact shell and MCP calls that straddle the restart.
 on:
   push:
+    # Feature branches run on pull_request. Keep release and tag checks.
+    branches: [main, "release/**"]
+    tags: ["**"]
     paths:
       - "deploy/grasp/**"
       - "scripts/**"
@@ -89,7 +92,9 @@ jobs:
           build-args: |
             BASE_IMAGE=ubuntu:22.04
             USE_CN_MIRROR=false
-          cache-from: type=gha,scope=sandbox-image
+          cache-from: |
+            type=gha,scope=sandbox-image
+            type=gha,scope=sandbox-cli-tools
       - name: Verify sandbox image contract
         run: |
           expected_level="$(tr -d '[:space:]' <sandbox-gateway/sandbox/IMAGE_LEVEL)"
@@ -106,7 +111,7 @@ jobs:
           load: true
           tags: sandbox-gateway:e2e
           cache-from: type=gha,scope=gateway-e2e
-          cache-to: type=gha,mode=max,scope=gateway-e2e,ignore-error=true
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=gateway-e2e,ignore-error=true' || '' }}
       - name: Build grasp image
         uses: docker/build-push-action@v7
         with:
@@ -114,8 +119,10 @@ jobs:
           file: deploy/grasp/Dockerfile
           load: true
           tags: grasp:e2e
-          cache-from: type=gha,scope=grasp-e2e
-          cache-to: type=gha,mode=max,scope=grasp-e2e,ignore-error=true
+          cache-from: |
+            type=gha,scope=grasp-e2e
+            type=gha,scope=grasp-server-image
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=grasp-e2e,ignore-error=true' || '' }}
       - name: Restart reattach e2e
         working-directory: internal
         env:

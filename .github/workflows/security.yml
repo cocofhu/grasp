@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+# Superseded PR commits can release their runners. Preserve every main and scheduled scan.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   dependency-review:
     name: Dependency review
