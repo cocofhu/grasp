@@ -18,7 +18,7 @@ import (
 var errHandoffTarget = errors.New("handoff target unavailable")
 
 // An existing chat receives an ordinary queued user input. It must not be
-// published in the running turn's context or treated as a first messageapi.
+// published in the running turn's context or treated as a first message.
 func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Session, id string, turn *conversationTurn, refs []attachments.FileRef) (*conversationapi.Session, error) {
 	target, err := s.LoadContext(ctx, id)
 	if err != nil || !handoffPeers(source, target, id) {

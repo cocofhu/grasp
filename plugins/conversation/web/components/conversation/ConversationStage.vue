@@ -6,6 +6,7 @@ import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 
 const props = defineProps<{
   sessionId: string
+  shared?: boolean
   workDir?: string
   artifacts: Artifact[]
   resourcesReady?: boolean

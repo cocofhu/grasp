@@ -67,6 +67,7 @@ const props = withDefaults(
     resourcesReady?: boolean
     previewArtifact?: ArtifactPin | null
     sessionId?: string
+    shared?: boolean
     workDir?: string
     /** When true, ArtifactPreview will not fetch (content already inlined). */
     inlineContent?: boolean
@@ -1324,6 +1325,7 @@ onBeforeUnmount(() => {
       <AppPreviewPanel
         v-if="effectiveRemoteKind === 'app'"
         :session-id="sessionId"
+        :shared="shared"
         :registered-preview="registeredPreview"
         :resident-sandbox-id="sandboxId"
         fill

@@ -658,6 +658,7 @@ const featurePlugins = getFeatures()
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
           :session-id="props.sessionId"
+          :shared="session.shared"
           :sandbox="sandboxResource"
           :sandbox-loading="sandboxResourceLoading"
           :sandbox-paused="!embedded && sandboxPaused"

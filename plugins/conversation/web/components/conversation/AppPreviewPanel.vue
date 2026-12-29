@@ -15,6 +15,7 @@ import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 const props = withDefaults(
   defineProps<{
     sessionId: string
+    shared?: boolean
     compact?: boolean
     fill?: boolean
     /** When false, hide PreviewFeedbackChat (review ReAct is the primary dialogue). */
@@ -36,7 +37,8 @@ const { t } = useI18n()
 const NovncPreviewPanel = getFeatures().desktop?.panel
 // The project desktop belongs to all members. A shared chat must render
 // the registered application without navigating or taking over that desktop.
-const useDesktop = computed(() => !!NovncPreviewPanel && !props.sessionId.startsWith('conversation-team-'))
+const fetchedShared = ref(false)
+const useDesktop = computed(() => !!NovncPreviewPanel && !props.shared && !fetchedShared.value)
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -105,9 +107,10 @@ async function loadSandbox(gen: number) {
     return
   }
   const sessionId = props.sessionId
-  const sbx = await api.getConversation(sessionId)
+  const session = await api.getConversation(sessionId)
   if (gen !== loadGen || props.sessionId !== sessionId) return
-  applySandboxView(sbx.sandbox || null)
+  fetchedShared.value = !!session.shared
+  applySandboxView(session.shared ? null : session.sandbox ?? null)
 }
 
 function onPick(payload: AppPreviewPickPayload) {
@@ -162,10 +165,12 @@ function stopEmptyPoll() {
 }
 
 watch(
-  () => props.sessionId,
+  () => [props.sessionId, props.shared] as const,
   () => {
+    fetchedShared.value = false
     if (props.registeredPreview !== undefined) return
     stopEmptyPoll()
+    preview.value = null
     sandboxId.value = null
     sandboxPhase.value = null
     void loadPreview()
@@ -174,10 +179,10 @@ watch(
 )
 
 watch(
-  () => [props.registeredPreview, props.residentSandboxId] as const,
+  () => [props.registeredPreview, props.residentSandboxId, useDesktop.value] as const,
   ([registered, id]) => {
     if (registered === undefined) return
-    if (useDesktop.value) applySandboxView(id ? { id } : null)
+    applySandboxView(useDesktop.value && id ? { id } : null)
     preview.value = registered
   },
   { immediate: true },

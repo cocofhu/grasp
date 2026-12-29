@@ -542,13 +542,14 @@ describe('ConversationPane', () => {
     try {
       await flushPromises()
       await wrapper.setProps({ sessionId: 'conversation-new' })
-      sessionState.value = { ...initial, id: 'conversation-new' }
+      sessionState.value = { ...initial, id: 'conversation-new', shared: true }
       await flushPromises()
       finishOld({ sessionId: 's1', artifacts: [], previewArtifact: { artifactId: 'old' }, preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ConversationStage)
       expect(stage.props('sessionId')).toBe('conversation-new')
+      expect(stage.props('shared')).toBe(true)
       expect(stage.props('previewArtifact')).toEqual({ artifactId: 'demo', revision: 1 })
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {

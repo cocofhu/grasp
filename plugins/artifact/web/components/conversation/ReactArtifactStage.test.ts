@@ -126,10 +126,10 @@ const stubs = {
       '<div data-testid="artifact-preview" :data-preview-active="previewActive ? \'1\' : \'0\'">{{ artifact?.name }}|{{ annotatable ? \'on\' : \'off\' }}{{ artifact?.content ? \'|\' + artifact.content : \'\' }}</div>',
   }),
   AppPreviewPanel: defineComponent({
-    props: { sessionId: String },
+    props: { sessionId: String, shared: Boolean },
     emits: ['pick', 'stagedPick'],
     template:
-      '<div data-testid="app-preview-stub">' +
+      '<div data-testid="app-preview-stub" :data-shared="shared">' +
       '<button type="button" data-testid="app-preview-pick" @click="$emit(\'pick\', { selector: \'#hero\', tagName: \'DIV\', outerHTML: \'<div id=hero></div>\', url: \'http://app/\' })">pick</button>' +
       '</div>',
   }),
@@ -791,6 +791,7 @@ describe('ReactArtifactStage', () => {
       props: {
         artifacts: [art({ id: 'a1', name: 'plan.json', kind: 'json' })],
         sessionId: 'run-app-badge',
+        shared: true,
         remoteKind: 'app',
       },
       global: { plugins: [i18n()], stubs },
@@ -809,6 +810,7 @@ describe('ReactArtifactStage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-novnc"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="app-preview-stub"]').attributes('data-shared')).toBe('true')
     wrapper.unmount()
   })
 

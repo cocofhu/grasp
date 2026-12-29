@@ -14,7 +14,7 @@ function mountResources() {
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })],
       stubs: {
-        AppPreviewPanel: { props: ['registeredPreview'], template: '<div data-testid="app">{{ registeredPreview.proxyUrl }}</div>' },
+        AppPreviewPanel: { props: ['registeredPreview', 'shared'], template: '<div data-testid="app" :data-shared="shared">{{ registeredPreview.proxyUrl }}</div>' },
         SandboxStageSurface: { props: ['kind'], template: '<div data-testid="surface">{{ kind }}</div>' },
         SandboxPausedPlaceholder: { template: '<button data-testid="resume" @click="$emit(\'resume\')" />' },
         NovncPreviewPanel: { props: ['openRequest'], template: '<div data-testid="browser">{{ openRequest?.url }}</div>' },
@@ -40,6 +40,8 @@ describe('resource-only conversation stage', () => {
       stage.openPreview()
       await flushPromises()
       expect(w.get('[data-testid="app"]').text()).toBe(preview.proxyUrl)
+      await w.setProps({ shared: true })
+      expect(w.get('[data-testid="app"]').attributes('data-shared')).toBe('true')
       await w.setProps({ sessionId: 's2', registeredPreview: null })
       expect(stageLinksFor('s1')).toBeNull()
       expect(stageLinksFor('s2')?.canOpenPreview()).toBe(false)

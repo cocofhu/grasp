@@ -13,6 +13,7 @@ import Icon from '@/components/ui/Icon.vue'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   sessionId: string
+  shared?: boolean
   workDir?: string
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
@@ -101,7 +102,7 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
       </button>
     </div>
     <div v-for="id in opened" v-show="active === id" :key="sessionId + ':' + id" class="flex min-h-0 flex-1 flex-col">
-      <AppPreviewPanel v-if="id === 'app'" :session-id="sessionId" :registered-preview="registeredPreview"
+      <AppPreviewPanel v-if="id === 'app'" :session-id="sessionId" :shared="shared" :registered-preview="registeredPreview"
         :resident-sandbox-id="sandbox?.id" fill :show-feedback="false" />
       <SandboxPausedPlaceholder v-else-if="id !== 'log' && sandboxPaused" :waking="sandboxWaking" @resume="emit('resume')" />
       <template v-else-if="id === 'browser' || id === 'computer'">
