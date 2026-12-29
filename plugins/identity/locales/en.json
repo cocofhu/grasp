@@ -197,11 +197,7 @@
       "maximum": "{setting} cannot exceed {limit}.",
       "resourcesTitle": "Sandbox resources",
       "resourceHelp": "About these limits",
-      "memoryHint": "0 uses the default",
-      "memoryStatus": {
-        "template": "Set by template",
-        "unavailable": "Gateway type unknown"
-      }
+      "memoryHint": "0 uses the default"
     },
     "login": {
       "title": "Sign in",

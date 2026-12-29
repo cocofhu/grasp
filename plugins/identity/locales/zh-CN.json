@@ -197,11 +197,7 @@
       "maximum": "{setting}不能超过 {limit}",
       "resourcesTitle": "沙箱资源",
       "resourceHelp": "参数说明",
-      "memoryHint": "0 使用默认值",
-      "memoryStatus": {
-        "template": "由模板决定",
-        "unavailable": "网关类型未知"
-      }
+      "memoryHint": "0 使用默认值"
     },
     "login": {
       "title": "登录",
