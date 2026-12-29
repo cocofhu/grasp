@@ -1327,9 +1327,12 @@ test('shared project history identifies both authors and survives a reload', asy
   await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
     socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'team', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
   })
-  await page.goto('/installation-config.html?view=/conversations/' + chat.id)
+  const waitForHistory = () => page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/api/conversations/${chat.id}/messages` && response.ok(),
+  )
+  await Promise.all([waitForHistory(), page.goto('/installation-config.html?view=/conversations/' + chat.id)])
   await expect(page.getByTestId('project-chat-notice')).toBeVisible()
   await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
-  await page.reload()
+  await Promise.all([waitForHistory(), page.reload()])
   await expect(page.getByTestId('project-chat-sender')).toHaveText(['owner', 'developer'])
 })
