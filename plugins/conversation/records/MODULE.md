@@ -6,6 +6,8 @@ Conversation and sessions.
 
 ## Responsibilities
 
+The server assigns the `conversation-team-` namespace when publishing a shared chat. Existing IDs remain private. Grants restrict shared reads by both project and execution owner before pagination. The separate sender record commits with a queued message and is removed with the draft or transcript. The stable owner remains the execution account.
+
 The record store scopes queries and conditional writes by the session owner. The stored UserID is the stable local account key. The [catalog relation](internal/store/session_access.go) exposes only ID and title for the requested owner, including retained history and excluding internal sessions. Consumers can join it within a transaction without inspecting the session table.
 
 The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together. A pinned reference reads through the committed message sequence of its anchor. In-progress deliveries become visible to references only when the reply receives its final sequence. Recovery links a reply to its user message by turn ID and marks unfinished replies interrupted without losing files already delivered. The opening model records the initial choice. The current model selects the next turn. The applied model identifies the running operation during recovery. An empty selection uses the primary model.
@@ -17,6 +19,7 @@ The record store owns session identity, membership in a project and workspace, e
 - `ConversationAttachment`
 - `ConversationCreationKey`
 - `ConversationMessage`
+- `ConversationSender`
 <!-- END GENERATED: owned tables -->
 
 ## Public API

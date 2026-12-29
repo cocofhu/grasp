@@ -40,6 +40,7 @@ const featurePlugins = getFeatures()
     </div>
     <div v-else-if="turn.role === 'user'" class="flex justify-end" :data-chat-message-id="turn.id">
       <div class="min-w-0 max-w-[88%] space-y-1.5">
+        <div v-if="turn.sender" class="truncate text-right text-xs font-medium text-txt2" :title="turn.sender" data-testid="project-chat-sender">{{ turn.sender }}</div>
         <slot name="attachments" :turn="turn" />
         <div v-if="asideReferences(turn).length" class="flex flex-wrap justify-end gap-1.5" data-testid="conversation-turn-references">
           <ReferenceChipHost v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r" :default-repo="defaultRepo" link />

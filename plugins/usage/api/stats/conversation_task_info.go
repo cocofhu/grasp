@@ -9,7 +9,8 @@ import (
 )
 
 type ConversationTaskInfo struct {
-	Usage ConversationTaskUsage `json:"usage"`
+	ProjectUsage *ConversationTaskUsage `json:"projectUsage,omitempty"`
+	Usage        ConversationTaskUsage  `json:"usage"`
 }
 
 type ConversationTaskUsage struct {
@@ -30,6 +31,11 @@ func ReadConversationTask(ctx context.Context, ledger api.SessionReader, setting
 		return ConversationTaskInfo{}, err
 	}
 
+	return ConversationTaskInfo{Usage: SummarizeUsage(ledgerUsage, settings)}, nil
+}
+
+// SummarizeUsage applies the same pricing and completeness rules to both scopes.
+func SummarizeUsage(ledgerUsage api.UsageByModel, settings pricing.Settings) ConversationTaskUsage {
 	prices := pricing.Load(settings)
 	alias := pricing.ResolveUnknownModelDisplayName(settings.UnknownModelAlias())
 	usage := ConversationTaskUsage{Currency: prices.Currency, Incomplete: ledgerUsage.Incomplete > 0}
@@ -67,5 +73,5 @@ func ReadConversationTask(ctx context.Context, ledger api.SessionReader, setting
 	if usage.Total > usage.UnpricedTotal || (usage.Reported && !usage.Incomplete && usage.Total == 0) {
 		usage.Cost = &cost
 	}
-	return ConversationTaskInfo{Usage: usage}, nil
+	return usage
 }

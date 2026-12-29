@@ -38,6 +38,7 @@ type Service struct {
 	checkServices  func(context.Context, string, []string) error
 	activeAccount  func(context.Context, string) error
 	auditMember    func(context.Context, string, string, string, string) error
+	auditAccess    func(context.Context, api.AccessEvent) error
 	sessions       api.WorkspaceSessions
 	mutations      sync.Map // Project Git metadata operations only, never Agent writes.
 	store          *store.Store
@@ -233,6 +234,15 @@ func (s *Service) views(ctx context.Context, rows []store.Project) ([]api.Projec
 		indexes[project.ID] = i
 		list[i] = api.Project{ID: project.ID, Icon: project.Icon, Revision: project.Revision, SetupScripts: project.SetupScripts, Name: project.Name, DefaultSpaceID: project.DefaultSpaceID, Spaces: []api.Space{}}
 	}
+	if s.activeAccount != nil {
+		enabled, err := s.store.CollaborativeIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			list[i].Collaborative = enabled[list[i].ID]
+		}
+	}
 	spaces, err := s.store.Spaces(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -257,10 +267,18 @@ func (s *Service) List(ctx context.Context, user string) ([]api.Project, error) 
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
-		return []api.Project{}, nil
+	owned := []api.Project{}
+	if len(rows) > 0 {
+		owned, err = s.views(ctx, rows)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return s.views(ctx, rows)
+	shared, err := s.sharedViews(ctx, user, true)
+	if err != nil {
+		return nil, err
+	}
+	return append(owned, shared...), nil
 }
 
 func (s *Service) CreateProject(ctx context.Context, user string, in api.ProjectInput) (api.Project, error) {
@@ -328,7 +346,7 @@ func workspaceDir(project store.Project, sp store.TaskSpace) (string, error) {
 // Resolve never starts a sandbox. The caller must refuse to start a session
 // until the complete workspace reports Ready.
 func (s *Service) Resolve(ctx context.Context, actor, projectID, spaceID string) (api.Location, error) {
-	project, err := s.project(ctx, actor, projectID)
+	project, err := s.executionProject(ctx, actor, projectID, false, true)
 	if err != nil {
 		return api.Location{}, err
 	}

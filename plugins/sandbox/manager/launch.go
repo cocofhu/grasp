@@ -28,6 +28,7 @@ type LaunchAgent struct {
 }
 
 type LaunchRequest struct {
+	ChatID  string
 	Profile string
 	Agent   LaunchAgent
 
@@ -60,6 +61,7 @@ type Launcher struct {
 func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 	agent := in.Agent
 	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, agent.Capabilities)
+	specs = bindDesktopChat(specs, in.ChatID)
 
 	track := newEnvTracker()
 	backend, err := runtime.ParseBackend(string(agent.Backend))

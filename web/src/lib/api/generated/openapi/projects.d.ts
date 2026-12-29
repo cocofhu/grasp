@@ -48,7 +48,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Visible metadata without execution access */
+        /** Visible metadata and execution flags for shared projects */
         get: operations["sharedProjects"];
         put?: never;
         post?: never;
@@ -108,7 +108,7 @@ export interface paths {
         /** List authorized project members */
         get: operations["projectRoster"];
         put?: never;
-        /** Change a project grant at a known revision */
+        /** Check a candidate or change a project grant at a known revision */
         post: operations["changeProjectMember"];
         delete?: never;
         options?: never;
@@ -131,7 +131,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change private project screenshots */
+        /** Change automatic screenshot policy as the project owner */
         patch: operations["changePreviewPolicy"];
         trace?: never;
     };
@@ -144,7 +144,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List visible registered previews by session */
+        /** List previews visible to the project owner or shared-session previews for authorized collaborators */
         get: operations["listProjectPreviews"];
         put?: never;
         post?: never;
@@ -420,7 +420,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Projects owned by the account, newest first. Listing creates no projects or sandboxes. */
+            /** @description Owned projects, newest first, then shared projects with execution access. Listing creates no projects or sandboxes. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -627,7 +627,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
+            /** @description For checkOnly the ok flag reports availability. Otherwise it confirms the change. */
             200: {
                 headers: {
                     [name: string]: unknown;

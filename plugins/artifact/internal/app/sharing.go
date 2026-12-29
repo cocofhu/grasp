@@ -12,12 +12,14 @@ import (
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func peers(source, target conversationapi.Session) bool {
 	return source.ID != "" && target.ID != "" && source.ID != target.ID &&
+		message.IsProjectChat(source.ID) == message.IsProjectChat(target.ID) &&
 		source.UserID != "" && source.UserID == target.UserID && source.TenantID == target.TenantID &&
 		source.ProjectID != "" && source.ProjectID == target.ProjectID &&
 		!source.WorkspaceDeleted && !target.WorkspaceDeleted

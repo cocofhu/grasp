@@ -55,6 +55,11 @@ func (s *Records) DeletionGroup(ctx context.Context, source *api.Session) ([]api
 func workspaceChatGroup(db *gorm.DB, source *api.Session, lock bool) ([]api.Session, error) {
 	q := ownedSessions(db, source.UserID).
 		Where("tenant_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", source.TenantID, source.ProjectID, source.SpaceID, source.WorkspaceDeleted)
+	if messageapi.IsProjectChat(source.ID) {
+		q = q.Where("id LIKE ?", messageapi.ProjectIDPrefix+"%")
+	} else {
+		q = q.Where("id NOT LIKE ?", messageapi.ProjectIDPrefix+"%")
+	}
 	// Lock in the same order as sharing and retirement. Choose the main
 	// by creation time below, independently of the database lock order.
 	if lock {

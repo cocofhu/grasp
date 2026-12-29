@@ -9,7 +9,7 @@ export default defineWebPlugin({
     defineProjectTab({
       id: 'sandbox.services', icon: 'terminal', order: 30, titleKey: 'pages.svc.title',
       component: defineAsyncComponent(() => import('./components/ProjectServices.vue')),
-      visible: ctx => !!ctx.owner,
+      visible: ctx => !!(ctx.owner || ctx.canExecute),
     }),
     {
       id: 'sandbox.projectShell', order: 10, target: 'projects.shell',

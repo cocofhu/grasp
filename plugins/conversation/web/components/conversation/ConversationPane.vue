@@ -44,7 +44,7 @@ import PendingSendQueuePanel, { type PendingQueueRow } from './PendingSendQueueP
 import ConversationStartupCard from './ConversationStartupCard.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
 import ConversationModelSelect from './ConversationModelSelect.vue'
-import { sandboxKeepAliveTarget, sandboxRuntimeKind, sandboxTarget, type SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import { sandboxKeepAliveTarget, sandboxManagementAllowed, sandboxRuntimeKind, sandboxTarget, type SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
@@ -56,6 +56,7 @@ import { imgSrc } from '@/plugins/api/shared/imageSource'
 import { lastMessageText } from '../../lib/chat/messagePreview'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
 import { useToast } from '@/plugins/api/composables/useToast'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useFormDraft, useQuestionDeck } from '../../lib/inbox/clarifyAnswers'
 import { useConversationChat } from '../../lib/conversation/useConversationChat'
 import { modelRouteValue } from '@plugins/agent/web/contracts/modelBindings'
@@ -71,6 +72,7 @@ const props = defineProps<{ sessionId: string; side?: boolean; sideId?: string; 
 const emit = defineEmits<{ back: []; ready: []; selectSide: [id: string] }>()
 const { t, te, locale } = useI18n()
 const store = useConversations()
+const { user } = useAuth()
 const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
@@ -312,6 +314,8 @@ const editTargets = computed(() => {
   return out
 })
 const sandboxId = computed(() => session.value?.sandboxId || session.value?.sandbox?.id || 0)
+const canManageSandbox = computed(() => !embedded && !historyOnly.value && sandboxManagementAllowed(session.value, user.value?.username))
+const offerSandboxWake = computed(() => sandboxPaused.value && canManageSandbox.value)
 const stageSandbox = computed(() => {
   const row = session.value
   if (!row || props.embedded || row.workspaceDeleted || status.value !== 'running') return
@@ -319,6 +323,10 @@ const stageSandbox = computed(() => {
   if (!row.sandbox) return row.sandboxId && row.sandboxId > 0 ? { resource: { id: row.sandboxId } } : undefined
   const source = sandboxTarget(row, false)
   if (!source || source.containerStatus === 'not_found') return
+  // Members can wake the project by sending a turn, but cannot call the owner's wake endpoint.
+  if (sandboxPaused.value && !canManageSandbox.value) {
+    return { unavailable: { id: source.id, kind: sandboxWaking.value ? 'waking' : 'stopped' } as const }
+  }
   const kind = sandboxRuntimeKind(source.status, source.containerStatus)
   if (kind !== 'running') return { unavailable: { id: source.id, kind } }
   return { resource: { id: source.id, hasCodeServer: source.hasCodeServer } }
@@ -530,7 +538,7 @@ async function doRestart() {
 
 const savingSandboxSession = ref('')
 async function doWake() {
-  if (sandboxWaking.value) return
+  if (!offerSandboxWake.value || sandboxWaking.value || session.value?.id !== props.sessionId) return
   const id = props.sessionId
   savingSandboxSession.value = ''
   try {
@@ -556,7 +564,7 @@ function onSandboxAction(action: Exclude<SandboxAction, null>) {
 }
 
 async function setKeepAlive(value: boolean) {
-  const id = sandboxKeepAliveTarget(session.value, !!props.embedded)
+  const id = sandboxKeepAliveTarget(session.value, !canManageSandbox.value)
   if (!id || keepAliveSaving.value || session.value?.id !== props.sessionId) return
   keepAliveSaving.value = true
   actionError.value = ''
@@ -706,10 +714,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
           :session-id="props.sessionId"
+          :shared="session.shared"
           :sandbox="stageSandbox?.resource ?? null"
           :sandbox-unavailable="stageSandbox?.unavailable"
           :sandbox-loading="status === 'starting'"
-          :sandbox-paused="!embedded && sandboxPaused"
+          :sandbox-paused="offerSandboxWake"
           :sandbox-waking="sandboxWaking"
           :sandbox-log-id="sandboxId"
           class="min-h-0 flex-1"
@@ -718,6 +727,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
       </template>
 
       <template #sidebar>
+      <div v-if="session.shared && !embedded" class="conversation-banner" data-testid="project-chat-notice">
+        <Icon name="users" :size="13" />{{ t('pages.conversation.projectChat') }}
+      </div>
       <div v-if="link === 'reconnecting'" class="conversation-banner" role="status">
         <Icon name="spinner" :size="12" />{{ t('pages.conversation.link.reconnecting') }}
       </div>
@@ -968,7 +980,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
               <span v-if="status === 'starting'" class="truncate text-[11.5px] text-txt3">{{ t('pages.conversation.chat.waitingSandbox') }}</span>
               <template v-if="!embedded && status === 'running'">
                 <button
-                  v-if="sandboxPaused"
+                  v-if="offerSandboxWake"
                   type="button"
                   class="conversation-wake-env"
                   :disabled="sandboxWaking"

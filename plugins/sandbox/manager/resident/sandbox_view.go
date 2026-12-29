@@ -124,7 +124,7 @@ func (s *Service) ConnectionRecord(ctx context.Context, id uint, owner string) (
 		return nil, errSandboxNotReady
 	}
 	return &sandboxapi.ConnectionRecord{
-		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
+		ID: row.ID, ProjectID: row.ProjectID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),
 		Running:     row.Status == sandboxstate.SandboxStatusRunning,
 		SupportsIDE: row.SupportsIDE, SupportsACP: row.SupportsACP, Token: row.Token,
 	}, nil

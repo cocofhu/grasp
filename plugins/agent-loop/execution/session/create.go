@@ -103,6 +103,12 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if err != nil {
 		return nil, err
 	}
+	if err := s.setChatScope(ctx, row, loc, in.SourceSessionID); err != nil {
+		return nil, err
+	}
+	if in.ExpectedShared != nil && *in.ExpectedShared != messageapi.IsProjectChat(row.ID) {
+		return nil, projectapi.ErrSharingChanged
+	}
 	if first == nil {
 		loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
 		if err != nil {
@@ -114,22 +120,11 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	row.CreateDigest = digest
 	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
 	row.ChatID = uuid.NewString()
-	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
-	if err != nil {
-		var lim sandboxops.ErrSandboxLimit
-		if errors.As(err, &lim) {
-			return nil, sandboxLimit(lim)
-		}
+	if err := s.bindProjectSandbox(ctx, loc, row); err != nil {
 		return nil, err
 	}
-	row.SandboxID = sb.ID
-	if !starting(sb.Status) {
-		row.Status = sessionstate.Running
-	}
 	if first == nil {
-		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
-			return s.createEmptySession(txCtx, key, in.ParentSessionID, row)
-		})
+		err = s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row)
 	} else {
 		err = (handoff.Executor{Records: s, Share: s.shareHandoff}).Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
 	}
@@ -154,6 +149,34 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	return row, nil
 }
 
+func (s *Service) bindProjectSandbox(ctx context.Context, loc projectapi.Location, row *conversationapi.Session) error {
+	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
+	if err != nil {
+		var lim sandboxops.ErrSandboxLimit
+		if errors.As(err, &lim) {
+			return sandboxLimit(lim)
+		}
+		return err
+	}
+	row.SandboxID = sb.ID
+	if !starting(sb.Status) {
+		row.Status = sessionstate.Running
+	}
+	return nil
+}
+
+// Recheck the sharing policy in the same transaction that publishes a new top-level chat.
+func (s *Service) publishManualSession(ctx context.Context, user string, loc projectapi.Location, key, parentID string, row *conversationapi.Session) error {
+	return s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+		if row.SourceSessionID == "" {
+			if err := s.checkChatScope(txCtx, row); err != nil {
+				return err
+			}
+		}
+		return s.createEmptySession(txCtx, key, parentID, row)
+	})
+}
+
 // Validate the group while holding the workspace and parent records in
 // the same transaction as insertion. A manual creation has no turn token.
 func (s *Service) createEmptySession(ctx context.Context, key, parentID string, row *conversationapi.Session) error {
@@ -161,7 +184,7 @@ func (s *Service) createEmptySession(ctx context.Context, key, parentID string, 
 		return s.CreateSessionWithKey(ctx, key, row)
 	}
 	parent, err := s.LoadContext(ctx, parentID)
-	if err != nil || parent.UserID != row.UserID || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
+	if err != nil || parent.UserID != row.UserID || messageapi.IsProjectChat(parent.ID) != messageapi.IsProjectChat(row.ID) || parent.ProjectID != row.ProjectID || parent.SpaceID != row.SpaceID || parent.SandboxID != row.SandboxID {
 		return errHandoffTarget
 	}
 	if err := s.LockHandoffSource(ctx, parent); err != nil {
@@ -218,6 +241,7 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 		name = strings.TrimSpace(in.AgentName)
 	}
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
+		ExpectedShared: in.ExpectedShared,
 		RequestID:      reservationID,
 		ReserveSession: func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) },
 		Name:           truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,

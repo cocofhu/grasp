@@ -30,10 +30,15 @@ type Config struct {
 	AuthEnvFn func(env []string) []string
 }
 
-type openCodeProvider struct{ c Config }
+type openCodeProvider struct {
+	c      Config
+	ledger *provider.UsageLedger[stepHistory]
+}
 
 // New returns the OpenCode serve provider.
-func New(c Config) provider.Provider { return openCodeProvider{c: c} }
+func New(c Config) provider.Provider {
+	return openCodeProvider{c: c, ledger: &provider.UsageLedger[stepHistory]{}}
+}
 
 func (openCodeProvider) Name() provider.Name               { return provider.OpenCode }
 func (openCodeProvider) Runtime() string                   { return runtime }
@@ -93,6 +98,7 @@ func (p openCodeProvider) Open(procCtx, handshakeCtx context.Context, opts provi
 		return nil, fmt.Errorf("start opencode serve: %w", err)
 	}
 	s := newSession(srv, opts, prepared.Env, onEvent, prepared.Cleanup)
+	s.ledger = p.ledger
 	s.model, s.variant = parseModel(prepared.Model), prepared.Variant
 	if prepared.Connection != nil {
 		s.displayModel = prepared.ChatModelID()

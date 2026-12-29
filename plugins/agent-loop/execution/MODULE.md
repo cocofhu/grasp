@@ -6,6 +6,8 @@ Conversation and sessions.
 
 ## Responsibilities
 
+[Project access](session/project_chats.go) checks the caller's current execution grant for shared chats. The owner supplies the runtime configuration. The queue authenticates the author again on dispatch and polls during execution. A revoked waiter settles as stopped under its current claim. A shared reference, handoff or side chat must stay in the same audience.
+
 The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own Worker, working directory, provider credentials and model. Closing one chat leaves its siblings intact.
 
 [Binding lookup](session/bindings.go) checks membership, the running resident, pending chat releases and the current Agent. History receives the identifiers and chat version needed to recheck the binding.

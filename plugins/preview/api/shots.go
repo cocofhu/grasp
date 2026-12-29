@@ -22,6 +22,7 @@ type ProjectPreview struct {
 	Domain       string     `json:"domain,omitempty"`
 	Thumbnail    *Thumbnail `json:"thumbnail,omitempty"`
 	Running      bool       `json:"running"`
+	Healthy      *bool      `json:"healthy,omitempty"`
 }
 
 type Shots interface {

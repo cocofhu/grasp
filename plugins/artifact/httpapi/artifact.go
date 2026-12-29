@@ -13,6 +13,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 const artifactGroupingSession = "session"
@@ -71,6 +72,22 @@ func (h Config) authorize(c *gin.Context) {
 		h.lookupFailed(c, err)
 		c.Abort()
 		return
+	}
+	if !owned && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) && h.Session != nil {
+		id, found, err := h.Artifacts.ArtifactSession(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			h.lookupFailed(c, err)
+			c.Abort()
+			return
+		}
+		if found && message.IsProjectChat(id) {
+			if _, ok := h.Session(c, id); !ok {
+				c.Abort()
+				return
+			}
+			c.Header("Cache-Control", "private, no-store")
+			return
+		}
 	}
 	if !owned {
 		h.WriteError(c, errArtifactRecordNotFound)

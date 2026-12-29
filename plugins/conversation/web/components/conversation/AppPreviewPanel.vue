@@ -16,6 +16,7 @@ import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 const props = withDefaults(
   defineProps<{
     sessionId: string
+    shared?: boolean
     compact?: boolean
     fill?: boolean
     /** Standalone conversations provide their own sandbox and active preview (null when none). */
@@ -36,6 +37,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const NovncPreviewPanel = getFeatures().desktop?.panel
+// The project desktop belongs to all members. A shared chat must render
+// the registered application without navigating or taking over that desktop.
+const fetchedShared = ref(false)
+const useDesktop = computed(() => !!NovncPreviewPanel && !props.shared && !fetchedShared.value)
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -54,7 +59,7 @@ const sandboxId = ref<number | null>(null)
 /** creating/pulling keep the empty poll; absent and ready stop it. */
 const sandboxPhase = ref<'creating' | 'pulling' | 'ready' | 'absent' | null>(null)
 /** Something to show: the Agent's desktop, or the active preview. */
-const hasScreen = computed(() => (!!NovncPreviewPanel && sandboxId.value != null) || preview.value != null)
+const hasScreen = computed(() => (useDesktop.value && sandboxId.value != null) || preview.value != null)
 const previewLabel = computed(() => {
   const p = preview.value
   if (!p) return ''
@@ -103,9 +108,10 @@ async function loadSandbox(gen: number) {
     return
   }
   const sessionId = props.sessionId
-  const sbx = await api.getConversation(sessionId)
+  const session = await api.getConversation(sessionId)
   if (gen !== loadGen || props.sessionId !== sessionId) return
-  applySandboxView(sbx.sandbox || null)
+  fetchedShared.value = !!session.shared
+  applySandboxView(session.shared ? null : session.sandbox ?? null)
 }
 
 async function loadPreview(opts?: { silent?: boolean }) {
@@ -121,7 +127,7 @@ async function loadPreview(opts?: { silent?: boolean }) {
   try {
     const [r] = await Promise.all([
       api.sessionPreview(props.sessionId, { signal: loadAbort.signal }),
-      NovncPreviewPanel && loadSandbox(gen),
+      useDesktop.value && loadSandbox(gen),
     ])
     if (gen !== loadGen) return
     preview.value = r.preview ?? null
@@ -150,10 +156,12 @@ function stopEmptyPoll() {
 }
 
 watch(
-  () => props.sessionId,
+  () => [props.sessionId, props.shared] as const,
   () => {
+    fetchedShared.value = false
     if (props.registeredPreview !== undefined) return
     stopEmptyPoll()
+    preview.value = null
     sandboxId.value = null
     sandboxPhase.value = null
     void loadPreview()
@@ -162,10 +170,10 @@ watch(
 )
 
 watch(
-  () => [props.registeredPreview, props.residentSandboxId] as const,
+  () => [props.registeredPreview, props.residentSandboxId, useDesktop.value] as const,
   ([registered, id]) => {
     if (registered === undefined) return
-    if (NovncPreviewPanel) applySandboxView(id ? { id } : null)
+    applySandboxView(useDesktop.value && id ? { id } : null)
     preview.value = registered
   },
   { immediate: true },
@@ -235,7 +243,7 @@ const issueDirectTicket = computed(() => {
       class="rounded-md border border-line bg-elevated p-4 text-xs text-txt3"
       data-testid="app-preview-empty"
     >
-      {{ t(NovncPreviewPanel ? 'pages.appPreview.noPorts' : 'pages.appPreview.noRegistration') }}
+      {{ t(useDesktop ? 'pages.appPreview.noPorts' : 'pages.appPreview.noRegistration') }}
     </div>
     <template v-if="hasScreen">
       <div
@@ -263,7 +271,7 @@ const issueDirectTicket = computed(() => {
             : t(`pages.conversation.sandboxInfo.unavailable.${sandboxUnavailable.kind}`) }}
         </div>
         <NovncPreviewPanel
-          v-else-if="NovncPreviewPanel && sandboxId != null"
+          v-else-if="useDesktop && NovncPreviewPanel && sandboxId != null"
           v-show="!urlTabActive"
           :sandbox-id="sandboxId"
           :target-port="activePort ?? undefined"
@@ -282,7 +290,7 @@ const issueDirectTicket = computed(() => {
             />
           </template>
         </NovncPreviewPanel>
-        <template v-else-if="!NovncPreviewPanel && activePort && preview">
+        <template v-else-if="!useDesktop && activePort && preview">
           <DirectPreviewLauncher
             v-if="activeDirectUrl"
             :key="activeDirectUrl"

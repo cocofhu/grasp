@@ -15,10 +15,10 @@ function mountResources() {
       plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })],
       stubs: {
         AppPreviewPanel: {
-          props: ['registeredPreview', 'sandboxPaused', 'sandboxWaking', 'sandboxUnavailable'],
+          props: ['registeredPreview', 'shared', 'sandboxPaused', 'sandboxWaking', 'sandboxUnavailable'],
           emits: ['resume'],
           template: `<button v-if="sandboxPaused" data-testid="wake-app" :disabled="sandboxWaking" @click="$emit('resume')" />
-            <div v-else data-testid="app">{{ sandboxUnavailable?.kind || registeredPreview.proxyUrl }}</div>`,
+            <div v-else data-testid="app" :data-shared="shared">{{ sandboxUnavailable?.kind || registeredPreview.proxyUrl }}</div>`,
         },
         SandboxStageSurface: { props: ['kind'], template: '<div data-testid="surface">{{ kind }}</div>' },
         SandboxPausedPlaceholder: { template: '<button data-testid="resume" @click="$emit(\'resume\')" />' },
@@ -45,6 +45,8 @@ describe('resource-only conversation stage', () => {
       stage.openPreview()
       await flushPromises()
       expect(w.get('[data-testid="app"]').text()).toBe(preview.proxyUrl)
+      await w.setProps({ shared: true })
+      expect(w.get('[data-testid="app"]').attributes('data-shared')).toBe('true')
       await w.setProps({ sessionId: 's2', registeredPreview: null })
       expect(stageLinksFor('s1')).toBeNull()
       expect(stageLinksFor('s2')?.canOpenPreview()).toBe(false)
@@ -58,7 +60,7 @@ describe('resource-only conversation stage', () => {
   it('forwards the port preview status and wake action without the artifact panel', async () => {
     const w = mountResources()
     try {
-      await w.setProps({ sandboxUnavailable: { id: 7, kind: 'unknown' } })
+      await w.setProps({ shared: true, sandboxUnavailable: { id: 7, kind: 'unknown' } })
       await w.get('[data-testid="resource-card-app"]').trigger('click')
       expect(w.get('[data-testid="app"]').text()).toBe('unknown')
       await w.setProps({ sandboxPaused: true, sandboxUnavailable: { id: 7, kind: 'stopped' } })
@@ -66,6 +68,9 @@ describe('resource-only conversation stage', () => {
       expect(w.emitted('resume')).toHaveLength(1)
       await w.setProps({ sandboxWaking: true })
       expect(w.get('[data-testid="wake-app"]').attributes('disabled')).toBeDefined()
+      await w.setProps({ sandboxPaused: false, sandboxWaking: false, sandboxUnavailable: undefined, sandbox: { id: 7 } })
+      expect(w.get('[data-testid="app"]').attributes('data-shared')).toBe('true')
+      expect(w.get('[data-testid="app"]').text()).toBe(preview.proxyUrl)
     } finally { w.unmount() }
   })
 

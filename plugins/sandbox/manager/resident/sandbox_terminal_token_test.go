@@ -51,3 +51,17 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 		t.Fatal("terminal error contains a secret")
 	}
 }
+
+func TestProjectTerminalDoesNotWakeOrFollowReplacement(t *testing.T) {
+	f := newStopFixture(t)
+	row := f.recovery(t)
+	if term, release, err := f.sbx.AcquireTerminal(t.Context(), row.ID, row.ProjectOwner, "", row.Name+"-old"); err == nil || term != nil {
+		release()
+		t.Fatal("member followed the replacement allocation")
+	}
+	f.fg.SetStatus(row.Name, "paused")
+	if term, release, err := f.sbx.AcquireTerminal(t.Context(), row.ID, row.ProjectOwner, "", row.Name); err == nil || term != nil {
+		release()
+		t.Fatal("member woke a paused guest")
+	}
+}

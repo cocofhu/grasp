@@ -10,6 +10,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -49,7 +50,7 @@ func (s *Service) appendHandoff(ctx context.Context, source *conversationapi.Ses
 }
 
 func handoffPeers(source, target *conversationapi.Session, id string) bool {
-	return source.ID != id && target.ID == id && source.UserID != "" && source.UserID == target.UserID &&
+	return messageapi.IsProjectChat(source.ID) == messageapi.IsProjectChat(target.ID) && source.ID != id && target.ID == id && source.UserID != "" && source.UserID == target.UserID &&
 		source.TenantID == target.TenantID && source.ProjectID != "" && source.ProjectID == target.ProjectID &&
 		source.SandboxID != 0 && source.SandboxID == target.SandboxID && source.SpaceID != "" && source.SpaceID == target.SpaceID &&
 		source.ChatID != "" && target.ChatID != "" && source.ChatID != target.ChatID &&

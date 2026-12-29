@@ -15,6 +15,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 )
@@ -77,6 +78,19 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
 	project.service.SetMemberHooks(core.Identity.CheckMembership, func(ctx context.Context, actor, id, target, role string) error {
 		return core.Identity.Service.Audit.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: "project.member.change", ResourceType: "project", ResourceID: id, Payload: map[string]any{"account": target, "role": role}})
+	})
+	project.service.SetAccessAudit(func(ctx context.Context, event projectapi.AccessEvent) error {
+		record := auditapi.Record{
+			Actor: auditapi.ActorFromUsername(event.Actor), Action: event.Action,
+			ResourceType: "project", ResourceID: event.ProjectID,
+		}
+		if event.Failed {
+			record.Outcome = string(auditapi.AuditOutcomeFail)
+		}
+		if event.Operation != "" {
+			record.Payload = map[string]any{"operation": event.Operation}
+		}
+		return core.Identity.Service.Audit.Append(ctx, record)
 	})
 	project.sandboxes.SetProjectValidator(project.service.Validate)
 	project.service.SetServiceCheck(project.sandboxes.CheckServiceDependencies)

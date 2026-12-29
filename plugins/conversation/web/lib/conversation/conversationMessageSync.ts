@@ -3,7 +3,7 @@ import type { MessageReference, QueueSteerMark, Conversation } from '@/plugins/a
 import type { ArtifactAttachment, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
 import type { ConversationTurn } from './acpTurn'
 
-export type ConversationQueueItem = { id: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
+export type ConversationQueueItem = { id: string; sender?: string; clientMessageId?: string; text: string; images: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: MessageReference[]; local?: boolean; steer?: QueueSteerMark }
 
 export type LocalSend = {
   localId: string

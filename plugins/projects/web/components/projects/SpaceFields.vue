@@ -9,7 +9,7 @@ import ProjectIdentity from './ProjectIdentity.vue'
 import RepositoryDrawer from './RepositoryDrawer.vue'
 import Icon from '@/components/ui/Icon.vue'
 
-const { parent, repositoryId } = defineProps<{ parent?: Space; repositoryId?: string }>()
+const { parent, repositoryId, restricted } = defineProps<{ parent?: Space; repositoryId?: string; restricted?: boolean }>()
 const { t, te, locale } = useI18n()
 const identity = ref<InstanceType<typeof ProjectIdentity>>()
 const name = ref('')
@@ -23,7 +23,7 @@ const error = ref('')
 const loading = ref(false)
 const choices = computed(() => {
   const known = new Map(repositoryNames.value)
-  for (const repo of parent?.repos || []) known.set(repo.repositoryId, repo.name)
+  for (const repo of parent?.repos || []) if (!restricted || repo.ready) known.set(repo.repositoryId, repo.name)
   for (const id of selected.value) if (!known.has(id)) known.set(id, id)
   return [...known].map(([id, label]) => ({ id, label }))
 })
@@ -60,7 +60,7 @@ function add(repository: Repository) {
   if (!selected.value.includes(repository.id)) selected.value.push(repository.id)
   drawer.value = false
 }
-onMounted(load)
+onMounted(() => { if (!restricted) void load() })
 defineExpose({ input, valid, identity })
 </script>
 
@@ -89,7 +89,7 @@ defineExpose({ input, valid, identity })
     <div>
       <div class="mb-2 flex items-center justify-between">
         <span class="label !mb-0">{{ t('projects.repositories') }}</span>
-        <button type="button" class="flex items-center gap-1 text-xs text-accent-2" @click="drawer = true">
+        <button v-if="!restricted" type="button" class="flex items-center gap-1 text-xs text-accent-2" @click="drawer = true">
           <Icon name="plus" :size="14" />{{ t('projects.attachRepo') }}
         </button>
       </div>

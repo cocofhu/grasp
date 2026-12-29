@@ -14,6 +14,7 @@ import (
 // PresentSession selects the saved fields that can be returned to the client.
 func PresentSession(row *api.Session) api.SessionRecord {
 	return api.SessionRecord{
+		Shared:           message.IsProjectChat(row.ID),
 		WorkspaceDeleted: row.WorkspaceDeleted, WorkDir: row.WorkDir, ProjectID: row.ProjectID, SpaceID: row.SpaceID, TaskID: row.TaskID, WorkspaceKind: row.WorkspaceKind, SourceSessionID: row.SourceSessionID,
 		ID: row.ID, UserID: row.UserID, Title: row.Title, AgentName: row.AgentName,
 		Avatar:         sessionavatar.Icon{Shape: row.AvatarShape, Color: row.AvatarColor},
@@ -35,6 +36,7 @@ func PresentMessages(rows []conversationschema.ConversationMessage) []api.Messag
 	for i, row := range rows {
 		usage, byModel := usageinput.Measurements(row.Usage, row.UsageByModel)
 		out[i] = api.Message{
+			Sender: row.Sender,
 			TurnID: row.TurnID, ID: row.ID, SessionID: row.SessionID,
 			Role: string(row.Role), Content: row.Content, Events: row.Events,
 			Files:       projectSlice(row.Files, attachment),

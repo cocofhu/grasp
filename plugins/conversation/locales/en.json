@@ -476,6 +476,10 @@
       "close": "Close"
     },
     "conversation": {
+      "sharingChanged": "Project sharing changed. Your draft is unsent. Confirm who can see the chat.",
+      "confirmShared": "Confirm shared project chat",
+      "confirmPrivate": "Confirm private chat",
+      "projectChat": "Project collaborators can read and continue this chat. The sandbox, admin configuration and usage are shared.",
       "subagents": {
         "title": "Subagents",
         "unnamed": "Subagent",

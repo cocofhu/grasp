@@ -123,13 +123,13 @@ function startChat() {
 
 <template>
   <WorkspaceDelete
-    v-if="manager?.kind === 'delete' && project && space"
+    v-if="manager?.kind === 'delete' && project && !project.shared && space"
     :key="space.id"
     :project="project"
     :space="space"
   />
   <AppModal
-    v-else-if="manager && (manager.kind === 'project' || space)"
+    v-else-if="manager && manager.kind !== 'delete' && (manager.kind === 'project' || space)"
     open
     :width="inspect ? 584 : 546"
     :title="title"
@@ -160,7 +160,7 @@ function startChat() {
       <template v-if="inspect && space && project">
         <p v-if="space.removalPending" class="text-warn">{{ t('projects.resumeRemoval') }}</p>
         <template v-else>
-          <template v-if="!editor">
+          <template v-if="!editor && !project.shared">
           <SpaceNameEditor v-if="editingSpace" :key="'rename-' + space.id" :space="space" @close="editingSpace = false" />
           <AppButton v-else variant="ghost" :data-testid="'rename-space-' + space.id" @click="editingSpace = true">
             {{ t('projects.renameSpace') }}
@@ -178,6 +178,7 @@ function startChat() {
               </button>
               <button
                 type="button"
+                v-if="!project.shared"
                 class="shrink-0 text-err"
                 :data-testid="'delete-space-' + copy.id"
                 @click="manager = { kind: 'delete', projectId: copy.projectId, spaceId: copy.id }"
@@ -188,20 +189,24 @@ function startChat() {
           </section>
           <SpaceRetry
             v-show="!editor"
-            v-if="!space.ready || space.repos.some((repo) => !repo.ready)"
+            v-if="!project.shared && (!space.ready || space.repos.some((repo) => !repo.ready))"
             :baseline="space.id === project.defaultSpaceId"
             ref="retry"
             :key="space.id"
             :space="space"
           />
+          <p v-if="project.shared && !space.ready" class="text-warn">{{ t('projects.notReady') }}</p>
           <p v-if="space.ready && !space.repos.length" class="text-sm text-txt2">{{ t('projects.noRepo') }}</p>
           <div v-if="!editor && readyRepos.length" class="repos-title">
             <h3>{{ t('projects.spaceRepos') }}</h3><span>{{ readyRepos.length }}</span>
           </div>
           <article v-for="repo in readyRepos" :key="space.id + ':' + repo.repositoryId"
             v-show="!editor || editor.id === repo.repositoryId" :class="{ checkout: !editor }">
-            <RepoReview v-show="!editor" :project="project" :space="space" :repo="repo" />
-            <WorktreeSetup :project="project" :space="space" :repo="repo"
+            <div v-if="project.shared" class="flex items-center justify-between gap-2">
+              <strong class="truncate">{{ repo.name }}</strong><code class="truncate">{{ repo.branch }}</code>
+            </div>
+            <RepoReview v-else v-show="!editor" :project="project" :space="space" :repo="repo" />
+            <WorktreeSetup v-if="!project.shared" :project="project" :space="space" :repo="repo"
               :editing="editor?.id === repo.repositoryId"
               @edit="editor = { id: repo.repositoryId, back: $event }"
               @done="editor = undefined" />
@@ -212,6 +217,7 @@ function startChat() {
         v-else
         ref="fields"
         :parent="space"
+        :restricted="project?.shared"
         :repository-id="manager.kind === 'project' ? manager.repositoryId : undefined"
       />
       <p v-if="error" role="alert" class="text-sm text-err">{{ error }}</p>

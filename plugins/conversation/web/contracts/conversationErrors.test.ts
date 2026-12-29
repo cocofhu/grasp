@@ -23,5 +23,14 @@ describe('conversation conflict messages', () => {
         expect(conversationErrorText({ id: `Conversation.${name}` }, t, te, locale)).toBe(expected)
       }
     })
+
+    it(`honors explicit busy reasons from older peers in ${locale}`, () => {
+      const { t, te } = createI18n({ legacy: false, locale, messages: { [locale]: messages } }).global
+      const busy = (reason: string) => conversationErrorText({ code: 'session_busy', params: { reason } }, t, te, locale)
+      expect(busy('recovery')).toBe(messages.errors.workspace_recovering)
+      expect(busy('closing')).toBe(messages.errors.session_closing)
+      expect(busy('pending')).toBe(messages.errors.session_reply_pending)
+      expect(busy('unknown')).toBe(messages.errors.session_busy)
+    })
   }
 })

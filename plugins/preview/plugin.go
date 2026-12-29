@@ -68,7 +68,13 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 				cancel()
 				return nil, nil, errors.New("preview already started")
 			}
-			return svc, func() { cancel(); current.CompareAndSwap(svc, nil) }, nil
+			done := make(chan struct{})
+			go svc.runMaintenance(done)
+			return svc, func() {
+				cancel()
+				current.CompareAndSwap(svc, nil)
+				<-done
+			}, nil
 		},
 	}, nil
 }

@@ -29,3 +29,8 @@ func (s *HTTP) Stop() { s.tickers.Stop() }
 func (s *HTTP) IsAdmin(ctx context.Context, username string) bool {
 	return s.ports.Sessions.IsAdmin(ctx, username)
 }
+
+// ActiveSession rechecks a server-side login for a scoped browser grant.
+func (s *HTTP) ActiveSession(ctx context.Context, id string) (*api.Session, error) {
+	return s.ports.Sessions.ActiveSession(ctx, id)
+}

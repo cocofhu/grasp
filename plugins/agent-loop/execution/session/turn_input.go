@@ -101,6 +101,9 @@ func (c *conversationChat) executeContextCommand(ctx context.Context, turn *conv
 	if err := c.svc.authorize(ctx, row.UserID); err != nil {
 		return err
 	}
+	if err := c.svc.checkSender(ctx, c.id, turn); err != nil {
+		return err
+	}
 	return c.svc.WriteContextChange(ctx, c.id, conversationapi.ContextChange{
 		Admitted: turn.ClientMessageID != "", TurnID: turn.ID, Claim: turn.Claim, Text: turn.Text,
 		Pending: turn.Command.Name, NewContext: turn.Command.Name == chatcmd.New,

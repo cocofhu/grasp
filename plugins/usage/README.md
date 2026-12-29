@@ -2,6 +2,8 @@
 
 [Usage](plugin.yaml) 是所有产品的必需插件，独占 [用量事件和报告收据](schema/schema.go) 两张表。实时执行和断线恢复都需要结算同一次操作，漏掉任一入口会让已完成的调用少计用量。[用量路由](routes/routes.go) 提供统计、明细和模型价格，账户认证由 [Identity](../identity/README.md) 处理。
 
+获准访问项目共享会话的成员在沙箱详情中可同时查看本会话累计用量和项目内保留的共享会话合计。合计沿用同一份计量回执和定价规则，排除私聊，按操作号去重。项目或会话删除后，已记账用量继续留在平台账本中。
+
 ## 写入和启动
 
 [Register](plugin.go) 从 Storage 取得数据库和按安装隔离的 `storage.usage` 桶。它在服务装配期间启动一个[记录器](internal/app/recorder.go)，先重放已有报告，再将同一个 [Reporter](api/usageinput/report.go) 交给 Sandbox 和 Agent Loop。关闭或启动回滚时，`env.OnStop` 在数据库关闭前停止重试。无需额外配置。

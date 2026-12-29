@@ -3,6 +3,7 @@ package api
 // ConnectionRecord carries persisted data used by the desktop and proxy
 // entry points. The display view is assembled separately with live status.
 type ConnectionRecord struct {
+	ProjectID    string `json:"-"`
 	ProjectOwner string `json:"-"`
 	ID           uint
 	Name         string

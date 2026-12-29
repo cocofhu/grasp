@@ -42,13 +42,9 @@ func TestProjectPreviewCatalog(t *testing.T) {
 	}
 }
 
-func checkProjectCatalog(t *testing.T, db *gorm.DB) {
-	ctx := t.Context()
-	lookups := 0
-	s := New(db, nil, Options{Sessions: conversationrecords.NewRecords(db), Allocation: func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
-		lookups++
-		return conversationapi.ChatBinding{ProjectID: "p"}, &sandboxrecord.Resident{ID: 3, Name: "box", Status: sandboxstate.SandboxStatusRunning}
-	}})
+func seedProjectCatalog(t *testing.T, s *Service) uint {
+	t.Helper()
+	ctx, db := t.Context(), s.db
 	var sessions []conversationschema.Conversation
 	for i := range 230 {
 		r := conversationschema.Conversation{ID: fmt.Sprintf("s%03d", i), Title: "preview", UserID: "alice", ProjectID: "p", SpaceID: "root", Status: sessionstate.Closed, UpdatedAt: time.Unix(int64(i+1), 0)}
@@ -66,6 +62,7 @@ func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 		sessions = append(sessions, r)
 		if i < 27 {
 			rec := previewtypes.PreviewPort{SessionID: r.ID, Port: 3000, SandboxName: "box", RegisteredAt: time.Now()}
+			rec.Healthy = i == 4
 			if i == 0 {
 				rec.URL = "https://example.org/path?secret=private"
 				rec.Port = 0
@@ -85,10 +82,33 @@ func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 	if err := db.Create(&previewschema.PreviewShot{RegistrationID: reg.RegistrationID, ProjectID: "p", Version: "v1"}).Error; err != nil {
 		t.Fatal(err)
 	}
+	return reg.RegistrationID
+}
+
+func checkProjectCatalog(t *testing.T, db *gorm.DB) {
+	ctx := t.Context()
+	lookups := 0
+	s := New(db, nil, Options{Sessions: conversationrecords.NewRecords(db), Allocation: func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
+		lookups++
+		return conversationapi.ChatBinding{ProjectID: "p"}, &sandboxrecord.Resident{ID: 3, Name: "box", Status: sandboxstate.SandboxStatusRunning}
+	}})
+	registration := seedProjectCatalog(t, s)
 	lookups = 0
 	items, total, err := s.ProjectPreviews(ctx, "alice", "p", "", 0, true)
 	if err != nil || total != 25 || len(items) != 24 || items[0].SessionID != "s026" || items[0].Thumbnail == nil || items[0].Thumbnail.Version != "v1" || lookups != 1 {
 		t.Fatal(total, items, lookups, err)
+	}
+	for _, item := range items {
+		switch item.SessionID {
+		case "s003", "s004":
+			if item.Healthy == nil || *item.Healthy != (item.SessionID == "s004") {
+				t.Fatal("wrong saved probe status", item)
+			}
+		default:
+			if item.Healthy != nil {
+				t.Fatal("inactive preview reported a live probe", item)
+			}
+		}
 	}
 	items, total, err = s.ProjectPreviews(ctx, "alice", "p", "", 24, true)
 	if err != nil || total != 25 || len(items) != 1 || items[0].Domain != "example.org" || items[0].Thumbnail != nil {
@@ -104,7 +124,7 @@ func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 	if err := s.CollectRetired(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := s.ActivePreview("s026"); err != nil || old != nil || s.Thumbnail(ctx, reg.RegistrationID).Version != "" {
+	if old, err := s.ActivePreview("s026"); err != nil || old != nil || s.Thumbnail(ctx, registration).Version != "" {
 		t.Fatal("retired preview remains", err)
 	}
 	if other, err := s.ActivePreview("s001"); err != nil || other == nil {

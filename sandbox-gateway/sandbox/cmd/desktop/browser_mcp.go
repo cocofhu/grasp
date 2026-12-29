@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -47,7 +48,7 @@ func runBrowserMCP(ctx context.Context, args []string, paths desktop.Paths, stdi
 		_, _ = fmt.Fprintln(stderr, "grasp-desktop browser-mcp:", err)
 		return 1
 	}
-	proxy := &desktop.BrowserProxy{Control: desktop.NewControlStore(paths, nil)}
+	proxy := &desktop.BrowserProxy{Chat: os.Getenv(desktop.ChatEnv), Control: desktop.NewControlStore(paths, nil)}
 	serveErr := proxy.Serve(ctx, stdin, stdout, childIn, childOut)
 	_ = childIn.Close()
 	waitErr := cmd.Wait()

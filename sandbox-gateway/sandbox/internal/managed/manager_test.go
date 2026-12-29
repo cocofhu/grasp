@@ -130,3 +130,75 @@ func TestTruncatedCredential(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceRunHistoryAndEnvironment(t *testing.T) {
+	m := New(t.Context(), t.TempDir())
+	q := link.ManagedRequest{ServiceID: "service", Epoch: m.epoch, Repository: ".", Directory: ".", Modes: map[string]string{"NODE_ENV": "production"}}
+	start := func(id string, revision uint64) link.ManagedResult {
+		t.Helper()
+		q.Start, q.Stop, q.Logs, q.LogRunID = true, false, false, ""
+		q.RunID, q.Revision = id, revision
+		q.Command = "echo " + id + "-$NODE_ENV; echo token=masked"
+		r := m.apply(q)
+		if !r.SupportsModes || r.RunID != id {
+			t.Fatalf("launch: %+v", r)
+		}
+		q.Start = false
+		for range 200 {
+			r = m.apply(q)
+			if r.Exited {
+				return r
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatal("run did not finish")
+		return r
+	}
+	start("one", 1)
+	second := start("two", 2)
+	if len(second.RecentRuns) != 1 || second.RecentRuns[0].RunID != "one" || second.RecentRuns[0].Version != 1 {
+		t.Fatal(second)
+	}
+	q.Logs, q.LogRunID = true, "one"
+	first := m.apply(q)
+	if first.RunID != "two" || first.LogRunID != "one" || first.Gap || !strings.Contains(first.Log, "one-production") || strings.Contains(first.Log, "masked") {
+		t.Fatalf("bad historical output: %+v", first)
+	}
+	q.Cursor = first.Next
+	if r := m.apply(q); r.Log != "" || r.Gap {
+		t.Fatalf("history cursor replayed: %+v", r)
+	}
+	q.Cursor = 0
+	start("three", 3)
+	start("four", 4)
+	if r := start("five", 5); len(r.RecentRuns) != previousLogLimit || r.RecentRuns[0].RunID != "four" {
+		t.Fatal(r)
+	}
+	q.Logs, q.LogRunID = true, "one"
+	if r := m.apply(q); !r.Gap || r.Log != "" {
+		t.Fatalf("evicted run unexpectedly returned: %+v", r)
+	}
+	if r := start("edited", 7); len(r.RecentRuns) != 0 {
+		t.Fatalf("history survived a definition edit: %+v", r)
+	}
+	q.Logs, q.LogRunID = true, "five"
+	if r := m.apply(q); !r.Gap || r.Log != "" {
+		t.Fatal("log from previous definition exposed", r)
+	}
+	start("last", 8)
+	m.mu.Lock()
+	m.runs["service"].dropExpired(time.Now().Add(logRetention + time.Second))
+	m.mu.Unlock()
+	q.Logs = true
+	if r := m.apply(q); !r.Gap || r.Log != "" || len(r.RecentRuns) != 0 || r.RunID != "last" {
+		t.Fatalf("expiration must preserve the receipt: %+v", r)
+	}
+	q.Modes = map[string]string{"SECRET": "value"}
+	if r := start("invalid", 9); !r.Failed || r.Running {
+		t.Fatal("unsupported mode key", r)
+	}
+	q.Modes = map[string]string{"NODE_ENV": "not-an-approved-mode"}
+	if r := start("invalidmode", 10); !r.Failed || r.Running {
+		t.Fatal("unsupported mode value", r)
+	}
+}

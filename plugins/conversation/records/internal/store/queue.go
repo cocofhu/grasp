@@ -102,6 +102,15 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 // FailTurnStorage records a terminal failure without requiring the rejected
 // assistant insert. A previously committed answer wins over a lost acknowledgement.
 func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
+	return s.finishClaimedTurn(sessionID, turnID, claim, messageapi.ConversationMessageStatusFailed, i18n.Text(i18n.EN, conversationmsg.StatusTurnFailed, nil))
+}
+
+// StopClaimedTurn settles revoked work without running it or pinning references.
+func (s *Records) StopClaimedTurn(sessionID, turnID, claim string) error {
+	return s.finishClaimedTurn(sessionID, turnID, claim, messageapi.ConversationMessageStatusStopped, "")
+}
+
+func (s *Records) finishClaimedTurn(sessionID, turnID, claim string, status messageapi.ConversationMessageStatus, reason string) error {
 	return s.connection().Transaction(func(tx *gorm.DB) error {
 		var session conversationschema.Conversation
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "context_id").
@@ -111,7 +120,6 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
-		reason := i18n.Text(i18n.EN, conversationmsg.StatusTurnFailed, nil)
 		if err := advanceHistory(tx, sessionID); err != nil {
 			return err
 		}
@@ -121,7 +129,7 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 			// Even a rejected user payload needs a visible outcome for its receipt.
 			return tx.Create(&conversationschema.ConversationMessage{
 				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: messageapi.ConversationMessageRoleSystem,
-				Content: reason, Status: messageapi.ConversationMessageStatusFailed, Error: reason,
+				Content: reason, Status: status, Error: reason,
 			}).Error
 		}
 		if err != nil {
@@ -130,7 +138,7 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 		if input.Status == messageapi.ConversationMessageStatusQueued {
 			return publishQueuedUser(tx, &conversationschema.ConversationMessage{
 				ID: turnID, SessionID: sessionID, ContextID: session.ContextID, Role: messageapi.ConversationMessageRoleUser,
-				Status: messageapi.ConversationMessageStatusFailed, Error: reason,
+				Status: status, Error: reason,
 			})
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
@@ -139,7 +147,7 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 		}
 		return tx.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", sessionID).
 			Where("id = ? OR (role = ? AND turn_id = ?)", turnID, messageapi.ConversationMessageRoleAssistant, turnID).
-			Updates(map[string]any{"status": messageapi.ConversationMessageStatusFailed, "error": reason}).Error
+			Updates(map[string]any{"status": status, "error": reason}).Error
 	})
 }
 

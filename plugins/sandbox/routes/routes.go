@@ -40,6 +40,8 @@ func Mount(g Groups, h Handlers) {
 	sandbox.POST("/stop", h.StopSandbox)
 	sandbox.POST("/wake", h.WakeSandbox)
 	sandbox.PUT("/keep-alive", h.SetSandboxKeepAlive)
-	sandbox.GET("/terminal", h.SandboxTerminal)
+	// The terminal verifies a distinct, project-scoped execution grant.
+	// Keep all other sandbox operations behind the owner check.
+	api.GET("/sandboxes/:id/terminal", h.SandboxTerminal)
 	sandbox.GET("/log", h.SandboxLog)
 }

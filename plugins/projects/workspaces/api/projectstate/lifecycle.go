@@ -19,24 +19,26 @@ type LifecycleRequest struct {
 }
 
 type LifecycleView struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	Action        LifecycleAction `json:"action"`
-	Operation     string          `json:"operation"`
-	Confirmation  string          `json:"confirmation"`
-	Expires       int64           `json:"expires"`
-	OtherSessions int             `json:"otherSessions"`
-	Members       int             `json:"members"`
-	Spaces        int             `json:"spaces"`
-	Repositories  int             `json:"repositories"`
-	Sessions      int             `json:"sessions"`
-	Services      int             `json:"services"`
-	Points        int             `json:"points"`
-	Running       bool            `json:"running"`
-	Pending       bool            `json:"pending"`
-	Failed        bool            `json:"failed"`
-	Complete      bool            `json:"complete"`
-	Blockers      []string        `json:"blockers"`
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	Action         LifecycleAction `json:"action"`
+	Operation      string          `json:"operation"`
+	Confirmation   string          `json:"confirmation"`
+	Expires        int64           `json:"expires"`
+	OtherSessions  int             `json:"otherSessions"`
+	Members        int             `json:"members"`
+	Spaces         int             `json:"spaces"`
+	IsolatedSpaces int             `json:"isolatedSpaces"`
+	BusySpaces     int             `json:"busySpaces"`
+	Repositories   int             `json:"repositories"`
+	Sessions       int             `json:"sessions"`
+	Services       int             `json:"services"`
+	Points         int             `json:"points"`
+	Running        bool            `json:"running"`
+	Pending        bool            `json:"pending"`
+	Failed         bool            `json:"failed"`
+	Complete       bool            `json:"complete"`
+	Blockers       []string        `json:"blockers"`
 }
 
 // ResourceImpact identifies the live allocation and saved material without

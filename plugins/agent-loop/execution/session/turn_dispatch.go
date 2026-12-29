@@ -38,6 +38,9 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 		if err := c.svc.authorize(ctx, prep.row.UserID); err != nil {
 			return err
 		}
+		if err := c.svc.checkSender(ctx, c.id, q); err != nil {
+			return err
+		}
 		return c.sess.CheckpointActive(&dispatch)
 	}
 	if err := check(); err != nil {

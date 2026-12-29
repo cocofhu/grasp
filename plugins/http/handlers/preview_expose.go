@@ -11,7 +11,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
-	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
 // PreviewRouter sends preview hosts to their own route-less engine
@@ -173,7 +172,7 @@ func sanitizeExposedSetCookies(header http.Header) {
 	for _, raw := range values {
 		parts := strings.Split(raw, ";")
 		name, _, _ := strings.Cut(parts[0], "=")
-		if strings.TrimSpace(name) == auth.CookieName {
+		if reservedPreviewCookie(strings.TrimSpace(name)) {
 			continue
 		}
 		kept := append(make([]string, 0, len(parts)), parts[0])

@@ -22,13 +22,13 @@ func (s *Service) SetWorkspaceSessions(sessions api.WorkspaceSessions) {
 // publishes a new or resumed session. BeginRemoval writes the same row, so it
 // either blocks this admission or waits until the session is visible.
 func (s *Service) LockSession(ctx context.Context, actor string, loc api.Location) error {
+	project, err := s.executionProject(ctx, actor, loc.ProjectID, true, true)
+	if err != nil {
+		return err
+	}
 	t, err := s.store.LockSessionSpace(ctx, loc.ProjectID, loc.SpaceID)
 	if err != nil {
 		return lookupError(err)
-	}
-	project, err := s.project(ctx, actor, loc.ProjectID)
-	if err != nil {
-		return err
 	}
 	if !t.Ready || t.RemovalID != "" {
 		return conflict("workspace unavailable for session creation")

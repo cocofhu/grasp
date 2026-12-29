@@ -140,6 +140,10 @@ func (h *Handlers) ListSandboxes(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if project, scoped := c.GetQuery("projectId"); scoped {
+		h.listShellTarget(c, user, project)
+		return
+	}
 	views, err := h.Sbx.ListOwned(c.Request.Context(), user)
 	if err != nil {
 		writeError(c, err)
@@ -186,25 +190,16 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 	id, ok := parseUintParam(c, "id")
 	if !ok {
+		writeError(c, errSandboxIDInvalid)
 		return
 	}
-	user, ok := h.sandboxUser(c)
+	actor, ok := h.sandboxUser(c)
 	if !ok {
 		return
 	}
-	// Resolve a conversation's saved location before the upgrade. The browser
-	// supplies only the conversation ID, never a shell path.
-	var location string
-	if sessionID, bound := c.GetQuery("sessionId"); bound {
-		row, ok := h.OwnedSession(c, sessionID)
-		if !ok {
-			return
-		}
-		if row.SandboxID != id || row.WorkspaceDeleted || row.WorkDir == "" {
-			writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
-			return
-		}
-		location = row.WorkDir
+	access, ok := h.terminalAccess(c, actor, id)
+	if !ok {
+		return
 	}
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -213,34 +208,31 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	term, err := h.Sbx.OpenTerminal(c.Request.Context(), id, user, location)
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	defer cancel()
+	term, release, err := h.Sbx.AcquireTerminal(ctx, id, access.owner, access.location, access.allocation)
 	if err != nil {
-		_ = conn.WriteJSON(gin.H{"type": "error", "data": err.Error()})
+		message := err.Error()
+		if access.renew != nil {
+			message = "project shell unavailable"
+		}
+		_ = conn.WriteJSON(gin.H{"type": "error", "data": message})
 		return
+	}
+	if access.renew != nil {
+		if !access.renew(ctx) {
+			release()
+			return
+		}
+		go h.renewTerminal(ctx, conn, access.renew)
 	}
 	h.Sbx.TouchActivity(id)
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		// A lost Runner or an exited shell must also wake the browser reader.
-		defer func() { _ = conn.Close() }()
-		buf := make([]byte, 4096)
-		for {
-			n, rerr := term.Read(buf)
-			if n > 0 {
-				if werr := conn.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
-					return
-				}
-			}
-			if rerr != nil {
-				_ = conn.WriteMessage(websocket.CloseMessage, nil)
-				return
-			}
-		}
-	}()
+	go forwardTerminalOutput(conn, term, done)
 	defer func() {
 		_ = conn.Close()
-		_ = term.Close()
+		cancel()
+		release()
 		<-done
 	}()
 	for {
@@ -248,8 +240,30 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 		if err != nil {
 			return
 		}
+		if access.renew != nil && !access.renew(ctx) {
+			return
+		}
 		if err := h.terminalInput(term, id, data); err != nil {
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "PTY input failed"), time.Now().Add(time.Second))
+			return
+		}
+	}
+}
+
+func forwardTerminalOutput(conn *websocket.Conn, term io.Reader, done chan<- struct{}) {
+	defer close(done)
+	// A lost Runner or an exited shell must also wake the browser reader.
+	defer func() { _ = conn.Close() }()
+	buf := make([]byte, 4096)
+	for {
+		n, rerr := term.Read(buf)
+		if n > 0 {
+			if werr := conn.WriteMessage(websocket.BinaryMessage, buf[:n]); werr != nil {
+				return
+			}
+		}
+		if rerr != nil {
+			_ = conn.WriteMessage(websocket.CloseMessage, nil)
 			return
 		}
 	}

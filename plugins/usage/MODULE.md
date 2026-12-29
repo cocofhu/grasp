@@ -6,6 +6,8 @@ Shared platform services.
 
 ## Responsibilities
 
+[Project usage](api/queries/reader.go) consumes a subquery of retained shared chat IDs from the authorized project and its execution owner. It reads the same events and reports as session totals, including incomplete measurements. Removing a chat from the visible scope leaves its accounting receipts intact.
+
 Persist usage reports for Agent operations and maintain their events and receipts. Calculate installation analytics, event details and estimated costs from the same ledger.
 
 ## Owned tables

@@ -25,16 +25,20 @@ const noFront = -1
 // pageId and select_page only focuses with bringToFront, so without this the
 // agent can drive a background tab while the user watches another one.
 type BrowserProxy struct {
+	Chat string
 	// Control, when set, suppresses tab switching while the user holds the
 	// desktop.
 	Control *ControlStore
 	// FrontTimeout bounds one injected select_page (default 5s).
 	FrontTimeout time.Duration
 
-	mu      sync.Mutex
-	waiters map[string]chan bool
-	seq     int
-	front   int
+	mu        sync.Mutex
+	waiters   map[string]chan bool
+	seq       int
+	front     int
+	inputID   string
+	inputDone func()
+	stopped   bool
 }
 
 // Serve relays agent requests from in to child and child output to out until
@@ -43,11 +47,14 @@ func (p *BrowserProxy) Serve(ctx context.Context, in io.Reader, out io.Writer, c
 	p.mu.Lock()
 	p.waiters = map[string]chan bool{}
 	p.front = noFront
+	p.stopped = false
 	p.mu.Unlock()
+	defer p.finishInput(nil)
+	out = &browserReplies{dst: out}
 	down := make(chan error, 1)
 	go func() { down <- p.relayDown(childOut, out) }()
 	up := make(chan error, 1)
-	go func() { up <- p.relayUp(ctx, in, child) }()
+	go func() { up <- p.relayUp(ctx, in, child, out) }()
 	select {
 	case err := <-down:
 		return err
@@ -62,12 +69,12 @@ func (p *BrowserProxy) Serve(ctx context.Context, in io.Reader, out io.Writer, c
 	}
 }
 
-func (p *BrowserProxy) relayUp(ctx context.Context, in io.Reader, child io.Writer) error {
+func (p *BrowserProxy) relayUp(ctx context.Context, in io.Reader, child, out io.Writer) error {
 	r := bufio.NewReader(in)
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
-			if werr := p.forward(ctx, line, child); werr != nil {
+			if werr := p.forward(ctx, line, child, out); werr != nil {
 				return werr
 			}
 		}
@@ -85,6 +92,7 @@ func (p *BrowserProxy) relayDown(childOut io.Reader, out io.Writer) error {
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 && !p.claim(line) {
+			p.finishInput(line)
 			if _, werr := out.Write(line); werr != nil {
 				return werr
 			}
@@ -172,11 +180,32 @@ func (c *toolCall) encode() ([]byte, error) {
 
 // forward writes one agent line to the child, first bringing the target page
 // to front when the agent moves to another page.
-func (p *BrowserProxy) forward(ctx context.Context, line []byte, child io.Writer) error {
+func (p *BrowserProxy) forward(ctx context.Context, line []byte, child, out io.Writer) error {
 	call, ok := parseToolCall(line)
 	if !ok {
 		_, err := child.Write(line)
 		return err
+	}
+	// Even a nominal read can bring the target page to the front. Reserve
+	// the desktop before any injected select_page or original tool call.
+	if p.Chat != "" && p.Control != nil {
+		id := call.msg["id"]
+		if len(id) == 0 {
+			return nil
+		}
+		release, err := p.Control.beginInput(p.Chat)
+		if err != nil {
+			p.setFront(noFront)
+			return json.NewEncoder(out).Encode(rpcResponse{JSONRPC: "2.0", ID: id, Result: errResult(err.Error())})
+		}
+		p.mu.Lock()
+		if p.stopped {
+			p.mu.Unlock()
+			release()
+			return context.Canceled
+		}
+		p.inputID, p.inputDone = string(id), release
+		p.mu.Unlock()
 	}
 	userHolds := p.Control != nil && p.Control.Read().Holder == HolderUser
 	args := call.args
@@ -268,4 +297,43 @@ func intArg(args map[string]json.RawMessage, key string) (int, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// Child replies and locally refused tool calls share the agent's stdout.
+type browserReplies struct {
+	mu  sync.Mutex
+	dst io.Writer
+}
+
+func (r *browserReplies) Write(b []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.dst.Write(b)
+}
+
+// An MCP response ends the critical section. Notifications and replies to
+// injected calls cannot end it. A closed proxy must release any pending call.
+func (p *BrowserProxy) finishInput(line []byte) {
+	if p.Chat == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if line == nil {
+		p.stopped = true
+	}
+	if p.inputDone == nil {
+		return
+	}
+	if line != nil {
+		var reply struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if json.Unmarshal(line, &reply) != nil || reply.Method != "" || string(reply.ID) != p.inputID {
+			return
+		}
+	}
+	p.inputDone()
+	p.inputID, p.inputDone = "", nil
 }

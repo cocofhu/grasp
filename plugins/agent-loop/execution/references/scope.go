@@ -6,9 +6,13 @@ import (
 
 // SessionReferenceScope is the reference scope of session id for its owner.
 func (s *Service) SessionReferenceScope(id, user string) (chatref.ReferenceScope, error) {
-	row, err := s.records.Require(id, user)
+	access := s.records.Require
+	if s.sessionAccess != nil {
+		access = s.sessionAccess
+	}
+	row, err := access(id, user)
 	if err != nil {
 		return chatref.ReferenceScope{}, err
 	}
-	return newConversationReferenceScope(row.ID, row.UserID, row.AgentName, row.Repos), nil
+	return referenceScopeOf(row), nil
 }

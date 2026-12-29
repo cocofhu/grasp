@@ -24,21 +24,34 @@ func (s *Service) Reclaim(ctx context.Context, id uint) error {
 	if err != nil {
 		return err
 	}
+	return s.reclaimObserved(ctx, observed, false)
+}
+
+// Project lifecycle changes must respect active connections even on guests
+// where an explicit manual stop can suspend an external editor in a snapshot.
+func (s *Service) reclaimObserved(ctx context.Context, observed *sandboxrecord.Resident, projectLifecycle bool) error {
+	id := observed.ID
 	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return s.reclaimWorkspace(ctx, id, observed, false)
+	return s.reclaimWorkspace(ctx, id, reclaimRequest{observed: observed, projectLifecycle: projectLifecycle})
 }
 
 // Both idle cleanup paths respect keep-alive and external leases. Only
 // the periodic sweep also enforces the idle interval and snapshot policy.
 func (s *Service) reclaimLocked(ctx context.Context, id uint, automatic bool) error {
-	return s.reclaimWorkspace(ctx, id, nil, automatic)
+	return s.reclaimWorkspace(ctx, id, reclaimRequest{automatic: automatic})
 }
 
-func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandboxrecord.Resident, automatic bool) error {
+type reclaimRequest struct {
+	observed                    *sandboxrecord.Resident
+	automatic, projectLifecycle bool
+}
+
+func (s *Service) reclaimWorkspace(ctx context.Context, id uint, request reclaimRequest) error {
+	observed, automatic := request.observed, request.automatic
 	idleOnly := observed == nil
 	ctx, owner, release, err := s.holdWriter(ctx, id)
 	if err != nil {
@@ -71,7 +84,9 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 		s.MarkModelActivity(id)
 		return workspaceWriteConflict()
 	}
-	if idleOnly && (row.KeepAlive || s.externalInUse(row)) {
+	// Check under the exclusive database lease. Another controller could
+	// have opened a terminal since the project impact report was prepared.
+	if idleOnly && row.KeepAlive || (idleOnly || request.projectLifecycle) && s.externalInUse(row) {
 		return sandboxapi.ErrWorkspaceBusy
 	}
 	if automatic {

@@ -35,11 +35,14 @@ type run struct {
 	cmd                      *exec.Cmd
 	running, failed, stopped bool
 	done                     chan struct{}
-	log                      tail
+	log                      *tail
+	expires                  time.Time
+	previous                 []savedLog
 }
 
 func New(ctx context.Context, root string) *Manager {
 	m := &Manager{ctx: ctx, epoch: rand.Text(), root: root, runs: make(map[string]*run)}
+	go m.expireLogs()
 	context.AfterFunc(ctx, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -73,7 +76,7 @@ func (m *Manager) Serve(c net.Conn) {
 }
 
 func (m *Manager) apply(in link.ManagedRequest) link.ManagedResult {
-	res := link.ManagedResult{Epoch: m.epoch}
+	res := link.ManagedResult{Epoch: m.epoch, SupportsModes: true}
 	if in.ServiceID == "" || (in.Epoch != "" && in.Epoch != m.epoch) {
 		return res
 	}
@@ -84,11 +87,12 @@ func (m *Manager) apply(in link.ManagedRequest) link.ManagedResult {
 		m.runs[in.ServiceID] = r
 	}
 	if in.Start && in.Epoch == m.epoch && in.RunID != "" && m.ctx.Err() == nil && (r == nil || !r.running && r.rev < in.Revision) {
-		r = &run{id: in.RunID, rev: in.Revision, done: make(chan struct{})}
+		r = newRun(in, r, time.Now())
 		m.runs[in.ServiceID] = r
 		err := m.start(in, r)
 		if err != nil {
 			r.failed = true
+			r.expires = time.Now().Add(logRetention)
 			_, _ = r.log.Write([]byte(err.Error() + "\n"))
 			close(r.done)
 		}
@@ -121,9 +125,7 @@ func (m *Manager) apply(in link.ManagedRequest) link.ManagedResult {
 	res.Running = r.running
 	res.Exited = !r.running
 	res.Failed = r.failed
-	if in.Logs {
-		res.Log, res.Next, res.Gap = r.log.read(in.Cursor)
-	}
+	r.describeLogs(in, &res, time.Now())
 	m.mu.Unlock()
 	if res.Running && in.Port > 0 && validPort(in.Port) {
 		res.Ready = health(in)
@@ -175,17 +177,26 @@ func (m *Manager) start(in link.ManagedRequest, r *run) error {
 	}
 	cmd := exec.Command("/bin/bash", "-c", in.Command)
 	cmd.Dir = dir
+	// A nil Env would inherit the entire Runner environment.
+	cmd.Env = make([]string, 0, 12)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "TERM", "SHELL", "TMPDIR"} {
 		if v, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+v)
 		}
 	}
+	modes := link.ManagedModes(in.Modes)
+	if len(modes) != len(in.Modes) {
+		return errors.New("unsupported service environment")
+	}
+	for key, v := range modes {
+		cmd.Env = append(cmd.Env, key+"="+v)
+	}
 	if in.Port != 0 {
 		cmd.Env = append(cmd.Env, "PORT="+strconv.Itoa(in.Port))
 	}
-	cmd.Stdout = &r.log
-	cmd.Stderr = &r.log
+	cmd.Stdout = r.log
+	cmd.Stderr = r.log
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return errors.New("start failed")
@@ -197,6 +208,7 @@ func (m *Manager) start(in link.ManagedRequest, r *run) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		r.running = false
+		r.expires = time.Now().Add(logRetention)
 		r.failed = err != nil && !r.stopped
 		close(r.done)
 	}()

@@ -19,11 +19,17 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
+	t.Helper()
+	return catalogWithPeer(t, "chat-bob")
+}
+
+func catalogWithPeer(t *testing.T, peerID string) (artifact.Outputs, string) {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	sessions := records.NewRecords(db)
@@ -38,6 +44,9 @@ func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
 	var otherID string
 	for _, owner := range []string{"alice", "bob"} {
 		sessionID := "chat-" + owner
+		if owner == "bob" {
+			sessionID = peerID
+		}
 		row := conversationschema.Conversation{ID: sessionID, UserID: owner, Title: owner + " title"}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
@@ -117,4 +126,42 @@ func (f checkedFiles) OpenFile(ctx context.Context, ref attachments.FileRef) (at
 		f.t.Fatal("opened unauthorized stream")
 	}
 	return f.Service.OpenFile(ctx, ref)
+}
+
+func TestProjectArtifactReadsReauthorizeEachRevision(t *testing.T) {
+	session := message.ProjectIDPrefix + "review"
+	out, id := catalogWithPeer(t, session)
+	allowed := true
+	engine := gin.New()
+	httpapi.RegisterArtifactCatalog(engine, httpapi.Config{
+		Artifacts: out.Service, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Session: func(c *gin.Context, requested string) (conversationapi.SessionRecord, bool) {
+			if !allowed || requested != session {
+				c.AbortWithStatus(http.StatusNotFound)
+				return conversationapi.SessionRecord{}, false
+			}
+			return conversationapi.SessionRecord{Shared: true}, true
+		},
+		WriteError: func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
+	})
+	request := func(method, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(method, "/artifacts/"+id+path, nil))
+		return w
+	}
+	if w := request(http.MethodDelete, ""); w.Code != http.StatusNotFound {
+		t.Fatalf("delegated deletion: %d", w.Code)
+	}
+	for _, path := range []string{"/raw", "/download?revision=1"} {
+		w := request(http.MethodGet, path)
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || !strings.Contains(w.Body.String(), "bob") {
+			t.Fatalf("shared read %s: %d %q %q", path, w.Code, w.Header().Get("Cache-Control"), w.Body)
+		}
+	}
+	allowed = false
+	for _, path := range []string{"/raw", "/download?revision=1", "/versions"} {
+		if w := request(http.MethodGet, path); w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+			t.Fatalf("revoked read %s: %d %q", path, w.Code, w.Body)
+		}
+	}
 }

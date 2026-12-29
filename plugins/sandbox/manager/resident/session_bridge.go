@@ -195,7 +195,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
-		Profile: row.AgentName, Agent: launchAgentInput(agent),
+		ChatID: row.ChatID, Profile: row.AgentName, Agent: launchAgentInput(agent),
 		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &effort, InitialChatServiceTier: &row.CurrentServiceTier,
 		OnEnv: func(m map[string]string) { sources = m },
 	})

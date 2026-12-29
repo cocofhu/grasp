@@ -178,3 +178,22 @@ func TestServerPreviewHarness(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectPreviewKeepsExternalScriptsAnonymous(t *testing.T) {
+	const prefix = "/preview/conversation-team-demo/3000/"
+	doc := `<html><head><link rel="modulepreload" href="/lib.js"><script type="module" crossorigin src="/entry.js"></script><script type="module" src="https://cdn.example.org/foo.js"></script></head><body></body></html>`
+	resp := htmlResponse(doc)
+	if err := rewritePreviewResponse(prefix, "")(resp); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	got := string(out)
+	if !strings.Contains(got, projectFetchShim) || strings.Count(got, `crossorigin="use-credentials"`) != 2 || !strings.Contains(got, `src="`+prefix+`entry.js"`) ||
+		!strings.Contains(got, `<script type="module" src="https://cdn.example.org/foo.js">`) {
+		t.Fatal(got)
+	}
+	base := `<base href="https://cdn.example.org/">` + doc
+	if projectAssetHTML(base, prefix) != base {
+		t.Fatal("rewrote a document with an external base")
+	}
+}
