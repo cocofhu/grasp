@@ -32,6 +32,7 @@ type Records interface {
 // SessionRecords manages the session lifecycle and its settings.
 type SessionRecords interface {
 	Conversations
+	SharedConversationQueries
 	Creation
 	SessionLifecycle
 	AttachmentLifecycle
@@ -73,10 +74,14 @@ type Conversations interface {
 	Require(id, user string) (*api.Session, error)
 	Env(id, user string) ([]api.EnvEntry, error)
 	ListOwned(user string, activeOnly bool) ([]api.Session, error)
-	SharedSessionIDs(ctx context.Context, owner, project string) clause.Expression
-	ListVisible(ctx context.Context, user string, activeOnly bool, shared map[string]string) ([]api.Session, error)
 	// CountActiveForPlatform accepts a parenthesized single-column query of started session IDs.
 	CountActiveForPlatform(ctx context.Context, startedSessionIDs clause.Expression) (int64, error)
+}
+
+// SharedConversationQueries selects shared sessions for project totals and member lists.
+type SharedConversationQueries interface {
+	SharedSessionIDs(ctx context.Context, owner, project string) clause.Expression
+	ListVisible(ctx context.Context, user string, activeOnly bool, shared map[string]string) ([]api.Session, error)
 }
 
 // PlatformCounter binds a queue query to the record store. Both use the
