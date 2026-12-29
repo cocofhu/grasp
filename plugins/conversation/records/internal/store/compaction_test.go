@@ -102,3 +102,27 @@ func TestCompactLostOwnerNeverCreatesReply(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactLatePublicationCannotReopenMarker(t *testing.T) {
+	records, session := startCompactMarker(t)
+	change := api.ContextChange{
+		Admitted: true, TurnID: "cmd", Claim: "current", Text: "/compact", ContextID: "previous",
+		Pending: messageapi.ContextCommandCompact, Compaction: &conversationturn.Compaction{Mode: conversationturn.CompactNative, State: conversationturn.CompactRunning},
+	}
+	publish := func() error { return records.WriteContextChange(t.Context(), session.ID, change, time.Now()) }
+	if err := publish(); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatal("accepted stale context", err)
+	}
+	out := conversationturn.TurnResult{Claim: change.Claim, ContextID: session.ContextID, Compaction: &conversationturn.Compaction{Mode: conversationturn.CompactNative, State: conversationturn.CompactCompleted}}
+	if err := records.SaveTurnResult(session.ID, change.TurnID, time.Now(), out, nil); err != nil {
+		t.Fatal(err)
+	}
+	change.ContextID = session.ContextID
+	if err := publish(); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatal("accepted late publication", err)
+	}
+	states, err := records.SavedTurnStates(t.Context(), session.ID, []string{change.TurnID})
+	if err != nil || states[change.TurnID] != api.TurnSucceeded {
+		t.Fatal("lost completed marker", states, err)
+	}
+}

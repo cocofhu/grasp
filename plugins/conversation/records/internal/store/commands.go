@@ -14,7 +14,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
-// WriteContextChange persists the next native restart and transcript marker together.
+// WriteContextChange publishes a command and its effect on the next prompt atomically.
 func (s *Records) WriteContextChange(ctx context.Context, sessionID string, change api.ContextChange, started time.Time) error {
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row conversationschema.Conversation
@@ -26,39 +26,17 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 		if err := s.checkTurn(tx, sessionID, change.TurnID, change.Claim); err != nil {
 			return err
 		}
+		if recorded, err := contextChangeRecorded(tx, sessionID, row.ContextID, change); err != nil || recorded {
+			return err
+		}
 		updates := map[string]any{
 			"last_active_at":   &started,
 			"history_revision": gorm.Expr("history_revision + 1"),
 		}
+		if err := planContextReset(tx, sessionID, &row, change, updates); err != nil {
+			return err
+		}
 		status := messageapi.ConversationMessageStatusContextCompact
-		if change.Compaction != nil {
-			if change.ContextID != row.ContextID {
-				return gorm.ErrRecordNotFound
-			}
-			// Retry only the original publication after an uncertain commit. An
-			// already terminal operation can never be re-opened by a late writer.
-			var prior conversationschema.ConversationMessage
-			found := compactMarkers(tx, sessionID).Select("id", "status", "events", "context_id").Where("id = ?", change.TurnID).Limit(1).Find(&prior)
-			if found.Error != nil {
-				return found.Error
-			}
-			if found.RowsAffected > 0 {
-				if prior.ContextID != row.ContextID || compactEvent(prior).State != change.Compaction.State {
-					return gorm.ErrRecordNotFound
-				}
-				return nil
-			}
-		}
-		if change.Compaction == nil || change.Compaction.State == conversationturn.CompactPending {
-			if row.ContextResetPending == messageapi.ContextCommandCompact || row.ContextResetPending == messageapi.ContextRestore {
-				if err := finishExcerpt(tx, sessionID, row.ContextID, conversationturn.CompactSuperseded); err != nil {
-					return err
-				}
-			}
-			if change.NewContext || row.ContextResetPending != messageapi.ContextRestore && row.ContextResetPending != messageapi.ContextCommandNew {
-				updates["context_reset_pending"], updates["context_reset_turn_id"] = change.Pending, ""
-			}
-		}
 		if change.NewContext {
 			status = messageapi.ConversationMessageStatusContextNew
 			row.ContextID = change.TurnID
@@ -85,4 +63,41 @@ func (s *Records) WriteContextChange(ctx context.Context, sessionID string, chan
 		}
 		return tx.Model(&marker).Where("id = ?", marker.ID).Select("Events").Updates(&marker).Error
 	})
+}
+
+// A retry after an uncertain commit may only repeat the original publication.
+// Never let a late writer reopen a completed operation or move it to a new context.
+func contextChangeRecorded(tx *gorm.DB, sessionID, contextID string, change api.ContextChange) (bool, error) {
+	if change.Compaction == nil {
+		return false, nil
+	}
+	if change.ContextID != contextID {
+		return false, gorm.ErrRecordNotFound
+	}
+	var prior conversationschema.ConversationMessage
+	found := compactMarkers(tx, sessionID).Select("id", "status", "events", "context_id").Where("id = ?", change.TurnID).Limit(1).Find(&prior)
+	if found.Error != nil || found.RowsAffected == 0 {
+		return false, found.Error
+	}
+	if prior.ContextID != contextID || compactEvent(prior).State != change.Compaction.State {
+		return false, gorm.ErrRecordNotFound
+	}
+	return true, nil
+}
+
+// Native compaction leaves the current tool session in place. Only a new
+// context or a pending excerpt can replace an earlier excerpt.
+func planContextReset(tx *gorm.DB, sessionID string, row *conversationschema.Conversation, change api.ContextChange, updates map[string]any) error {
+	if change.Compaction != nil && change.Compaction.State != conversationturn.CompactPending {
+		return nil
+	}
+	if row.ContextResetPending == messageapi.ContextCommandCompact || row.ContextResetPending == messageapi.ContextRestore {
+		if err := finishExcerpt(tx, sessionID, row.ContextID, conversationturn.CompactSuperseded); err != nil {
+			return err
+		}
+	}
+	if change.NewContext || row.ContextResetPending != messageapi.ContextRestore && row.ContextResetPending != messageapi.ContextCommandNew {
+		updates["context_reset_pending"], updates["context_reset_turn_id"] = change.Pending, ""
+	}
+	return nil
 }
