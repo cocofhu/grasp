@@ -124,8 +124,11 @@ func checkHandoffRestart(t *testing.T, dispatched, stop bool) {
 		t.Fatalf("missing active handoff: %+v, %v", saved[id], err)
 	}
 	var turn conversationTurn
-	if err := json.Unmarshal(saved[id][0].Payload, &turn); err != nil || !turn.ResumeStartedAt.IsZero() || (turn.HandoffContextID == nil) != dispatched {
-		t.Fatalf("wrong dispatch marker for dispatched=%t: %+v, %v", dispatched, turn, err)
+	if err := json.Unmarshal(saved[id][0].Payload, &turn); err != nil {
+		t.Fatal(err)
+	}
+	if _, recorded := turn.RecordedInput(); !turn.ResumeStartedAt.IsZero() || recorded == dispatched {
+		t.Fatalf("wrong dispatch marker for dispatched=%t: %+v", dispatched, turn)
 	}
 	if stop {
 		if err := cancelFixtureTurn(t, old, id, source.UserID, fixtureTurnID(t, old, id)); err != nil {

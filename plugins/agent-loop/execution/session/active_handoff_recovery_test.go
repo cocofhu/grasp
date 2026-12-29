@@ -82,8 +82,11 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		t.Fatal("missing activated turn", err)
 	}
 	var q conversationTurn
-	if err := json.Unmarshal(head[0].Payload, &q); err != nil || q.HandoffContextID == nil {
-		t.Fatal("handoff lost its pre-dispatch marker", err)
+	if err := json.Unmarshal(head[0].Payload, &q); err != nil {
+		t.Fatal(err)
+	}
+	if saved, ok := q.RecordedInput(); !ok || saved.ID != msg.ID || saved.ContextID != msg.ContextID {
+		t.Fatalf("lost recorded input: %+v", saved)
 	}
 	if n, a := pendingTurnCount(t, b, id); n != 1 || a != 1 {
 		t.Fatalf("not activated %d/%d", n, a)

@@ -76,7 +76,7 @@ func savedHandoffForRecovery(t *testing.T, marker *string, status messageapi.Con
 	if err := s.db.Create(&msg).Error; err != nil {
 		t.Fatal(err)
 	}
-	payload, err := json.Marshal(&conversationTurn{ID: msg.ID, Text: msg.Content, HandoffContextID: marker})
+	payload, err := json.Marshal(archivedInput{ID: msg.ID, Text: msg.Content, RecordedContext: marker})
 	if err != nil {
 		t.Fatal(err)
 	}

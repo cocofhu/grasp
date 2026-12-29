@@ -257,31 +257,6 @@ func (r *Runtime[C]) LookupReceipt(ctx context.Context, id, requestID, digest st
 	return turn, turn != "" || (err == nil && !pending), err
 }
 
-// AdmitFirst commits a new conversation and its initial plain-text task
-// together. Only the creator starts a worker. A crash after commit leaves
-// the complete FIFO for the ordinary startup recovery path.
-func (r *Runtime[C]) AdmitFirst(id string, turn *Turn, publish func(save func(context.Context) error) error) error {
-	_, unlock := r.lockSession(id)
-	defer unlock()
-	if r.recoveryPendingLocked(id) || !r.ports.ChatReady() {
-		return apperr.New(http.StatusServiceUnavailable, conversationcodes.SessionRecovering, "message queue is unavailable", nil)
-	}
-	turn.ID = uuid.NewString()
-	turn.Claim = uuid.NewString()
-	payload, err := json.Marshal(turn)
-	if err != nil {
-		return err
-	}
-	entry := turnqueue.PendingTurn{ID: turn.ID, Payload: payload, RequestID: turn.ClientMessageID, Digest: turn.RequestDigest}
-	if err := publish(func(ctx context.Context) error {
-		return r.pending.SaveFirst(ctx, id, entry)
-	}); err != nil {
-		return err
-	}
-	r.ports.QueueOf(r.acquireLocked(id)).RestoreSaved([]*Turn{turn}, []turnqueue.PendingTurn{entry})
-	return nil
-}
-
 // Check the durable receipt before ingesting any attachments.
 func (r *Runtime[C]) replayAdmission(id string, turn *Turn) (bool, error) {
 	if key, _ := turn.ReceiptKey(); key != "" {
@@ -670,7 +645,7 @@ func (r *Runtime[C]) interruptedTurns(id string, snapshot []*Turn, started bool)
 			if settled {
 				continue
 			}
-		} else if q.HandoffContextID == nil && !q.Command.ChangesContext() {
+		} else if q.recordedContext == nil && !q.Command.ChangesContext() {
 			// A waiter from an older process has not been activated yet.
 			q.Preparing = true
 		}
@@ -708,10 +683,10 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		if q.PendingResult != nil {
 			return started.IsZero(), nil
 		}
-		// Activation can precede sandbox preparation by minutes. A handoff
-		// still carrying its admission marker has never reached the agent.
+		// Activation can precede sandbox preparation by minutes. A recorded input
+		// still carrying its preparation marker has never reached the agent.
 		// A terminal transcript wins over a stale active snapshot.
-		if q.HandoffContextID != nil && q.ResumeStartedAt.IsZero() {
+		if q.recordedContext != nil && q.ResumeStartedAt.IsZero() {
 			return started.IsZero(), nil
 		}
 		if !started.IsZero() && (r.ports.CanResume == nil || r.ports.CanResume()) {
@@ -770,7 +745,7 @@ func (r *Runtime[C]) localPending(id string) (*turnqueue.Session[*Turn], error) 
 }
 
 func (q *Turn) dispatched(started bool) bool {
-	return !q.ResumeStartedAt.IsZero() || started && q.HandoffContextID == nil && !q.Preparing
+	return !q.ResumeStartedAt.IsZero() || started && q.recordedContext == nil && !q.Preparing
 }
 
 // Removing an undispatched input fences its owner's dispatch checkpoint.

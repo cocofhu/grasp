@@ -199,7 +199,10 @@ func TestHandoffDispatchCheckpointFailureDoesNotCallAgent(t *testing.T) {
 			return
 		}
 		var q conversationTurn
-		if json.Unmarshal(row.Payload, &q) == nil && q.HandoffContextID == nil {
+		if json.Unmarshal(row.Payload, &q) != nil {
+			return
+		}
+		if _, recorded := q.RecordedInput(); !recorded {
 			injected.Store(true)
 			_ = tx.AddError(errors.New("dispatch checkpoint unavailable"))
 		}

@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,10 +11,14 @@ import (
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // RC1 could publish a session, a recorded user message and its waiting
@@ -120,8 +126,11 @@ func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Sessi
 	if err := p.bindProjectSandbox(ctx, loc, row); err != nil {
 		return legacyReceipt{}, err
 	}
-	turn := &conversationTurn{Text: task.Prompt, ClientMessageID: id, RequestDigest: digest, HandoffContextID: new(row.ContextID)}
-	if err := p.publishFirst(ctx, source, row, loc, key, turn); err != nil {
+	input := archivedInput{
+		ID: uuid.NewString(), Claim: uuid.NewString(), Text: task.Prompt,
+		ClientMessageID: id, RequestDigest: digest, RecordedContext: new(row.ContextID),
+	}
+	if err := p.restoreFixture(ctx, source, row, loc, key, input); err != nil {
 		if existing, lookupErr := p.existingSession(ctx, key, source.UserID, source.ID, digest); lookupErr == nil && existing != nil {
 			return legacyTarget(existing), nil
 		}
@@ -134,22 +143,51 @@ func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Sessi
 	return legacyTarget(row), nil
 }
 
-func (p legacyPublisher) publishFirst(ctx context.Context, source, row *conversationapi.Session, loc projectapi.Location, key string, turn *conversationTurn) error {
-	return p.runtime.AdmitFirst(row.ID, turn, func(save func(context.Context) error) error {
-		return p.publishSession(ctx, source.UserID, loc, func(tx context.Context) error {
-			if err := p.LockWorkspaceAdmission(tx, row.SandboxID); err != nil {
-				return err
-			}
-			if err := p.LockHandoffSource(tx, source); err != nil {
-				return err
-			}
-			if err := p.CreateSessionWithKey(tx, key, row); err != nil {
-				return err
-			}
-			if err := save(tx); err != nil {
-				return err
-			}
-			return p.SaveHandoffMessage(tx, row, turn.ID, turn.Text)
+// These are stored fields from RC1, independent of the current Turn encoder.
+type archivedInput struct {
+	ID, Claim, Text, ClientMessageID, RequestDigest string
+	RecordedContext                                 *string `json:"HandoffContextID,omitempty"`
+}
+
+func (p legacyPublisher) restoreFixture(ctx context.Context, source, row *conversationapi.Session, loc projectapi.Location, key string, input archivedInput) error {
+	payload, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	stored := []turnqueue.PendingTurn{{ID: input.ID, Payload: payload, RequestID: input.ClientMessageID, Digest: input.RequestDigest}}
+	err = p.publishSession(ctx, source.UserID, loc, func(ctx context.Context) error {
+		if err := p.LockWorkspaceAdmission(ctx, row.SandboxID); err != nil {
+			return err
+		}
+		if err := p.LockHandoffSource(ctx, source); err != nil {
+			return err
+		}
+		if err := p.CreateSessionWithKey(ctx, key, row); err != nil {
+			return err
+		}
+		tx := database.NewHandle(p.db).For(ctx).WithContext(ctx)
+		if err := turnqueue.NewPendingStore(tx).Save(row.ID, stored); err != nil {
+			return err
+		}
+		write := tx.Create(&conversationschema.ConversationMessage{
+			ID: input.ID, SessionID: row.ID, ContextID: row.ContextID,
+			Role: messageapi.ConversationMessageRoleUser, Content: input.Text,
 		})
+		if write.Error != nil {
+			return write.Error
+		}
+		if write.RowsAffected != 1 {
+			return errors.New("failed to seed recorded user input")
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	var turn conversationTurn
+	if err := json.Unmarshal(payload, &turn); err != nil {
+		return err
+	}
+	p.runtime.Acquire(row.ID).sess.RestoreSaved([]*conversationTurn{&turn}, stored)
+	return nil
 }

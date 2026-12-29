@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"gorm.io/gorm"
-
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestConcurrentFirstAdmissions(t *testing.T) {
@@ -33,7 +31,7 @@ func raceAdmissions(t *testing.T, db *gorm.DB, shared bool) {
 				return
 			}
 			results <- db.Transaction(func(tx *gorm.DB) error {
-				return NewPendingStore(db).SaveFirst(database.WithTx(t.Context(), tx), id, first)
+				return NewPendingStore(tx).Fenced().Save(id, []PendingTurn{first})
 			})
 		}()
 	}

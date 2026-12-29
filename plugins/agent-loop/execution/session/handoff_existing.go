@@ -69,7 +69,7 @@ func (s *Service) checkForwardedHandoff(id string, h *conversationops.HandoffAdm
 		return errHandoffTarget
 	}
 	a, ok := s.agents.Get(source.AgentName)
-	if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) || len(h.Artifacts) > 0 {
+	if !ok || !a.Capabilities.HasTool(grantsapi.ToolSendMessage) {
 		return turnqueue.ErrPlatformAccess
 	}
 	return nil
@@ -125,14 +125,14 @@ func (s *Service) commitHandoff(ctx context.Context, id string, b conversationop
 		return errHandoffTarget
 	}
 	group, err := s.chatGroup(ctx, source)
-	if err != nil || group[0].ID != source.ID || len(h.Artifacts) > 0 {
+	if err != nil || group[0].ID != source.ID {
 		return errHandoffTarget
 	}
 	if err := s.lockHandoff(ctx, source, target); err != nil {
 		return err
 	}
 	subject := turnqueue.PlatformSubject{UserID: source.UserID, ProjectID: source.ProjectID, AgentName: source.AgentName, SandboxID: source.SandboxID, ChatVersion: source.ChatVersion}
-	if err := s.platform.CheckHandoff(ctx, h.Origin, subject, len(h.Artifacts) != 0); err != nil {
+	if err := s.platform.CheckHandoff(ctx, h.Origin, subject); err != nil {
 		return err
 	}
 	key, err := conversationops.CreationKey(source.UserID, "handoff/"+q.ClientMessageID)
