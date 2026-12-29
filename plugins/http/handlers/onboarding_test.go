@@ -10,7 +10,6 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
-	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
@@ -28,7 +27,7 @@ func setSecretsKey(t *testing.T) {
 
 func TestBootstrapOnboardingAPI(t *testing.T) {
 	setSecretsKey(t)
-	hn := newHarness(t)
+	hn := newOnboardingHTTPHarness(t)
 	seedOnboardingModel(t, hn)
 
 	w := hn.do("POST", "/api/installation/bootstrap-onboarding", map[string]any{
@@ -83,8 +82,4 @@ func seedOnboardingModel(t *testing.T, hn *harness) {
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
-		_, err := lifecycletest.NewConnections(hn.db).ResolveConfiguration(backend, *binding)
-		return err
-	})
 }

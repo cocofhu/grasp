@@ -19,13 +19,21 @@
         "/api/conversations/:id/close",
         "/api/conversations/:id/model",
         "/api/conversations/:id/queue",
+        "/api/conversations/:id/queue/review",
+        "/api/conversations/:id/queue/:turnId",
+        "/api/conversations/:id/queue/:turnId/steer",
         "/api/conversations/:id/receipts/:clientMessageId",
         "/api/conversations/:id/restart",
         "/api/conversations/:id/turns",
+        "/api/conversations/:id/turns/cancel",
         "/embed-api/conversations/:sessionId/chat",
         "/embed-api/conversations/:sessionId/model",
         "/embed-api/conversations/:sessionId/queue",
-        "/embed-api/conversations/:sessionId/turns"
+        "/embed-api/conversations/:sessionId/queue/review",
+        "/embed-api/conversations/:sessionId/queue/:turnId",
+        "/embed-api/conversations/:sessionId/queue/:turnId/steer",
+        "/embed-api/conversations/:sessionId/turns",
+        "/embed-api/conversations/:sessionId/turns/cancel"
       ],
       "deps": [
         "projects",

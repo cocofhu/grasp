@@ -45,18 +45,6 @@ function featureWidget(widget: ConversationWidget): ConversationToolbarWidget {
 
 const featureToolbarWidgets = getFeatures().toolbarWidgets.map(featureWidget)
 
-/** Feature widgets above the composer whose bindings have data in this context. */
-export function resolveComposerWidgets(toolbar: ConversationToolbarContext) {
-  const context = featureContext(toolbar)
-  return getFeatures().composerWidgets
-    .filter(widget => widget.surfaces.includes(context.surface))
-    .sort((left, right) => left.order - right.order)
-    .flatMap((widget) => {
-      const props = widget.bindings(context)
-      return props ? [{ id: widget.id, component: widget.component, props }] : []
-    })
-}
-
 export function resolveConversationToolbar(context: ConversationToolbarContext) {
   const entries: ToolbarEntry[] = [...(context.widgets ?? []), ...featureToolbarWidgets, ...panelControls]
   entries.sort((left, right) => left.order - right.order)

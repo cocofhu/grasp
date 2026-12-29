@@ -144,14 +144,6 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 	return m.waitResume(ctx, id, check)
 }
 
-// WaitForRunning attaches a pending sandbox without starting it a second time.
-func (m *Manager) WaitForRunning(ctx context.Context, id string) (*Sandbox, error) {
-	if _, err := m.gw.WaitRunning(ctx, id, m.createTimeout); err != nil {
-		return nil, fmt.Errorf("sandbox resume not ready (workspace retained): %w", err)
-	}
-	return m.Attach(ctx, id)
-}
-
 func runtimeBootstrapScript(data []byte) (string, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {

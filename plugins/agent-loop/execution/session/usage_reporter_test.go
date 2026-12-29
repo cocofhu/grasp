@@ -137,7 +137,7 @@ func checkUsageReports(t *testing.T, s *Service, row *conversationapi.Session, a
 		}
 		switch ev.ModelKey {
 		case "named":
-			if ev.ModelSource != ledgerapi.ModelSourceUpstream || ev.ModelFilled || ev.InputTokens != 1_000_000 || ev.OutputTokens != 500_000 {
+			if tokens.ModelTokenUsageSource(ev.ModelSource) != tokens.TokenUsageSourceUpstream || ev.ModelFilled || ev.InputTokens != 1_000_000 || ev.OutputTokens != 500_000 {
 				t.Fatalf("named model = %+v", ev)
 			}
 		case "fixture-model":

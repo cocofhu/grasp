@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestReplyReadsEventEnvelopes(t *testing.T) {
@@ -81,15 +79,7 @@ func TestReplyParagraphFollowsMessageID(t *testing.T) {
 		if p.Text() != "Working.\n\nDone." {
 			t.Fatalf("%s: text = %q", name, p.Text())
 		}
-		var messages []string
-		for _, part := range p.r.AcpEvents()[len(p.r.AcpEvents())-1].Parts {
-			if part.Kind == "message" {
-				messages = append(messages, part.Text)
-			}
-		}
-		if strings.Join(messages, "|") != "Working.|Done." {
-			t.Fatalf("%s: timeline messages = %q", name, messages)
-		}
+
 	}
 }
 
@@ -106,7 +96,7 @@ func TestReplyTextSpansContinuations(t *testing.T) {
 
 func TestReplyKeepsEverySteer(t *testing.T) {
 	frames := []string{`{"op":"event","data":{"type":"user_steer","text":"use React"}}`}
-	for i := range MaxTimelineSteps + 5 {
+	for i := range 125 {
 		frames = append(frames, updateFrame(fmt.Sprintf(`{"sessionUpdate":"tool_call","toolCallId":"t%d","title":"ls","status":"completed"}`, i)))
 	}
 	frames = append(frames, `{"op":"event","data":{"type":"turn_segment"}}`, `{"op":"event","data":{"type":"user_steer","text":"and Vite"}}`)
@@ -136,27 +126,6 @@ func TestReplyToolOutputOmitsMediaBytes(t *testing.T) {
 	}
 }
 
-func TestAggregateFrames(t *testing.T) {
-	frames := []json.RawMessage{
-		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"hello"}}}}`),
-		json.RawMessage(`{"op":"event","data":{"type":"session_update","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"think"}}}}`),
-		json.RawMessage(`not-json`),
-	}
-	ev := AggregateFrames(frames)
-	if len(ev) == 0 {
-		t.Fatal("expected aggregated events")
-	}
-}
-
-// AggregateFrames folds raw event frames into AcpEvents.
-func AggregateFrames(frames []json.RawMessage) []messageapi.AcpEvent {
-	result := &ChatResult{}
-	for _, frame := range frames {
-		dispatchFrame(frame, result)
-	}
-	return result.AcpEvents()
-}
-
 func TestReplyKeepsTextAcrossTools(t *testing.T) {
 	for _, id := range []string{"", "reply"} {
 		for _, pieces := range [][2]string{{"[link](https://example.", "org/check)"}, {"`git sta", "tus`"}, {"```go\nfmt.", "Println()\n```"}, {"查看", "结果"}} {
@@ -166,10 +135,10 @@ func TestReplyKeepsTextAcrossTools(t *testing.T) {
 			dispatchSessionUpdate("tool_call_update", map[string]any{"toolCallId": "one", "status": "completed"}, &r)
 			dispatchSessionUpdate("tool_call", map[string]any{"toolCallId": "two", "title": "Search"}, &r)
 			identifiedChunk(&r, id, pieces[1])
-			parts := timelineOf(t, &r)
+			tools := (&Reply{r: r}).Tools()
 			want := pieces[0] + pieces[1]
-			if r.VisibleText() != want || len(parts) != 3 || parts[1].Text != want || parts[0].Status != "completed" || parts[2].Title != "Search" {
-				t.Fatalf("text=%q timeline=%+v", r.VisibleText(), parts)
+			if r.VisibleText() != want || len(tools) != 2 || tools[0].Status != "completed" || tools[1].Title != "Search" {
+				t.Fatalf("text=%q tools=%+v", r.VisibleText(), tools)
 			}
 		}
 	}

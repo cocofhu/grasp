@@ -16,7 +16,4 @@ const (
 //grasp:enum
 type PreviewIssueStatus string
 
-const (
-	PreviewIssueStatusOpen     PreviewIssueStatus = "open"
-	PreviewIssueStatusResolved PreviewIssueStatus = "resolved"
-)
+const PreviewIssueStatusOpen PreviewIssueStatus = "open"

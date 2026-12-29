@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/plugins/api/features', () => ({
-  getFeatures: () => ({ reference: undefined, toolbarWidgets: [], composerWidgets: [] }),
+  getFeatures: () => ({ reference: undefined, toolbarWidgets: [] }),
 }))
 
 import ComposerReferenceChipsHost from './ComposerReferenceChipsHost.vue'

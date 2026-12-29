@@ -55,7 +55,8 @@ func TestRecoverySweepPreservesRemoteReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live, err := a.mgr.ListManaged(ctx)
+	inventory := a.mgr.ManagedInventory(ctx)
+	live, err := inventory.Guests, inventory.Err()
 	if err != nil {
 		t.Fatal(err)
 	}

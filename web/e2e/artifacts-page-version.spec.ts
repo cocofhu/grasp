@@ -63,7 +63,7 @@ test.describe('Artifacts page.html version switch (browser)', () => {
     await expect(page.getByTestId('artifact-preview-version-chip')).toHaveCount(0)
     await expect(page.getByTestId('artifact-preview-identity-bar')).toHaveCount(0)
     await expect(page.getByTestId('artifact-preview-delete')).toHaveCount(0)
-    await expect(page.getByTestId('html-preview-inspect-toggle')).toBeVisible()
+    await expect(page.getByTestId('html-preview-inspect-toggle')).toHaveCount(0)
     await page.evaluate(() => document.fonts.ready)
     const toolbar = page.getByTestId('html-preview-toolbar')
     const toolbarMetrics = () => toolbar.evaluate((el) => {
@@ -81,7 +81,7 @@ test.describe('Artifacts page.html version switch (browser)', () => {
     })
     await expect.poll(async () => (await toolbarMetrics()).width).toBeCloseTo(411, 0)
     const normal = await toolbarMetrics()
-    expect(normal.centers).toHaveLength(6)
+    expect(normal.centers).toHaveLength(5)
     expect(Math.max(...normal.centers) - Math.min(...normal.centers)).toBeLessThanOrEqual(1)
     expect(normal.scrollWidth).toBeLessThanOrEqual(normal.clientWidth)
     expect(normal.allInside).toBe(true)

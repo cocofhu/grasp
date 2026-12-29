@@ -106,7 +106,7 @@ func TestScopedChatRejectsStaleOrMissingBinding(t *testing.T) {
 	if err := c.RestartAgent(t.Context()); !errors.Is(err, ErrConnClosed) {
 		t.Fatalf("unbound restart %v", err)
 	}
-	if c.CancelTurnAndWait("missing", time.Second) {
+	if c.cancelTurnAndWait("missing", time.Second, nil) {
 		t.Fatal("unbound client acknowledged cancel")
 	}
 }
@@ -138,7 +138,7 @@ func TestScopedContextResetAndOpCancellation(t *testing.T) {
 	if err := c.RestartChatContext(t.Context()); err != nil || c.SessionID() != "after" {
 		t.Fatalf("reset %v", err)
 	}
-	if !c.CancelTurnAndWait("mine", 5*time.Second) {
+	if !c.cancelTurnAndWait("mine", 5*time.Second, nil) {
 		t.Fatal("missing acknowledgement")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

@@ -10,7 +10,7 @@ import (
 
 func TestM4OnboardingHTTPContract(t *testing.T) {
 	setSecretsKey(t)
-	hn := newHarness(t)
+	hn := newOnboardingHTTPHarness(t)
 	contract := newM4HTTPContract(t, hn)
 	const path = "/api/installation/bootstrap-onboarding"
 

@@ -26,7 +26,7 @@ type SessionPreviewPort struct {
 	ExposeKey *string `gorm:"size:191;uniqueIndex:idx_preview_expose_key" json:"-"`
 	// KeepalivePID is the detached listener pid checked by DetachedListener
 	// during registration.
-	KeepalivePID int       `json:"keepalivePid,omitempty"`
+	KeepalivePID int       `json:"-"`
 	RegisteredAt time.Time `json:"registeredAt"`
 }
 
@@ -40,7 +40,7 @@ type PreviewIssue struct {
 	Selector  string                          `json:"selector,omitempty"`
 	Port      int                             `json:"port,omitempty"`
 	Images    []blob.PromptImage              `gorm:"serializer:filejson" json:"images,omitempty"`
-	Status    previewtypes.PreviewIssueStatus `json:"status"` // open | resolved
+	Status    previewtypes.PreviewIssueStatus `json:"status"`
 	CreatedAt time.Time                       `json:"createdAt"`
 }
 

@@ -6,14 +6,9 @@
   "pages": {
     "workspaceChanges": {
       "changes": "工作区改动",
-      "turn": "本轮改动",
-      "sessionTitle": "本次会话改动",
       "files": "文件",
       "fileCount": "{n} 个文件",
       "archivedAt": "归档于 {time}",
-      "workspace": "工作区",
-      "chooseWorkspace": "选择…",
-      "workspaceNumber": "工作区 {n}",
       "openDiff": "查看差异",
       "detached": "分离状态的工作树",
       "views": "文件视图",
@@ -27,7 +22,6 @@
       "partial": "部分仓库的快照暂不可用",
       "loadError": "无法读取变更。",
       "fileError": "无法读取文件。",
-      "interrupted": "已中断",
       "beforeDeletion": "删除前版本",
       "listLimited": "文件过多，已显示列表的一部分。",
       "linesLimited": "差异过长，已显示前 {n} 行。",

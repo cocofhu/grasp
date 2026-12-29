@@ -52,8 +52,10 @@ func TestWhitelistArgAndClipHelpers(t *testing.T) {
 	if got := whitelistArg(nil, "name"); got != "" {
 		t.Fatalf("nil args: %q", got)
 	}
-	if got := whitelistArg(map[string]any{"content": "x"}, "content"); got != "" {
-		t.Fatalf("non-whitelist key: %q", got)
+	for _, key := range []string{"content", "status"} {
+		if got := whitelistArg(map[string]any{key: "x"}, key); got != "" {
+			t.Fatalf("non-whitelist key %q: %q", key, got)
+		}
 	}
 	if got := clipAuditRunes("abc", 0); got != "abc" {
 		t.Fatalf("max<=0 should keep: %q", got)

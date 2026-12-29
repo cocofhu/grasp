@@ -10,7 +10,7 @@ import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
 import ReactArtifactStage from '../../plugins/artifact/web/components/conversation/ReactArtifactStage.vue'
 import type { Artifact } from '../src/plugins/api/shared/types'
 import { api } from '../../plugins/artifact/web/lib/api/api'
-import { resetStageOpenStateForTests } from '../../plugins/artifact/web/lib/conversation/reactArtifactPreview'
+import { api as conversationApi } from '../../plugins/conversation/web/contracts/artifact-host'
 
 const params = new URLSearchParams(location.search)
 const mode = params.get('mode') || 'stage'
@@ -19,7 +19,6 @@ const GRASP = location.origin
 initLocale()
 setTheme('dark')
 installIdleScrollbar()
-if (mode !== 'catalog') resetStageOpenStateForTests()
 
 const research: Artifact = {
   id: 'a1',
@@ -56,8 +55,8 @@ if (mode !== 'catalog') {
 }
 
 async function mountStage() {
-  const resources = ref(mode === 'catalog' ? await api.getConversationResources('current') : undefined)
-  const refresh = async () => { resources.value = await api.getConversationResources('current') }
+  const resources = ref(mode === 'catalog' ? await conversationApi.getConversationResources('current') : undefined)
+  const refresh = async () => { resources.value = await conversationApi.getConversationResources('current') }
   const App = defineComponent({
     name: 'PreviewArtifactStageHarness',
     setup() {
@@ -83,7 +82,6 @@ async function mountStage() {
               inlineContent: false,
               hideAppPreview: !resources.value,
               remoteKind: 'off',
-              annotatable: false,
             }),
           ],
         )

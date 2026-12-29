@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createApp, defineComponent, nextTick, reactive } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -712,13 +709,5 @@ describe('useAgentFilesPanel explorer', () => {
     expect(expanded.workspaceGridStyle.value.gridTemplateColumns).toBe('240px 1fr 300px')
     app2.unmount()
     localStorage.removeItem('agent-studio-history-collapsed')
-  })
-})
-
-describe('other history entries stay collapsed by default (plan g3.1 / g3.3)', () => {
-  it('PreviewFeedbackChat historyExpanded defaults false', () => {
-    const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
-    const fb = readFileSync(join(root, '../../conversation/web/components/conversation/PreviewFeedbackChat.vue'), 'utf8')
-    expect(fb).toMatch(/const historyExpanded = ref\(false\)/)
   })
 })

@@ -12,13 +12,16 @@ QueueItemIDRequired: {code: queue_item_id_required, kind: InvalidArgument}
 QueueOrderDuplicate: {code: queue_order_duplicate, kind: Conflict}
 QueueOrderIncomplete: {code: queue_order_incomplete, kind: Conflict}
 QueueOrderRequired: {code: queue_order_required, kind: Conflict}
+QueueRecovering: {code: queue_recovering, kind: Conflict}
 ReferenceScopeUnavailable: {code: reference_scope_unavailable, kind: InvalidArgument}
 SessionBusy: {code: session_busy, kind: Conflict}
 SessionCloseRequired: {code: session_close_required, kind: Conflict}
 SessionClosed: {code: session_closed, kind: Conflict}
+SessionClosing: {code: session_closing, kind: Conflict}
 SessionError: {code: session_error, kind: Conflict}
 SessionNotFound: {code: session_not_found, kind: NotFound}
 SessionRecovering: {code: session_recovering, kind: Unavailable}
+SessionReplyPending: {code: session_reply_pending, kind: Conflict}
 StatsRangeInvalid: {code: stats_range_invalid, kind: InvalidArgument}
 StatsTimezoneInvalid: {code: stats_timezone_invalid, kind: InvalidArgument}
 StatsWindowInvalid: {code: stats_window_invalid, kind: InvalidArgument}
@@ -27,3 +30,4 @@ TokenPricingInvalid: {code: token_pricing_invalid, kind: InvalidArgument}
 TokenStatsTimeout: {code: token_stats_timeout, kind: Timeout}
 TurnNotFound: {code: turn_not_found, kind: NotFound}
 UTCOffsetInvalid: {code: utc_offset_invalid, kind: InvalidArgument}
+WorkspaceRecovering: {code: workspace_recovering, kind: Conflict}

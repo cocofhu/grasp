@@ -3,7 +3,6 @@ package i18n
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -85,16 +84,6 @@ func joinedMessage(l Tag, message string, causes []error) string {
 
 // Supported lists every language, the default first.
 var Supported = []Tag{ZH, EN}
-
-// Parse accepts a supported language or an empty, unconfigured value.
-func Parse(s string) (Tag, error) {
-	switch t := Tag(s); t {
-	case "", ZH, EN:
-		return t, nil
-	default:
-		return "", fmt.Errorf("unsupported language %q (expected zh-CN or en)", s)
-	}
-}
 
 // OrDefault selects the display language for a catalog lookup.
 func OrDefault(t Tag) Tag {

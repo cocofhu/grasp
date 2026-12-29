@@ -32,15 +32,9 @@ vi.mock('@plugins/conversation/web/contracts/client', async () => {
 const NovncStub = defineComponent({
   name: 'NovncPreviewPanel',
   props: { sandboxId: Number, targetPort: Number, fill: Boolean, compact: Boolean },
-  emits: ['pick'],
+  emits: ['pick', 'staged-pick'],
   template:
     '<div data-testid="novnc-stub" :data-sandbox-id="sandboxId" :data-target-port="targetPort"><slot name="toolbar-extra" /></div>',
-})
-
-const FeedbackStub = defineComponent({
-  name: 'PreviewFeedbackChat',
-  props: { sessionId: String, port: Number, compact: Boolean },
-  template: '<div data-testid="feedback-stub" />',
 })
 
 function mountPanel(opts: Partial<InstanceType<typeof AppPreviewPanel>['$props']> = {}) {
@@ -56,7 +50,7 @@ function mountPanel(opts: Partial<InstanceType<typeof AppPreviewPanel>['$props']
     },
     global: {
       plugins: [i18n],
-      stubs: { NovncPreviewPanel: NovncStub, PreviewFeedbackChat: FeedbackStub },
+      stubs: { NovncPreviewPanel: NovncStub },
     },
   })
 }
@@ -78,6 +72,20 @@ describe.runIf(selectedPlugins.has('desktop-browser'))('AppPreviewPanel with des
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
     expect(wrapper.get('[data-testid="novnc-stub"]').attributes('data-target-port')).toBe('5173')
+    wrapper.unmount()
+  })
+
+  it('forwards DOM picks without opening a separate feedback composer', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    const desktop = wrapper.getComponent(NovncStub)
+    const pick = { selector: '#save', tagName: 'button', outerHTML: '<button>Save</button>' }
+    desktop.vm.$emit('staged-pick', pick)
+    desktop.vm.$emit('pick', pick)
+    desktop.vm.$emit('staged-pick', null)
+    expect(wrapper.emitted('staged-pick')).toEqual([[pick], [null]])
+    expect(wrapper.emitted('pick')).toEqual([[pick]])
+    expect(wrapper.find('[data-testid="preview-feedback-chat"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -107,7 +115,6 @@ describe.runIf(selectedPlugins.has('desktop-browser'))('AppPreviewPanel with des
     expect(novnc.attributes('data-sandbox-id')).toBe('7')
     expect(novnc.attributes('data-target-port')).toBeUndefined()
     expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="feedback-stub"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -303,6 +310,30 @@ describe('AppPreviewPanel without desktop', () => {
     vi.spyOn(features, 'getFeatures').mockReturnValue({ ...registry, desktop: undefined })
   })
   afterEach(() => vi.restoreAllMocks())
+
+  it('offers resume for a paused port, keeps external URLs available and waits before reconnecting the proxy', async () => {
+    const port = { sessionId: 'run-1', kind: 'port', port: 5173, proxyUrl: '/preview/run-1/5173/', healthy: true }
+    const wrapper = mountPanel({ registeredPreview: port, sandboxPaused: true })
+    try {
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      const wake = wrapper.get('[data-testid="react-artifact-sandbox-resume"]')
+      await wake.trigger('click')
+      expect(wrapper.emitted('resume')).toHaveLength(1)
+      await wrapper.setProps({ sandboxWaking: true })
+      expect(wake.attributes('disabled')).toBeDefined()
+      await wrapper.setProps({ registeredPreview: { ...port, kind: 'url', port: 0, url: 'https://example.com/' } })
+      expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/')
+      expect(wrapper.find('[data-testid="react-artifact-sandbox-resume"]').exists()).toBe(false)
+      await wrapper.setProps({
+        registeredPreview: port, sandboxPaused: false, sandboxWaking: false,
+        sandboxUnavailable: { id: 42, kind: 'waking' },
+      })
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="app-preview-unavailable"]').exists()).toBe(true)
+      await wrapper.setProps({ sandboxUnavailable: undefined, residentSandboxId: 42 })
+      expect(wrapper.get('iframe').attributes('src')).toBe(port.proxyUrl)
+    } finally { wrapper.unmount() }
+  })
 
   it('shows the registered app through the sandboxed proxy and follows changes', async () => {
     const wrapper = mountPanel({ registeredPreview: null, residentSandboxId: 42 })

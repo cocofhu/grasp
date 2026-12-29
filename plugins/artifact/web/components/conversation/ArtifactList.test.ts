@@ -70,16 +70,14 @@ describe('ArtifactList', () => {
     toastError.mockReset()
   })
 
-  it('renders friendly names with technical filenames in session scope', () => {
-    const wrapper = mountList()
-    expect(wrapper.text()).toContain('调研')
-    expect(wrapper.text()).toContain('计划')
-    expect(wrapper.text()).toContain('research.json')
-    expect(wrapper.text()).toContain('plan.json')
+  it('always renders exact filenames, including prototype property names', () => {
+    const names = ['research.json', 'plan.json', 'constructor', 'toString', '__proto__']
+    const wrapper = mountList({ artifacts: names.map((name, i) => artifact(name, String(i))) })
+    expect(wrapper.findAll('.artifact-file-name').map(node => node.text())).toEqual(names)
     wrapper.unmount()
   })
 
-  it('matches platform artifacts by either friendly or technical name', async () => {
+  it('matches platform artifacts by original filename or session title', async () => {
     const requirement = artifact('clarified_requirement.json')
     const research = artifact('research.json', 'research')
     const wrapper = mountList({
@@ -92,7 +90,9 @@ describe('ArtifactList', () => {
     const input = wrapper.get('input[type="search"]')
     const rowFor = (name: string) =>
       wrapper.get(`[title="${name}"]`).element.closest('button') as HTMLButtonElement
-    await input.setValue('需求澄清')
+    await input.setValue('Session 1')
+    expect(rowFor('research.json').style.display).not.toBe('none')
+    await input.setValue('clarified_requirement')
     expect(rowFor('clarified_requirement.json').style.display).not.toBe('none')
     expect(rowFor('research.json').style.display).toBe('none')
     await input.setValue('research.json')

@@ -20,8 +20,8 @@ func New(db *gorm.DB, remove func(context.Context, string) error) *Service {
 
 func NewRemoval(db *gorm.DB) api.Removal { return app.NewRemoval(db) }
 
-func NewGitHubDeviceFlow(creds *Service, clientID func() string) *GitHubDeviceFlowService {
-	return app.NewGitHubDeviceFlowService(creds, clientID)
+func NewGitHubDeviceFlow(creds *Service, clientID func() string, webBase, apiBase string) *GitHubDeviceFlowService {
+	return app.NewGitHubDeviceFlowService(creds, clientID, webBase, apiBase)
 }
 
 func NewCodexDeviceFlow(creds *Service, baseURL string) *CodexDeviceFlowService {

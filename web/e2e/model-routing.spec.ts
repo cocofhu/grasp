@@ -778,7 +778,6 @@ test('Conversation Fast mode keeps the icons steady and persists independently o
     const path = new URL(route.request().url()).pathname
     if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
-    if (path.endsWith('/env')) return route.fulfill({ json: [] })
     if (path.endsWith('/model')) {
       const body = route.request().postDataJSON()
       writes.push(body)
@@ -986,7 +985,6 @@ test('Conversation uses real model names and sends exact model IDs and advertise
       return route.fulfill({ json: { sessions: createBody ? [session] : [], maxSandboxes: 8 } })
     }
     if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
-    if (pathname.endsWith('/env')) return route.fulfill({ json: [] })
     if (pathname.endsWith('/model')) {
       const body = route.request().postDataJSON() as Record<string, unknown>
       modelWrites.push(body)
@@ -1122,7 +1120,6 @@ for (const scenario of [
       const pathname = new URL(route.request().url()).pathname
       if (pathname === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
       if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: history, hasMore: false } })
-      if (pathname.endsWith('/env')) return route.fulfill({ json: [] })
       return route.fulfill({ json: session })
     })
     await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
@@ -1218,7 +1215,6 @@ test('Conversation distinguishes equal model IDs across tools and synchronizes s
       const path = new URL(route.request().url()).pathname
       if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
       if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
-      if (path.endsWith('/env')) return route.fulfill({ json: [] })
       if (path.endsWith('/model')) {
         const body = route.request().postDataJSON()
         writes.push(body)

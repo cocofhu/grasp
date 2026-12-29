@@ -1,7 +1,7 @@
 import { ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
 import type { ConversationCreateBody } from '@/plugins/api/transport/apiTypes'
 import type { ChatComposerDraft } from '../lib/chat/useChatComposerDraft'
-import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import type { ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import type { ReferenceToken } from './referenceTokens'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 
@@ -9,7 +9,7 @@ export interface Draft {
   text: string
   tokens: ReferenceToken[]
   images: ClarifyImage[]
-  picks: ReactAnnotation[]
+  picks: PreviewPick[]
   restoredId?: string
 }
 export interface Delivery {
@@ -58,7 +58,7 @@ watch(() => user.value?.username, discardDrafts, { flush: 'sync' })
 export function useSessionDraft(
   key: Ref<string>,
   { input, mention, attach, textareaComponent }: ChatComposerDraft,
-  picks = ref<ReactAnnotation[]>([]),
+  picks = ref<PreviewPick[]>([]),
 ) {
   const owner = epoch
   const restored = ref('')

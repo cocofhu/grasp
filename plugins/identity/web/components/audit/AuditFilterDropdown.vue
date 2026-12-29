@@ -545,9 +545,6 @@ defineExpose({ close })
 .audit-dd-opt .dot.session {
   background: rgb(var(--c-txt2));
 }
-.audit-dd-opt .dot.wf {
-  background: rgb(var(--c-info));
-}
 .audit-dd-opt .dot.installation {
   background: rgb(var(--c-ok));
 }

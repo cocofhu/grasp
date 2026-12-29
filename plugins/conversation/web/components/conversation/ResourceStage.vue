@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
+import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import { registerStageLinks } from '../../lib/conversation/stageLinks'
 import AppPreviewPanel from './AppPreviewPanel.vue'
 import SandboxStageSurface from '@plugins/sandbox/web/contracts/SandboxStageSurface.vue'
@@ -16,6 +17,7 @@ const props = defineProps<{
   workDir?: string
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
+  sandboxUnavailable?: UnavailableSandbox
   sandboxLoading?: boolean
   sandboxPaused?: boolean
   sandboxWaking?: boolean
@@ -102,7 +104,8 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
     </div>
     <div v-for="id in opened" v-show="active === id" :key="sessionId + ':' + id" class="flex min-h-0 flex-1 flex-col">
       <AppPreviewPanel v-if="id === 'app'" :session-id="sessionId" :registered-preview="registeredPreview"
-        :resident-sandbox-id="sandbox?.id" fill :show-feedback="false" />
+        :resident-sandbox-id="sandbox?.id" :sandbox-unavailable="sandboxUnavailable"
+        :sandbox-paused="sandboxPaused" :sandbox-waking="sandboxWaking" fill @resume="emit('resume')" />
       <SandboxPausedPlaceholder v-else-if="id !== 'log' && sandboxPaused" :waking="sandboxWaking" @resume="emit('resume')" />
       <template v-else-if="id === 'browser' || id === 'computer'">
         <NovncPreviewPanel v-if="sandbox?.id" :key="sandbox.id" :sandbox-id="sandbox.id" console fill :computer="id === 'computer'"
@@ -110,7 +113,7 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
         <p v-else class="m-auto text-sm text-txt3">{{ sandboxLoading ? t('pages.appPreview.loading') : t('pages.sandboxStage.novncMissing') }}</p>
       </template>
       <SandboxStageSurface v-else :kind="id" :work-dir="workDir" :sandbox="sandbox" :sandbox-id="sandboxLogId" :session-id="sessionId"
-        :loading="sandboxLoading" :active="active === id" class="min-h-0 flex-1" />
+        :sandbox-unavailable="sandboxUnavailable" :loading="sandboxLoading" :active="active === id" class="min-h-0 flex-1" />
     </div>
   </div>
 </template>

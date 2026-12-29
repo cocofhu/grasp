@@ -1,11 +1,9 @@
 /**
  * Global serial queue for mermaid.initialize / parse / render.
  *
- * Mermaid 11 keeps shared global state (defs / temp DOM). Concurrent
- * MermaidDiagram instances (PlanView architecture / data / interaction)
- * calling render at once contaminate each other's SVG. Serialize the
- * critical section across all instances; keep per-instance gen checks
- * outside this module so stale tasks can still no-op after dequeue.
+ * Mermaid 11 shares SVG definitions and temporary DOM across calls.
+ * Serialize renders across Markdown blocks to prevent cross-contamination.
+ * Callers handle stale tasks when they leave the queue.
  */
 
 type MermaidLike = {

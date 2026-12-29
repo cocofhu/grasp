@@ -35,7 +35,7 @@ import SideChatDraft from './SideChatDraft.vue'
 import { draftTab, subagentsTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
-import { resolveComposerWidgets, type ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
+import type { ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
 import ChatComposer from '../chat/ChatComposer.vue'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
 import ChatMessageRail from '../chat/ChatMessageRail.vue'
@@ -44,14 +44,14 @@ import PendingSendQueuePanel, { type PendingQueueRow } from './PendingSendQueueP
 import ConversationStartupCard from './ConversationStartupCard.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
 import ConversationModelSelect from './ConversationModelSelect.vue'
-import type { SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import { sandboxKeepAliveTarget, sandboxRuntimeKind, sandboxTarget, type SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
 import { MAX_REFERENCES, referenceTargetKey } from '../../contracts/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
-import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/plugins/api/shared/types'
+import type { ClarifyImage, PreviewPick, ReactQuestion } from '@/plugins/api/shared/types'
 import { imgSrc } from '@/plugins/api/shared/imageSource'
 import { lastMessageText } from '../../lib/chat/messagePreview'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
@@ -312,12 +312,17 @@ const editTargets = computed(() => {
   return out
 })
 const sandboxId = computed(() => session.value?.sandboxId || session.value?.sandbox?.id || 0)
-const sandboxResource = computed(() => {
-  const source = session.value?.sandbox
-  const id = Number(source?.id || session.value?.sandboxId || 0)
-  return id > 0 ? { id, hasCodeServer: source?.hasCodeServer } : null
+const stageSandbox = computed(() => {
+  const row = session.value
+  if (!row || props.embedded || row.workspaceDeleted || status.value !== 'running') return
+  // Live events can supply the preview's sandbox ID before the full summary arrives.
+  if (!row.sandbox) return row.sandboxId && row.sandboxId > 0 ? { resource: { id: row.sandboxId } } : undefined
+  const source = sandboxTarget(row, false)
+  if (!source || source.containerStatus === 'not_found') return
+  const kind = sandboxRuntimeKind(source.status, source.containerStatus)
+  if (kind !== 'running') return { unavailable: { id: source.id, kind } }
+  return { resource: { id: source.id, hasCodeServer: source.hasCodeServer } }
 })
-const sandboxResourceLoading = computed(() => status.value === 'starting' && !sandboxResource.value)
 const showStartup = computed(() => status.value === 'starting' && !!session.value)
 
 // --- transcript scroll ----------------------------------------------------
@@ -387,7 +392,7 @@ watch(
 
 // --- composer ---------------------------------------------------------------
 // --- @ references -------------------------------------------------------------
-const picks = ref<ReactAnnotation[]>([])
+const picks = ref<PreviewPick[]>([])
 const canSubmit = computed(() => !!input.value.trim() || !!attach.attachments.value.length || !!mention.refs.value.length || !!picks.value.length)
 
 const delivery = useDraftDelivery(toRef(props, 'sessionId'), draft, picks, chat, !!embedded)
@@ -551,8 +556,8 @@ function onSandboxAction(action: Exclude<SandboxAction, null>) {
 }
 
 async function setKeepAlive(value: boolean) {
-  const id = session.value?.sandboxId
-  if (!id || keepAliveSaving.value || status.value !== 'running') return
+  const id = sandboxKeepAliveTarget(session.value, !!props.embedded)
+  if (!id || keepAliveSaving.value || session.value?.id !== props.sessionId) return
   keepAliveSaving.value = true
   actionError.value = ''
   try {
@@ -588,8 +593,6 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
     onRefresh: () => chat.refreshSession(),
   } : undefined,
 }))
-
-const composerWidgets = computed(() => resolveComposerWidgets(toolbar.value))
 
 function onLimitFreed() {
   limitOpen.value = false
@@ -703,8 +706,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           :preview-artifact="resources?.previewArtifact"
           :registered-preview="status === 'running' ? resources?.preview ?? null : null"
           :session-id="props.sessionId"
-          :sandbox="sandboxResource"
-          :sandbox-loading="sandboxResourceLoading"
+          :sandbox="stageSandbox?.resource ?? null"
+          :sandbox-unavailable="stageSandbox?.unavailable"
+          :sandbox-loading="status === 'starting'"
           :sandbox-paused="!embedded && sandboxPaused"
           :sandbox-waking="sandboxWaking"
           :sandbox-log-id="sandboxId"
@@ -933,7 +937,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           <p v-if="sandboxPaused && savingSandboxSession === props.sessionId" class="mb-2 text-[12px] text-txt2" role="status">{{ t('pages.conversation.pausedStage.saving') }}</p>
           <p v-if="selectionInvalid && canSend" class="mb-2 text-[12px] text-warn" role="status" data-testid="conversation-model-invalid-notice">{{ t('pages.conversation.modelSelect.unavailableSelection') }}</p>
           <p v-if="modelCatalogBlocked && canSend" class="mb-2 text-[12px] text-txt2" role="status" data-testid="conversation-model-catalog-notice">{{ t('pages.conversation.modelSelect.catalogFailed') }}</p>
-          <component :is="widget.component" v-for="widget in composerWidgets" :key="widget.id" v-bind="widget.props" />
           <ChatComposer
             :draft="draft"
             :command-skills="session.skills || []"

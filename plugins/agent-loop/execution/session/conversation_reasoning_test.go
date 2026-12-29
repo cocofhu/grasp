@@ -146,12 +146,6 @@ func TestConversationTargetDSHGroupDoesNotBorrowAnotherRoutesLiveEfforts(t *test
 			agent, _ := conversation.agents.Get("agentA")
 			agent.AcpBackend = clicatalog.Backend(currentBackend)
 			agent.ModelBinding.ConfigurationIDs = []string{current.ID, target.ID}
-			conversationFixtureAgentCatalog(conversation).SetModelConfigurationResolver(func(binding *modelrouting.AgentBinding) (string, error) {
-				if binding.ConfigurationID == target.ID {
-					return string(target.Backend), nil
-				}
-				return currentBackend, nil
-			})
 			if err := conversationFixtureAgentCatalog(conversation).Save(agent); err != nil {
 				t.Fatal(err)
 			}

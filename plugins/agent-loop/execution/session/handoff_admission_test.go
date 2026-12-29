@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 	}
 	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
 	_, err := s.handoff().Execute(ctx, source.ID, fixtureBearer(source.ChatID), args)
-	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != conversationcodes.SessionBusy {
+	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Status != http.StatusConflict || problem.Code != conversationcodes.WorkspaceRecovering {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
 	assertSettledHandoffRows(t, s.db, 0, 0)

@@ -352,7 +352,7 @@ export default defineWebPlugin({
 | 接口 | 用途 |
 | --- | --- |
 | `registry.registerReference(feature)` | 提供 `@ 引用` 的选择器、标签和来源 |
-| `registry.registerConversationWidget(placement, widget)` | 在对话工具栏（`toolbar`）或输入框上方（`composer`）加入组件。`surfaces` 选择出现的界面，`order` 决定与核心按钮的先后，`bindings(context)` 从宿主上下文生成组件属性，返回 `undefined` 时不显示 |
+| `registry.registerConversationWidget('toolbar', widget)` | 在对话工具栏加入组件。`surfaces` 选择出现的界面，`order` 决定与核心按钮的先后，`bindings(context)` 从宿主上下文生成组件属性，返回 `undefined` 时不显示 |
 | `ConversationWidgetContext` | 宿主通过 `surface` 指定会话界面，通过 `workspace.target` 传入会话 ID 和可选的轮次 ID |
 | `featureHttp.request` | 带核心凭据与错误处理的 API 请求 |
 | `renderMarkdown`、`codeHighlighter` | 核心的 Markdown 渲染和代码高亮，插件共用同一份依赖 |

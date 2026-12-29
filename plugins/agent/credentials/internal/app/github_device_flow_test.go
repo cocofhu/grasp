@@ -99,8 +99,7 @@ func newDeviceFlowFixture(t *testing.T, clientID string) (*GitHubDeviceFlowServi
 	creds := NewCredentialService(newTestDB(t), nil)
 	connectDeviceTest(t, creds, "")
 	gh := newFakeGitHubOAuth(t)
-	svc := NewGitHubDeviceFlowService(creds, func() string { return clientID })
-	svc.SetBaseURLs(gh.server.URL, gh.server.URL)
+	svc := NewGitHubDeviceFlowService(creds, func() string { return clientID }, gh.server.URL, gh.server.URL)
 	clock := &deviceClock{t: time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)}
 	svc.now = clock.now
 	return svc, creds, gh, clock

@@ -1,23 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { sandboxDisplayState, sandboxLifecycle, type SandboxDisplayInput } from './sandboxDisplayState'
 
-const base: SandboxDisplayInput = { status: 'running', paused: false, waking: false, busy: false, queued: 0 }
+const base: SandboxDisplayInput = { status: 'running', sandboxStatus: 'running', paused: false, waking: false, busy: false, queued: 0 }
 
 describe('sandboxDisplayState', () => {
   it.each([
     [{ status: 'starting', sandboxStatus: 'pulling' }, { kind: 'preparing', tone: 'pending', action: null, step: 'pulling' }],
     [{ status: 'starting', sandboxStatus: 'creating' }, { kind: 'preparing', step: 'creating' }],
-    [{ status: 'starting', sandboxStatus: 'running' }, { kind: 'preparing', action: null }],
+    [{ status: 'starting', sandboxStatus: 'running' }, { kind: 'running', connection: 'starting', action: null }],
     [{}, { kind: 'running', tone: 'ok', action: null }],
     [{ busy: true }, { kind: 'busy', tone: 'ok', action: null }],
     [{ queued: 2 }, { kind: 'busy', action: null }],
     [{ paused: true }, { kind: 'paused', tone: 'idle', action: 'wake' }],
     [{ paused: true, waking: true }, { kind: 'waking', tone: 'pending', action: null }],
-    [{ sandboxStatus: 'error' }, { kind: 'error', tone: 'err', action: 'restart' }],
-    [{ status: 'closing' }, { kind: 'closing', tone: 'pending', action: null }],
+    [{ sandboxStatus: 'error' }, { kind: 'error', tone: 'err', connection: 'error', action: null }],
+    [{ status: 'closing' }, { kind: 'running', connection: 'closing', action: null }],
     [{ sandboxStatus: 'stopped', paused: true }, { kind: 'paused', tone: 'idle', action: 'wake' }],
-    [{ status: 'closed' }, { kind: 'closed', tone: 'idle', action: 'restart' }],
-    [{ status: 'error' }, { kind: 'error', tone: 'err', action: 'restart' }],
+    [{ status: 'closed', busy: true }, { kind: 'running', tone: 'ok', connection: 'closed', action: 'restart' }],
+    [{ status: 'error' }, { kind: 'running', tone: 'ok', connection: 'chatError', action: 'restart' }],
+    [{ sandboxStatus: 'stopped', status: 'closed' }, { kind: 'stopped', connection: 'closed', action: 'restart' }],
+    [{ sandboxStatus: 'stopped', containerStatus: 'not_found' }, { kind: 'stopped', connection: 'stopped', action: null }],
+    [{ sandboxStatus: 'saving' }, { kind: 'saving', connection: 'saving', action: null }],
+    [{ sandboxStatus: 'resuming' }, { kind: 'waking', action: null }],
+    [{ sandboxStatus: 'deleting' }, { kind: 'deleting', connection: 'deleting', action: null }],
+    [{ sandboxStatus: undefined }, { kind: 'unknown', connection: 'unknown', action: null }],
+    [{ sandboxStatus: 'future-state', busy: true }, { kind: 'unknown', connection: 'unknown', action: null }],
+    [{ containerStatus: 'unknown', busy: true }, { kind: 'unknown', connection: 'unknown' }],
+    [{ containerStatus: 'stopped' }, { kind: 'stopped', connection: 'stopped' }],
+    [{ containerStatus: 'exited' }, { kind: 'stopped', connection: 'stopped' }],
+    [{ containerStatus: 'not_found' }, { kind: 'error', connection: 'error' }],
+    [{ containerStatus: 'error' }, { kind: 'error', connection: 'error' }],
+    [{ containerStatus: 'pending' }, { kind: 'preparing', connection: 'preparing' }],
   ])('%o maps to %o', (patch, want) => {
     const got = sandboxDisplayState({ ...base, ...patch } as SandboxDisplayInput)
     expect(got).toMatchObject(want)

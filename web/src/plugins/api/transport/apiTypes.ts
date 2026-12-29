@@ -36,22 +36,10 @@ export interface PreviewPort {
   healthy: boolean
   registeredAt?: string
   /** "direct" when direct preview is on. */
-  mode?: 'direct' | 'vnc' | string
+  mode?: 'direct'
   /** Browser-facing http://IP:port/ when mode=direct. */
   directUrl?: string
 }
-
-export interface PreviewIssue {
-  id: string
-  sessionId: string
-  body: string
-  selector?: string
-  port?: number
-  images?: ClarifyImage[]
-  status: string
-  createdAt: string
-}
-
 
 export interface MCPServer {
   name: string
@@ -268,14 +256,6 @@ export type SettingItem = components['schemas']['InstallationSettingItem'] & {
 }
 
 export type BrandSettings = components['schemas']['InstallationBrandSettings']
-
-export type HealthResponse = {
-  status: string
-  ready: boolean
-  vnc_preview?: boolean
-  /** Optional 7-char (or longer) service-program SHA; omitted when unavailable. */
-  commit?: string
-}
 
 export interface AuthMeResponse {
   username: string

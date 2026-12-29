@@ -2,7 +2,6 @@
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 
@@ -38,18 +37,6 @@ vi.mock('@/plugins/api/shared/copyToClipboard', () => ({
 import type { Artifact } from '@/plugins/api/shared/types'
 import ArtifactPreview from './ArtifactPreview.vue'
 
-const clarifiedDoc = {
-  title: '需求标题',
-  summary: '概述',
-  goals: ['g'],
-  in_scope: ['in'],
-  out_of_scope: ['out'],
-  functional_requirements: [{ title: 'f1', detail: 'd', acceptance_criteria: ['a'] }],
-  assumptions: ['a'],
-  dependencies: ['d'],
-  constraints: ['c'],
-}
-
 const artA = {
   id: 'art-a',
   name: 'clarified_requirement.json',
@@ -57,12 +44,6 @@ const artA = {
   sessionId: 'run-1',
   sizeBytes: 100,
   createdAt: '2026-08-10T12:00:00Z',
-}
-
-const artB = {
-  ...artA,
-  id: 'art-b',
-  name: 'plan.json',
 }
 
 function mountPreview(
@@ -87,10 +68,6 @@ function mountPreview(
             <div v-if="$slots['canvas-overlay']" data-testid="html-preview-canvas-overlay"><slot name="canvas-overlay" /></div>
           </div>`,
         },
-        StructuredArtifactView: {
-          props: ['name', 'doc'],
-          template: '<div data-testid="structured-stub">{{ doc?.title }}</div>',
-        },
         AppModal: {
           props: ['open', 'title'],
           template: '<div v-if="open" data-testid="zoom-modal"><slot /><slot name="footer" /></div>',
@@ -104,39 +81,48 @@ function mountPreview(
   })
 }
 
-describe('ArtifactPreview structured mode + capability trim', () => {
+describe('ArtifactPreview JSON and actions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.artifactVersions.mockResolvedValue([])
-    apiMocks.artifactContent.mockImplementation(async (id: string) => ({
-      ...(id === 'art-b' ? artB : artA),
-      content: JSON.stringify(
-        id === 'art-b' ? { title: '计划 B', goals: [] } : clarifiedDoc,
-      ),
-    }))
+    apiMocks.artifactContent.mockResolvedValue({ ...artA, content: '{"budget":100,"currency":"CNY"}' })
+    copyMocks.copyToClipboard.mockResolvedValue(true)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('defaults to structured UI with mode toggle (g1.2)', async () => {
-    const wrapper = mountPreview(artA)
+  it.each([
+    'plan.json', 'clarified_requirement.json', 'research.json', 'root_cause.json',
+    'implementation_result.json', 'test_result.json', 'review.json', 'merge_request.json',
+    'preflight.json', 'notes.json', 'constructor', 'toString', '__proto__',
+  ])('shows %s and its unmodified JSON inline and in the zoom modal', async (name) => {
+    const wrapper = mountPreview({ ...artA, name })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
     await flushPromises()
-    expect(wrapper.find('[data-testid="structured-stub"]').text()).toContain('需求标题')
-    expect(wrapper.find('[data-testid="artifact-preview-mode-toggle"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').exists()).toBe(false)
+    const body = '{"budget":100,"currency":"CNY"}'
+    expect(wrapper.get('.artifact-preview-file-name').text()).toBe(name)
+    expect(wrapper.get('[data-testid="artifact-preview-raw-json"]').text()).toBe(body)
+    expect(wrapper.find('[data-testid="artifact-preview-mode-toggle"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="artifact-preview-download-png"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="artifact-preview-download-pdf"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="artifact-preview-zoom"]').trigger('click')
+    expect(wrapper.get('[data-testid="artifact-preview-zoom-raw-json"]').text()).toBe(body)
+    await wrapper.get('[data-testid="artifact-preview-zoom-copy"]').trigger('click')
+    expect(copyMocks.copyToClipboard).toHaveBeenCalledWith(body)
+    await wrapper.get('[data-testid="artifact-preview-zoom-download-raw"]').trigger('click')
+    expect(open).toHaveBeenCalledWith('http://test/api/artifacts/art-a/download', '_blank')
     wrapper.unmount()
   })
 
-  it('shows the friendly product title while retaining the technical filename', async () => {
-    const wrapper = mountPreview(artA)
+  it('renders invalid JSON as escaped plain text, even under a former report name', async () => {
+    const wrapper = mountPreview({ ...artA, content: '<b>unfinished</b>' })
     await flushPromises()
-    const header = wrapper.get('[data-testid="artifact-preview-identity-bar"]')
-    expect(header.text()).toContain('需求澄清')
-    const meta = header.get('[data-testid="artifact-preview-file-meta"]')
-    expect(meta.text()).toBe('clarified_requirement.json')
-    expect(meta.find('.uppercase').exists()).toBe(false)
+    const json = wrapper.get('[data-testid="artifact-preview-raw-json"]')
+    expect(json.text()).toContain('<b>unfinished</b>')
+    expect(json.find('b').exists()).toBe(false)
+    expect(json.find('.fallback-tag').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -146,53 +132,26 @@ describe('ArtifactPreview structured mode + capability trim', () => {
     expect(wrapper.find('[data-testid="artifact-preview-file-row"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('clarified_requirement.json')
     expect(wrapper.find('[data-testid="artifact-preview-toolbar"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="artifact-preview-mode-toggle"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('switches to raw JSON and back without losing selection (g1.2)', async () => {
-    const wrapper = mountPreview(artA)
-    await flushPromises()
-    await wrapper.find('[data-testid="artifact-preview-mode-raw"]').trigger('click')
-    await nextTick()
     expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="structured-stub"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').text()).toContain('需求标题')
-    await wrapper.find('[data-testid="artifact-preview-mode-structured"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('[data-testid="structured-stub"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it('resets to structured when artifact changes while in raw (g1.3)', async () => {
-    const wrapper = mountPreview(artA)
-    await flushPromises()
-    await wrapper.find('[data-testid="artifact-preview-mode-raw"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').exists()).toBe(true)
-    await wrapper.setProps({ artifact: artB })
-    await flushPromises()
-    await nextTick()
-    expect(wrapper.find('[data-testid="structured-stub"]').text()).toContain('计划 B')
-    expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('hides delete/copy/zoom/export when trim props set (g1.1 / g1.4)', async () => {
+  it('hides delete, copy and zoom when requested', async () => {
     const wrapper = mountPreview(artA, {
       hideDelete: true,
       hideCopy: true,
       hideZoom: true,
-      hideExport: true,
     })
     await flushPromises()
+    await wrapper.get('[data-testid="artifact-preview-raw-json"]').trigger('dblclick')
+    expect(wrapper.find('[data-testid="zoom-modal"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-delete"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-copy"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-zoom"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-download-png"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-download-pdf"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="artifact-preview-download-raw"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="artifact-preview-mode-toggle"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="artifact-preview-raw-json"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -231,6 +190,7 @@ describe('ArtifactPreview HTML toolbar actions', () => {
     await flushPromises()
     const toolbar = wrapper.get('[data-testid="html-preview-toolbar-stub"]')
     expect(wrapper.text()).not.toContain('page.html')
+    expect(wrapper.get('[data-testid="html-preview-stub"]').attributes('data-inspectable')).toBe('0')
     expect(wrapper.text()).not.toContain('网页预览')
     expect(wrapper.text()).not.toMatch(/\bhtml\b/)
     expect(wrapper.findAll('[data-testid="artifact-preview-copy"]')).toHaveLength(1)
@@ -307,138 +267,5 @@ describe('ArtifactPreview HTML toolbar actions', () => {
     await toolbar.get('[data-testid="artifact-preview-download-raw"]').trigger('click')
     expect(open).toHaveBeenCalledWith('http://test/api/artifacts/art-html-toolbar/download', '_blank')
     wrapper.unmount()
-  })
-})
-
-describe('ArtifactPreview annotate', () => {
-  it('turns on HTML inspect when annotatable and a review channel is provided', async () => {
-    const { defineComponent, h } = await import('vue')
-    const { provideReviewAnnotate } = await import('@plugins/conversation/web/contracts/artifact-host')
-    const annotate = vi.fn()
-    const htmlArt = {
-      ...artA,
-      id: 'art-html',
-      name: 'page.html',
-      kind: 'html' as const,
-      content: '<!doctype html><html><body>hi</body></html>',
-    }
-    const Host = defineComponent({
-      setup() {
-        provideReviewAnnotate({
-          get enabled() {
-            return true
-          },
-          annotate,
-        })
-        return () =>
-          h(ArtifactPreview, {
-            artifact: htmlArt,
-            annotatable: true,
-            hideDelete: true,
-          })
-      },
-    })
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
-    })
-    const wrapper = mount(Host, {
-      global: {
-        plugins: [i18n],
-        stubs: {
-          Icon: true,
-          HtmlPreview: {
-            props: ['html', 'inspectable'],
-            template: '<div data-testid="html-preview-stub" :data-inspectable="inspectable ? \'1\' : \'0\'"><slot name="toolbar-actions" /></div>',
-          },
-          AppModal: true,
-          AppButton: true,
-          SelectionAddToChat: true,
-        },
-      },
-    })
-    await flushPromises()
-    expect(wrapper.get('[data-testid="html-preview-stub"]').attributes('data-inspectable')).toBe('1')
-    wrapper.unmount()
-  })
-
-  it('keeps HTML inspect off without annotatable', async () => {
-    const htmlArt = {
-      ...artA,
-      id: 'art-html-2',
-      name: 'page.html',
-      kind: 'html' as const,
-      content: '<!doctype html><html><body>hi</body></html>',
-    }
-    const wrapper = mountPreview(htmlArt)
-    await flushPromises()
-    expect(wrapper.get('[data-testid="html-preview-stub"]').attributes('data-inspectable')).toBe('0')
-    wrapper.unmount()
-  })
-
-  it('turns on markdown/json quote annotate when annotatable', async () => {
-    const { defineComponent, h } = await import('vue')
-    const { provideReviewAnnotate } = await import('@plugins/conversation/web/contracts/artifact-host')
-    const mdArt = {
-      ...artA,
-      id: 'art-md',
-      name: 'copy.md',
-      kind: 'markdown' as const,
-      content: '# hello\n\nworld',
-    }
-    const jsonArt = {
-      ...artA,
-      id: 'art-json',
-      name: 'notes.json',
-      kind: 'json' as const,
-      content: '{"title":"notes"}',
-    }
-    const Host = defineComponent({
-      props: { artifact: { type: Object, required: true } },
-      setup(p) {
-        provideReviewAnnotate({
-          get enabled() {
-            return true
-          },
-          annotate: vi.fn(),
-        })
-        return () =>
-          h(ArtifactPreview, {
-            artifact: p.artifact as typeof mdArt,
-            annotatable: true,
-            hideDelete: true,
-          })
-      },
-    })
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages } },
-    })
-    const stubs = {
-      Icon: true,
-      HtmlPreview: true,
-      StructuredArtifactView: true,
-      SelectionAddToChat: {
-        props: ['enabled'],
-        template: '<div data-testid="quote-annotate-stub" :data-enabled="enabled ? \'1\' : \'0\'" />',
-      },
-    }
-    const md = mount(Host, {
-      props: { artifact: mdArt },
-      global: { plugins: [i18n], stubs },
-    })
-    await flushPromises()
-    expect(md.get('[data-testid="quote-annotate-stub"]').attributes('data-enabled')).toBe('1')
-    md.unmount()
-
-    const json = mount(Host, {
-      props: { artifact: jsonArt },
-      global: { plugins: [i18n], stubs },
-    })
-    await flushPromises()
-    expect(json.get('[data-testid="quote-annotate-stub"]').attributes('data-enabled')).toBe('1')
-    json.unmount()
   })
 })

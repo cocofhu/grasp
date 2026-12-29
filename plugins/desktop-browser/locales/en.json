@@ -2,7 +2,6 @@
   "pages": {
     "appPreview": {
       "desktop": {
-        "title": "Computer",
         "holderYou": "You are in control",
         "holderAgent": "Agent in control",
         "holderOther": "Another viewer is in control",

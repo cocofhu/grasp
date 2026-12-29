@@ -10,6 +10,8 @@
 
 [工具提供方](tools/tools.go) 注册 `set_preview`，校验会话令牌和当前授权，再通过 `preview.set-preview` 调用[登记操作](set_preview.go)。[端口登记](registration.go) 会探测应用并检查监听进程能否脱离 Agent 终端运行。保存成功后，选装的 [Desktop Browser](../desktop-browser/README.md) 通过 `preview.desktop` 显示应用。外部 URL 可独立登记。替换失败时原入口继续生效。两种登记都只更新当前会话的应用入口，已固定的产物由 `pin_artifact` 单独管理。
 
+`set_preview` 返回可用的直连地址、沙箱桌面地址和代理地址。监听进程的 PID 只记录在服务端，健康状态由探测结果决定。使用「新标签打开」时，支持网页选取的页面可从对话抽屉把元素信息随消息发送。预览面板已移除单独的反馈框，`preview-issues` 接口仍支持创建、列出和删除已有会话的反馈。
+
 两个会话即使共享沙箱，也各自校验工具令牌，分别登记预览。HTTP 先校验登录用户对会话的访问权，反馈列表和删除操作都限定在请求的会话内。详见[模块约束](MODULE.md)。
 
 ## 应用预览地址

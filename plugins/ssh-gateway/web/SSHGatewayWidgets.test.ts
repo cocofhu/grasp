@@ -94,7 +94,7 @@ function session(patch: Partial<Conversation> = {}): Conversation {
   return {
     id: 's1', userId: 'alice', title: 't', agentName: 'claude', status: 'running', restarts: 0,
     createdAt: '2026-11-25T10:00:00Z', updatedAt: '2026-11-25T10:00:00Z', busy: false, waiting: 0,
-    sandboxId: 12,
+    projectId: 'app', spaceId: 'main', sandboxId: 12,
     sandbox: {
       id: 12, name: 'sandbox', status: 'running', keepAlive: false, connected: true, hasCodeServer: true,
       recoveryKind: 'snapshot', createdAt: '2026-11-25T10:02:00Z',
@@ -237,6 +237,35 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     expect(q('sandbox-ide-vscode')!.getAttribute('href')).toContain(`sbx-12@${window.location.hostname}:2222`)
   })
 
+  it('revokes open SSH details and blocks links when the chat closes or the sandbox stops', async () => {
+    gatewayInfo = { enabled: true, port: 2222, allowed: true, hasKey: true }
+    const wrapper = await render()
+    await openPanel(wrapper)
+    q('sandbox-ide-picker-trigger')!.click()
+    await flushPromises()
+    q('sandbox-ide-info')!.click()
+    await flushPromises()
+    expect(q('sandbox-info-command')).not.toBeNull()
+    await wrapper.setProps({ session: session({ status: 'closed' }) })
+    await flushPromises()
+    expect(q('sandbox-ide-details')).toBeNull()
+    expect(q('sandbox-info-command')).toBeNull()
+    const row = session()
+    row.sandbox!.containerStatus = 'exited'
+    await wrapper.setProps({ session: row })
+    expect(q('sandbox-info-ide-blocked')?.textContent).toContain('沙箱已停止')
+    q('sandbox-ide-picker-trigger')!.click()
+    await flushPromises()
+    expect(q('sandbox-ide-picker-trigger')?.hasAttribute('disabled')).toBe(true)
+    expect(q('sandbox-ide-vscode')).toBeNull()
+    expect(q('sandbox-ide-info')).toBeNull()
+    await wrapper.setProps({ readonly: true, session: session() })
+    await flushPromises()
+    expect(q('sandbox-ide-picker-trigger')).toBeNull()
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+  })
+
   it('guides users without a key or permission, and blocks closed chats', async () => {
     gatewayInfo = { enabled: true, port: 2222, allowed: true, hasKey: false }
     let wrapper = await render()
@@ -253,18 +282,18 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     gatewayInfo = { enabled: true, port: 2222, allowed: true, hasKey: true }
     wrapper = await render({ session: session({ status: 'closed', backupAt: new Date().toISOString(), backupSize: 2048 }) })
     panel = await openPanel(wrapper)
-    expect(q('sandbox-info-ide-blocked')!.textContent).toBe('会话已关闭，不能再连接')
+    expect(q('sandbox-info-state')?.textContent).toBe('运行中')
+    expect(q('sandbox-info-ide-blocked')!.textContent).toContain('聊天已关闭')
     expect(q('sandbox-ide-picker-trigger')!.tagName).toBe('BUTTON')
     q('sandbox-ide-picker-trigger')!.click()
     await flushPromises()
-    expect(q('sandbox-ide-vscode')!.getAttribute('aria-disabled')).toBe('true')
-    expect(q('sandbox-ide-vscode')!.hasAttribute('disabled')).toBe(true)
-    expect(q('sandbox-ide-vscode')!.hasAttribute('href')).toBe(false)
-    expect(q('sandbox-ide-trae-cn')!.tagName).toBe('BUTTON')
-    expect(q('sandbox-ide-trae-cn')!.getAttribute('aria-disabled')).toBe('true')
-    expect(q('sandbox-ide-trae-cn')!.hasAttribute('href')).toBe(false)
+    expect(q('sandbox-ide-picker-trigger')?.hasAttribute('disabled')).toBe(true)
+    expect(q('sandbox-ide-picker-panel')).toBeNull()
+    expect(q('sandbox-ide-vscode')).toBeNull()
+    expect(q('sandbox-ide-trae-cn')).toBeNull()
     expect(q('sandbox-info-action')!.textContent).toContain('重新')
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-ide-info')).toBeNull()
+    expect(q('sandbox-info-keep-alive')).not.toBeNull()
     expect(panel.textContent).toContain('2.0 KiB')
     expect(q('sandbox-info-reclaim')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()

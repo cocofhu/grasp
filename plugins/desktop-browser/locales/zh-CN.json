@@ -2,7 +2,6 @@
   "pages": {
     "appPreview": {
       "desktop": {
-        "title": "电脑",
         "holderYou": "你正在控制",
         "holderAgent": "Agent 控制中",
         "holderOther": "其他查看者正在控制",

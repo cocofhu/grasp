@@ -15,16 +15,12 @@ type fakePage struct {
 	onPick     func(Pick)
 	onCanceled func()
 	onFailed   func()
-	mouse      []MouseEvent
 	inspect    bool
 	url        string
 	urlErr     error
 	gotos      []string
 }
 
-func (p *fakePage) StartScreencast(func(Frame)) error   { return nil }
-func (p *fakePage) DispatchMouse(m MouseEvent) error    { p.mouse = append(p.mouse, m); return nil }
-func (p *fakePage) DispatchKey(KeyEvent) error          { return nil }
 func (p *fakePage) SetViewport(int, int, float64) error { return nil }
 func (p *fakePage) SetInspect(on bool) error            { p.inspect = on; return nil }
 func (p *fakePage) OnPick(cb func(Pick))                { p.onPick = cb }
@@ -515,38 +511,6 @@ func TestNeedsNavigate(t *testing.T) {
 		if got := needsNavigate(c.cur, c.target); got != c.want {
 			t.Errorf("needsNavigate(%q, %q) = %v, want %v", c.cur, c.target, got, c.want)
 		}
-	}
-}
-
-func TestSetMaxTabsRejectsBelowOne(t *testing.T) {
-	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 5})
-	if err := s.SetMaxTabs(0); !errors.Is(err, ErrInvalidMaxTabs) {
-		t.Fatalf("SetMaxTabs(0) = %v, want ErrInvalidMaxTabs", err)
-	}
-	st := s.Stats()
-	if st.MaxTabs != 4 {
-		t.Fatalf("MaxTabs = %d, want 4 (unchanged)", st.MaxTabs)
-	}
-}
-
-func TestSetMaxTabsPassiveShrink(t *testing.T) {
-	s, _, c := newFakeService(Config{MaxTabs: 2, MaxTabsPerContainer: 5})
-	s1 := open(t, s, "sb-a")
-	c.add(time.Second)
-	s2 := open(t, s, "sb-b")
-	if err := s.SetMaxTabs(1); err != nil {
-		t.Fatal(err)
-	}
-	for _, sess := range []*Session{s1, s2} {
-		select {
-		case <-sess.Done():
-			t.Fatalf("session %s closed during passive shrink", sess.ID)
-		default:
-		}
-	}
-	st := s.Stats()
-	if st.TabCount != 2 || st.MaxTabs != 1 {
-		t.Fatalf("after shrink: %+v, want tabCount=2 maxTabs=1", st)
 	}
 }
 

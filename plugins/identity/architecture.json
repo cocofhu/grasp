@@ -30,8 +30,7 @@
         "/api/installation"
       ],
       "deps": [
-        "tokenledger",
-        "audit"
+        "tokenledger"
       ]
     }
   },

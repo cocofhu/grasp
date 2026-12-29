@@ -113,24 +113,19 @@ func (s *Service) bindDesktop(desktop previewapi.Desktop) (func(), error) {
 type portRegistration struct {
 	DesktopURL string
 	ProxyURL   string
-	// PublicURL is a registered preview entry for a reviewer.
+	// PublicURL is the direct address when registration succeeded.
 	PublicURL string
-	// Picked identifies pages served by the platform picker.
-	Picked bool
-	// Note explains why PublicURL has no pick script, when Agent can fix it.
+	// Note explains a fallback to the path proxy.
 	Note string
 }
 
-// previewPortResult is the set_preview(port) reply: the reviewer's entry and
-// the desktop address are different on purpose, so name both.
+// previewPortResult is the set_preview(port) reply: the direct URL and
+// the desktop address can differ, so name both.
 func previewPortResult(l i18n.Tag, reg portRegistration) string {
 	var b strings.Builder
 	b.WriteString(i18n.Text(l, previewmsg.PreviewOk, nil))
 	if reg.PublicURL != "" {
 		b.WriteString(i18n.Text(l, previewmsg.PreviewPublicURL, i18n.Args{"URL": reg.PublicURL}))
-		if reg.Picked {
-			b.WriteString(i18n.Text(l, previewmsg.PreviewPicked, nil))
-		}
 	}
 	if reg.DesktopURL != "" {
 		b.WriteString(i18n.Text(l, previewmsg.PreviewDesktop, i18n.Args{"URL": reg.DesktopURL}))
@@ -255,7 +250,6 @@ func (s *Service) savePreviewPort(ctx context.Context, rec previewtypes.PreviewP
 	}
 	if s.DirectPreview(rec.SessionID) {
 		reg.PublicURL = addresses.DirectURL(ctx, rec)
-		reg.Picked = reg.PublicURL != ""
 	}
 	return reg, nil
 }

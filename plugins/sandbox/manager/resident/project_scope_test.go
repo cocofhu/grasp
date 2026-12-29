@@ -180,7 +180,7 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 	if ok, err := records.HasResident(row.SandboxID); err != nil || !ok {
 		t.Fatalf("lost resident %v", err)
 	}
-	if pending, err := records.MarkCleanupPending(row.SandboxID); err != nil || !pending {
+	if err := records.BeginRemoval(row.SandboxID); err != nil {
 		t.Fatalf("cleanup failed %v", err)
 	}
 	owner, release, err := f.sbx.holdWorkspace(t.Context(), row.SandboxID, true)
@@ -191,7 +191,7 @@ func TestPendingProjectCleanupCannotStartAnotherSave(t *testing.T) {
 	if err := records.BeginSave(row.SandboxID, owner, sandboxstate.SandboxRecoveryKindFiles); err == nil {
 		t.Fatal("claimed a project pending cleanup")
 	}
-	if pending, err := records.MarkCleanupPending(row.SandboxID + 1); err != nil || pending {
+	if err := records.BeginRemoval(row.SandboxID + 1); err != nil {
 		t.Fatalf("missing resident resurrected by cleanup %v", err)
 	}
 	if ok, err := records.HasResident(row.SandboxID + 1); err != nil || ok {

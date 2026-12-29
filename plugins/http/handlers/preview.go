@@ -24,11 +24,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-const (
-	httpSchemeHTTP   = "http"
-	httpSchemeHTTPS  = "https"
-	opaqueOriginNull = "null"
-)
+const opaqueOriginNull = "null"
 
 // previewSession verifies the authenticated owner before exposing chat metadata.
 func (h *Handlers) previewSession(c *gin.Context) bool {

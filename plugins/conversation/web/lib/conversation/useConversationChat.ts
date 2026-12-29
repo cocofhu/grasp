@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { queueSteerMark, type MessageReference, type ConversationMessage, type ConversationMessagePage, type Conversation } from '@/plugins/api/transport/apiTypes'
-import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import type { ChatExecution, ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import { createTurnCancellation } from './turnCancellation'
 import { createWsReconnectController } from './wsReconnect'
 import { createSessionStateCursor, validSessionFrame } from '../chat/sessionQueue'
@@ -359,14 +359,21 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const id = sessionId.value
     if (!id || (pendingSettings && !syncLifecycle)) return
     const generation = sessionGeneration
+    const sandbox = session.value?.sandbox
     const sequence = settingSequence
     const saving = pendingSettings > 0
     try {
-      const row = controller
+      let row = controller
         ? await readWithTimeout(controller, signal => transport.getConversation(id, signal))
         : await transport.getConversation(id)
       if (!disposed && generation === sessionGeneration && id === sessionId.value) {
         retryDetails = false
+        // An open panel can still be polling a pre-save snapshot when the idle policy changes.
+        const current = session.value?.sandbox
+        if (sandbox && current?.id === sandbox.id && row.sandbox?.id === sandbox.id &&
+            current.keepAlive !== sandbox.keepAlive && row.sandbox.keepAlive === sandbox.keepAlive) {
+          row = { ...row, sandbox: { ...row.sandbox, keepAlive: current.keepAlive, destroyAt: current.destroyAt } }
+        }
         if (syncLifecycle && session.value && (saving || sequence !== settingSequence)) {
           setSession({ ...row, ...modelSettings(session.value) })
         } else if (sequence === settingSequence) setSession(row)
@@ -1355,7 +1362,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     }
   }
 
-  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: ReactAnnotation[] = [], observer?: ConversationSendObserver) {
+  async function send(text: string, images: ClarifyImage[] = [], references: MessageReference[] = [], annotations: PreviewPick[] = [], observer?: ConversationSendObserver) {
     const id = sessionId.value
     const epoch = chatEpoch
     references = references.filter(hasReferenceSource)

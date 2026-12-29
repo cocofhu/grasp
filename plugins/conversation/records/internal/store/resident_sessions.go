@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 
-	"gorm.io/gorm"
-
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -33,18 +31,6 @@ func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status 
 		Where("status = ?", sessionstate.Starting).
 		Updates(map[string]any{"status": status, "error": message, "closed_at": closedAt})
 	return result.RowsAffected == 1, result.Error
-}
-
-// BindOpeningResident records the initial model and sandbox in one update before launch.
-func (s *Records) BindOpeningResident(id string, sandboxID uint, configuration, model, effort, tier string) error {
-	updates := appliedRoute(configuration, model, effort, tier)
-	updates["closed_at"] = nil
-	updates["sandbox_id"], updates["status"], updates["error"] = sandboxID, sessionstate.Starting, ""
-	result := s.connection().Model(&conversationschema.Conversation{}).Where("id = ?", id).Updates(updates)
-	if result.Error == nil && result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return result.Error
 }
 
 func (s *Records) SessionsWithResidentStatus(sandboxID uint, status sessionstate.Status) []api.Session {

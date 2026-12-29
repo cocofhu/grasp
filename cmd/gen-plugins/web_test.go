@@ -64,3 +64,16 @@ func TestBrowserImportNamesSeparatePluginsAndParts(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderToolsEmitsOnlyGroupsWithSelectedTools(t *testing.T) {
+	_, web, err := renderTools([]buildmanifest.Plugin{
+		{Name: "storage", Tools: []buildmanifest.Tool{{Name: "read", Group: "files"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := string(web)
+	if strings.Contains(groups, "tools: []") || !strings.Contains(groups, `{ key: 'files', tools: ["read"] }`) {
+		t.Fatalf("unexpected tool groups: %s", groups)
+	}
+}

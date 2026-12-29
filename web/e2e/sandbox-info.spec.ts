@@ -101,6 +101,19 @@ for (const state of ['busy', 'connected', 'paused', 'docker', 'closing', 'closed
   })
 }
 
+test('a closed chat can manage its running project sandbox but cannot connect', async ({ page }) => {
+  const panel = await openPanel(page, 'state=closed&lang=en')
+  await expect(panel.getByTestId('sandbox-info-state')).toHaveText('Running')
+  await expect(panel.getByTestId('sandbox-info-ide-blocked')).toContainText('closed chat')
+  await expect(panel.getByTestId('sandbox-info-web-ide')).toHaveCount(0)
+  await expect(panel.getByTestId('sandbox-ide-picker-trigger')).toBeDisabled()
+  await expect(page.getByTestId('sandbox-ide-vscode')).toHaveCount(0)
+  await expect(page.getByTestId('sandbox-ide-info')).toHaveCount(0)
+  await panel.getByTestId('sandbox-info-keep-alive').click()
+  await expect(page.getByTestId('events')).toHaveText('keepAlive:true')
+  await expect(panel.getByTestId('sandbox-info-action')).toHaveText('Restart chat')
+})
+
 test('basic details animate in both directions and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const panel = await openPanel(page, 'theme=light')

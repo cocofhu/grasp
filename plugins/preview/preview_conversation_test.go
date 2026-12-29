@@ -2,6 +2,7 @@ package preview_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -164,7 +165,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	}))
 
 	call := toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: map[string]any{"port": 3080, "label": "Conversation app"}}
-	if text, isError := mcptest.Call(t, host, grants.ToolSetPreview, call); isError || !strings.Contains(text, "picking script injected") {
+	if text, isError := mcptest.Call(t, host, grants.ToolSetPreview, call); isError || !strings.Contains(text, "direct preview URL: https://") || strings.Contains(text, "picking script injected") {
 		t.Fatalf("set_preview: isError=%v text=%s", isError, text)
 	}
 	if !checked {
@@ -173,6 +174,11 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	rec, err := svc.ActivePreview(sessionID)
 	if err != nil || rec == nil || rec.Port != 3080 || !rec.Healthy || rec.SandboxName != sb.Name || rec.KeepalivePID != 4242 || rec.ExposeKey == "" {
 		t.Fatalf("persisted preview = %+v, %v", rec, err)
+	}
+
+	payload, err := json.Marshal(rec)
+	if err != nil || strings.Contains(string(payload), "keepalivePid") || !strings.Contains(string(payload), rec.DirectURL) {
+		t.Fatalf("public preview = %s, %v", payload, err)
 	}
 
 	if upstream, healthy := svc.ProbeRegisteredPort(t.Context(), *rec); !healthy || upstream.Target().String() != "http://127.0.0.1:3080" {

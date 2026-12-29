@@ -32,11 +32,7 @@ describe('service commit badge f1–f5 checklist (g3.3)', () => {
   })
 
   it('f3: data source is GET /api/health commit, not VITE_GIT_COMMIT or dashboard stats', () => {
-    const apiTypes = readFileSync(join(dir, '../../plugins/api/transport/apiTypes.ts'), 'utf8')
-    const settingsClient = readFileSync(join(dir, '../../../../plugins/identity/web/api/settingsClient.ts'), 'utf8')
-    expect(apiTypes).toMatch(/export type HealthResponse/)
-    expect(apiTypes).toMatch(/commit\?: string/)
-    expect(settingsClient).toMatch(/health: \(\) => req<HealthResponse>\(`\/health`\)/)
+    expect(shutdown).toContain("fetch(BASE + '/health', { cache: 'no-store' })")
     expect(shutdown).toMatch(/applyHealthCommit\(body\.commit\)/)
     expect(badge).not.toMatch(/VITE_GIT_COMMIT/)
     expect(shell).not.toMatch(/VITE_GIT_COMMIT/)

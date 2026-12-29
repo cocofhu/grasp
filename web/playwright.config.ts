@@ -12,6 +12,12 @@ const browserEnv = process.env.LANG || process.env.LC_ALL ? undefined : { ...pro
 
 const MOBILE_CRITICAL_TESTS = /(?:mobile-browser-contract|projects|installation-(?:credentials|shared-env|audit)|desktop-sidebar-hide|shell-loading|artifacts-page-version)\.spec\.ts/
 
+// Run the browser contract and explicitly tagged critical cases on both mobile engines in CI.
+const mobileCI = {
+  testMatch: MOBILE_CRITICAL_TESTS,
+  grep: /mobile-browser-contract\.spec\.ts|@mobile-ci/,
+}
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '*.spec.ts',
@@ -29,10 +35,6 @@ export default defineConfig({
     trace: 'retain-on-failure',
     ...(browserEnv ? { launchOptions: { env: browserEnv } } : {}),
   },
-  // Keep the existing desktop suite on its current browser while running the
-  // mobile contract against both Chromium and WebKit. The mobile project is
-  // intentionally limited to the contract spec so the full desktop suite is
-  // not multiplied by every device profile.
   projects: [
     {
       name: 'desktop',
@@ -42,12 +44,12 @@ export default defineConfig({
     },
     {
       name: 'mobile-chromium',
-      testMatch: /mobile-browser-contract\.spec\.ts/,
+      ...mobileCI,
       use: { ...devices['Pixel 7'] },
     },
     {
       name: 'mobile-webkit',
-      testMatch: /mobile-browser-contract\.spec\.ts/,
+      ...mobileCI,
       use: { ...devices['iPhone 13'] },
     },
     {

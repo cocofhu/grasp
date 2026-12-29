@@ -33,8 +33,7 @@ func TestM4CredentialOperationsHTTPContract(t *testing.T) {
 	startTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	var githubProvider deviceProvider
 	github := newDeviceGitHub(t, &githubProvider)
-	githubFlow := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "fixture-client" })
-	githubFlow.SetBaseURLs(github.URL, github.URL)
+	githubFlow := credential.NewGitHubDeviceFlow(hn.credentials(), func() string { return "fixture-client" }, github.URL, github.URL)
 	githubClock := startTime
 	githubFlow.SetClock(func() time.Time { return githubClock })
 	hn.useDeviceFlows(t, githubFlow, nil)

@@ -81,7 +81,7 @@ async function mountWizard(props: Record<string, unknown> = {}) {
   })
   await router.push('/')
   const wrapper = mount(OnboardingWizard, {
-    props: { open: true, mode: 'firstInstall', ...props },
+    props: { open: true, ...props },
     global: {
       plugins: [router],
       stubs: {
@@ -280,6 +280,7 @@ describe('OnboardingWizard', () => {
   it('moves directly from the model to confirmation and provisions one Assistant', async () => {
     const w = await mountWizard()
     await toSummary(w)
+    expect(w.get('[data-testid="onboarding-title"]').text()).toContain('pages.onboarding.title')
     expect(w.get('[data-testid="onboarding-review-agents"]').text()).toContain('Assistant')
     expect(w.find('[data-testid="onboarding-rail-team"]').exists()).toBe(false)
     expect(mocks.bootstrapOnboarding).not.toHaveBeenCalled()
@@ -342,13 +343,5 @@ describe('OnboardingWizard', () => {
     expect(isOnboardingSuppressed()).toBe(false)
     w.unmount()
   })
-  it('retry starts with preferences and keeps the selected model contract', async () => {
-    const w = await mountWizard({ mode: 'retry' })
-    expect(activeStep(w)).toBe('onboarding-rail-prefs')
-    expect(w.get('[data-testid="onboarding-title"]').text()).toContain('titleRetry')
-    await toSummary(w)
-    await next(w)
-    expect(mocks.bootstrapOnboarding.mock.calls[0][0].modelConfigurationId).toBe('model-main')
-    w.unmount()
-  })
+
 })

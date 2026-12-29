@@ -113,8 +113,8 @@ func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := rows.MarkCleanupPending(row.ID); err != nil || !found {
-		t.Fatalf("mark for removal %t %v", found, err)
+	if err := rows.BeginRemoval(row.ID); err != nil {
+		t.Fatalf("mark for removal: %v", err)
 	}
 	if changed, err := rows.ReconnectResident(&row, "late", sandboxapi.ResidentServices{}); err != nil || changed {
 		t.Fatalf("reconnected removing guest %t %v", changed, err)

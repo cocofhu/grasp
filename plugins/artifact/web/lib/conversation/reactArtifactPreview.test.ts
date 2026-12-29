@@ -1,20 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { selectedPlugins } from '@/plugins/api/product'
 import type { Artifact } from '@/plugins/api/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
   REACT_STAGE_TAB_NOVNC,
   artifactFingerprint,
-  artifactFriendlyNameKey,
-  artifactTechnicalDisplayName,
   buildStageCardThumb,
-  extractVisualHtmlSummary,
   buildArtifactVersionChoices,
   loadStageOpenState,
-  parseStructuredArtifactSummary,
   restoreStageOpenState,
-  resetStageOpenStateForTests,
   saveStageOpenState,
   shouldActivatePinnedPreview,
   artifactKindLabelKey,
@@ -25,7 +20,6 @@ import {
   previewTabId,
   resolveEffectivePreviewPin,
   resolveStageRemoteKind,
-  stageOpenStateStorageKey,
   wantsTextSummaryThumb,
   isIdleStageTab,
   shouldFocusPinnedOrAutoTab,
@@ -166,61 +160,43 @@ describe('reactArtifactPreview helpers', () => {
     expect(shouldActivatePinnedPreview(pin, { artifactId: 'other', revision: 1 })).toBe(true)
   })
 
-  it('maps every reserved product to the shared friendly display-name keys', () => {
-    expect(artifactFriendlyNameKey('research.json')).toBe('common.artifactLabels.research')
-    expect(artifactFriendlyNameKey('root_cause.json')).toBe('common.artifactLabels.rootCause')
-    expect(artifactFriendlyNameKey('clarified_requirement.json')).toBe(
-      'common.artifactLabels.clarifiedRequirement',
-    )
-    expect(artifactFriendlyNameKey('plan.json')).toBe('common.artifactLabels.plan')
-    expect(artifactFriendlyNameKey('test_result.json')).toBe('common.artifactLabels.testResult')
-    expect(artifactFriendlyNameKey('review.json')).toBe('common.artifactLabels.review')
-    expect(artifactFriendlyNameKey('implementation_result.json')).toBe(
-      'common.artifactLabels.implementationResult',
-    )
-    expect(artifactFriendlyNameKey('page.html')).toBeNull()
-    expect(artifactFriendlyNameKey('report.page.html')).toBeNull()
-    expect(artifactFriendlyNameKey('notes.json')).toBeNull()
-    expect(artifactTechnicalDisplayName('page.html')).toBe('page.html')
+  it('refuses to resolve an ambiguous name to a single artifact', () => {
     expect(findArtifactByName([art({ id: 'a', name: 'page.html' }), art({ id: 'b', name: 'page.html' })], 'page.html')).toBeNull()
   })
 
-  it('parses structured JSON root title/summary and falls back when missing', () => {
-    expect(
-      parseStructuredArtifactSummary(
-        JSON.stringify({ title: '调研标题', summary: '一段摘要', extra: 1 }),
-      ),
-    ).toEqual({ title: '调研标题', summary: '一段摘要' })
-    expect(parseStructuredArtifactSummary(JSON.stringify({ title: '仅标题' }))).toEqual({
-      title: '仅标题',
-      summary: '',
+  it('parses JSON root title/summary and falls back when missing', () => {
+    const thumb = (body: string) => buildStageCardThumb({ kind: 'json', name: 'notes.json' }, body)
+    expect(thumb('{"title":"调研标题","summary":"一段摘要","extra":1}')).toEqual({
+      kind: 'text', title: '调研标题', summary: '一段摘要',
     })
-    expect(parseStructuredArtifactSummary(JSON.stringify({ summary: '仅摘要' }))).toEqual({
-      title: '',
-      summary: '仅摘要',
-    })
-    expect(parseStructuredArtifactSummary(JSON.stringify({ name: 'nope' }))).toBeNull()
-    expect(parseStructuredArtifactSummary('not-json')).toBeNull()
-    expect(parseStructuredArtifactSummary('')).toBeNull()
+    expect(thumb('{"title":"仅标题"}')).toEqual({ kind: 'text', title: '仅标题', summary: '' })
+    expect(thumb('{"summary":"仅摘要"}')).toEqual({ kind: 'text', title: '', summary: '仅摘要' })
+    expect(thumb('{"name":"nope"}')).toBeNull()
+    expect(thumb('not-json')).toBeNull()
+    expect(thumb('')).toBeNull()
   })
 
   it('extracts visual HTML title/summary from title/h1 and meta/banner', () => {
+    const thumb = (body: string) => buildStageCardThumb({ kind: 'html', name: 'demo.html' }, body)
     const html =
       '<!doctype html><html><head><title>Grasp · Demo</title>' +
       '<meta name="description" content="meta 摘要"/>' +
       '</head><body><div class="banner"><h1>主标题</h1><p>banner 段落</p></div></body></html>'
-    expect(extractVisualHtmlSummary(html)).toEqual({
+    expect(thumb(html)).toEqual({
+      kind: 'text',
       title: 'Grasp · Demo',
       summary: 'meta 摘要',
     })
     const noMeta =
-      '<html><body><div class="banner"><h1>会话产物</h1><p>友好名 + 简单预览</p></div></body></html>'
-    expect(extractVisualHtmlSummary(noMeta)).toEqual({
+      '<html><body><div class="banner"><h1>会话产物</h1><p>简短的描述</p></div></body></html>'
+    expect(thumb(noMeta)).toEqual({
+      kind: 'text',
       title: '会话产物',
-      summary: '友好名 + 简单预览',
+      summary: '简短的描述',
     })
-    expect(extractVisualHtmlSummary('<html><body><div>x</div></body></html>')).toBeNull()
-    expect(extractVisualHtmlSummary('<title>A &amp;lt; B &amp; C</title>')).toEqual({
+    expect(thumb('<html><body><div>x</div></body></html>')?.kind).toBe('html')
+    expect(thumb('<title>A &amp;lt; B &amp; C</title>')).toEqual({
+      kind: 'text',
       title: 'A &lt; B & C',
       summary: '',
     })
@@ -249,28 +225,21 @@ describe('reactArtifactPreview helpers', () => {
   })
 
   describe('stage open-state sessionStorage', () => {
-    beforeEach(() => {
-      resetStageOpenStateForTests('ss-unit-run')
-    })
-    afterEach(() => {
-      resetStageOpenStateForTests('ss-unit-run')
-    })
-
     it('restores the exact tab and its name from session storage', () => {
       const id = 'ss-unit-run-exact'
       const name = ' report.html '
       const state = { openIds: ['report.html', name], activeTab: previewTabId(name), novncOpen: false }
-      sessionStorage.setItem(stageOpenStateStorageKey(id), JSON.stringify(state))
+      sessionStorage.setItem('grasp.reactStageOpen:' + id, JSON.stringify(state))
       expect(restoreStageOpenState(loadStageOpenState(id), state.openIds)).toEqual(state)
     })
 
     it('persists and restores openIds + activeTab under the session id', () => {
-      expect(stageOpenStateStorageKey('ss-unit-run')).toBe('grasp.reactStageOpen:ss-unit-run')
       saveStageOpenState('ss-unit-run', {
         openIds: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),
         novncOpen: false,
       })
+      expect(sessionStorage.getItem('grasp.reactStageOpen:ss-unit-run')).toBeTruthy()
       expect(loadStageOpenState('ss-unit-run')).toEqual({
         openIds: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),
@@ -325,6 +294,7 @@ describe('reactArtifactPreview helpers', () => {
         novncOpen: false,
         fixedOpen: ['browser', 'log', 'browser', 'nope'],
       })
+      expect(sessionStorage.getItem('grasp.reactStageOpen:ss-unit-run')).toBeTruthy()
       expect(loadStageOpenState('ss-unit-run')).toEqual({
         openIds: [],
         activeTab: hasDesktop ? 'browser' : REACT_STAGE_TAB_GRID,
@@ -358,11 +328,12 @@ describe('reactArtifactPreview helpers', () => {
           activeTab: !hasDesktop && (activeTab === 'browser' || activeTab === 'computer') ? REACT_STAGE_TAB_GRID : activeTab,
           fixedOpen: hasDesktop ? ['ide', 'browser', 'computer', 'log', 'terminal'] : ['ide', 'log', 'terminal'],
         }
-        const memory = 'ss-unit-run-memory'
-        const storage = 'ss-unit-run-storage'
+        const key = encodeURIComponent(activeTab)
+        const memory = 'ss-unit-run-memory-' + key
+        const storage = 'ss-unit-run-storage-' + key
         saveStageOpenState(memory, state)
-        sessionStorage.removeItem(stageOpenStateStorageKey(memory))
-        sessionStorage.setItem(stageOpenStateStorageKey(storage), JSON.stringify(state))
+        sessionStorage.removeItem('grasp.reactStageOpen:' + memory)
+        sessionStorage.setItem('grasp.reactStageOpen:' + storage, JSON.stringify(state))
         for (const id of [memory, storage]) {
           const loaded = loadStageOpenState(id)
           expect(loaded).toEqual(expected)

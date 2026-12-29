@@ -10,7 +10,7 @@ import { loadAppMessages } from '@/test/appMessages'
 import { deliveries, discardDrafts, drafts } from '../../contracts/sessionDrafts'
 import { useDraftDelivery } from './useDraftDelivery'
 import { referenceSource } from '../../contracts/referenceSources'
-import type { ReactAnnotation } from '@/plugins/api/shared/types'
+import type { PreviewPick } from '@/plugins/api/shared/types'
 import type { useConversationChat } from './useConversationChat'
 
 type Send = ReturnType<typeof useConversationChat>['send']
@@ -20,7 +20,7 @@ function render(id = 's1') {
   function setup() {
     const session = ref(id)
     const draft = useChatComposerDraft()
-    const picks = ref<ReactAnnotation[]>([])
+    const picks = ref<PreviewPick[]>([])
     const link = ref('open')
     const delivery = useDraftDelivery(session, draft, picks, { send, link } as never, false)
     return { session, draft, picks, link, delivery }

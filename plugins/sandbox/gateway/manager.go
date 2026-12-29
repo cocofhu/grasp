@@ -468,37 +468,6 @@ func (m *Manager) ProbeStatus(ctx context.Context, id string) (string, error) {
 // pre-allocated local placeholder name (see NewContainerName / Spec.Name).
 func CorrelationNameKey() string { return reservationLabel }
 
-// List returns the gateway ids of all installation-managed sandboxes.
-func (m *Manager) List(ctx context.Context) ([]string, error) {
-	all, err := m.ListManaged(ctx)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(all))
-	for i := range all {
-		ids = append(ids, all[i].ID)
-	}
-	return ids, nil
-}
-
-// ListManaged returns installation-managed gateway sandboxes (id/status/labels).
-func (m *Manager) ListManaged(ctx context.Context) ([]GWSandbox, error) {
-	inventory := m.ManagedInventory(ctx)
-	if err := inventory.Err(); err != nil {
-		return nil, err
-	}
-	return inventory.Guests, nil
-}
-
-// ListStatuses returns the status map only when every pool responded.
-func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
-	inventory := m.ManagedInventory(ctx)
-	if err := inventory.Err(); err != nil {
-		return nil, err
-	}
-	return inventory.Statuses(), nil
-}
-
 // OpenTerminal uses the same SSH credentials and host pin as a command,
 // but opens only the terminal service on this already attached launch.
 func (s *Sandbox) OpenTerminal(ctx context.Context, dir string) (*SSHTerminal, error) {
