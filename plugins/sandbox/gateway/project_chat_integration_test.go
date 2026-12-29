@@ -63,45 +63,13 @@ func TestProjectChatNative(t *testing.T) {
 		t.Cleanup(c.Close)
 		return c
 	}
-	confirm := func(turnCtx context.Context, c *ACPClient, turn string, frames []json.RawMessage) {
-		t.Helper()
-		position := FinalPosition(turn, frames)
-		if position == 0 {
-			t.Fatalf("%s: missing completion event", turn)
-		}
-		if err := c.ConfirmTurn(turnCtx, "reply:"+turn, position); err != nil {
-			t.Fatalf("confirm %s: %v", turn, err)
-		}
-	}
-	assertReply := func(c *ACPClient, turn string, epoch int64, want string) {
-		t.Helper()
-		turnCtx := WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, epoch)
-		var frames []json.RawMessage
-		reply, err := c.StartTurn(turnCtx, "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, func(raw json.RawMessage) {
-			frames = append(frames, slices.Clone(raw))
-		})
-		if err != nil {
-			t.Fatalf("send %s: %v", turn, err)
-		}
-		if !strings.Contains(reply.VisibleText(), want) {
-			t.Fatalf("%s: %q", turn, reply.VisibleText())
-		}
-		if turn == "read" {
-			// Leave delivery pending for the replacement controller below.
-			return
-		}
-		if turn == "continued" {
-			if state, err := sb.ProbeActivity(ctx); err != nil || !state.Model {
-				t.Fatalf("unconfirmed reply must block idle recovery: %+v, err=%v", state, err)
-			}
-		}
-		confirm(turnCtx, c, turn, frames)
-	}
 	a := open("writer", spec("codex", "openai-responses"))
 	reviewer := spec("opencode", "openai-chat-completions")
 	b := open("reviewer", reviewer)
-	assertReply(a, "write", 1, "WRITE_SUCCESS")
-	assertReply(b, "read", 1, "READ_SUCCESS")
+	confirmWrite := assertNativeReply(t, ctx, a, "write", 1, "WRITE_SUCCESS")
+	confirmWrite()
+	// Leave delivery pending for the replacement controller below.
+	_ = assertNativeReply(t, ctx, b, "read", 1, "READ_SUCCESS")
 	sid := b.SessionID()
 	if sid == "" || sid == a.SessionID() {
 		t.Fatal("provider session ids must be independent")
@@ -130,7 +98,7 @@ func TestProjectChatNative(t *testing.T) {
 	if strings.Contains(history.String(), "WRITE_SUCCESS") || !strings.Contains(replayed.VisibleText(), "READ_SUCCESS") {
 		t.Fatal("cross-chat or missing history")
 	}
-	confirm(readCtx, observer, "read", replay)
+	confirmNativeReply(t, readCtx, observer, "read", replay)
 	observer.Close()
 	b.Close()
 	b = open("reviewer", reviewer)
@@ -145,7 +113,11 @@ func TestProjectChatNative(t *testing.T) {
 	if b.SessionID() != sid {
 		t.Fatal("worker restart discarded the native session")
 	}
-	assertReply(b, "continued", 3, "RESUME_SUCCESS")
+	confirmContinued := assertNativeReply(t, ctx, b, "continued", 3, "RESUME_SUCCESS")
+	if state, err := sb.ProbeActivity(ctx); err != nil || !state.Model {
+		t.Fatalf("unconfirmed reply must block idle recovery: %+v, err=%v", state, err)
+	}
+	confirmContinued()
 	if gateway == "" {
 		checkLocalActivity(t, sb, false)
 		job := exec.Command("sleep", "10")
@@ -155,6 +127,37 @@ func TestProjectChatNative(t *testing.T) {
 		return
 	}
 	checkRunnerActivity(t, ctx, sb)
+}
+
+// assertNativeReply returns the receipt so the test controls when delivery is confirmed.
+func assertNativeReply(t *testing.T, ctx context.Context, c *ACPClient, turn string, epoch int64, want string) func() {
+	t.Helper()
+	turnCtx := WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, epoch)
+	var frames []json.RawMessage
+	reply, err := c.StartTurn(turnCtx, "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, func(raw json.RawMessage) {
+		frames = append(frames, slices.Clone(raw))
+	})
+	if err != nil {
+		t.Fatalf("send %s: %v", turn, err)
+	}
+	if !strings.Contains(reply.VisibleText(), want) {
+		t.Fatalf("%s: %q", turn, reply.VisibleText())
+	}
+	return func() {
+		t.Helper()
+		confirmNativeReply(t, turnCtx, c, turn, frames)
+	}
+}
+
+func confirmNativeReply(t *testing.T, turnCtx context.Context, c *ACPClient, turn string, frames []json.RawMessage) {
+	t.Helper()
+	position := FinalPosition(turn, frames)
+	if position == 0 {
+		t.Fatalf("%s: missing completion event", turn)
+	}
+	if err := c.ConfirmTurn(turnCtx, "reply:"+turn, position); err != nil {
+		t.Fatalf("confirm %s: %v", turn, err)
+	}
 }
 
 func nativeTestSpec(t *testing.T, sandboxRoot, dir, gateway string) func(string, string) Spec {
