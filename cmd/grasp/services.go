@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
@@ -11,6 +12,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -73,7 +75,12 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
+	project.service.SetMemberHooks(core.Identity.CheckMembership, func(ctx context.Context, actor, id, target, role string) error {
+		return core.Identity.Service.Audit.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: "project.member.change", ResourceType: "project", ResourceID: id, Payload: map[string]any{"account": target, "role": role}})
+	})
 	project.sandboxes.SetProjectValidator(project.service.Validate)
+	project.service.SetServiceCheck(project.sandboxes.CheckServiceDependencies)
+	project.sandboxes.SetProjectActive(project.service.ProjectActive)
 
 	defer func() {
 		if result != nil {
@@ -98,13 +105,17 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
+	project.sandboxes.StartMetrics(workers, installationID, os.Getenv("GRASP_REDIS_URL"))
 	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()
-	project.preview, project.stopPreview, err = core.Preview.Open(manager)
+	preview, stopPreview, err := core.Preview.Open(manager)
+	project.preview, project.stopPreview = preview, stopPreview
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
+	project.sessions.SetPreviewRetirement(preview.CollectRetired)
+	project.service.SetLifecycle(project.sandboxes.InspectProject, project.sandboxes.ApplyProject, preview.RetireProject)
 	return project, nil
 }
 

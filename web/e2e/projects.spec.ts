@@ -224,8 +224,7 @@ test('chat search stays in the sidebar, and the retired list opens home', async 
   await expect(home).not.toContainText(chat.title)
   await expect(page.getByTestId('conversation-list')).toHaveCount(0)
   await expect(page.locator('a[href="/conversations"]')).toHaveCount(0)
-  await sidebar.getByTestId('task-project-trigger').click()
-  await page.getByTestId('project-chats').click()
+  await sidebar.getByTestId('project-search').click()
   const search = sidebar.getByRole('searchbox')
   await expect(search).toBeFocused()
   await expect(sidebar.getByTestId('chat-result-old')).toHaveAttribute('href', '/conversations/old')
@@ -461,7 +460,7 @@ test('project expansion preserves the draft and another workspace opens normally
   expect(requests[2]?.data).toEqual({ text: '    Review tax rounding  \n', images: [], clientMessageId: expect.any(String) })
 })
 
-test('project icons persist after reload and can be reset in the project picker', async ({page}) => {
+test('project icons persist after reload and can be reset on the project page', async ({page}) => {
   await mockInstallationApi(page)
   const project={...shop,icon:{type:'preset',name:'leaf',color:1}}
   await routeApi(page,'**/api/projects',route=>route.fulfill({json:{projects:[project]}}))
@@ -473,8 +472,10 @@ test('project icons persist after reload and can be reset in the project picker'
   })
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
   async function editIcon(){
-    const sidebar=await openSidebar(page)
-    await sidebar.getByTestId('task-project-trigger').click()
+    if (!await page.getByTestId('edit-mark').isVisible()) {
+      await openSidebar(page)
+      await page.locator('a[href="/project"]:visible').first().click()
+    }
     await page.getByTestId('edit-mark').click()
     return page.getByRole('dialog')
   }
@@ -1033,4 +1034,184 @@ test('deleting a side chat from the card preserves the parent and sibling', asyn
   await expect(page.getByTestId('side-chat-row-review')).toHaveCount(0)
   await expect(page.getByTestId('side-chat-row-tests')).toBeVisible()
   await expect(page.getByTestId('side-chat-new')).toBeVisible()
+})
+
+test('the project roster uses current revisions and refreshes on removal', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  const joinedAt = new Date().toISOString()
+  let revision = 1
+  const members = [{ username: 'alice', role: 'owner', joinedAt }]
+  await routeApi(page, '**/api/projects/shop/members', route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { revision, actor: 'alice', role: 'owner', members } })
+    }
+    const body = route.request().postDataJSON()
+    expect(body.revision).toBe(revision++)
+    expect(body.username).toBe('bob')
+    if (body.remove) members.pop()
+    else {
+      expect(body.role).toBe('viewer')
+      members.push({ username: body.username, role: body.role, joinedAt })
+    }
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  await page.getByRole('button', { name: 'Members', exact: true }).click()
+  await page.getByRole('button', { name: 'Add member', exact: true }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByRole('textbox', { name: 'Exact account name' }).fill('bob')
+  await modal.getByRole('button', { name: 'Add member' }).click()
+  await page.getByRole('button', { name: 'Remove bob' }).click()
+  await modal.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.getByRole('row')).toHaveCount(2)
+  expect(revision).toBe(3)
+})
+
+test('monitor uses the selected interval and displays server peak values', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  const now = Date.now()
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics**', route => {
+    const params = new URL(route.request().url()).searchParams
+    const to = Number(params.get('to')) || now
+    const from = Number(params.get('from')) || to - 900000
+    const cpu = { avg: 30, peak: to - from === 3600000 ? 97 : 40, peakAt: now, lastAt: now, duration: 10000, min: 15, count: 1, last: 30 }
+    return route.fulfill({ json: { from, to, step: 10000, summary: { cpu }, points: [{ at: now, values: { cpu } }] } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  await page.getByRole('button', { name: 'Resource usage', exact: true }).first().click()
+  await expect(page.getByText('40.0%')).toBeVisible()
+  await page.getByRole('button', { name: '1h', exact: true }).click()
+  await expect(page.getByText('97.0%')).toBeVisible()
+  await expect(page.locator('.chart canvas').first()).toBeVisible()
+})
+
+test('project services keep the shell between tabs and distinguish health from process state', async ({ page }) => {
+  await mockInstallationApi(page)
+  const service = { id: 's1', runId: 'r1', revision: 2, runVersion: 2, name: 'Web app', port: 3000, directory: '.', spaceId: root.id, repositoryId: 'app' }
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/sandboxes', route => route.fulfill({ json: [{ id: 23, projectId: shop.id, status: 'stopped' }] }))
+  await routeApi(page, '**/api/projects/shop/services', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [service] })
+    const input = route.request().postDataJSON()
+    expect(input.service.runId).toBe('r1')
+    return route.fulfill({ json: { service, available: true, running: input.action !== 'stop', ready: false, log: 'first line', next: 10 } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  await page.getByRole('button', { name: 'Services', exact: true }).click()
+  await expect(page.getByText('Waiting for health check')).toBeVisible()
+  await page.getByRole('button', { name: 'Run log' }).click()
+  await expect(page.getByText('first line')).toBeVisible()
+  const shell = page.getByRole('button', { name: 'Shell', exact: true })
+  await shell.click()
+  await expect(shell).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Waking this sandbox consumes compute.')).toBeVisible()
+  await page.locator('.project-hub .tabs button').first().click()
+  await expect(page.getByRole('button', { name: 'Wake sandbox' })).toBeVisible()
+  await page.getByRole('button', { name: 'Expand', exact: true }).click()
+  await page.getByRole('button', { name: 'Restore', exact: true }).click()
+  await page.locator('.project-hub aside').getByRole('button', { name: 'Close' }).click()
+  await expect(shell).toBeFocused()
+  await expect(shell).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('project lifecycle requires the exact name and restores the last archived project', async ({ page }) => {
+  await mockInstallationApi(page)
+  let active = true
+  let removed = false
+  let action = ''
+  const info = () => ({ id: 'shop', name: 'Shop', action, members: 1, spaces: 2, repositories: 0, sessions: 1, otherSessions: 0, services: 0, points: 1,
+    running: false, blockers: [], pending: false, failed: false, operation: 'op-1' })
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: active ? [shop] : [] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: active || removed ? [] : [{ ...info(), complete: true }] }))
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    action = input.action
+    if (!input.confirmation) return route.fulfill({ json: { ...info(), confirmation: 'check-' + action, expires: 123 } })
+    expect(input.confirmation).toBe('check-' + action)
+    expect(input.expires).toBe(123)
+    if (action === 'delete') expect(input.name).toBe('Shop')
+    active = action === 'restore'
+    removed = action === 'delete'
+    return route.fulfill({ json: { ...info(), complete: true } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  const click = (name: string) => panel.getByRole('button', { name, exact: true }).first().click()
+  const confirmation = page.getByTestId('project-confirm')
+  await click('Settings')
+  await click('Archive project')
+  await confirmation.getByRole('button', { name: 'Archive project' }).click()
+  await expect(panel.getByText('Archived projects', { exact: true }).first()).toBeVisible()
+  if (!(await panel.getByRole('button', { name: 'Restore project' }).count())) await click('Archived projects')
+  await click('Restore project')
+  await confirmation.getByRole('button', { name: 'Restore project' }).click()
+  await expect(panel.locator('h1')).toHaveText('Shop')
+  await click('Settings')
+  await click('Delete permanently')
+  const submit = confirmation.getByRole('button', { name: 'Delete permanently' })
+  await confirmation.locator('input').fill('shop')
+  await expect(submit).toBeDisabled()
+  await confirmation.locator('input').fill('Shop')
+  await submit.click()
+  await expect(panel.locator('h1')).toHaveCount(0)
+  expect(removed).toBe(true)
+})
+
+test('project deletion wakes only its stopped sandbox and checks the checkout again', async ({ page }) => {
+  await mockInstallationApi(page)
+  const guest = { id: 23, projectId: shop.id, status: 'stopped' }
+  let wakeCount = 0
+  let reviews = 0
+  let confirmed = false
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/sandboxes', route => route.fulfill({ json: [
+    { ...guest, projectId: 'other', id: 22 }, guest,
+  ] }))
+  await routeApi(page, '**/api/sandboxes/23/wake', route => {
+    expect(route.request().method()).toBe('POST')
+    wakeCount++
+    if (wakeCount === 1) return route.fulfill({ status: 503, json: {} })
+    guest.status = 'running'
+    return route.fulfill({ json: guest })
+  })
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (input.confirmation) confirmed = true
+    const running = guest.status === 'running'
+    reviews++
+    return route.fulfill({ json: {
+      id: 'shop', name: 'Shop', action: 'delete', running, blockers: running ? [] : ['checkout'],
+      members: 1, spaces: 1, repositories: 1, sessions: 0, otherSessions: 0, services: 0, points: 1,
+      confirmation: 'review-' + reviews, expires: 123,
+    } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await panel.getByRole('button', { name: 'Delete permanently', exact: true }).click()
+  const review = page.getByTestId('project-confirm')
+  const wake = review.getByRole('button', { name: 'Wake sandbox', exact: true })
+  const submit = review.getByRole('button', { name: 'Delete permanently', exact: true })
+  await expect(submit).toBeDisabled()
+  await expect(review.locator('input')).toHaveCount(0)
+  await wake.click()
+  await expect(review.getByText('The sandbox is not ready. Check its status and try again.')).toBeVisible()
+  await expect(submit).toBeDisabled()
+  await wake.click()
+  await expect(review.locator('input')).toHaveValue('')
+  await expect(wake).toHaveCount(0)
+  await expect(submit).toBeDisabled()
+  await review.locator('input').fill('Shop')
+  await expect(submit).toBeEnabled()
+  expect(wakeCount).toBe(2)
+  expect(reviews).toBe(2)
+  expect(confirmed).toBe(false)
 })

@@ -6,6 +6,14 @@
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddProjectRepository: {
+            branch?: string;
+            repositoryId: string;
+            /** Format: int64 */
+            revision: number;
+            /** Format: int64 */
+            spaceRevision: number;
+        };
         AgentCatalogAgent: {
             acpBackend: string;
             capabilities?: components["schemas"]["AgentCatalogCapabilities"];
@@ -1458,6 +1466,136 @@ export interface components {
             }[];
             /** Format: uuid */
             requestId: string;
+        };
+        ProjectLifecycleRequest: {
+            /** @enum {string} */
+            action: "archive" | "restore" | "delete";
+            confirmation?: string;
+            /** Format: int64 */
+            expires?: number;
+            name?: string;
+            resume?: string;
+        };
+        ProjectLifecycleView: {
+            /** @enum {string} */
+            action: "archive" | "restore" | "delete";
+            blockers: string[];
+            complete: boolean;
+            confirmation: string;
+            /** Format: int64 */
+            expires: number;
+            failed: boolean;
+            id: string;
+            members: number;
+            name: string;
+            operation: string;
+            otherSessions: number;
+            pending: boolean;
+            points: number;
+            repositories: number;
+            running: boolean;
+            services: number;
+            sessions: number;
+            spaces: number;
+        };
+        ProjectMemberChange: {
+            remove?: boolean;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            role?: "admin" | "developer" | "viewer";
+            username: string;
+        };
+        ProjectMetricStatistic: {
+            avg: number;
+            count: number;
+            duration: number;
+            last: number;
+            lastAt: number;
+            min: number;
+            peak: number;
+            peakAt: number;
+        };
+        ProjectMetricsWindow: {
+            from: number;
+            points: {
+                at: number;
+                values: {
+                    [key: string]: components["schemas"]["ProjectMetricStatistic"];
+                };
+            }[];
+            step: number;
+            summary: {
+                [key: string]: components["schemas"]["ProjectMetricStatistic"];
+            };
+            to: number;
+        };
+        ProjectPreviewPolicy: {
+            enabled: boolean;
+        };
+        ProjectPreviews: {
+            auto: boolean;
+            items: {
+                domain?: string;
+                label: string;
+                port: number;
+                registration: number;
+                running?: boolean;
+                sessionId: string;
+                spaceId: string;
+                thumbnail?: {
+                    failed?: boolean;
+                    pending?: boolean;
+                    takenAt?: number;
+                    version?: string;
+                };
+                title: string;
+            }[];
+            total: number;
+        };
+        ProjectRoster: {
+            actor: string;
+            members: {
+                /** Format: date-time */
+                joinedAt: string;
+                /** @enum {string} */
+                role: "owner" | "admin" | "developer" | "viewer";
+                username: string;
+            }[];
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            role: "owner" | "admin" | "developer" | "viewer";
+        };
+        ProjectService: {
+            command: string;
+            directory: string;
+            healthPath: string;
+            id: string;
+            name: string;
+            port: number;
+            repositoryId: string;
+            revision: number;
+            runId: string;
+            runVersion: number;
+            spaceId: string;
+        };
+        ProjectServiceInput: {
+            /** @enum {string} */
+            action: "save" | "start" | "stop" | "logs" | "status" | "remove";
+            cursor?: number;
+            service: components["schemas"]["ProjectService"];
+        };
+        ProjectServiceReply: {
+            available: boolean;
+            failed: boolean;
+            gap: boolean;
+            log: string;
+            next: number;
+            ready: boolean;
+            running: boolean;
+            service: components["schemas"]["ProjectService"];
+            unknown: boolean;
         };
         ProjectSetupInput: {
             repositoryId: string;

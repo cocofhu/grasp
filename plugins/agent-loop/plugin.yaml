@@ -24,6 +24,9 @@ routes:
   - POST /api/conversations/:id/queue/:turnId/steer
   - GET /api/conversations/:id/receipts/:clientMessageId
   - GET /api/conversations/:id/preview
+  - GET /api/conversations/:id/preview/thumbnail
+  - POST /api/conversations/:id/preview/thumbnail/refresh
+  - DELETE /api/conversations/:id/preview/thumbnail
   - GET /api/conversations/:id/preview-issues
   - POST /api/conversations/:id/preview-issues
   - DELETE /api/conversations/:id/preview-issues/:issueId

@@ -23,11 +23,12 @@ type Project interface {
 }
 
 type Inputs struct {
-	Preview settings.PolicyOptions
-	DB      *gorm.DB
-	Blobs   blob.Store
-	Catalog agentapi.Getter `cap:"agent.catalog"`
-	Project Project         `cap:"agent-loop.project"`
+	Preview  settings.PolicyOptions
+	DB       *gorm.DB
+	Blobs    blob.Store
+	Sessions conversationapi.PreviewQueries
+	Catalog  agentapi.Getter `cap:"agent.catalog"`
+	Project  Project         `cap:"agent-loop.project"`
 }
 
 type Outputs struct {
@@ -60,11 +61,14 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			if allocation == nil || registry.IsNil(manager) {
 				return nil, nil, errors.New("preview requires open project sessions and a sandbox manager")
 			}
-			svc := New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation})
+			svc := New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation, Sessions: in.Sessions})
+			background, cancel := context.WithCancel(context.Background())
+			svc.background, svc.blobs, svc.shots = background, in.Blobs, make(chan struct{}, 2)
 			if !current.CompareAndSwap(nil, svc) {
+				cancel()
 				return nil, nil, errors.New("preview already started")
 			}
-			return svc, func() { current.CompareAndSwap(svc, nil) }, nil
+			return svc, func() { cancel(); current.CompareAndSwap(svc, nil) }, nil
 		},
 	}, nil
 }

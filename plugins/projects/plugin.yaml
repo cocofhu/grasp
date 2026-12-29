@@ -5,7 +5,19 @@ server: true
 mount: true
 routes:
   - GET /api/projects
+  - GET /api/projects/shared
+  - GET /api/projects/archives
+  - POST /api/projects/:projectId/lifecycle
+  - GET /api/projects/:projectId/previews
+  - GET /api/projects/:projectId/services
+  - POST /api/projects/:projectId/services
+  - GET /api/projects/:projectId/sandbox/metrics
+  - GET /api/projects/:projectId/sandbox/metrics/summary
+  - PATCH /api/projects/:projectId/preview-policy
+  - GET /api/projects/:projectId/members
+  - POST /api/projects/:projectId/members
   - POST /api/projects
+  - POST /api/projects/:projectId/repositories
   - POST /api/projects/:projectId/spaces
   - PATCH /api/projects/:projectId/spaces/:spaceId
   - POST /api/projects/:projectId/spaces/:spaceId/retry
@@ -29,6 +41,8 @@ service: true
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
 tables:
   - projects
+  - project_members
+  - project_lifecycles
   - repositories
   - task_spaces
-public: [repositories/httpapi, api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]
+public: [repositories/httpapi, api/errcodes, workspaces, workspaces/api, repositories, repositories/api, repositories/api/reporef, workspaces/api/workspace, workspaces/api/membership, workspaces/api/projectstate, workspaces/api/worktree, workspaces/api/changes, workspaces/api/changes/capture]

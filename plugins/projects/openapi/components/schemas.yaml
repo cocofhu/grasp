@@ -279,3 +279,167 @@ SpaceRemovalPreview:
           id: {type: string}
           spaceId: {type: string}
           title: {type: string}
+ProjectRoster:
+  type: object
+  required: [revision, actor, role, members]
+  properties:
+    revision: {type: integer, format: int64}
+    actor: {type: string}
+    role: {type: string, enum: [owner, admin, developer, viewer]}
+    members:
+      type: array
+      items:
+        type: object
+        required: [username, role, joinedAt]
+        properties:
+          username: {type: string}
+          role: {type: string, enum: [owner, admin, developer, viewer]}
+          joinedAt: {type: string, format: date-time}
+ProjectMemberChange:
+  type: object
+  additionalProperties: false
+  required: [username, revision]
+  properties:
+    revision: {type: integer, format: int64}
+    username: {type: string}
+    role: {type: string, enum: [admin, developer, viewer]}
+    remove: {type: boolean}
+AddProjectRepository:
+  type: object
+  required: [repositoryId, revision, spaceRevision]
+  additionalProperties: false
+  properties:
+    revision: {type: integer, format: int64}
+    spaceRevision: {type: integer, format: int64}
+    repositoryId: {type: string}
+    branch: {type: string}
+ProjectPreviewPolicy:
+  type: object
+  required: [enabled]
+  properties:
+    enabled: {type: boolean}
+ProjectPreviews:
+  type: object
+  required: [items, total, auto]
+  properties:
+    total: {type: integer}
+    auto: {type: boolean}
+    items:
+      type: array
+      items:
+        type: object
+        required: [registration, sessionId, spaceId, title, label, port]
+        properties:
+          registration: {type: integer}
+          sessionId: {type: string}
+          spaceId: {type: string}
+          title: {type: string}
+          label: {type: string}
+          domain: {type: string}
+          port: {type: integer}
+          running: {type: boolean}
+          thumbnail:
+            type: object
+            properties:
+              version: {type: string}
+              takenAt: {type: integer}
+              pending: {type: boolean}
+              failed: {type: boolean}
+ProjectMetricStatistic:
+  type: object
+  required: [avg, min, peak, peakAt, last, lastAt, duration, count]
+  properties:
+    avg: {type: number}
+    min: {type: number}
+    peak: {type: number}
+    peakAt: {type: integer}
+    last: {type: number}
+    lastAt: {type: integer}
+    duration: {type: integer}
+    count: {type: integer}
+ProjectMetricsWindow:
+  type: object
+  required: [from, to, step, summary, points]
+  properties:
+    from: {type: integer}
+    to: {type: integer}
+    step: {type: integer}
+    summary:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/ProjectMetricStatistic'}
+    points:
+      type: array
+      items:
+        type: object
+        required: [at, values]
+        properties:
+          at: {type: integer}
+          values:
+            type: object
+            additionalProperties: {$ref: '#/components/schemas/ProjectMetricStatistic'}
+ProjectService:
+  type: object
+  required: [id, name, spaceId, repositoryId, directory, command, port, healthPath, revision, runId, runVersion]
+  properties:
+    id: {type: string}
+    name: {type: string, maxLength: 100}
+    spaceId: {type: string}
+    repositoryId: {type: string}
+    directory: {type: string}
+    command: {type: string, maxLength: 2048}
+    port: {type: integer, minimum: 0, maximum: 65535}
+    healthPath: {type: string}
+    revision: {type: integer}
+    runId: {type: string}
+    runVersion: {type: integer}
+ProjectServiceInput:
+  type: object
+  required: [service, action]
+  properties:
+    service: {$ref: '#/components/schemas/ProjectService'}
+    action: {type: string, enum: [save, start, stop, logs, status, remove]}
+    cursor: {type: integer}
+ProjectServiceReply:
+  type: object
+  required: [service, available, unknown, running, ready, failed, log, next, gap]
+  properties:
+    service: {$ref: '#/components/schemas/ProjectService'}
+    available: {type: boolean}
+    unknown: {type: boolean}
+    running: {type: boolean}
+    ready: {type: boolean}
+    failed: {type: boolean}
+    log: {type: string}
+    next: {type: integer}
+    gap: {type: boolean}
+ProjectLifecycleRequest:
+  type: object
+  required: [action]
+  properties:
+    action: {type: string, enum: [archive, restore, delete]}
+    confirmation: {type: string}
+    expires: {type: integer, format: int64}
+    name: {type: string}
+    resume: {type: string}
+ProjectLifecycleView:
+  type: object
+  required: [id, name, action, operation, confirmation, expires, members, spaces, repositories, sessions, otherSessions, services, points, running, pending, failed, complete, blockers]
+  properties:
+    id: {type: string}
+    name: {type: string}
+    action: {type: string, enum: [archive, restore, delete]}
+    operation: {type: string}
+    confirmation: {type: string}
+    expires: {type: integer, format: int64}
+    members: {type: integer}
+    spaces: {type: integer}
+    repositories: {type: integer}
+    sessions: {type: integer}
+    otherSessions: {type: integer}
+    services: {type: integer}
+    points: {type: integer}
+    running: {type: boolean}
+    pending: {type: boolean}
+    failed: {type: boolean}
+    complete: {type: boolean}
+    blockers: {type: array, items: {type: string}}

@@ -48,6 +48,7 @@ type record struct {
 	workspace string
 	ticket    string
 	ide       string
+	managed   string
 	ssh       string
 }
 
@@ -136,6 +137,8 @@ func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string
 			addr = rec.ssh
 		case link.IDE:
 			addr = rec.ide
+		case link.Managed:
+			addr = rec.managed
 		case link.Application:
 			addr = rec.endpoints[strconv.Itoa(int(target.Port))]
 		}
@@ -285,6 +288,13 @@ func (fg *FakeGateway) ServeIDE(id, addr string) {
 	fg.mu.Lock()
 	defer fg.mu.Unlock()
 	fg.recs[nativeID(id)].ide = addr
+}
+
+// ServeManaged routes the named Runner stream without advertising a port.
+func (fg *FakeGateway) ServeManaged(id, addr string) {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.recs[nativeID(id)].managed = addr
 }
 
 // SetEndpoints overrides the remaining adapters of a seeded sandbox.

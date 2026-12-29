@@ -36,6 +36,10 @@ async function choose(id: string) {
   const last = backTo.get(id)
   const fallback = visible[0] ? '/conversations/' + visible[0].id : '/dashboard'
   selection.value = id
+  if (route.path === '/project') {
+    await router.push({ path: '/project', query: { project: id } })
+    return
+  }
   await router.push(
     last && (last.startsWith('/dashboard') || visible.some((c) => last === '/conversations/' + c.id)) ? last : fallback,
   )
@@ -43,5 +47,5 @@ async function choose(id: string) {
 </script>
 
 <template>
-  <ProjectSwitch :occupied="occupied" @select="choose" @search="chatFilter = 'search'" />
+  <ProjectSwitch :occupied="occupied" @select="choose" />
 </template>

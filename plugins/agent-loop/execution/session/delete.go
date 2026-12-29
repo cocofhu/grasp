@@ -53,6 +53,7 @@ func (s *Service) DeleteChats(ctx context.Context, id, user string) ([]string, e
 	for _, key := range ids {
 		s.runtime.Forget(key)
 	}
+	s.collectRetiredPreviews()
 	s.collectAttachments()
 	return ids, nil
 }

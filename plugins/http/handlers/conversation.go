@@ -450,6 +450,12 @@ func (h *Handlers) ConversationReceipt(c *gin.Context) {
 func (h *Handlers) RegisterProjects(routes gin.IRoutes) {
 	if h.Projects != nil {
 		h.Projects.Register(routes, h.sessionUser, writeError)
+		routes.GET("/projects/:projectId/previews", h.projectPreviews)
+		routes.GET("/projects/:projectId/services", h.projectServices)
+		routes.POST("/projects/:projectId/services", h.projectServices)
+		routes.GET("/projects/:projectId/sandbox/metrics", h.projectMetrics)
+		routes.GET("/projects/:projectId/sandbox/metrics/summary", h.projectMetrics)
+		routes.PATCH("/projects/:projectId/preview-policy", h.previewPolicy)
 	}
 }
 

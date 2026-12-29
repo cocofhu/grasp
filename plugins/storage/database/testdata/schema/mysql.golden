@@ -465,6 +465,54 @@ table "preview_issues"
   index "PRIMARY" ("id") unique=true
   index "idx_preview_issues_session_id" ("session_id") unique=false
 
+table "preview_policies"
+  column "disabled" type="tinyint(1)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  primary key ("project_id")
+  index "PRIMARY" ("project_id") unique=true
+
+table "preview_shots"
+  column "attempt" type="varchar(36)" nullable=true default=none
+  column "failed" type="tinyint(1)" nullable=true default=none
+  column "files" type="longtext" nullable=true default=none
+  column "lease_until" type="bigint" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=true default=none
+  column "registration_id" type="bigint unsigned" nullable=false default=none
+  column "taken_at" type="bigint" nullable=true default=none
+  column "version" type="varchar(36)" nullable=true default=none
+  primary key ("registration_id")
+  index "PRIMARY" ("registration_id") unique=true
+  index "idx_preview_shots_project_id" ("project_id") unique=false
+
+table "project_lifecycles"
+  column "action" type="varchar(12)" nullable=true default=none
+  column "blocked" type="tinyint(1)" nullable=true default=none
+  column "confirmation" type="varchar(64)" nullable=true default=none
+  column "deleted" type="tinyint(1)" nullable=true default=none
+  column "failed" type="tinyint(1)" nullable=true default=none
+  column "had_guest" type="tinyint(1)" nullable=true default=none
+  column "lease" type="varchar(36)" nullable=true default=none
+  column "name" type="varchar(160)" nullable=true default=none
+  column "operation" type="varchar(36)" nullable=true default=none
+  column "owner" type="varchar(191)" nullable=true default=none
+  column "pending" type="tinyint(1)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  column "request_id" type="varchar(36)" nullable=true default=none
+  column "until" type="bigint" nullable=true default=none
+  column "updated_at" type="datetime(3)" nullable=true default=none
+  primary key ("project_id")
+  index "PRIMARY" ("project_id") unique=true
+  index "project_lifecycle_requests" ("owner", "request_id") unique=false
+
+table "project_members"
+  column "created_at" type="datetime(3)" nullable=true default=none
+  column "project_id" type="varchar(36)" nullable=false default=none
+  column "role" type="varchar(16)" nullable=false default=none
+  column "username" type="varchar(191)" nullable=false default=none
+  primary key ("project_id", "username")
+  index "PRIMARY" ("project_id", "username") unique=true
+  index "idx_project_members_username" ("username") unique=false
+
 table "projects"
   column "created_at" type="datetime(3)" nullable=true default=none
   column "default_space_id" type="varchar(36)" nullable=false default=none
@@ -510,6 +558,31 @@ table "sandbox_logs"
   primary key ("id")
   index "PRIMARY" ("id") unique=true
   index "idx_sandbox_logs_name" ("name") unique=true
+
+table "sandbox_metric_buckets"
+  column "bucket" type="bigint" nullable=false default=none
+  column "project_id" type="varchar(64)" nullable=false default=none
+  column "step" type="bigint" nullable=false default=none
+  column "summary" type="longblob" nullable=true default=none
+  primary key ("project_id", "step", "bucket")
+  index "PRIMARY" ("project_id", "step", "bucket") unique=true
+  index "metric_expiry" ("step", "bucket") unique=false
+
+table "sandbox_project_services"
+  column "actor" type="longtext" nullable=true default=none
+  column "allocation" type="longtext" nullable=true default=none
+  column "definition" type="longblob" nullable=true default=none
+  column "epoch" type="longtext" nullable=true default=none
+  column "id" type="varchar(64)" nullable=false default=none
+  column "name" type="varchar(128)" nullable=true default=none
+  column "project_id" type="varchar(64)" nullable=true default=none
+  column "revision" type="bigint unsigned" nullable=true default=none
+  column "space_id" type="varchar(64)" nullable=true default=none
+  column "updated_at" type="datetime(3)" nullable=true default=none
+  primary key ("id")
+  index "PRIMARY" ("id") unique=true
+  index "idx_sandbox_project_services_space_id" ("space_id") unique=false
+  index "project_service_name" ("project_id", "name") unique=true
 
 table "sandboxes"
   column "cleanup_pending" type="tinyint(1)" nullable=false default="0"

@@ -465,6 +465,54 @@ table "preview_issues"
   index "idx_preview_issues_session_id" ("session_id") unique=false
   index "preview_issues_pkey" ("id") unique=true
 
+table "preview_policies"
+  column "disabled" type="boolean" nullable=true default=none
+  column "project_id" type="character varying(36)" nullable=false default=none
+  primary key ("project_id")
+  index "preview_policies_pkey" ("project_id") unique=true
+
+table "preview_shots"
+  column "attempt" type="character varying(36)" nullable=true default=none
+  column "failed" type="boolean" nullable=true default=none
+  column "files" type="text" nullable=true default=none
+  column "lease_until" type="bigint" nullable=true default=none
+  column "project_id" type="character varying(36)" nullable=true default=none
+  column "registration_id" type="bigint" nullable=false default=none
+  column "taken_at" type="bigint" nullable=true default=none
+  column "version" type="character varying(36)" nullable=true default=none
+  primary key ("registration_id")
+  index "idx_preview_shots_project_id" ("project_id") unique=false
+  index "preview_shots_pkey" ("registration_id") unique=true
+
+table "project_lifecycles"
+  column "action" type="character varying(12)" nullable=true default=none
+  column "blocked" type="boolean" nullable=true default=none
+  column "confirmation" type="character varying(64)" nullable=true default=none
+  column "deleted" type="boolean" nullable=true default=none
+  column "failed" type="boolean" nullable=true default=none
+  column "had_guest" type="boolean" nullable=true default=none
+  column "lease" type="character varying(36)" nullable=true default=none
+  column "name" type="character varying(160)" nullable=true default=none
+  column "operation" type="character varying(36)" nullable=true default=none
+  column "owner" type="character varying(191)" nullable=true default=none
+  column "pending" type="boolean" nullable=true default=none
+  column "project_id" type="character varying(36)" nullable=false default=none
+  column "request_id" type="character varying(36)" nullable=true default=none
+  column "until" type="bigint" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("project_id")
+  index "project_lifecycle_requests" ("owner", "request_id") unique=false
+  index "project_lifecycles_pkey" ("project_id") unique=true
+
+table "project_members"
+  column "created_at" type="timestamp with time zone" nullable=true default=none
+  column "project_id" type="character varying(36)" nullable=false default=none
+  column "role" type="character varying(16)" nullable=false default=none
+  column "username" type="character varying(191)" nullable=false default=none
+  primary key ("project_id", "username")
+  index "idx_project_members_username" ("username") unique=false
+  index "project_members_pkey" ("project_id", "username") unique=true
+
 table "projects"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "default_space_id" type="character varying(36)" nullable=false default=none
@@ -510,6 +558,31 @@ table "sandbox_logs"
   primary key ("id")
   index "idx_sandbox_logs_name" ("name") unique=true
   index "sandbox_logs_pkey" ("id") unique=true
+
+table "sandbox_metric_buckets"
+  column "bucket" type="bigint" nullable=false default=none
+  column "project_id" type="character varying(64)" nullable=false default=none
+  column "step" type="bigint" nullable=false default=none
+  column "summary" type="bytea" nullable=true default=none
+  primary key ("project_id", "step", "bucket")
+  index "metric_expiry" ("step", "bucket") unique=false
+  index "sandbox_metric_buckets_pkey" ("project_id", "step", "bucket") unique=true
+
+table "sandbox_project_services"
+  column "actor" type="text" nullable=true default=none
+  column "allocation" type="text" nullable=true default=none
+  column "definition" type="bytea" nullable=true default=none
+  column "epoch" type="text" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "name" type="character varying(128)" nullable=true default=none
+  column "project_id" type="character varying(64)" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "space_id" type="character varying(64)" nullable=true default=none
+  column "updated_at" type="timestamp with time zone" nullable=true default=none
+  primary key ("id")
+  index "idx_sandbox_project_services_space_id" ("space_id") unique=false
+  index "project_service_name" ("project_id", "name") unique=true
+  index "sandbox_project_services_pkey" ("id") unique=true
 
 table "sandboxes"
   column "cleanup_pending" type="boolean" nullable=false default="false"

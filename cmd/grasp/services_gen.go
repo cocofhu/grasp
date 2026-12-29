@@ -246,6 +246,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.ProjectSessions) {
 				return stop, fmt.Errorf("conversation.Outputs.ProjectSessions is nil")
 			}
+			if registry.IsNil(value.PreviewQueries) {
+				return stop, fmt.Errorf("conversation.Outputs.PreviewQueries is nil")
+			}
 			if registry.IsNil(value.FileDeliveryReplies) {
 				return stop, fmt.Errorf("conversation.Outputs.FileDeliveryReplies is nil")
 			}

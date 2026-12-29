@@ -24,6 +24,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Archived projects and operations requiring attention */
+        get: operations["projectArchives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visible metadata without execution access */
+        get: operations["sharedProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectId}/icon": {
         parameters: {
             query?: never;
@@ -41,6 +75,160 @@ export interface paths {
         head?: never;
         /** Update the project icon */
         patch: operations["setProjectIcon"];
+        trace?: never;
+    };
+    "/projects/{projectId}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview, confirm or resume a project operation */
+        post: operations["projectLifecycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** List authorized project members */
+        get: operations["projectRoster"];
+        put?: never;
+        /** Change a project grant at a known revision */
+        post: operations["changeProjectMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/preview-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change private project screenshots */
+        patch: operations["changePreviewPolicy"];
+        trace?: never;
+    };
+    "/projects/{projectId}/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** List visible registered previews by session */
+        get: operations["listProjectPreviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a repository to the default workspace */
+        post: operations["addProjectRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/sandbox/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** Return sandbox metrics for an interval in Unix milliseconds */
+        get: operations["projectSandboxMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/sandbox/metrics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** Return recent project resource use */
+        get: operations["projectSandboxSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        /** List project-owned services */
+        get: operations["projectServices"];
+        put?: never;
+        /** Manage project services by execution receipt */
+        post: operations["updateProjectService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/projects/{projectId}/setup": {
@@ -279,6 +467,58 @@ export interface operations {
             503: components["responses"]["ProjectFailure"];
         };
     };
+    projectArchives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLifecycleView"][];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    sharedProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"][];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
     setProjectIcon: {
         parameters: {
             query?: never;
@@ -306,6 +546,316 @@ export interface operations {
             400: components["responses"]["ProjectFailure"];
             401: components["responses"]["ProjectFailure"];
             403: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    projectLifecycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectLifecycleRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLifecycleView"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    projectRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRoster"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    changeProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberChange"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    changePreviewPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectPreviewPolicy"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    listProjectPreviews: {
+        parameters: {
+            query?: {
+                spaceId?: string;
+                cursor?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPreviews"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    addProjectRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddProjectRepository"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    projectSandboxMetrics: {
+        parameters: {
+            query?: {
+                from?: number;
+                to?: number;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMetricsWindow"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    projectSandboxSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMetricsWindow"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    projectServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectService"][];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    updateProjectService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectServiceInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectServiceReply"];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
             404: components["responses"]["ProjectFailure"];
             409: components["responses"]["ProjectFailure"];
             500: components["responses"]["ProjectFailure"];

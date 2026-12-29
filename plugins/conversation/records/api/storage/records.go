@@ -35,6 +35,7 @@ type SessionRecords interface {
 	Creation
 	SessionLifecycle
 	AttachmentLifecycle
+	api.PreviewQueries
 	Settings
 }
 
@@ -170,6 +171,7 @@ type ResidentQueries interface {
 }
 
 type WorkspaceLifecycle interface {
+	OtherProjectSessions(context.Context, string, string) (int, error)
 	HandoffCandidates(ctx context.Context, source *api.Session, after string, limit int) ([]api.Session, error)
 	ChatBinding(ctx context.Context, id string) (api.ChatBinding, error)
 	VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error

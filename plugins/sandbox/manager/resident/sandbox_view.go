@@ -77,7 +77,13 @@ func (s *Service) ListOwned(ctx context.Context, owner string) ([]sandboxapi.Vie
 	if err != nil {
 		return nil, err
 	}
-	return s.views(ctx, rows), nil
+	filtered := rows[:0]
+	for _, row := range rows {
+		if !s.blockedProject(ctx, owner, row.ProjectID) {
+			filtered = append(filtered, row)
+		}
+	}
+	return s.views(ctx, filtered), nil
 }
 
 // Share the pool inventory and lazily read the idle policy once per list.
@@ -113,6 +119,9 @@ func (s *Service) ConnectionRecord(ctx context.Context, id uint, owner string) (
 	row, err := sandboxrecords.NewRecords(s.db).GetOwned(ctx, id, owner)
 	if err != nil {
 		return nil, fmt.Errorf("not found")
+	}
+	if s.blockedProject(ctx, owner, row.ProjectID) {
+		return nil, errSandboxNotReady
 	}
 	return &sandboxapi.ConnectionRecord{
 		ID: row.ID, ProjectOwner: row.ProjectOwner, Name: row.Name, Status: string(row.Status),

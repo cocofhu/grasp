@@ -148,6 +148,9 @@ func planRemoval(project store.Project, rows []store.TaskSpace, id string, in ap
 }
 
 func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID string, plan removalPlan, in api.DeleteInput) error {
+	if s.checkServices != nil && s.checkServices(ctx, projectID, plan.ids) != nil {
+		return conflict("remove dependent project services first")
+	}
 	if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, plan.ids); err != nil {
 		return err
 	}
@@ -230,4 +233,7 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 		return api.Project{}, err
 	}
 	return list[0], nil
+}
+func (s *Service) SetServiceCheck(check func(context.Context, string, []string) error) {
+	s.checkServices = check
 }

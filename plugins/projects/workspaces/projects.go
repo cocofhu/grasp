@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
@@ -31,12 +32,18 @@ const (
 )
 
 type Service struct {
-	sessions     api.WorkspaceSessions
-	mutations    sync.Map // Project Git metadata operations only, never Agent writes.
-	store        *store.Store
-	repositories api.Catalog
-	acquire      api.Acquire
-	resolve      envauth.GitCredentialFunc
+	lifecycleProbe func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error)
+	lifecycleApply func(context.Context, string, string, projectstate.LifecycleAction) error
+	clearPreviews  func(context.Context, string, []string, bool) error
+	checkServices  func(context.Context, string, []string) error
+	activeAccount  func(context.Context, string) error
+	auditMember    func(context.Context, string, string, string, string) error
+	sessions       api.WorkspaceSessions
+	mutations      sync.Map // Project Git metadata operations only, never Agent writes.
+	store          *store.Store
+	repositories   api.Catalog
+	acquire        api.Acquire
+	resolve        envauth.GitCredentialFunc
 
 	setupMu      sync.Mutex
 	setupCtx     context.Context

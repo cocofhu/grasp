@@ -53,7 +53,7 @@ func writeProviders(code *strings.Builder, plugins []buildmanifest.Plugin, repos
 func renderTables(plugins []buildmanifest.Plugin, codingTools []string) ([]byte, error) {
 	var code, seeds strings.Builder
 	var tenant string
-	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n", generated, "gorm.io/gorm")
+	fmt.Fprintf(&code, "%spackage serverschema\nimport (\n%q\n\n", generated, "gorm.io/gorm")
 	aliases := writeProviders(&code, plugins, false)
 	for _, p := range plugins {
 		if p.TenantProvider != "" {

@@ -65,4 +65,29 @@ type SandboxLog struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-func Tables() []any { return []any{&Sandbox{}, &SandboxLog{}} }
+func Tables() []any {
+	return []any{&Sandbox{}, &SandboxLog{}, &SandboxMetricBucket{}, &SandboxProjectService{}}
+}
+
+// SandboxMetricBucket is one UTC-aligned, replaceable aggregate.
+type SandboxMetricBucket struct {
+	ProjectID string `gorm:"primaryKey;size:64"`
+	Step      int64  `gorm:"primaryKey;autoIncrement:false;index:metric_expiry"`
+	Bucket    int64  `gorm:"primaryKey;autoIncrement:false;index:metric_expiry"`
+	Summary   []byte
+}
+
+// SandboxProjectService retains the most recent execution receipt even if
+// the client disconnects during dispatch. Revision fences all writers.
+type SandboxProjectService struct {
+	ID         string `gorm:"primaryKey;size:64"`
+	ProjectID  string `gorm:"size:64;uniqueIndex:project_service_name"`
+	Name       string `gorm:"size:128;uniqueIndex:project_service_name"`
+	SpaceID    string `gorm:"size:64;index"`
+	Actor      string
+	Revision   uint64
+	Definition []byte
+	Epoch      string
+	Allocation string
+	UpdatedAt  time.Time
+}

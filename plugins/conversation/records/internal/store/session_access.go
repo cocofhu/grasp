@@ -43,3 +43,21 @@ func (s *Records) HandoffCandidates(ctx context.Context, source *api.Session, af
 		Order("id").Limit(limit).Find(&rows).Error
 	return sessionsFromRows(rows), err
 }
+
+// PreviewSessions limits the preview catalog before pagination. Unlike the
+// sidebar, registrations remain discoverable beyond the recent history cap.
+func (s *Records) PreviewSessions(ctx context.Context, owner, project, space string) clause.Expression {
+	q := ownedSessions(s.db.For(ctx).WithContext(ctx), owner).
+		Select("id", "title", "space_id", "updated_at", "sandbox_id", "status").
+		Where("user_id <> '' AND project_id = ?", project)
+	if space != "" {
+		q = q.Where("space_id = ?", space)
+	}
+	return gorm.Expr("(?)", q)
+}
+
+// RetainedSessionIDs is an existence check for reclaiming private preview
+// objects. It includes every conversation, even closed and internal chats.
+func (s *Records) RetainedSessionIDs(ctx context.Context) clause.Expression {
+	return gorm.Expr("(?)", s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).Select("id"))
+}

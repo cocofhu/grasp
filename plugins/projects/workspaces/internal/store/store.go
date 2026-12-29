@@ -103,6 +103,14 @@ func (s *Store) Create(ctx context.Context, project Project, root TaskSpace) (Pr
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&project).Error; err != nil {
 			return err
 		}
+		// Take the SQLite writer before inspecting deleted request keys.
+		var removed int64
+		if err := tx.Model(&ProjectLifecycle{}).Where("owner = ? AND request_id = ? AND deleted = ?", project.Owner, project.RequestID, true).Count(&removed).Error; err != nil {
+			return err
+		}
+		if removed > 0 {
+			return changed()
+		}
 		if err := projectRequest(tx, project.Owner, project.RequestID).Take(&result).Error; err != nil {
 			return err
 		}
@@ -254,4 +262,23 @@ func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
 	}
 	project.Revision++
 	return nil
+}
+
+// AppendRepository binds the clone descriptor and root choice atomically.
+// Existing task worktrees keep their own independent repository selections.
+func (s *Store) AppendRepository(ctx context.Context, p *Project, root *TaskSpace) error {
+	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		result := projectRevision(tx, p).Select("Repos", "Revision").Updates(&Project{Repos: p.Repos, Revision: p.Revision + 1})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return changed()
+		}
+		return saveProgress(available(tx), root)
+	})
+	if err == nil {
+		p.Revision++
+	}
+	return err
 }

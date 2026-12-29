@@ -37,7 +37,7 @@ func checkLateAllocationCleanup(t *testing.T, cause string) {
 	// Expire the creator before the guest appears in the inventory.
 	expired := make(chan error, 1)
 	state.fg.BeforeCreate = func() {
-		err := db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).UpdateColumn("updated_at", time.Now().Add(-time.Hour)).Error
+		err := db.Model(&sandboxschema.Sandbox{}).Where("id = ?", row.ID).UpdateColumn("updated_at", time.Now().UTC().Add(-time.Hour)).Error
 		if err == nil {
 			peer.RecoverProjectSandboxes(ctx)
 		}

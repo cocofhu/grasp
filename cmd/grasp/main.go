@@ -30,9 +30,10 @@ import (
 )
 
 const (
-	initCommand   = "init"
-	setupCommand  = "setup-code"
-	rotateCommand = "rotate-secrets"
+	initCommand    = "init"
+	setupCommand   = "setup-code"
+	rotateCommand  = "rotate-secrets"
+	upgradeCommand = "upgrade-projects"
 
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
 	// requests. It is also the grace shown on the draining banner.
@@ -58,6 +59,11 @@ func main() {
 		}
 		if _, err := fmt.Println(id); err != nil {
 			log.Fatal().Err(err).Msg("print installation id")
+		}
+		return
+	case upgradeCommand:
+		if err := serverschema.New().UpgradeAdditive(cfg.Database, serverschema.ProjectUpgradeSources()); err != nil {
+			log.Fatal().Err(err).Msg("upgrade project schema")
 		}
 		return
 	case rotateCommand:
@@ -324,7 +330,7 @@ func loadServerConfig(args []string) (*config.Config, string, string) {
 		cfgPath = "config.yaml"
 	}
 	action := ""
-	if len(args) > 0 && (args[0] == setupCommand || args[0] == rotateCommand || args[0] == initCommand) {
+	if len(args) > 0 && (args[0] == upgradeCommand || args[0] == setupCommand || args[0] == rotateCommand || args[0] == initCommand) {
 		action = args[0]
 		args = args[1:]
 	}

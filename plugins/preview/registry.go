@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -17,6 +18,7 @@ import (
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
 // Runtime resolves a preview against its current sandbox.
@@ -29,9 +31,12 @@ type Runtime interface {
 
 // Service persists active preview registrations and resolves their upstreams.
 type Service struct {
-	db   *gorm.DB
-	mgr  Runtime
-	opts Options
+	blobs      blob.Store
+	background context.Context
+	shots      chan struct{}
+	db         *gorm.DB
+	mgr        Runtime
+	opts       Options
 
 	mu      sync.Mutex
 	desktop previewapi.Desktop
@@ -40,15 +45,16 @@ type Service struct {
 
 // Options supplies the owners of preview inputs.
 type Options struct {
-	Agents agentapi.Getter
-	Policy *Policy
+	Sessions conversationapi.PreviewQueries
+	Agents   agentapi.Getter
+	Policy   *Policy
 
 	Allocation func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
 }
 
 // New opens preview registrations on the application's database connection.
 func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
-	return &Service{db: db, mgr: mgr, opts: opts}
+	return &Service{db: db, mgr: mgr, opts: opts, background: context.Background()}
 }
 
 func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPort) error {
@@ -70,13 +76,31 @@ func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPo
 			row.Kind = previewtypes.PreviewPortKindPort
 		}
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var previous previewschema.SessionPreviewPort
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if s.blobs != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("session_id = ?", rec.SessionID).Limit(1).Find(&previous).Error; err != nil {
+				return err
+			}
+		}
 		selector := tx.Where("session_id = ?", rec.SessionID)
 		if err := selector.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
 	})
+	if err == nil && previous.ID != 0 {
+		go func() {
+			ctx, cancel := context.WithTimeout(s.background, 10*time.Second)
+			defer cancel()
+			_ = s.collectRetired(ctx, previous.ID)
+		}()
+	}
+	if err == nil && s.blobs != nil && rec.Port > 0 {
+		rec.RegistrationID = row.ID
+		_ = s.queueShot(ctx, rec)
+	}
+	return err
 }
 
 // ActivePreview returns the session's registration, or nil when none.
