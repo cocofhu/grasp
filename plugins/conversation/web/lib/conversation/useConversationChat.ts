@@ -1,3 +1,4 @@
+import { settleSubagents } from './subagents'
 import type { components } from '@/plugins/api/schemas'
 import { parseModelRoute } from '@plugins/agent/web/contracts/modelBindings'
 import { computed, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue'
@@ -709,6 +710,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const turn = activeTurn.value
     if (turn) {
       turn.streaming = false
+      settleSubagents(turn)
       turn.endedAt = new Date().toISOString()
       if (error) turn.error = error
       if (interrupted) turn.status = 'stopped'

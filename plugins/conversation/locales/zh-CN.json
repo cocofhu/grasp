@@ -498,6 +498,32 @@
       "close": "关闭"
     },
     "conversation": {
+      "subagents": {
+        "title": "子智能体",
+        "unnamed": "子智能体",
+        "thisTurn": "当前回合",
+        "all": "查看全部",
+        "partial": "仅统计已加载的消息",
+        "more": "再显示 {count} 个",
+        "collapse": "收起",
+        "switch": "切换子智能体",
+        "back": "返回子智能体列表",
+        "empty": "暂无可显示的消息。",
+        "status": {
+          "running": "运行中",
+          "completed": "已完成",
+          "failed": "失败",
+          "cancelled": "已取消",
+          "unknown": "状态未知"
+        },
+        "count": {
+          "running": "{count} 运行中",
+          "completed": "{count} 已完成",
+          "failed": "{count} 失败",
+          "cancelled": "{count} 已取消",
+          "unknown": "{count} 状态未知"
+        }
+      },
       "sideChat": {
         "search": "搜索当前主会话下的侧聊",
         "noResults": "没有匹配的侧聊",

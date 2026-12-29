@@ -1215,3 +1215,93 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
   expect(reviews).toBe(2)
   expect(confirmed).toBe(false)
 })
+
+test('subagents reuse chat history without creating sessions or replacing a side draft', async ({ page }) => {
+  await mockInstallationApi(page)
+  const small = page.viewportSize()!.width < 800
+  if (!small) await page.setViewportSize({ width: 1440, height: 900 })
+  const main = {
+    id: 'parent', projectId: shop.id, taskId: mobile.taskId, spaceId: mobile.id, workspaceKind: 'default',
+    title: 'Review', agentName: 'Demo', status: 'running', userId: 'installation-config-test',
+  }
+  const side = { ...main, id: 'side', sourceSessionId: main.id, title: 'Independent chat' }
+  const sessions = [main, side]
+  const opened = new Set<string>()
+  const submitted: string[] = []
+  const event = (update: object) => ({ op: 'event', data: { type: 'session_update', update } })
+  const task = (id: string, data: object) => event({ sessionUpdate: 'subagent_update', subagent: { version: 1, id, ...data } })
+  const chunk = (text: string) => event({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'POST') submitted.push(path)
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions, maxSandboxes: 5 } })
+    const id = path.split('/')[3]!
+    opened.add(id)
+    if (path.endsWith('/messages')) {
+      const events = id === 'parent' ? [
+        chunk('[guide](https://example.'),
+        task('check', { name: 'Build', status: 'running', prompt: 'Check the build' }),
+        task('check', { toolId: 'build', toolTitle: 'Build project', toolStatus: 'completed', toolOutput: 'exit=0' }),
+        task('check', { status: 'completed', result: 'Build verified' }),
+        task('lint', { name: 'Lint', status: 'failed', result: 'Missing import' }),
+        chunk('org/guide)'),
+      ] : [task('check', { name: 'Nested check', status: 'completed', result: 'Independent result' })]
+      return route.fulfill({ json: { messages: [{ id: 'reply:turn', turnId: 'turn', role: 'assistant', sessionId: id, createdAt: '2026-01-01T09:00:00Z', status: 'ok', events, content: 'Report' }], hasMore: false } })
+    }
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: id, artifacts: [] } })
+    await route.fulfill({ json: sessions.find(row => row.id === id) || {} })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    opened.add(new URL(ws.url()).pathname.split('/')[3]!)
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: ws.url(), sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  const t = (id: string) => page.getByTestId(id)
+  const history = page.waitForResponse(r => new URL(r.url()).pathname === '/api/conversations/parent/messages' && r.ok())
+  await page.goto('/installation-config.html?view=/conversations/parent')
+  await history
+  await expect(t('conversation-agent-message').getByRole('link', { name: 'guide' })).toHaveAttribute('href', 'https://example.org/guide')
+  const draft = t('conversation-input').first()
+  await draft.fill('Main draft')
+  await t('side-chat-trigger').click()
+  await expect(t('subagents-open')).toContainText('1 失败')
+  await t('side-chat-row-side').click()
+  const drawer = t('side-chat-drawer').first()
+  const sideInput = drawer.getByTestId('conversation-input')
+  await sideInput.fill('Side draft')
+  await drawer.getByTestId('subagents-inline').click()
+  await expect(t('subagent-row')).toHaveCount(1)
+  await t('subagent-row').filter({ hasText: 'Nested check' }).click()
+  const child = t('subagent-chat')
+  await expect(child).toContainText('Independent result')
+  await t('subagent-back').click()
+  await t('subagents-back').click()
+  await expect(sideInput).toHaveValue('Side draft')
+  await t(small ? 'side-chat-back' : 'conversation-panel-toggle').first().click()
+  await t('subagents-inline').first().click()
+  await expect(t('subagent-row')).toHaveCount(2)
+  await t('subagent-row').filter({ hasText: 'Build' }).click()
+  await expect(child.locator('textarea, input, [contenteditable=true], .chat-pane-composer')).toHaveCount(0)
+  await expect(child).not.toContainText('Independent result')
+  await expect(child).toContainText('Check the build')
+  await child.getByTestId('agent-timeline-elapsed').click()
+  await child.getByTestId('agent-tool-row-toggle').click()
+  await expect(child.getByTestId('agent-tool-output')).toHaveText('exit=0')
+  await t('side-chat-tab-side').click()
+  await expect(sideInput).toHaveValue('Side draft')
+  await t('subagent-tab').click()
+  await expect(child.getByTestId('agent-tool-output')).toBeVisible()
+  await t('subagent-switch-trigger').click()
+  await t('subagent-switch-option').filter({ hasText: 'Lint' }).click()
+  await expect(child.getByTestId('conversation-agent-message')).toHaveText('Missing import')
+  await expect(child.getByTestId('agent-timeline-elapsed')).toHaveCount(0)
+  await t('subagent-back').click()
+  await t(small ? 'side-chat-back' : 'conversation-panel-toggle').first().click()
+  await expect(draft).toHaveValue('Main draft')
+  await page.reload()
+  await t('side-chat-trigger').click()
+  await t('subagents-open').click()
+  await expect(t('subagent-row')).toHaveCount(2)
+  expect([...opened].sort()).toEqual(['parent', 'side'])
+  expect(submitted).toEqual([])
+})

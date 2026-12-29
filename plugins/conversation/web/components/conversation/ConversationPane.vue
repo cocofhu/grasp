@@ -4,7 +4,6 @@ import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
 import OptionsMenu from '@plugins/projects/web/contracts/OptionsMenu.vue'
 import { useDraftDelivery } from '../../lib/conversation/useDraftDelivery'
-import { getFeatures } from '@/plugins/api/features'
 import ChatFileAttachment from '@/components/ui/ChatFileAttachment.vue'
 import { sandboxInfoToolbarEntry } from '@plugins/sandbox/web/contracts/sandboxInfoToolbar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, toRef, watch } from 'vue'
@@ -16,9 +15,6 @@ import AppModal from '@/components/ui/AppModal.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
 import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
-import AgentTimeline from './AgentTimeline.vue'
-import ChatUserMessage from './ChatUserMessage.vue'
-import ThinkingBusyCue from './ThinkingBusyCue.vue'
 import ConversationStage from './ConversationStage.vue'
 import ComposerPrimaryAction from './ComposerPrimaryAction.vue'
 import ClarifyQuestionDeck from './ClarifyQuestionDeck.vue'
@@ -26,15 +22,21 @@ import ClarifyFormCard from './ClarifyFormCard.vue'
 import ClarifyDemoWindow from './ClarifyDemoWindow.vue'
 import type { conversationEmbedClient } from '../../lib/conversation/conversationEmbedClient'
 import { appendPreviewPick, type AppPreviewPickPayload } from '../../contracts/previewPickUrl'
+import SubagentSummary from './SubagentSummary.vue'
+import SubagentList from './SubagentList.vue'
+import ConversationTurns from './ConversationTurns.vue'
+import SubagentChat from './SubagentChat.vue'
+import { displaySubagents } from './subagentDisplay'
+import { subagentsFor } from '../../lib/conversation/subagents'
+import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import SideChatCard from './SideChatCard.vue'
 import SideChatTabs from './SideChatTabs.vue'
 import SideChatDraft from './SideChatDraft.vue'
-import { draftTab, useSideChats } from '../../lib/conversation/useSideChats'
+import { draftTab, subagentsTab, useSideChats } from '../../lib/conversation/useSideChats'
 import ReviewShell from './ReviewShell.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
 import { resolveComposerWidgets, type ConversationToolbarContext } from '../../contracts/conversationToolbarRegistry'
 import ChatComposer from '../chat/ChatComposer.vue'
-import ContextCommandNotice from '../chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
 import ChatMessageRail from '../chat/ChatMessageRail.vue'
 import ActionReviewPanel from './ActionReviewPanel.vue'
@@ -47,14 +49,13 @@ import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
-import { inlineReferences, MAX_REFERENCES, referenceLabel, referenceTargetKey } from '../../contracts/referenceTokens'
+import { MAX_REFERENCES, referenceTargetKey } from '../../contracts/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
 import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/plugins/api/shared/types'
 import { imgSrc } from '@/plugins/api/shared/imageSource'
 import { lastMessageText } from '../../lib/chat/messagePreview'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
 import { useToast } from '@/plugins/api/composables/useToast'
-import { partsOf } from '../../lib/conversation/acpReply'
 import { useFormDraft, useQuestionDeck } from '../../lib/inbox/clarifyAnswers'
 import { useConversationChat } from '../../lib/conversation/useConversationChat'
 import { modelRouteValue } from '@plugins/agent/web/contracts/modelBindings'
@@ -63,7 +64,6 @@ import { useConversations } from '../../contracts/useConversations'
 import { sessionRepos } from '../../contracts/sessionRepos'
 import { isSandboxLimitError, conversationErrorText } from '../../contracts/conversationErrors'
 import type { ConversationResources } from '@/plugins/api/transport/apiTypes'
-import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 
 
@@ -75,12 +75,32 @@ const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
 const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const agents = computed(() => props.embedded ? [] : displaySubagents(subagentsFor(turns.value), t('pages.conversation.subagents.unnamed')))
 const sides = useSideChats(
   computed(() => props.side || props.embedded ? null : session.value),
   store,
   () => props.sideId,
   id => emit('selectSide', id),
+  agents,
 )
+const selectedTurn = ref('')
+const turnAgents = computed(() => {
+  if (!selectedTurn.value) return
+  const members = turns.value.find(turn => (turn.turnId || turn.id) === selectedTurn.value && turn.subagents?.length)?.subagents
+  if (!members) return
+  const keys = new Set(members.map(agent => agent.key))
+  return agents.value.filter(agent => keys.has(agent.key)).reverse()
+})
+// An existing tab may belong to a different turn than the open list.
+watch(sides.selectedAgent, agent => {
+  if (!agent || !selectedTurn.value || turnAgents.value?.some(item => item.key === agent.key)) return
+  const owner = turns.value.find(turn => turn.subagents?.some(item => item.key === agent.key))
+  selectedTurn.value = owner?.turnId || owner?.id || ''
+})
+function showAgents(turn?: ConversationTurn) {
+  selectedTurn.value = turn?.turnId || turn?.id || ''
+  sides.open(subagentsTab)
+}
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)
 const concurrentEdits = computed(() => {
   const current = session.value
@@ -356,12 +376,6 @@ watch(
 
 // --- composer ---------------------------------------------------------------
 // --- @ references -------------------------------------------------------------
-/** References whose `@label` is not in the text; the bubble shows the rest in place. */
-function asideReferences(turn: { text?: string; references?: MessageReference[] }) {
-  const refs = turn.references || []
-  if (!refs.length || !turn.text) return refs
-  return inlineReferences(turn.text, refs, (r) => referenceLabel(r, defaultRepo.value)).rest
-}
 const picks = ref<ReactAnnotation[]>([])
 const canSubmit = computed(() => !!input.value.trim() || !!attach.attachments.value.length || !!mention.refs.value.length || !!picks.value.length)
 
@@ -579,10 +593,6 @@ function onDocPointer(e: Event) {
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 
-function turnInterrupted(turn: { status?: string; error?: string; streaming: boolean }) {
-  return !turn.streaming && (turn.status === 'stopped' || turn.status === 'failed' || !!turn.error)
-}
-const featurePlugins = getFeatures()
 </script>
 
 <template>
@@ -626,7 +636,7 @@ const featurePlugins = getFeatures()
         </button>
       </template>
       <template v-if="!embedded && !side" #actions>
-        <SideChatCard :chats="sides" @remove="store.requestDelete($event, true)" />
+        <SideChatCard :chats="sides" :partial="hasOlder" @agents="showAgents()" @remove="store.requestDelete($event, true)" />
 
         <!-- The changes widget reads saved snapshots without a live sandbox. -->
         <OptionsMenu v-if="historyOnly" :key="session.id" v-slot="{ close }" test-id="conversation-options">
@@ -635,14 +645,38 @@ const featurePlugins = getFeatures()
       </template>
       <template #side-chat="{ compact, expanded, expand, openLink, unified }">
         <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="side-chat-drawer" @click="openLink">
-          <SideChatTabs v-if="!unified" :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
+          <SideChatTabs v-if="!unified && !side" :chats="sides" :compact="compact" :expanded="expanded" @expand="expand" />
+          <KeepAlive v-if="agents.length" :key="props.sessionId" :max="10">
+            <SubagentList
+              v-if="sides.active.value === subagentsTab"
+              :key="selectedTurn"
+              :agents="turnAgents || agents"
+              :filtered="!!turnAgents"
+              :nested="side"
+              :partial="hasOlder"
+              :loading="loadingOlder"
+              @select="sides.openAgent"
+              @all="showAgents()"
+              @older="showOlder"
+              @back="sides.home"
+            />
+            <SubagentChat
+              v-else-if="sides.selectedAgent.value"
+              :key="sides.active.value"
+              :agent="sides.selectedAgent.value"
+              :agents="turnAgents || agents"
+              :online="link === 'open'"
+              @back="sides.open(subagentsTab)"
+              @change="sides.openAgent"
+            />
+          </KeepAlive>
           <SideChatDraft
             v-if="sides.active.value === draftTab"
             :parent="session"
             @created="sides.created"
           />
           <ConversationPane
-            v-else-if="sides.active.value"
+            v-else-if="sides.byId.value.has(sides.active.value) && !sides.selectedAgent.value && sides.active.value !== subagentsTab"
             :key="sides.active.value"
             :session-id="sides.active.value"
             side
@@ -738,104 +772,69 @@ const featurePlugins = getFeatures()
             </div>
           </div>
 
-            <template v-for="turn in turns" :key="turn.id">
-            <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" />
-            <div v-else-if="turn.role === 'system'" class="conversation-system">
-              <span>{{ turn.text }}</span>
-            </div>
-            <div v-else-if="turn.role === 'user'" class="flex justify-end" :data-chat-message-id="turn.id">
-              <div class="min-w-0 max-w-[88%] space-y-1.5">
-                <div v-if="turn.images?.length" class="flex flex-wrap justify-end gap-1.5">
-                  <template v-for="(im, ii) in turn.images" :key="`${ii}:${im.ref || ''}`">
-                    <LazyMedia
-                      v-if="isImageAttachment(im) && im.readState !== 'reading'"
-                      placeholder-class="h-20 w-20 rounded-md bg-elevated"
-                      @visible="loadAttachment(turn.id, im)"
+          <ConversationTurns
+            :turns="turns"
+            :default-repo="defaultRepo"
+            :online="link === 'open'"
+            :preparing="phase === 'preparing'"
+            @resize="scrollDown()"
+          >
+            <template #attachments="{ turn }">
+              <div v-if="turn.images?.length" class="flex flex-wrap justify-end gap-1.5">
+                <template v-for="(im, ii) in turn.images" :key="`${ii}:${im.ref || ''}`">
+                  <LazyMedia
+                    v-if="isImageAttachment(im) && im.readState !== 'reading'"
+                    placeholder-class="h-20 w-20 rounded-md bg-elevated"
+                    @visible="loadAttachment(turn.id, im)"
+                  >
+                    <button
+                      v-if="embedded && im.ref?.startsWith('blob:') && !attachmentURLs.has(im.ref)"
+                      type="button"
+                      class="flex h-20 w-20 items-center justify-center rounded-md border border-line text-xs text-txt2"
+                      :disabled="attachmentRequests.has(im.ref)"
+                      :aria-label="attachmentDisplayName(im, ii)"
+                      @click="loadAttachment(turn.id, im)"
                     >
-                      <button
-                        v-if="embedded && im.ref?.startsWith('blob:') && !attachmentURLs.has(im.ref)"
-                        type="button"
-                        class="flex h-20 w-20 items-center justify-center rounded-md border border-line text-xs text-txt2"
-                        :disabled="attachmentRequests.has(im.ref)"
-                        :aria-label="attachmentDisplayName(im, ii)"
-                        @click="loadAttachment(turn.id, im)"
-                      >
-                        <Icon v-if="attachmentRequests.has(im.ref)" name="spinner" :size="16" />
-                        <span v-else>{{ t('common.chatImage.retry') }}</span>
-                      </button>
-                      <ChatImageThumb
-                        v-else
-                        lazy
-                        mode="previewable"
-                        size="md"
-                        thumb-class="rounded-md"
-                        :src="transcriptImageSrc(im)"
-                        :label="attachmentDisplayName(im, ii)"
-                        :alt="attachmentDisplayName(im, ii)"
-                        @preview="openChatImagePreview(transcriptImageSrc(im), attachmentDisplayName(im, ii))"
-                      />
-                    </LazyMedia>
-                    <ChatFileAttachment
+                      <Icon v-if="attachmentRequests.has(im.ref)" name="spinner" :size="16" />
+                      <span v-else>{{ t('common.chatImage.retry') }}</span>
+                    </button>
+                    <ChatImageThumb
                       v-else
-                      :attachment="im"
+                      lazy
+                      mode="previewable"
+                      size="md"
+                      thumb-class="rounded-md"
                       :src="transcriptImageSrc(im)"
-                      :loading="!!im.ref && attachmentRequests.has(im.ref)"
-                      @open="loadAttachment(turn.id, im)"
+                      :label="attachmentDisplayName(im, ii)"
+                      :alt="attachmentDisplayName(im, ii)"
+                      @preview="openChatImagePreview(transcriptImageSrc(im), attachmentDisplayName(im, ii))"
                     />
-                  </template>
-                </div>
-                <div v-if="asideReferences(turn).length" class="flex flex-wrap justify-end gap-1.5" data-testid="conversation-turn-references">
-                  <ReferenceChipHost v-for="r in asideReferences(turn)" :key="r.id || r.target" :reference="r" :default-repo="defaultRepo" link />
-                </div>
-                <ChatUserMessage v-if="turn.text || turn.annotations?.length" :text="turn.text" :annotations="turn.annotations" :created-at="turn.createdAt" :references="turn.references" :default-repo="defaultRepo" />
+                  </LazyMedia>
+                  <ChatFileAttachment
+                    v-else
+                    :attachment="im"
+                    :src="transcriptImageSrc(im)"
+                    :loading="!!im.ref && attachmentRequests.has(im.ref)"
+                    @open="loadAttachment(turn.id, im)"
+                  />
+                </template>
               </div>
-            </div>
-            <div v-else class="min-w-0 space-y-3">
-              <AgentTimeline
-                v-if="turn.steps.length || !turn.streaming"
-                :parts="partsOf(turn)"
-                :streaming="turn.streaming"
-                :replay-batches="turn.replayBatches"
-                :completed="!turn.streaming && !turnInterrupted(turn)"
-                :interrupted="turnInterrupted(turn)"
-                :started-at="turn.startedAt"
-                :ended-at="turn.endedAt"
-                :metadata="turn"
-                quiet-thought
-                message-test-id="conversation-agent-message"
+            </template>
+            <template #before-reply="{ turn }">
+              <SubagentSummary
+                v-if="!embedded && turn.subagents?.length"
+                :agents="turn.subagents"
+                data-testid="subagents-inline"
+                @click="showAgents(turn)"
               />
-              <template v-if="turn.files?.length">
-                <!-- Loading the optional component can resize already rendered history. -->
-                <component :is="featurePlugins.artifacts.fileAttachments" v-if="featurePlugins.artifacts" :files="turn.files" @vue:mounted="scrollDown()" />
-                <ul v-else class="text-xs text-txt2" data-testid="historical-file-names">
-                  <li v-for="(file, index) in turn.files" :key="index" class="break-all">{{ file.name }}</li>
-                </ul>
-              </template>
+            </template>
+            <template #questions="{ turn }">
               <div v-if="!historyOnly && turn.id === askTurn?.id" class="space-y-3" data-testid="conversation-ask-card">
                 <ClarifyQuestionDeck v-if="askQuestions.length" :deck="askDeck" :busy="askBusy" @submit="submitAskChoices" @enlarge="openAskDemo" />
                 <ClarifyFormCard v-if="askForms.length" :forms="askForms" :draft="askDraft" :busy="askBusy" @submit="submitAskForms" />
               </div>
-              <div v-if="turn.plan.length" class="border-l border-line/70 pl-3 text-[12px] leading-6">
-                <div class="chat-meta mb-1">{{ t('pages.conversation.chat.plan') }}</div>
-                <div v-for="(p, pi) in turn.plan" :key="pi" class="flex items-center gap-2 text-txt2">
-                  <Icon :name="p.status === 'completed' ? 'check' : 'clock'" :size="13" :class="p.status === 'completed' ? 'text-ok' : 'text-txt3'" />
-                  <span :class="p.status === 'completed' ? 'text-txt3 line-through' : ''">{{ p.content }}</span>
-                </div>
-              </div>
-              <div
-                v-if="turn.streaming && link === 'open'"
-                class="chat-meta grasp-status-host conversation-agent-activity flex items-center"
-                data-testid="conversation-agent-activity"
-                role="status"
-              >
-                <ThinkingBusyCue :label="phase === 'preparing' && !turn.steps.length ? t('pages.conversation.phase.preparing') : t('pages.conversation.phase.running')" />
-              </div>
-              <div v-if="turn.status === 'stopped' && !turn.streaming" class="chat-meta">{{ t('pages.conversation.chat.stopped') }}</div>
-              <div v-else-if="turn.error || turn.status === 'failed'" class="conversation-error-text rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">
-                {{ turn.error || t('pages.conversation.chat.turnFailed') }}
-              </div>
-            </div>
             </template>
+          </ConversationTurns>
         </div>
       </div>
 
@@ -1019,10 +1018,6 @@ const featurePlugins = getFeatures()
 </template>
 
 <style scoped>
-/* Same metrics as the process rows above: the 12px lamp centres on their 16px glyph
-   column (2px inset) and the copy starts on their text edge (2 + 12 + 12 = 26px). */
-.conversation-agent-activity { padding-inline: 2px; }
-.conversation-agent-activity :deep(.thinking-busy) { gap: 12px; font-size: 14px; line-height: 32px; }
 .conversation-pane {
 }
 .conversation-workspace {
@@ -1063,20 +1058,6 @@ const featurePlugins = getFeatures()
   border-radius: 14px;
   background: rgb(var(--c-err) / 0.05);
   padding: 14px 16px;
-}
-.conversation-system {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: rgb(var(--c-txt3));
-  font-size: 11.5px;
-}
-.conversation-system::before,
-.conversation-system::after {
-  height: 1px;
-  flex: 1;
-  background: rgb(var(--c-line));
-  content: '';
 }
 .conversation-wake-env {
   display: inline-flex;

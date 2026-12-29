@@ -1,3 +1,4 @@
+import { bindSubagents, mergeSubagents, subagentsCovered } from './subagents'
 import type { MessageReference, QueueSteerMark, Conversation } from '@/plugins/api/transport/apiTypes'
 import type { ArtifactAttachment, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
 import type { ConversationTurn } from './acpTurn'
@@ -80,6 +81,7 @@ export function bindTurnIdentity(turns: ConversationTurn[], activeId: string, se
   const live = turns.find(row => row.id === `live:${serverId}`)
   const draft = turns.find(row => row.id === `live:${localId}`)
   const stream = live ?? (draft && { ...draft, id: `live:${serverId}`, turnId: serverId })
+  if (stream && !live && draft?.subagents) stream.subagents = bindSubagents(draft.subagents, serverId)
   // A mid-turn file delivery can persist a reply before the first queue
   // acknowledgement. Keep its position, folding it into the same stream.
   const reply = stream && savedReplyFor(turns, serverId)
@@ -144,6 +146,9 @@ function historyCoversLive(saved: ConversationTurn | undefined, live: Conversati
   // A committed successful answer can differ from the transient narration.
   // Stopped or failed turns may only store an outcome, so preserve their text.
   if (live.turnSeq && saved.finalized && !saved.status && saved.turnId === live.turnId) return true
+  // A stopped turn can persist just an outcome. Do not discard child
+  // transcripts already received by this viewer when that happens.
+  if (live.subagents?.length && !subagentsCovered(live.subagents, saved.subagents)) return false
   const text = saved.text.trim()
   const shown = live.text.trim()
   // Only the same turn's finalized reply can fill in a missing prefix.
@@ -206,6 +211,7 @@ function mergeReply(live: ConversationTurn, saved: ConversationTurn): Conversati
     const pending = live.files?.filter(file => !hasDelivery(saved.files, file)) ?? []
     result.files = [...saved.files, ...pending]
   }
+  if (saved.subagents?.length) result.subagents = mergeSubagents(live.subagents, saved.subagents)
   if (saved.questions?.length) result.questions = saved.questions
   if (saved.forms?.length) result.forms = saved.forms
   return result
@@ -264,7 +270,7 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
   const current = live.get(active)
   const reply = replies.get(active)
   const placeholder = active !== confirmedActive && !current?.steps.length && !current?.text && !current?.tools.length &&
-    !current?.plan.length && !current?.error && !current?.status &&
+    !current?.plan.length && !current?.subagents?.length && !current?.error && !current?.status &&
     (!current?.files?.length || historyCoversLive(reply, current))
   const deliveryOnly = reply?.files?.length && !reply.text && !reply.finalized
   const committed = current?.turnSeq && reply?.finalized && !reply.status && reply.turnId === active && historyCoversLive(reply, current)

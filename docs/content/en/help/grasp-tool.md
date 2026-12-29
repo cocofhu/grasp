@@ -32,6 +32,14 @@ For example, open a side chat for review, then send a request to inspect the cur
 
 Choose a fresh `requestId` for each creation and send. Retry with identical arguments and ID. Side chats cannot create chats, send messages or read sibling conversations. Use the web interface to work in another workspace.
 
+## Viewing subagents in chat {#subagents}
+
+When an agent delegates work and reports it through the Runner, select the subagent summary in a reply to see the tasks for that turn. The chat menu lists subagents from all loaded turns in the current chat. Load earlier messages to find older tasks.
+
+Open a task to see what the agent shared, such as the assignment, tool steps and final answer. Some agents report only a status. The parent reply can end before the outcome is known. Older replies without subagent events have no tasks to display.
+
+A subagent stays with its parent reply. It has no message box or session ID for `send_message`. To follow up, ask in the original chat or open an independent side chat.
+
 ## Artifacts and file delivery {#artifacts}
 
 | Tool | What it does |

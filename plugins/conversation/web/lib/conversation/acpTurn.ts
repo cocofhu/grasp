@@ -1,3 +1,4 @@
+import { settleSubagents } from './subagents'
 import { applyAcp, type AcpReply, type ReplyStep, type ToolLabeler } from './acpReply'
 import type { ArtifactAttachment, ChatMessageMetadata, ClarifyImage, ReactAnnotation, ReactForm, ReactQuestion } from '@/plugins/api/shared/types'
 import type { MessageReference, ConversationMessage } from '@/plugins/api/transport/apiTypes'
@@ -77,6 +78,7 @@ export function turnsFromMessages(messages: ConversationMessage[], label: ToolLa
       turn.usageByModel = m.usageByModel
       turn.durationMs = m.durationMs
       for (const ev of m.events ?? []) applyAcp(ev, turn, label, toolFallback)
+      if (m.status) settleSubagents(turn)
       if (!turn.steps.length && m.content) {
         turn.text = m.content
         turn.steps.push({ kind: 'message', text: m.content })
