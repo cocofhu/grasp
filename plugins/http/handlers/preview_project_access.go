@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	forwardedProtoHTTPS      = "https"
 	projectPreviewCookie     = "__Secure-grasp_preview"
 	fetchDestinationDocument = "document"
 	fetchDestinationIFrame   = "iframe"
@@ -78,7 +79,7 @@ func (h *Handlers) authorizeProjectPreview(c *gin.Context, reg previewtypes.Prev
 }
 
 func securePreviewHost(req *http.Request) bool {
-	if req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == "https" {
+	if req.TLS != nil || req.Header.Get("X-Forwarded-Proto") == forwardedProtoHTTPS {
 		return true
 	}
 	host := (&url.URL{Host: req.Host}).Hostname()
