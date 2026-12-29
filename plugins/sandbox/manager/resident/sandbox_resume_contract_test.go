@@ -14,6 +14,21 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
+// Leave a real reservation in place after the previous writer has gone.
+func (f *stopFixture) interruptRecovery(t *testing.T, id uint) {
+	t.Helper()
+	owner, unpin, err := f.sbx.holdWorkspace(t.Context(), id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	release, err := f.sbx.reserveSandbox(id, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(true)
+}
+
 func TestInterruptedFileResumePreservesStoppedGuest(t *testing.T) {
 	t.Run("cold", func(t *testing.T) {
 		checkInterruptedFileResume(t, sandboxstate.SandboxObservationStopped, false)
@@ -30,9 +45,7 @@ func checkInterruptedFileResume(t *testing.T, status sandboxstate.SandboxObserva
 	f.stop(t)
 	row := f.recovery(t)
 	key := row.RecoveryPoints[0].Key
-	if err := sandboxrecords.NewRecords(f.db).ReserveRecovery(row.ID); err != nil {
-		t.Fatal(err)
-	}
+	f.interruptRecovery(t, row.ID)
 	f.fg.SetStatus(row.Name, string(status))
 	f.fg.OnStop = func() { t.Error("resume reconciliation attempted to release the retained guest") }
 	f.fg.OnConfirmStop = f.fg.OnStop

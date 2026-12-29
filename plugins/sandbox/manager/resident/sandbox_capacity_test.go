@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
@@ -179,6 +180,58 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	c, err = svc.Capacity()
 	if err != nil || c.Used != 1 {
 		t.Fatalf("uncertain resource release returned capacity: %+v %v", c, err)
+	}
+}
+
+func TestSharedCapacityLateRollbackAfterTakeover(t *testing.T) {
+	db := newTestDB(t)
+	a := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	b := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	row := sandboxschema.Sandbox{Name: "takeover", Status: "stopped"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	first, relinquish, err := a.holdWorkspace(t.Context(), row.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollback, err := a.reserveSandbox(row.ID, first)
+	relinquish()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	current, unpin, err := b.holdWorkspace(t.Context(), row.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	// Close the interrupted attempt, then reserve for a new recovery before
+	// the old controller's delayed rollback arrives.
+	if err := sandboxrecords.NewRecords(db).ReleaseOwnedRecovery(row.ID, current); err != nil {
+		t.Fatal(err)
+	}
+	release, err := b.reserveSandbox(row.ID, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := b.reserveSandbox(row.ID, current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate(false)
+	if _, err := a.reserveSandbox(row.ID, first); err == nil {
+		t.Fatal("stale controller entered the reservation")
+	}
+	rollback(false)
+	if c, err := b.Capacity(); err != nil || c.Used != 1 {
+		t.Fatalf("late rollback freed the new controller's slot: %+v %v", c, err)
+	}
+	for range 2 {
+		release(false)
+		if c, err := a.Capacity(); err != nil || c.Used != 0 {
+			t.Fatalf("current writer release: %+v %v", c, err)
+		}
 	}
 }
 

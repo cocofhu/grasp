@@ -146,9 +146,7 @@ func TestProjectTakeoverMissingSnapshot(t *testing.T) {
 	f.fg.Driver = "e2b"
 	f.stop(t)
 	row := f.recovery(t)
-	if err := sandboxrecords.NewRecords(f.db).ReserveRecovery(row.ID); err != nil {
-		t.Fatal(err)
-	}
+	f.interruptRecovery(t, row.ID)
 	f.fg.SetStatus(row.Name, "not_found")
 	f.fg.FailStatus = true
 	f.sbx.RetryRecoveryCleanup(t.Context())
@@ -234,9 +232,7 @@ func TestProjectTakeoverMissingArchiveCanBeRepaired(t *testing.T) {
 			t.Errorf("close recovery archive: %v", err)
 		}
 	}()
-	if err := sandboxrecords.NewRecords(f.db).ReserveRecovery(row.ID); err != nil {
-		t.Fatal(err)
-	}
+	f.interruptRecovery(t, row.ID)
 	if err := f.store.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
