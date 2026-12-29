@@ -65,7 +65,9 @@ func workspaceProcess(dir string, workers map[int]bool) (bool, error) {
 		return false, errors.New("incomplete process information")
 	}
 	parent, err := strconv.Atoi(fields[1])
-	if err != nil || workers[parent] {
+	// PID 1 also adopts detached workspace jobs when the runtime is the
+	// container entrypoint. Only skip children of ordinary worker processes.
+	if err != nil || (parent != 1 && workers[parent]) {
 		return false, err
 	}
 	args, err := os.ReadFile(filepath.Join(dir, "cmdline"))

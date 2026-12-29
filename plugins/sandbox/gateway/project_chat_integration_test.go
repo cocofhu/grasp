@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,20 +63,45 @@ func TestProjectChatNative(t *testing.T) {
 		t.Cleanup(c.Close)
 		return c
 	}
-	assertReply := func(c *ACPClient, turn, want string) {
-		reply, err := c.StartTurn(WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, nil)
+	confirm := func(turnCtx context.Context, c *ACPClient, turn string, frames []json.RawMessage) {
+		t.Helper()
+		position := FinalPosition(turn, frames)
+		if position == 0 {
+			t.Fatalf("%s: missing completion event", turn)
+		}
+		if err := c.ConfirmTurn(turnCtx, "reply:"+turn, position); err != nil {
+			t.Fatalf("confirm %s: %v", turn, err)
+		}
+	}
+	assertReply := func(c *ACPClient, turn string, epoch int64, want string) {
+		t.Helper()
+		turnCtx := WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, epoch)
+		var frames []json.RawMessage
+		reply, err := c.StartTurn(turnCtx, "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, func(raw json.RawMessage) {
+			frames = append(frames, slices.Clone(raw))
+		})
 		if err != nil {
 			t.Fatalf("send %s: %v", turn, err)
 		}
 		if !strings.Contains(reply.VisibleText(), want) {
 			t.Fatalf("%s: %q", turn, reply.VisibleText())
 		}
+		if turn == "read" {
+			// Leave delivery pending for the replacement controller below.
+			return
+		}
+		if turn == "continued" {
+			if state, err := sb.ProbeActivity(ctx); err != nil || !state.Model {
+				t.Fatalf("unconfirmed reply must block idle recovery: %+v, err=%v", state, err)
+			}
+		}
+		confirm(turnCtx, c, turn, frames)
 	}
 	a := open("writer", spec("codex", "openai-responses"))
 	reviewer := spec("opencode", "openai-chat-completions")
 	b := open("reviewer", reviewer)
-	assertReply(a, "write", "WRITE_SUCCESS")
-	assertReply(b, "read", "READ_SUCCESS")
+	assertReply(a, "write", 1, "WRITE_SUCCESS")
+	assertReply(b, "read", 1, "READ_SUCCESS")
 	sid := b.SessionID()
 	if sid == "" || sid == a.SessionID() {
 		t.Fatal("provider session ids must be independent")
@@ -92,14 +118,20 @@ func TestProjectChatNative(t *testing.T) {
 	}
 	observer := sb.ACP().WithChatID("reviewer")
 	var history strings.Builder
-	replayed, err := observer.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, b.WorkerGeneration()), "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
-	observer.Close()
+	readCtx := WithExecution(WithWorkerGeneration(ctx, b.WorkerGeneration()), "read", 2)
+	var replay []json.RawMessage
+	replayed, err := observer.ResumeTurn(readCtx, "read", func(frame json.RawMessage) {
+		history.Write(frame)
+		replay = append(replay, slices.Clone(frame))
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(history.String(), "WRITE_SUCCESS") || !strings.Contains(replayed.VisibleText(), "READ_SUCCESS") {
 		t.Fatal("cross-chat or missing history")
 	}
+	confirm(readCtx, observer, "read", replay)
+	observer.Close()
 	b.Close()
 	b = open("reviewer", reviewer)
 	if b.SessionID() != sid {
@@ -113,7 +145,7 @@ func TestProjectChatNative(t *testing.T) {
 	if b.SessionID() != sid {
 		t.Fatal("worker restart discarded the native session")
 	}
-	assertReply(b, "continued", "RESUME_SUCCESS")
+	assertReply(b, "continued", 3, "RESUME_SUCCESS")
 	if gateway == "" {
 		checkLocalActivity(t, sb, false)
 		job := exec.Command("sleep", "10")
