@@ -20,6 +20,33 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
+func TestWorkspaceRepositorySelection(t *testing.T) {
+	f := newFixture(t, "web")
+	// Exercise the public route. A missing repos property and [] must
+	// remain distinct throughout request decoding and idempotent replay.
+	in := map[string]any{"requestId": uuid.NewString(), "name": "Inherited", "branch": "topic"}
+	create := func() api.Space {
+		t.Helper()
+		var sp api.Space
+		request(t, f.router, "alice", "POST", f.spaces(), in, 200, &sp)
+		return sp
+	}
+	inherited := create()
+	if !inherited.Ready || len(inherited.Repos) != 1 || inherited.Repos[0].RepositoryID != "web" || inherited.Repos[0].Branch != "topic" {
+		t.Fatalf("missing selection: %+v", inherited)
+	}
+	if retry := create(); retry.ID != inherited.ID {
+		t.Fatal("retry created another workspace")
+	}
+	in["repos"] = []api.Pick{}
+	request(t, f.router, "alice", "POST", f.spaces(), in, 409, nil)
+	in["requestId"], in["name"] = uuid.NewString(), "Empty"
+	empty := create()
+	if !empty.Ready || len(empty.Repos) != 0 || empty.ID == inherited.ID {
+		t.Fatalf("explicit empty selection: %+v", empty)
+	}
+}
+
 func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")
