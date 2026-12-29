@@ -91,6 +91,7 @@ describe('Icon geometry and compatibility', () => {
     expect(completed.get('path').attributes('pathLength')).toBe('1')
     expect(completed.get('path').attributes('d')).toBe('M7.6 12.4l3.6 3.6L18.2 7.4')
     expect(render('check').get('path').attributes('d')).toBe('M5 12l5 5 9-11')
+    expect(render('check-circle').get('.check-circle-mark').attributes('pathLength')).toBe('1')
   })
 
   it('keeps the shared catalog and generated copies free of retired workflow icons', () => {
