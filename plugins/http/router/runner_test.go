@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/conversation/api/interaction"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
@@ -75,6 +76,15 @@ func TestRunnerRequiresTurn(t *testing.T) {
 		}
 		return "current history", false
 	}
+	var questions, forms int
+	tools.Conversation.StoreInteraction = func(_ context.Context, session, token string, q []interaction.ReactQuestion, f []interaction.ReactForm) error {
+		if session != id || token != "only-current" {
+			t.Error("wrong session or credential")
+		}
+		questions += len(q)
+		forms += len(f)
+		return nil
+	}
 	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
@@ -113,20 +123,35 @@ func TestRunnerRequiresTurn(t *testing.T) {
 	request(path+"?sessionId=sibling", call, 400, auth)
 	request("/mcp/sessions/current%2Fsibling", call, 404, auth)
 	request(path, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, 400, auth)
-	list := request(path, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, 200, auth)
-	if !strings.Contains(list, "get_history") || strings.Contains(list, "ask_question") || strings.Contains(list, "ask_form") ||
+	const listRequest = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
+	list := request(path, listRequest, 200, auth)
+	if !strings.Contains(list, "get_history") || !strings.Contains(list, "ask_question") || !strings.Contains(list, "ask_form") ||
 		strings.Contains(list, "get_artifact") != plugintest.Selected("artifact") {
 		t.Fatal("incorrect Runner discovery")
-	}
-	for _, tool := range []string{grants.ToolAskQuestion, grants.ToolAskForm} {
-		if !strings.Contains(request(path, strings.Replace(call, "get_history", tool, 1), 200, auth), `"isError":true`) {
-			t.Fatalf("interaction %s reached provider", tool)
-		}
 	}
 	if !strings.Contains(request(path, call, 200, auth), "current history") || calls != 1 {
 		t.Fatal("incorrect tool dispatch")
 	}
-	if !caps.HasTool(grants.ToolAskQuestion) {
-		t.Fatal("Runner restrictions changed public grants")
+	interactions := []string{
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"Proceed?","options":[{"label":"Yes"},{"label":"No"}]}]}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ask_form","arguments":{"fields":[{"name":"url","label":"URL","type":"url"}]}}}`,
+	}
+	for _, body := range interactions {
+		if reply := request(path, body, 200, auth); !strings.Contains(reply, `"isError":false`) {
+			t.Fatalf("granted tool failed: %s", reply)
+		}
+	}
+	caps = &grants.AgentCapabilities{Tools: []string{"get_history"}}
+	list = request(path, listRequest, 200, auth)
+	if strings.Contains(list, "ask_question") || strings.Contains(list, "ask_form") {
+		t.Fatal("revoked tools still visible")
+	}
+	for _, body := range interactions {
+		if reply := request(path, body, 200, auth); !strings.Contains(reply, `"isError":true`) {
+			t.Fatalf("revoked tool succeeded: %s", reply)
+		}
+	}
+	if questions != 1 || forms != 1 {
+		t.Fatalf("stored %d questions and %d forms, want one of each", questions, forms)
 	}
 }

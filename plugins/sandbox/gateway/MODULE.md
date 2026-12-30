@@ -62,7 +62,7 @@ Command execution uses SSH by default. An optional executor handles rendered com
 
 [Delivery checks](acp/turn_delivery.go) use the original operation, Chat, Worker generation and numbered completion. The active owner checks its claim before each ACK. A receipt-only observation can return a prior release or request the same ACK again. It carries no prompt or provider credentials.
 
-A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [turn grant](acp/platform.go) travels only to the Runner, in the first start headers or in a private frame on a negotiated WebSocket. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
 
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
 
@@ -75,6 +75,8 @@ A [file stop](file_stop.go) requires a single-use Gateway ticket. Preparation su
 ## In-process state
 
 Connection clients and archive operations reuse their current gateway configuration.
+
+[Chat preparation](project_chat.go) refreshes the signed configuration on every turn. A matching launch, Chat and Worker generation may keep the negotiated Turn WebSocket after a confirmed release. Each [new operation](acp/turn_control.go) has its own ID, epoch and grant. An uncertain dispatch can only be observed by its original ID.
 
 ## Tests
 

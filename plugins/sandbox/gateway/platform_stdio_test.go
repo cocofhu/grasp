@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -102,6 +103,7 @@ func checkHistoryTurn(t *testing.T, out historyOutcome, chat string) {
 }
 
 type delayedHistory struct {
+	onCall                            func(string)
 	test                              context.Context
 	calls                             atomic.Int32
 	held, release, blocked, cancelled chan struct{}
@@ -119,6 +121,9 @@ func newDelayedHistory(test context.Context) *delayedHistory {
 
 func (f *delayedHistory) invoke(ctx context.Context, call toolapi.Invocation) (string, bool) {
 	f.calls.Add(1)
+	if f.onCall != nil {
+		f.onCall(call.Token)
+	}
 	switch call.Token {
 	case fixtureTurn("one-first").ForRunner(), fixtureTurn("two-held").ForRunner():
 		close(f.held)
@@ -157,6 +162,12 @@ func (f *delayedHistory) invoke(ctx context.Context, call toolapi.Invocation) (s
 
 func historyProject(t *testing.T, ctx context.Context, sandbox *gateway.Sandbox, bin string, f *delayedHistory) (string, func(string) *gateway.ACPClient) {
 	t.Helper()
+	endpoint, open := historyChannel(t, ctx, sandbox, bin, f)
+	return endpoint, func(id string) *gateway.ACPClient { return open(id, nil) }
+}
+
+func historyChannel(t *testing.T, ctx context.Context, sandbox *gateway.Sandbox, bin string, f *delayedHistory) (string, func(string, *gateway.ACPClient) *gateway.ACPClient) {
+	t.Helper()
 	cli, err := os.ReadFile("testdata/stdio-agent.py")
 	if err != nil {
 		t.Fatal(err)
@@ -181,9 +192,9 @@ func historyProject(t *testing.T, ctx context.Context, sandbox *gateway.Sandbox,
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	spec := gateway.Spec{Env: map[string]string{"AGENT_PROVIDER": "codex", "PATH": bin + ":/usr/bin:/bin"}, ConfigHome: home, PlatformTools: h.PlatformTools(caps)}
-	return srv.URL, func(chat string) *gateway.ACPClient {
+	return srv.URL, func(chat string, prior *gateway.ACPClient) *gateway.ACPClient {
 		t.Helper()
-		client, err := sandbox.OpenChat(ctx, chat, spec, sandbox.WorkspaceDir, runtime.MCPServersJSON([]gateway.MCPServerSpec{gateway.PlatformMCP()}), caps.Tools)
+		client, err := sandbox.OpenOrReuseChat(ctx, chat, spec, sandbox.WorkspaceDir, runtime.MCPServersJSON([]gateway.MCPServerSpec{gateway.PlatformMCP()}), caps.Tools, prior)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,6 +209,93 @@ func waitHistory(t *testing.T, ctx context.Context, ch <-chan struct{}) {
 	case <-ch:
 	case <-ctx.Done():
 		t.Fatal("missing history request or cancellation")
+	}
+}
+
+// Use the packaged Runner, gateway, Worker and platform tool. A second
+// operation must run with its own grant and cannot open another Turn stream.
+func TestReleasedChannelReusesSocketAndRotatesGrant(t *testing.T) {
+	sandbox, bin := stdioProject(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	f := newDelayedHistory(ctx)
+	tokens := make(chan string, 8)
+	f.onCall = func(token string) { tokens <- token }
+	endpoint, open := historyChannel(t, ctx, sandbox, bin, f)
+	client := open("shared", nil)
+	for i, turn := range []string{"shared-a", "shared-b", "shared-c"} {
+		if i > 0 {
+			if next := open("shared", client); next != client {
+				t.Fatal("replaced a healthy released client")
+			}
+			client.WithTurnDialer(func(context.Context, string) (net.Conn, error) {
+				t.Error("opened an extra Turn stream")
+				return nil, errors.New("unexpected redial")
+			})
+		}
+		run, position := channelHistory(t, ctx, endpoint, client, turn, int64(i+1))
+		if len(tokens) != 1 || <-tokens != fixtureTurn(turn).ForRunner() {
+			t.Fatal("tool call used the wrong turn grant")
+		}
+		if client.ReusableBy(client) {
+			t.Fatal("unconfirmed delivery enabled reuse")
+		}
+		if err := client.ConfirmTurn(run, "reply:"+turn, position); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.Close()
+	if next := open("shared", client); next == client || !next.IsConnected() {
+		t.Fatal("did not replace the closed channel")
+	}
+}
+
+func channelHistory(t *testing.T, ctx context.Context, endpoint string, client *gateway.ACPClient, turn string, epoch int64) (context.Context, int) {
+	t.Helper()
+	run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), turn, epoch)
+	run = gateway.WithPlatformEndpoint(run, endpoint+"/mcp/sessions/"+client.ChatID())
+	run = gateway.WithPlatformToken(run, fixtureTurn(turn))
+	var frames []json.RawMessage
+	var events strings.Builder
+	result, err := client.StartTurn(run, "read history", nil, func(raw json.RawMessage) {
+		frames = append(frames, raw)
+		events.Write(raw)
+	})
+	checkHistoryTurn(t, historyOutcome{result, err, events.String()}, client.ChatID())
+	return run, gateway.FinalPosition(turn, frames)
+}
+
+func TestReleasedChannelTakeoverObservesSecondOperationOnce(t *testing.T) {
+	sandbox, bin := stdioProject(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	f := newDelayedHistory(ctx)
+	endpoint, open := historyChannel(t, ctx, sandbox, bin, f)
+	client := open("two", nil)
+	run, position := channelHistory(t, ctx, endpoint, client, "two-warmup", 1)
+	if err := client.ConfirmTurn(run, "reply:two-warmup", position); err != nil {
+		t.Fatal(err)
+	}
+	if open("two", client) != client {
+		t.Fatal("lost the original channel")
+	}
+	lose, started, done := startHistoryTurn(ctx, endpoint, client, "two-held", 2)
+	waitHistory(t, ctx, f.held)
+	waitHistory(t, ctx, started)
+	lose(message.ErrExecutionLost)
+	if !errors.Is((<-done).err, acp.ErrResumePending) {
+		t.Fatal("loss of ownership cancelled or retried a running tool")
+	}
+	client.Close()
+	observer := sandbox.ACP().WithChatID("two")
+	defer observer.Close()
+	close(f.release)
+	var events strings.Builder
+	observe := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), "two-held", 3)
+	result, err := observer.ResumeTurn(observe, "two-held", func(raw json.RawMessage) { events.Write(raw) })
+	checkHistoryTurn(t, historyOutcome{result, err, events.String()}, "two")
+	if f.calls.Load() != 2 || observer.ReusableBy(client) {
+		t.Fatal("takeover replayed the tool or promoted a read-only socket")
 	}
 }
 

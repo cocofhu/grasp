@@ -121,6 +121,12 @@ func makeChatConfig(spec Spec, cwd string, mcp json.RawMessage, grants []string)
 // OpenChat starts, updates or reattaches a single session. Connect always
 // carries an explicit tool list, including when all grants were revoked.
 func (s *Sandbox) OpenChat(ctx context.Context, chatID string, spec Spec, cwd string, mcp json.RawMessage, grants []string) (*ACPClient, error) {
+	return s.OpenOrReuseChat(ctx, chatID, spec, cwd, mcp, grants, nil)
+}
+
+// OpenOrReuseChat still revalidates the entire configuration on every
+// admission. Only a matching released channel can skip native preparation.
+func (s *Sandbox) OpenOrReuseChat(ctx context.Context, chatID string, spec Spec, cwd string, mcp json.RawMessage, grants []string, prior *ACPClient) (*ACPClient, error) {
 	if cwd == "" {
 		cwd = s.WorkspaceDir
 	}
@@ -135,6 +141,9 @@ func (s *Sandbox) OpenChat(ctx context.Context, chatID string, spec Spec, cwd st
 	client := s.ACP().WithChatID(chatID).WithSession(cwd, mcp).WithBridgeModel(spec.Env[envauth.EnvACPBridgeModel])
 	if err := client.BindChat(ctx, payload); err != nil {
 		return nil, fmt.Errorf("bind chat: %w", err)
+	}
+	if prior.ReusableBy(client) {
+		return prior, nil
 	}
 	if err := client.Connect(ctx); err != nil {
 		client.Close()

@@ -20,7 +20,8 @@ func chatIdleTimeout() time.Duration {
 
 // acquire pins a request before the worker can be removed for idleness.
 // The control WebSocket may outlive a turn. Only its initial connection
-// counts as activity. Actual prompts use dedicated operation streams.
+// counts as activity. Released channels also leave the Worker eligible
+// for reclamation. Each subsequent bind refreshes the idle clock.
 func (m *Manager) acquire(id string, req *http.Request) (*worker, func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -37,6 +38,9 @@ func (m *Manager) acquire(id string, req *http.Request) (*worker, func()) {
 		return w, nil
 	case link.TurnStartPath, link.TurnObservePath, "/api/model":
 		w.idleSince = time.Time{}
+	}
+	if reusableStart(req) {
+		return w, nil
 	}
 	w.requests++
 	return w, func() {
