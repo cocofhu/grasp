@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { BASE, req } from '@/plugins/api/transport/httpCore'
@@ -126,7 +127,8 @@ async function open(item: Item) {
     <div v-if="failed" role="alert">{{ t('projects.hub.failed') }} <AppButton @click="load()">{{ t('projects.hub.retry') }}</AppButton></div>
     <AppSkeleton v-if="!page && !failed" />
     <template v-if="page">
-      <label v-if="owner" class="mb-4 flex gap-2 text-xs text-txt3"><input type="checkbox" :checked="page.auto" :disabled="busy" @change="update()" />{{ t('projects.shots.auto') }}</label>
+      <AppSwitchRow v-if="owner" class="mb-4 rounded-lg border border-line" :label="t('projects.shots.auto')"
+        :model-value="page.auto" :disabled="busy" @update:model-value="update()" />
       <div v-if="!page.items.length" class="panel empty-row">{{ t('projects.shots.empty') }}</div>
       <div v-else class="gallery">
         <article class="panel preview" v-for="item in page.items" :key="item.sessionId + item.registration">

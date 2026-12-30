@@ -71,13 +71,24 @@ func validateServiceRequest(user string, in sandboxapi.ServiceInput, row sandbox
 	return nil
 }
 
+func (s *Service) allowServiceAction(ctx context.Context, user, id string, in sandboxapi.ServiceInput) bool {
+	// Legacy workspace removal does not check service dependencies.
+	if s.legacyProjectWriters && (in.Action == sandboxapi.ServiceSave || in.Action == sandboxapi.ServiceStart) {
+		return false
+	}
+	if s.blockedProject(ctx, user, id) {
+		return false
+	}
+	return in.Actor == user || (in.Action != sandboxapi.ServiceSave && in.Action != sandboxapi.ServiceRemove)
+}
+
 func (s *Service) ProjectService(ctx context.Context, user, id string, in sandboxapi.ServiceInput, resolve func(string, string) (string, error)) (sandboxapi.ServiceReply, error) {
 	var reply sandboxapi.ServiceReply
 	invalid := sandboxrecords.ErrServiceChanged
 	if in.Actor == "" {
 		in.Actor = user
 	}
-	if s.blockedProject(ctx, user, id) || in.Actor != user && (in.Action == sandboxapi.ServiceSave || in.Action == sandboxapi.ServiceRemove) {
+	if !s.allowServiceAction(ctx, user, id, in) {
 		return reply, invalid
 	}
 	store := sandboxrecords.NewServices(s.db)

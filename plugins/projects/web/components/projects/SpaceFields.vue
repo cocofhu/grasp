@@ -7,6 +7,7 @@ import type { Space, SpaceInput } from '../../api/projectsClient'
 import { conversationErrorText } from '@plugins/conversation/web/contracts/conversationErrors'
 import ProjectIdentity from './ProjectIdentity.vue'
 import RepositoryDrawer from './RepositoryDrawer.vue'
+import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import Icon from '@/components/ui/Icon.vue'
 
 const { parent, repositoryId, restricted } = defineProps<{ parent?: Space; repositoryId?: string; restricted?: boolean }>()
@@ -24,8 +25,9 @@ const loading = ref(false)
 const choices = computed(() => {
   const known = new Map(repositoryNames.value)
   for (const repo of parent?.repos || []) if (!restricted || repo.ready) known.set(repo.repositoryId, repo.name)
-  for (const id of selected.value) if (!known.has(id)) known.set(id, id)
-  return [...known].map(([id, label]) => ({ id, label }))
+  const enabled = new Set(selected.value)
+  for (const id of enabled) if (!known.has(id)) known.set(id, id)
+  return [...known].map(([id, label]) => ({ id, label, enabled: enabled.has(id) }))
 })
 const input = computed<SpaceInput>(() => ({
   name: name.value.trim(),
@@ -55,9 +57,14 @@ async function load() {
     loading.value = false
   }
 }
+function selectRepository(id: string, enabled: boolean) {
+  const index = selected.value.indexOf(id)
+  if (enabled && index < 0) selected.value.push(id)
+  if (!enabled && index >= 0) selected.value.splice(index, 1)
+}
 function add(repository: Repository) {
   register(repository)
-  if (!selected.value.includes(repository.id)) selected.value.push(repository.id)
+  selectRepository(repository.id, true)
   drawer.value = false
 }
 onMounted(() => { if (!restricted) void load() })
@@ -77,11 +84,12 @@ defineExpose({ input, valid, identity })
         data-testid="workspace-name"
       />
     </label>
-    <label v-if="parent && selected.length" class="block">
+    <label v-if="parent && choices.length" class="block">
       <span class="label">{{ t('projects.branch') }}</span>
       <input
         v-model="branch"
-        class="input w-full"
+        class="input w-full disabled:opacity-60"
+        :disabled="!selected.length"
         :placeholder="t('projects.perBranch')"
         data-testid="workspace-branch"
       />
@@ -96,32 +104,43 @@ defineExpose({ input, valid, identity })
       <div v-if="error" role="alert" class="text-err">
         {{ error }} <button type="button" @click="load">{{ t('common.buttons.retry') }}</button>
       </div>
-      <div v-if="choices.length" class="divide-y divide-line rounded-lg border border-line bg-base/50">
-        <div v-for="item in choices" :key="item.id" class="px-3 py-2.5">
-          <label class="flex items-center gap-2 font-medium text-txt">
-            <input v-model="selected" type="checkbox" :value="item.id" class="accent-accent" />
-            <span class="truncate">{{ item.label }}</span>
-          </label>
-          <div v-if="selected.includes(item.id)" class="mt-2 grid gap-2" :class="{ 'sm:grid-cols-2': parent }">
-            <label v-if="parent" class="grid min-w-0 gap-1 text-xs text-txt3"
-              >{{ t('projects.base') }}
-              <input v-model="bases[item.id]" class="input !text-xs" :placeholder="t('projects.baseMain')" />
+      <div v-if="choices.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line [container-type:inline-size]">
+        <AppSwitchRow
+          v-for="item in choices"
+          :key="item.id"
+          role="group"
+          :aria-label="item.label"
+          :model-value="item.enabled"
+          :label="item.label"
+          :test-id="'repository-switch-' + item.id"
+          :class="{ '[--row-fields-width:248px]': parent }"
+          icon="git"
+          @update:model-value="selectRepository(item.id, $event)"
+        >
+          <div class="grid gap-2 text-xs text-txt2" :class="{ 'grid-cols-[1.22fr_1fr]': parent, 'opacity-60': !item.enabled }">
+            <label v-if="parent" class="grid min-w-0 gap-1">
+              <span class="truncate" :title="t('projects.base')">{{ t('projects.base') }}</span>
+              <input v-model="bases[item.id]" :disabled="!item.enabled" :data-testid="'repository-base-' + item.id"
+                class="input min-w-0 text-ellipsis px-2.5 md:py-1.5 md:text-[13px]"
+                :placeholder="t('projects.baseMain')" :title="t('projects.baseMain')" />
             </label>
-            <label class="grid min-w-0 gap-1 text-xs text-txt3"
-              >{{ t(parent ? 'projects.branch' : 'projects.projectBranch') }}
+            <label class="min-w-0" :class="parent ? 'grid gap-1' : 'flex items-center gap-2'">
+              <span class="shrink-0">{{ t(parent ? 'projects.branch' : 'projects.projectBranch') }}</span>
               <input
                 v-model="branches[item.id]"
-                class="input !text-xs"
+                :disabled="!item.enabled"
+                :data-testid="'repository-branch-' + item.id"
+                class="input min-w-0 text-ellipsis px-2.5 md:py-1.5 md:text-[13px]"
                 :placeholder="parent ? branch || t('projects.inherited') : t('projects.baseDefault')"
               />
             </label>
           </div>
-        </div>
+        </AppSwitchRow>
       </div>
       <p v-else class="rounded-lg bg-base p-3 text-xs text-txt3">
         {{ t(loading ? 'common.loading.inProgress' : 'projects.noRepo') }}
       </p>
-      <p v-if="parent && selected.length" class="mt-2 text-xs leading-relaxed text-txt3">{{ t('projects.clean') }}</p>
+      <p v-if="parent && choices.length" class="mt-2 text-xs leading-relaxed text-txt3">{{ t('projects.clean') }}</p>
     </div>
     <RepositoryDrawer v-if="drawer" :open="drawer" @saved="add" @close="drawer = false" />
   </div>

@@ -279,6 +279,11 @@ func userInput(q *conversationTurn) conversationturn.UserTurn {
 }
 
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput, handoff *conversationops.HandoffAdmission) (int, error) {
+	// Reject only new submissions (including tool handoffs), after receipt
+	// replay and before forwarding to a queue owner that may ignore Sender.
+	if s.legacyProjectWriters && messageapi.IsProjectChat(row.ID) {
+		return 0, collaborationUnavailable()
+	}
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
 	b := conversationops.AdmissionBinding{Handoff: handoff, ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}

@@ -150,7 +150,9 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
 
 <template>
   <div class="project-hub">
-    <div v-if="!initialized || (loading && !project)" class="sheet" role="status"><AppSkeleton /></div>
+    <!-- The archive list owns its loading state. Refreshing the sidebar when
+         the last active project is gone must not unmount an open dialog. -->
+    <div v-if="!initialized || (loading && !project && route.query.tab !== 'archives')" class="sheet" role="status"><AppSkeleton /></div>
     <div v-else-if="route.query.tab === 'archives'" class="sheet scroll-area overflow-auto">
       <ProjectSettings />
     </div>

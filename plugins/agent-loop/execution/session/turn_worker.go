@@ -164,7 +164,9 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 	// can still be inspecting the original admission while the worker binds.
 	working := *q
 	q = &working
-	if q.Command.Name == chatcmd.Compact {
+	// A predecessor can only recover the local context command. Keep using
+	// the excerpt path until every worker understands native checkpoints.
+	if q.Command.Name == chatcmd.Compact && !c.svc.legacyConversationWriters {
 		return c.compactTurn(ctx, q, time.Now())
 	}
 	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{

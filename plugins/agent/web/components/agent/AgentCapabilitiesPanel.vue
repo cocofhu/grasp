@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppSwitch from '@/components/ui/AppSwitch.vue'
+import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import Icon from '@/components/ui/Icon.vue'
 import type { IconName } from '@/plugins/api/icons'
 import type { AgentStudioDraft } from '../../lib/agent/agentStudioDraft'
@@ -98,25 +98,14 @@ function toggleTool(tool: GrantableTool, on: boolean) {
             </h3>
             <ul class="divide-y divide-line overflow-hidden rounded-lg border border-line">
               <li v-for="tool in group.tools" :key="tool">
-                <label
-                  class="flex min-h-[60px] cursor-pointer items-center justify-between gap-4 px-4 py-2.5 transition-colors hover:bg-elevated/70 focus-within:bg-elevated/70"
+                <AppSwitchRow
                   :title="tool"
-                >
-                  <span>
-                    <span class="block text-sm font-medium leading-5 text-txt">{{ t('agentCapabilities.tools.' + tool + '.label') }}</span>
-                    <span :id="id + tool" class="mt-0.5 block text-xs leading-[18px] text-txt2/85">
-                      {{ t('agentCapabilities.tools.' + tool + '.desc') }}
-                    </span>
-                  </span>
-                  <AppSwitch
-                    class="permission-switch"
-                    :aria-label="t('agentCapabilities.tools.' + tool + '.label')"
-                    :aria-describedby="id + tool"
-                    :model-value="hasTool(tool)"
-                    :data-testid="'caps-tool-' + tool"
-                    @update:model-value="toggleTool(tool, $event)"
-                  />
-                </label>
+                  :label="t('agentCapabilities.tools.' + tool + '.label')"
+                  :description="t('agentCapabilities.tools.' + tool + '.desc')"
+                  :model-value="hasTool(tool)"
+                  :test-id="'caps-tool-' + tool"
+                  @update:model-value="toggleTool(tool, $event)"
+                />
               </li>
             </ul>
           </section>
@@ -132,11 +121,6 @@ function toggleTool(tool: GrantableTool, on: boolean) {
 <style scoped>
 .permissions {
   container-type: inline-size;
-}
-
-.permission-switch[aria-checked="false"] {
-  --c-base: var(--c-line-strong);
-  --c-txt2: 255 255 255;
 }
 
 @container (min-width: 820px) {

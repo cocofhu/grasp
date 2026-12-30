@@ -2,32 +2,28 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { getFeatures } from '@/plugins/api/features'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
+import Icon from '@/components/ui/Icon.vue'
 import type { components } from '@/plugins/api/schemas'
 import { req } from '@/plugins/api/transport/httpCore'
+import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 import { useProjects } from '../contracts/useProjects'
+import ProjectLifecycleDialog from './ProjectLifecycleDialog.vue'
 
 type Operation = components['schemas']['ProjectLifecycleView']
-type Input = components['schemas']['ProjectLifecycleRequest']
-const props = defineProps<{ projectId?: string }>()
+defineProps<{ projectId?: string }>()
 const { t } = useI18n()
 const router = useRouter()
-const wake = getFeatures().widgets('projects.wake')[0]
 const { refresh, selection } = useProjects()
+const chats = useConversations()
 const records = ref<Operation[]>([])
 const loading = ref(true)
 const busy = ref(false)
 const error = ref(false)
-const typed = ref('')
-const review = ref<Operation>()
-const fields = ['members', 'spaces', 'isolatedSpaces', 'busySpaces', 'repositories', 'sessions', 'otherSessions', 'services', 'points'] as const
+const target = ref<{ id: string; action: Operation['action']; pending?: Operation }>()
 const actions = ['archive', 'delete'] as const
 
-function request(id: string, input: Input) {
-  return req<Operation>('/projects/' + encodeURIComponent(id) + '/lifecycle', { method: 'POST', body: JSON.stringify(input) })
-}
 async function archives() {
   loading.value = true
   error.value = false
@@ -39,42 +35,19 @@ async function archives() {
     loading.value = false
   }
 }
-async function inspect(id: string, action: Input['action']) {
-  if (busy.value) return
-  error.value = false
+async function finish(result: Operation) {
+  target.value = undefined
   busy.value = true
-  typed.value = ''
-  review.value = undefined
   try {
-    review.value = await request(id, { action })
-  } catch {
-    error.value = true
-  } finally {
-    busy.value = false
-  }
-}
-async function confirm(row: Operation) {
-  if (busy.value || row.blockers.length || (row.action === 'delete' && typed.value !== row.name)) return
-  busy.value = true
-  error.value = false
-  try {
-    const result = await request(row.id, {
-      action: row.action, name: typed.value,
-      ...(row.pending ? { resume: row.operation } : { confirmation: row.confirmation, expires: row.expires }),
-    })
-    review.value = undefined
+    if (result.action === 'delete') void chats.refresh()
     await refresh()
     if (!result.complete) {
       await router.replace({ path: '/project', query: { tab: 'archives' } })
       await archives()
       return
     }
-    if (row.action === 'restore') selection.value = row.id
-    await router.replace({ path: '/project', query: row.action === 'restore' ? { project: row.id } : {} })
-  } catch {
-    review.value = undefined
-    await archives()
-    error.value = true
+    if (result.action === 'restore') selection.value = result.id
+    await router.replace({ path: '/project', query: result.action === 'restore' ? { project: result.id } : {} })
   } finally {
     busy.value = false
   }
@@ -85,56 +58,39 @@ onMounted(archives)
 <template>
   <section class="lifecycle">
     <div v-if="!projectId" class="flex"><AppButton @click="router.replace('/project')">{{ t('projects.life.back') }}</AppButton></div>
-    <template v-else>
-      <section v-for="action in actions" :key="action" class="row">
-        <div>
+    <div v-else class="divide-y divide-line overflow-hidden rounded-lg border border-line">
+      <section v-for="action in actions" :key="action" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:p-5">
+        <span class="hidden size-10 shrink-0 place-items-center rounded-lg sm:grid"
+          :class="action === 'delete' ? 'bg-err/10 text-err' : 'bg-accent/10 text-accent-2'">
+          <Icon :name="action === 'delete' ? 'trash' : 'folder'" :size="20" :interactive="false" />
+        </span>
+        <div class="min-w-0 flex-1">
           <h2>{{ t('projects.life.' + action) }}</h2>
           <p>{{ t('projects.life.' + action + 'Note') }}</p>
         </div>
-        <AppButton :class="{ danger: action === 'delete' }" :disabled="busy" @click="inspect(projectId, action)">{{ t('projects.life.' + action) }}</AppButton>
+        <AppButton class="shrink-0" :variant="action === 'delete' ? 'danger' : 'outline'" :disabled="busy"
+          @click="target = { id: projectId, action }">{{ t('projects.life.' + action) }}</AppButton>
       </section>
-    </template>
-    <div v-if="error" role="alert" class="danger">{{ t('projects.life.error') }}</div>
-    <p v-if="busy" role="status">{{ t('projects.life.progress') }}</p>
-    <section v-if="review" class="review" data-testid="project-confirm">
-      <h2>{{ t('projects.life.confirm') }} · {{ review.name }}</h2>
-      <p>{{ t('projects.life.' + review.action + 'Note') }}</p>
-      <dl v-if="!review.pending">
-        <div v-for="key in fields" :key="key">
-          <dt>{{ t('projects.life.' + key) }}</dt>
-          <dd>{{ review[key] ?? "—" }}</dd>
-        </div>
-      </dl>
-      <p v-if="review.action === 'delete' && review.members > 1" class="danger">{{ t('projects.life.teamDelete') }}</p>
-      <p v-if="review.running">{{ t('projects.life.running') }}</p>
-      <p v-for="reason in review.blockers" :key="reason" class="danger" role="alert">{{ t('projects.life.' + (reason === 'sessions' ? 'activeSessions' : reason)) }}</p>
-      <component v-if="wake && review.action === 'delete' && review.blockers.includes('checkout')"
-        :is="wake.component" :key="review.id" :project-id="review.id" @recheck="inspect(review.id, 'delete')" />
-      <label v-if="review.action === 'delete' && !review.blockers.length">
-        {{ t('projects.life.name') }} · <strong>{{ review.name }}</strong>
-        <input v-model="typed" :placeholder="review.name" autocomplete="off" />
-      </label>
-      <div class="mt-4 flex flex-wrap gap-2">
-        <AppButton :disabled="busy || !!review.blockers.length || (review.action === 'delete' && typed !== review.name)"
-          :class="{ danger: review.action === 'delete' }" @click="confirm(review)">{{ t('projects.life.' + review.action) }}</AppButton>
-        <AppButton :disabled="busy" @click="review = undefined">{{ t('projects.life.cancel') }}</AppButton>
-      </div>
-    </section>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2>{{ t('projects.life.archives') }}</h2>
       <AppButton :disabled="busy || loading" @click="archives">{{ t('projects.life.refresh') }}</AppButton>
     </div>
     <AppSkeleton v-if="loading" />
-    <p v-else-if="!error && !records.length">{{ t('projects.life.empty') }}</p>
+    <div v-else-if="error" role="alert" class="text-sm text-err">{{ t('projects.life.error') }}</div>
+    <p v-else-if="!records.length">{{ t('projects.life.empty') }}</p>
     <section v-for="r in records" :key="r.id" class="row">
       <div>
         <strong>{{ r.name }}</strong>
         <p v-if="r.pending">{{ t('projects.life.' + r.action) }} · {{ t(r.failed ? 'projects.life.failed' : 'projects.life.pending') }}</p>
         <p>{{ t('projects.life.operation') }} · {{ r.operation }}</p>
       </div>
-      <AppButton v-if="r.pending" :disabled="busy" @click="review = r; typed = ''">{{ t('projects.life.resume') }}</AppButton>
-      <AppButton v-else :disabled="busy" @click="inspect(r.id, 'restore')">{{ t('projects.life.restore') }}</AppButton>
+      <AppButton :disabled="busy || loading || error"
+        @click="target = r.pending ? { id: r.id, action: r.action, pending: r } : { id: r.id, action: 'restore' }">
+        {{ t(r.pending ? 'projects.life.resume' : 'projects.life.restore') }}
+      </AppButton>
     </section>
+    <ProjectLifecycleDialog v-if="target" v-bind="target" @close="target = undefined" @submitted="finish" @refresh="archives" />
   </section>
 </template>
 
@@ -143,10 +99,5 @@ onMounted(archives)
 .row { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding-bottom:20px; border-bottom:1px solid var(--line); }
 .row > div { flex:1 1 270px; min-width:0; }
 h2,strong { font-size:15px; font-weight:600; }
-p,dt,label { font-size:13px; color:var(--muted); line-height:1.6; margin-top:5px; }
-.review { border-radius:12px; border:1px solid var(--control-line); background:var(--soft); padding:18px; }
-dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:14px; margin:16px 0; }
-dd { font-size:20px; font-weight:550; }
-.danger { color:var(--danger); }
-input { display:block; margin-top:8px; padding:9px; background:rgb(var(--c-surface)); color:rgb(var(--c-txt)); border-radius:7px; border:1px solid var(--control-line); width:min(100%,420px); }
+p { font-size:13px; color:var(--muted); line-height:1.6; margin-top:5px; }
 </style>
