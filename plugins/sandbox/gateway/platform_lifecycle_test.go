@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -272,5 +273,57 @@ func checkStdioRefresh(t *testing.T, failures int, op string) {
 	case <-f.held:
 	default:
 		t.Fatal("second successful operation did not use its own grant")
+	}
+}
+
+// The wrapper records the Worker and CLI PIDs before exec. Model discovery
+// can start a separate short-lived Node process before the first send.
+func recordAgentStarts(t *testing.T, env map[string]string, agent string) {
+	t.Helper()
+	name := "codex"
+	if agent == "cursor" {
+		name = "node"
+	}
+	bin, err := exec.LookPath(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\necho \"$PPID $$\" >> \"$HOME/agent-pids\"\nexec %q \"$@\"\n", bin)
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env["PATH"] = dir + ":" + os.Getenv("PATH")
+}
+
+func watchNativeAgent(t *testing.T, bin, agent string) func() {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(bin), ".grasp", "chats", agent, "agent-pids")
+	initial, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(initial)), "\n")
+	var worker, cli int
+	if _, err := fmt.Sscan(lines[len(lines)-1], &worker, &cli); err != nil {
+		t.Fatal(err)
+	}
+	var handles []int
+	for i, pid := range []int{worker, cli} {
+		checkProcess(t, bin, pid, i+1)
+		fd, err := unix.PidfdOpen(pid, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = unix.Close(fd) })
+		handles = append(handles, fd)
+	}
+	t.Logf("%s: worker PID %d, CLI PID %d", agent, worker, cli)
+	return func() {
+		t.Helper()
+		requireRunning(t, handles...)
+		if after, err := os.ReadFile(path); err != nil || !bytes.Equal(initial, after) {
+			t.Fatal("unexpected agent launch between turns")
+		}
 	}
 }

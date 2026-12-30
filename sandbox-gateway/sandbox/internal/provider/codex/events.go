@@ -23,18 +23,20 @@ type turnError struct {
 }
 
 type threadItem struct {
-	ID               string          `json:"id"`
-	Type             string          `json:"type"`
-	Text             string          `json:"text"`
-	Command          string          `json:"command"`
-	AggregatedOutput *string         `json:"aggregatedOutput"`
-	Status           string          `json:"status"`
-	Server           string          `json:"server"`
-	Tool             string          `json:"tool"`
-	Arguments        json.RawMessage `json:"arguments"`
-	Result           json.RawMessage `json:"result"`
-	Error            *turnError      `json:"error"`
-	Query            string          `json:"query"`
+	ID               string           `json:"id"`
+	Type             string           `json:"type"`
+	Text             string           `json:"text"`
+	Command          string           `json:"command"`
+	AggregatedOutput *string          `json:"aggregatedOutput"`
+	Status           string           `json:"status"`
+	Server           string           `json:"server"`
+	Tool             string           `json:"tool"`
+	Arguments        json.RawMessage  `json:"arguments"`
+	Result           json.RawMessage  `json:"result"`
+	ContentItems     []toolOutputItem `json:"contentItems"`
+	Success          *bool            `json:"success"`
+	Error            *turnError       `json:"error"`
+	Query            string           `json:"query"`
 	Changes          []struct {
 		Path string `json:"path"`
 		Kind any    `json:"kind"`
@@ -107,6 +109,9 @@ func (s *session) bindTurn(t *activeTurn, id string) {
 		s.mu.Lock()
 	}
 	t.pending = nil
+	if t.bound != nil {
+		close(t.bound)
+	}
 	s.mu.Unlock()
 }
 
@@ -168,6 +173,9 @@ func (s *session) applyNotification(n notification) {
 		}
 		_ = json.Unmarshal(n.Params, &p)
 		if t := s.currentTurn(turnRef{ThreadID: p.ThreadID, TurnID: p.Turn.ID}); t != nil {
+			s.mu.Lock()
+			t.platform = nil
+			s.mu.Unlock()
 			end := turnEnd{status: p.Turn.Status}
 			if p.Turn.Error != nil {
 				end.errText = p.Turn.Error.Message
@@ -303,6 +311,9 @@ func (s *session) applyItem(n notification) {
 			if p.ThreadID == s.threadID && p.TurnID == t.id {
 				s.childUpdates(t, p.Item)
 			}
+		}
+		if p.Item.Type == "dynamicToolCall" && strings.HasPrefix(p.Item.Tool, platformPrefix) {
+			p.Item.normalizePlatformCall()
 		}
 		if n.Method == "item/started" {
 			s.itemStarted(p.Item)

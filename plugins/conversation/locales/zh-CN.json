@@ -559,7 +559,8 @@
         "closing": "关闭中"
       },
       "phase": {
-        "preparing": "等待沙箱就绪…",
+        "preparing": "正在准备回复…",
+        "waitingSandbox": "等待沙箱就绪…",
         "running": "Agent 正在处理"
       },
       "modelSelect": {

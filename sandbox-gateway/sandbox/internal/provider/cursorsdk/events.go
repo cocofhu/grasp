@@ -47,6 +47,8 @@ func (s *session) onEvent(raw json.RawMessage) {
 		return
 	}
 	switch ev.Type {
+	case "platform_call":
+		s.platformCall(raw)
 	case "delta":
 		var u update
 		if json.Unmarshal(ev.Update, &u) == nil {

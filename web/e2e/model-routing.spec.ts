@@ -1127,7 +1127,7 @@ for (const scenario of [
     session.busy = true
     emit({ type: 'session', event: 'turn_begin', sessionGeneration: 1, revision: 2, item: { id: 'question', text: '分析这个项目', images: [] } })
     await expect(activity).toHaveAttribute('role', 'status')
-    await expect(activity).toHaveText('等待沙箱就绪…')
+    await expect(activity).toHaveText('正在准备回复…')
     emit({ type: 'session', event: 'phase', phase: 'running' })
     await expect(activity).toHaveText('Agent 正在处理')
 

@@ -194,3 +194,19 @@ func TestWorkspaceActivity(t *testing.T) {
 		t.Fatal("missing process list reported a known activity")
 	}
 }
+
+func TestCursorNativeToolsOnlyRemoveManagedServer(t *testing.T) {
+	const config = `{"mcpServers":{"grasp-tool":{"command":"grasp-runner"},"custom":{"command":"user-mcp"}},"other":true}`
+	home := t.TempDir()
+	spec := launchConfig{Env: map[string]string{"AGENT_PROVIDER": "cursor"}, PlatformTools: []byte(`[{"name":"get_history"}]`), Files: []configFile{{Name: "mcp.json", Data: []byte(config)}}}
+	for _, want := range []string{`{"mcpServers":{"custom":{"command":"user-mcp"}},"other":true}`, config} {
+		if err := spec.install(home, ".cursor"); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(home, ".cursor", "mcp.json"))
+		if err != nil || string(data) != want || string(spec.Files[0].Data) != config {
+			t.Fatal("unexpected change to server selection or original overlay")
+		}
+		spec.PlatformTools = nil
+	}
+}

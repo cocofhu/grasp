@@ -178,6 +178,9 @@ type Capabilities struct {
 	Resume bool
 	// Compact means manual compaction is supported on the native conversation.
 	Compact bool
+	// TurnScopedTools means the live adapter binds each platform call to
+	// its originating Prompt and never needs a persistent stdio grant.
+	TurnScopedTools bool
 }
 
 // SessionProber checks a resumable native session before sending new work.

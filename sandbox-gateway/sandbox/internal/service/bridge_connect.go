@@ -305,6 +305,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 		ReasoningEffort: b.ReasoningEffort(),
 		ServiceTier:     b.ServiceTier(),
 		McpServers:      mcp,
+		PlatformTools:   b.PlatformTools,
 		AutoPermission:  autoPerm,
 		ResumeSessionID: spec.resumeID,
 		StateDir:        b.stateDir(),

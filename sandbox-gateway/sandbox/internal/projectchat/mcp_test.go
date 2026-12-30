@@ -36,7 +36,7 @@ func prepareAccess(t *testing.T, s *platformSlot, endpoint string, epoch int64) 
 	req.Header.Set(platformEndpoint, endpoint)
 	req.Header.Set(platformAuthorization, fmt.Sprintf("Bearer synthetic-scope-%d", epoch))
 	req = ReceivePlatform(req)
-	if req == nil || !s.bind(req) || s.begin("unrelated") != nil || s.pin() != nil || s.begin(op) == nil || s.begin(op) != nil {
+	if req == nil || !s.bind(req) || s.begin("unrelated", false) != nil || s.pin() != nil || s.begin(op, false) == nil || s.begin(op, false) != nil {
 		t.Fatal("unexpected operation admission")
 	}
 	return req

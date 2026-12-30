@@ -54,6 +54,7 @@ const sdk = createRequire(`${sdkDir}/package.json`)("@cursor/sdk");
 
 let agent;
 let agentOptions;
+let catalog = [];
 let cwd;
 // The running turn: the run started by send, then each follow-up run the
 // server queued from a steer. The turn ends when the last of them ends.
@@ -66,7 +67,8 @@ function errorText(err) {
   return `${err.name && err.name !== "Error" ? `${err.name}: ` : ""}${err.message ?? String(err)}${code}`;
 }
 
-async function open({ agentId, cwd: dir, model, mcpServers, apiKey, instructionsDir }) {
+async function open({ agentId, cwd: dir, model, mcpServers, apiKey, instructionsDir, platformTools }) {
+  catalog = platformTools ?? [];
   cwd = dir;
   agentOptions = {
     apiKey,
@@ -138,7 +140,7 @@ function follow(t, run) {
         const kept = await checkpointed(run.id);
         if (kept !== undefined) frame.checkpointed = kept;
       }
-      if (turn === t) turn = undefined;
+      endTurn(t);
       emit(frame);
     });
 }
@@ -151,18 +153,52 @@ async function startRun(message, options) {
     // was left by a bridge that died mid-turn and would block the Agent for
     // good. The SDK's force send expires it.
     if (!/already has active run/.test(err?.message ?? "")) throw err;
-    return agent.send(message, { ...options, local: { force: true } });
+    return agent.send(message, { ...options, local: { ...options.local, force: true } });
   }
 }
 
-async function send({ text, images }) {
+const unavailable = () => ({ isError: true, content: [{ type: "text", text: "tool unavailable" }] });
+
+function endTurn(t) {
+  if (turn === t) turn = undefined;
+  for (const resolve of t.pending?.values() ?? []) resolve(unavailable());
+  t.pending?.clear();
+}
+
+// These closures are owned by a single send, including its queued steers.
+// A delayed SDK invocation must never look up a replacement turn's binding.
+function customTools(t) {
+  return Object.fromEntries(catalog.map(({ name, description, inputSchema }) => [name, {
+    description: "grasp-tool: " + description,
+    inputSchema,
+    execute(args) {
+      if (turn !== t || t.cancelled) return unavailable();
+      const callId = ++t.seq;
+      return new Promise((resolve) => {
+        t.pending.set(callId, resolve);
+        emit({ type: "platform_call", binding: t.binding, callId, name, arguments: args });
+      });
+    },
+  }]));
+}
+
+function platformResult({ binding, callId, result }) {
+  const t = turn;
+  if (!binding || t?.binding !== binding) return;
+  const resolve = t.pending.get(callId);
+  t.pending.delete(callId);
+  resolve?.(result ?? unavailable());
+}
+
+async function send({ text, images, binding }) {
   if (!agent) throw new Error("agent is not open");
   if (turn) throw new Error("a turn is already running");
-  const t = { runs: [] };
+  const t = { runs: [], binding, seq: 0, pending: new Map() };
   turn = t;
   try {
     const message = images?.length ? { text, images } : text;
     const options = {
+      ...(binding ? { local: { customTools: customTools(t) } } : {}),
       onDelta: ({ update }) => {
         if (turn === t) emit({ type: "delta", update });
       },
@@ -172,7 +208,7 @@ async function send({ text, images }) {
     follow(t, run);
     return { runId: run.id };
   } catch (err) {
-    if (turn === t) turn = undefined;
+    endTurn(t);
     throw err;
   }
 }
@@ -189,7 +225,7 @@ async function compact() {
     void followSummary(t);
     return { runId: t.current.id };
   } catch (err) {
-    if (turn === t) turn = undefined;
+    endTurn(t);
     throw err;
   }
 }
@@ -212,19 +248,21 @@ async function followSummary(t) {
   const result = await end;
   frame.status = result.status;
   if (result.usage) frame.usage = result.usage;
-  if (turn === t) turn = undefined;
+  endTurn(t);
   emit(frame);
 }
 
 async function steer({ text }) {
   if (turn?.compact) return { outcome: "revert_to_followup" };
-  const run = turn?.current;
+  const t = turn;
+  const run = t?.current;
   if (!run) return { outcome: "no_turn" };
   if (typeof run.steer !== "function") return { outcome: "revert_to_followup" };
   const outcome = await run.steer(text);
   if (typeof outcome === "string") return { outcome };
   if (outcome?.outcome === "queued" && outcome.run) {
-    follow(turn, outcome.run);
+    if (turn !== t) return { outcome: "revert_to_followup" };
+    follow(t, outcome.run);
     return { outcome: "queued" };
   }
   // A follow-up the server queued without naming its run would go unseen.
@@ -234,6 +272,7 @@ async function steer({ text }) {
 async function cancel() {
   const t = turn;
   if (!t) return false;
+  t.cancelled = true;
   // An early stop follows this send (including a force retry) until the SDK
   // supplies its handle. A rejected send has no run_end to wait for.
   const run = t.current ?? await t.start.catch(() => null);
@@ -259,6 +298,7 @@ async function handle(line) {
   } catch {
     return;
   }
+  if (req.type === "platform_result") return platformResult(req);
   if (req.type === "close") {
     try {
       await turn?.current?.cancel();

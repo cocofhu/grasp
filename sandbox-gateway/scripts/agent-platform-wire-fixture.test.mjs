@@ -398,3 +398,37 @@ test('Cursor bridge exits on any other unhandled failure and reports it first', 
   assert.equal(thrown.code, 1)
   assert.match(thrown.errors, /^cursor sdk uncaught exception: RangeError: stub timer bug/m)
 })
+
+test('Cursor custom tools stay with their send across force and late calls', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'grasp-cursor-tools-'))
+  try {
+    const pkg = path.join(root, 'node_modules', '@cursor', 'sdk')
+    mkdirSync(pkg, {recursive: true})
+    writeFileSync(path.join(pkg, 'index.js'), `
+      let old
+      exports.Agent = {create: async () => ({
+        agentId: 'agent-stub',
+        async send(text, {local}) {
+          if (text === 'first' && !local.force) throw new Error('already has active run')
+          const tool = local.customTools.get_history
+          if (text === 'first') old = tool
+          else {
+            if (old === tool || !(await old.execute({})).isError) throw new Error('stale callback')
+          }
+          void tool.execute({view:text})
+          return {id: text, wait: async () => ({status: 'finished'})}
+        }
+      })}
+    `)
+    const frames = await cursorBridge({PATH: process.env.PATH, GRASP_CURSOR_SDK_DIR: root}, [
+      {type: 'open', cwd: root, platformTools: [{name: 'get_history', inputSchema: {type: 'object'}}]},
+      {type: 'send', text: 'first', binding: 'A'},
+      {type: 'send', text: 'second', binding: 'B'},
+    ])
+    assert.deepEqual(frames.filter((f) => f.type === 'platform_call').map((f) => [f.binding, f.arguments.view]), [
+      ['A', 'first'], ['B', 'second'],
+    ])
+  } finally {
+    rmSync(root, {recursive: true, force: true})
+  }
+})

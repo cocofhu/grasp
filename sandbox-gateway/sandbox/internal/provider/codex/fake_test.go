@@ -104,7 +104,9 @@ func runFakeAppServer() {
 				Input       []struct {
 					Text string `json:"text"`
 				} `json:"input"`
-				ExcludeTurns bool `json:"excludeTurns"`
+				ExcludeTurns bool            `json:"excludeTurns"`
+				DynamicTools json.RawMessage `json:"dynamicTools"`
+				Config       json.RawMessage `json:"config"`
 			} `json:"params"`
 			Result json.RawMessage `json:"result"`
 		}
@@ -118,9 +120,13 @@ func runFakeAppServer() {
 		}
 		switch msg.Method {
 		case "initialize":
-			reply(map[string]any{})
+			reply(map[string]any{"userAgent": os.Getenv("GRASP_FAKE_CODEX_UA")})
 		case "initialized":
 		case "thread/start":
+			if os.Getenv("GRASP_FAKE_CODEX_REJECT_DYNAMIC") != "" && (msg.Params.DynamicTools != nil || msg.Params.Config != nil) {
+				f.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32602, "message": "unsupported dynamic tool schema"}})
+				continue
+			}
 			if path := os.Getenv("GRASP_FAKE_CODEX_START_SOURCE"); path != "" {
 				_ = os.WriteFile(path, []byte(msg.Params.Source), 0o600)
 			}
@@ -147,6 +153,9 @@ func runFakeAppServer() {
 			reply(map[string]any{"thread": thread, "model": "fake-model"})
 		case "config/read":
 			config := map[string]any{"model": nil, "service_tier": nil}
+			if entry := os.Getenv("GRASP_FAKE_CODEX_MCP"); entry != "" {
+				config["mcp_servers"] = map[string]any{"grasp-tool": json.RawMessage(entry)}
+			}
 			for i, arg := range os.Args {
 				if arg != "-c" || i+1 == len(os.Args) {
 					continue

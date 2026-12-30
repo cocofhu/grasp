@@ -31,7 +31,7 @@ func FollowBrowserMCP(specs []MCPServerSpec) []MCPServerSpec {
 	return confighome.FollowBrowserMCP(specs)
 }
 
-// PlatformMCP returns the only Agent-facing transport for platform tools.
+// PlatformMCP supplies the fallback transport for clients without turn-scoped tools.
 func PlatformMCP() MCPServerSpec {
 	return MCPServerSpec{Name: grants.GraspToolMCP, Command: "grasp-runner", Args: []string{"mcp", "--stdio"}}
 }

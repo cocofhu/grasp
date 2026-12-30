@@ -228,8 +228,11 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		return
 	}
 	if b.BeginPlatformTurn != nil && link.IsTurnOperation(oid) {
-		finish := b.BeginPlatformTurn(turnCtx, oid)
+		call, finish := b.BeginPlatformTurn(turnCtx, oid, p.Capabilities().TurnScopedTools)
 		defer finish()
+		if call != nil {
+			turnCtx = provider.WithPlatformCall(turnCtx, call)
+		}
 	}
 
 	// 统一附件策略：图片/文件一律落盘到 /tmp/sbx-attach，prompt 里只引用绝对路径。

@@ -7,9 +7,11 @@ order: 36
 keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, create_session, list_sessions, send_message, get_messages]
 ---
 
-Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). A `?` marks optional arguments below. Use `tools/list` in this chat to check availability and full schemas.
+Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). A `?` marks optional arguments below. Check the current chat’s tool definitions for availability and full schemas. MCP clients can use `tools/list`.
 
-In a project sandbox, the agent starts the local tool service with `grasp-runner mcp --stdio`. The MCP entry needs only the command and arguments. The Runner keeps the platform token in memory. Leave the token and chat endpoint out of the agent configuration.
+In a project sandbox, the Runner keeps the platform token in memory. Leave the token and chat endpoint out of the agent configuration.
+
+Compatible Codex and Cursor sessions can keep the same agent process across turns. Each new turn receives its own grant. A steer joins the current turn and uses its grant. Older Codex threads, Codex configurations with custom tool restrictions and other clients can still use `grasp-runner mcp --stdio`. A configuration change or a sandbox resume may require a process restart.
 
 Each call to `get_history` uses the conversation bound to the current turn. To read earlier messages, pass the last page’s `next_cursor` as `cursor` with `view="messages"`. A cursor from another Chat or an explicit session selector is rejected. See [Runner network settings](/en/help/security/#addresses).
 

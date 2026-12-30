@@ -1,6 +1,7 @@
 package projectchat
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -85,14 +86,15 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 				tools.closeRoot()
 			}
 		}()
-		w.cmd.Env = append(w.cmd.Env, "GRASP_WORKER_MCP=1")
 		for i, kv := range w.cmd.Env {
 			if path, ok := strings.CutPrefix(kv, "PATH="); ok {
 				w.cmd.Env[i] = "PATH=" + filepath.Dir(m.executable) + ":" + path
 			}
 		}
 	}
-	w.cmd.Stdin = strings.NewReader(w.token)
+	// Send public schemas once on the private bootstrap pipe. Do not
+	// expose them via the environment or rely on its argument size limit.
+	w.cmd.Stdin = io.MultiReader(strings.NewReader(w.token+"\n"), bytes.NewReader(spec.PlatformTools))
 	w.cmd.Stdout, w.cmd.Stderr = os.Stdout, os.Stderr
 	// EOF on the second descriptor also terminates a worker if the
 	// supervisor crashes before it can request an orderly shutdown.

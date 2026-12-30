@@ -659,6 +659,7 @@ describe('ConversationPane', () => {
       await flushPromises()
       expect(wrapper.text()).toContain('连接已断开，正在重连…')
       expect(wrapper.text()).not.toContain('等待沙箱就绪…')
+      expect(wrapper.text()).not.toContain('正在准备回复…')
       turns.value[0]!.steps.push({ kind: 'message', text: 'Hello' })
       await flushPromises()
       await vi.waitFor(() => expect(wrapper.text()).toContain('Hello'))
@@ -682,7 +683,13 @@ describe('ConversationPane', () => {
       await flushPromises()
       const activity = () => wrapper.get('[data-testid="conversation-agent-activity"]')
       expect(activity().attributes('role')).toBe('status')
+      expect(activity().text()).toBe('正在准备回复…')
+      sandboxWaking.value = true
+      await flushPromises()
       expect(activity().text()).toBe('等待沙箱就绪…')
+      sandboxWaking.value = false
+      await flushPromises()
+      expect(activity().text()).toBe('正在准备回复…')
       expect(activity().find('[data-testid="thinking-lamp"]').exists()).toBe(true)
 
       turns.value[0]!.tools.push({ id: 't1', title: 'Shell', status: 'completed' })
@@ -692,6 +699,7 @@ describe('ConversationPane', () => {
     } finally {
       wrapper.unmount()
       phaseState.value = ''
+      sandboxWaking.value = false
     }
   })
 

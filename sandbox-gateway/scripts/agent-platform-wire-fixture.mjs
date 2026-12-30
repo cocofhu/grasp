@@ -165,6 +165,7 @@ function cursorAgent(options, agentId) {
       const calls = new Map()
       const done = (async () => {
         mcp = options.mcpServers?.['grasp-tool']
+        if (mcp && local?.customTools) throw new Error('duplicate platform transport')
         messages = history
         selectedModel = selected.model
         const reply = await run(text, (update) => {
@@ -175,7 +176,7 @@ function cursorAgent(options, agentId) {
           if (update.sessionUpdate === 'tool_call') return delta({type: 'tool-call-started', callId: update.toolCallId, toolCall})
           const output = update.content.map((entry) => entry.content.text).join('\n')
           delta({type: 'tool-call-completed', callId: update.toolCallId, toolCall: {...toolCall, result: {status: 'success', value: isMcp ? {content: [{type: 'text', text: output}]} : {stdout: output, exitCode: 0}}}})
-        }, selected.effort ? {reasoning_effort: selected.effort} : {})
+        }, selected.effort ? {reasoning_effort: selected.effort} : {}, local?.customTools)
         history = messages
         save(history)
         fs.rmSync(active, {force: true})
@@ -194,7 +195,15 @@ export const cursorSdk = {
   createAgentPlatform: async () => ({store: {getRun: async () => null}}),
 }
 
-function run(prompt, notify, extra = {}) {
+function run(prompt, notify, extra = {}, customTools) {
+  if (customTools) {
+    const rpc = async (method, params) => {
+      if (method === 'tools/list') return {tools: Object.entries(customTools).map(([name, {description, inputSchema}]) => ({name, description, inputSchema}))}
+      if (method !== 'tools/call' || !Object.hasOwn(customTools, params.name)) throw new Error('unexpected platform tool')
+      return customTools[params.name].execute(params.arguments, {})
+    }
+    return runPrompt(rpc, prompt, notify, extra)
+  }
   return withRunner(mcp, (rpc) => runPrompt(rpc, prompt, notify, extra))
 }
 

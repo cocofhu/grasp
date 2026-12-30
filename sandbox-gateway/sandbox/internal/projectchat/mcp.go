@@ -165,11 +165,16 @@ func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req 
 // Read the start of each stdio line before pinning. Even a partial line or
 // a slow Server must never cause a lookup against the next operation.
 func serveMCP(ctx context.Context, rw io.ReadWriter, tools *toolCatalog, pin func() *platformTurn) {
+	serveMCPStream(ctx, rw, tools, pin, func() {})
+}
+
+func serveMCPStream(ctx context.Context, rw io.ReadWriter, tools *toolCatalog, pin func() *platformTurn, onEOF func()) {
 	reader := bufio.NewReader(rw)
 	out := json.NewEncoder(rw)
 	var writes sync.Mutex
 	var calls sync.WaitGroup
 	defer calls.Wait()
+	defer onEOF()
 	pending := make(chan struct{}, 16)
 	for {
 		if _, err := reader.Peek(1); err != nil {

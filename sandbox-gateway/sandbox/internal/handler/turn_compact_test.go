@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/provider"
 	"backend/internal/service"
 
 	"github.com/cocofhu/grasp/link"
@@ -38,7 +39,10 @@ func TestManagedCompactRetainsSession(t *testing.T) {
 	}
 	chats := service.NewSessionManager("chat")
 	var grants atomic.Int32
-	chats.Default().BeginPlatformTurn = func(context.Context, string) func() { grants.Add(1); return func() {} }
+	chats.Default().BeginPlatformTurn = func(context.Context, string, bool) (provider.PlatformCall, func()) {
+		grants.Add(1)
+		return nil, func() {}
+	}
 	base := serveTurnWorker(t, "one", chats)
 	prepareTurnWorker(t, base)
 	run := func(id string, epoch int, compact bool) {
