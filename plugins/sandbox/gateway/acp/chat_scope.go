@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // Project-backed sessions address a specific sandbox chat on every operation.
@@ -87,6 +89,9 @@ func (c *ACPClient) chatBinding(ctx context.Context, method string, payload []by
 	generation := resp.Header.Get("X-Grasp-Generation")
 	if method == http.MethodPut && generation == "" {
 		return "", errors.New("missing managed chat generation")
+	}
+	if method == http.MethodPut {
+		c.reuseOffered = resp.Header.Get(link.TurnReuseHeader) == link.TurnReuseV1
 	}
 	return generation, nil
 }

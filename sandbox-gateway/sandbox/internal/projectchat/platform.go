@@ -47,18 +47,20 @@ func ReceivePlatform(r *http.Request) *http.Request {
 	if duplicate {
 		return nil
 	}
-	if auth != "" || endpoint != "" {
-		if r.URL.Query().Get("chat") == "" || r.Header.Get(generationHeader) == "" {
-			return nil
-		}
-		u, err := url.Parse(endpoint)
-		if err != nil || u.User != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" ||
-			!strings.HasPrefix(auth, "Bearer ") || strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")) == "" {
-			return nil
-		}
+	if !validGrant(endpoint, auth) || (auth != "" && (r.URL.Query().Get("chat") == "" || r.Header.Get(generationHeader) == "")) {
+		return nil
 	}
 	grant := turnAccess{operation: op, epoch: epoch, endpoint: endpoint, authorization: auth}
 	return r.WithContext(context.WithValue(r.Context(), platformKey{}, grant))
+}
+
+func validGrant(endpoint, auth string) bool {
+	if auth == "" && endpoint == "" {
+		return true
+	}
+	u, err := url.Parse(endpoint)
+	return err == nil && u.User == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https") && u.RawQuery == "" && u.Fragment == "" &&
+		strings.HasPrefix(auth, "Bearer ") && strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")) != ""
 }
 
 // One slot per original Worker survives observer disconnects. A subsequent
@@ -78,6 +80,10 @@ func (s *platformSlot) bind(r *http.Request) bool {
 	if !ok {
 		return true
 	}
+	return s.bindGrant(grant)
+}
+
+func (s *platformSlot) bindGrant(grant turnAccess) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

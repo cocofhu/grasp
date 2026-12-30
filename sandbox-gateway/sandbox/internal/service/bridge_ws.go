@@ -195,6 +195,24 @@ func (b *Bridge) register(c *websocket.Conn, receipt *link.TurnReceipt) bool {
 	}
 }
 
+// ReleaseClient makes the acknowledgement the final frame for this
+// registration. A queued broadcast holding the old client cannot race
+// the next receipt or write to the new registration's socket.
+func (b *Bridge) ReleaseClient(c *websocket.Conn, ack link.TurnDelivery) error {
+	b.mu.Lock()
+	wc := b.clients[c]
+	delete(b.clients, c)
+	b.mu.Unlock()
+	if wc == nil {
+		return fmt.Errorf("websocket not registered")
+	}
+	wc.mu.Lock()
+	defer wc.mu.Unlock()
+	err := wc.writeJSONLocked(ack, time.Now().Add(5*time.Second))
+	wc.retired = true
+	return err
+}
+
 func (b *Bridge) UnregisterClient(c *websocket.Conn) {
 	b.unregisterClientLocked(c)
 }

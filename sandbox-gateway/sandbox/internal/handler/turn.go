@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// Turn handles one operation per stream. Observe has no prompt input and can
+// Turn admits one operation at a time. Observe has no prompt input and can
 // only adopt the existing admission or fence an earlier delayed start.
 func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -82,8 +82,14 @@ func serveTurn(c *gin.Context, conn *websocket.Conn, b *service.Bridge, receipt 
 	if !b.RegisterTurn(conn, receipt) {
 		return
 	}
-	defer b.UnregisterClient(conn)
-	serveDelivery(conn, b, receipt, false)
+	reuse := c.Request.URL.Path == link.TurnStartPath && c.Query("reuse") == link.TurnReuseV1
+	for {
+		released := serveDelivery(conn, b, receipt, false)
+		b.UnregisterClient(conn)
+		if !reuse || !released || !nextStart(conn, b, &receipt) || !b.RegisterTurn(conn, receipt) {
+			return
+		}
+	}
 }
 
 func startTurn(b *service.Bridge, conn *websocket.Conn, op service.Operation) bool {
@@ -99,4 +105,34 @@ func startTurn(b *service.Bridge, conn *websocket.Conn, op service.Operation) bo
 	}
 	_, err = handleChat(b, raw)
 	return err == nil
+}
+
+// nextStart runs only between a confirmed release and the next admission.
+// The supervisor has consumed the grant. Keep using the original chat and
+// Worker generation. Ignore repeated ACKs caused by a crossing reminder.
+func nextStart(conn *websocket.Conn, b *service.Bridge, receipt *link.TurnReceipt) bool {
+	for {
+		kind, raw, err := conn.ReadMessage()
+		if err != nil || kind != websocket.TextMessage {
+			return false
+		}
+		var req struct {
+			service.Operation
+			Op string `json:"op"`
+		}
+		if json.Unmarshal(raw, &req) != nil {
+			return false
+		}
+		if req.Op == link.TurnAck && req.OpID == receipt.OpID && req.Epoch == receipt.Epoch {
+			continue
+		}
+		if req.Op != link.TurnStart || !link.IsTurnOperation(req.OpID) || req.OpID == receipt.OpID || req.Epoch <= receipt.Epoch {
+			return false
+		}
+		if _, err := handleChat(b, raw); err != nil {
+			return false
+		}
+		receipt.OpID, receipt.Epoch = req.OpID, req.Epoch
+		return true
+	}
 }

@@ -12,7 +12,7 @@ import (
 
 // Reminders are scoped to this socket. The operation log outlives it.
 // On a dedicated receipt check there are no live events or native controls.
-func serveDelivery(conn *websocket.Conn, b *service.Bridge, stream link.TurnReceipt, check bool) {
+func serveDelivery(conn *websocket.Conn, b *service.Bridge, stream link.TurnReceipt, check bool) bool {
 	write := func(d link.TurnDelivery) error {
 		if !check {
 			return b.WriteJSONWS(conn, d)
@@ -23,7 +23,7 @@ func serveDelivery(conn *websocket.Conn, b *service.Bridge, stream link.TurnRece
 	if check {
 		d, ok := b.Delivery(stream)
 		if !ok || write(d) != nil || d.Op == link.TurnReleased {
-			return
+			return false
 		}
 	}
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -53,8 +53,12 @@ func serveDelivery(conn *websocket.Conn, b *service.Bridge, stream link.TurnRece
 	<-done
 	if ok && b.Acknowledge(stream, ack) {
 		ack.Op = link.TurnReleased
-		_ = write(ack)
+		if check {
+			return write(ack) == nil
+		}
+		return b.ReleaseClient(conn, ack) == nil
 	}
+	return false
 }
 
 // Forward only controls for the adopted execution. The live bridge fence

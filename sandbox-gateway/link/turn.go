@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/json"
 	"net"
 	"net/http"
 )
@@ -30,6 +31,22 @@ const (
 	TurnAck         = "turn/ack"
 	TurnReleased    = "turn/released"
 )
+
+// TurnReuseHeader must be advertised by the Runner at binding and again
+// on the private upgrade before a controller can send another operation.
+const TurnReuseHeader = "X-Grasp-Turn-Reuse"
+const TurnReuseV1 = "v1"
+
+// NextTurn is a binary frame consumed by the Runner only. The Worker gets
+// the ordinary start command, never the private per-operation grant.
+type NextTurn struct {
+	Command       json.RawMessage `json:"command"`
+	Endpoint      string          `json:"endpoint,omitempty"`
+	Authorization string          `json:"authorization,omitempty"`
+}
+
+func (NextTurn) String() string   { return "[redacted]" }
+func (NextTurn) GoString() string { return "[redacted]" }
 
 // TurnReceipt is emitted by the selected worker after admission or after
 // atomically fencing a start that did not reach this worker.

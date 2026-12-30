@@ -230,6 +230,7 @@ func (m *Manager) Binding(c *gin.Context) {
 		c.Status(http.StatusInternalServerError)
 	default:
 		c.Header(generationHeader, w.generation)
+		c.Header(link.TurnReuseHeader, link.TurnReuseV1)
 		c.Status(http.StatusNoContent)
 	}
 }
@@ -272,6 +273,10 @@ func (m *Manager) Proxy(c *gin.Context) {
 	}
 	if !w.platform.bind(req) {
 		c.Status(http.StatusConflict)
+		return
+	}
+	if reusableStart(req) {
+		w.serveChannel(c.Writer, req, m.idleTimeout)
 		return
 	}
 	w.serve(c.Writer, req)

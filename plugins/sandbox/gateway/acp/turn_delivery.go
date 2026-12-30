@@ -99,6 +99,7 @@ func (c *ACPClient) awaitRelease(ctx context.Context, ack link.TurnDelivery) err
 		}
 		switch d {
 		case released:
+			c.released.Store(c.reuseAccepted.Load())
 			return nil
 		case reminder:
 			if err := c.sendDelivery(ctx, ack); err != nil {
