@@ -14,12 +14,7 @@ import (
 func withSchemaLock(db *gorm.DB, init func(*gorm.DB) error) error {
 	switch db.Name() {
 	case string(config.DatabaseDriverPostgres):
-		return db.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))").Error; err != nil {
-				return fmt.Errorf("lock PostgreSQL schema: %w", err)
-			}
-			return init(tx)
-		}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+		return withPostgresSchemaLock(db, false, init)
 	case string(config.DatabaseDriverMySQL):
 		const lockName = "CONCAT('grasp.schema.', LEFT(SHA2(DATABASE(), 256), 48))"
 		return db.Connection(func(conn *gorm.DB) error {
@@ -57,4 +52,23 @@ func withSchemaLock(db *gorm.DB, init func(*gorm.DB) error) error {
 			return err
 		})
 	}
+}
+
+// Apply the online limits before acquiring the startup lock. SET LOCAL
+// expires at transaction end, including rollback on a lock timeout.
+func withPostgresSchemaLock(db *gorm.DB, online bool, init func(*gorm.DB) error) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if online {
+			if err := tx.Exec("SET LOCAL lock_timeout = '2s'").Error; err != nil {
+				return err
+			}
+			if err := tx.Exec("SET LOCAL statement_timeout = '30s'").Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))").Error; err != nil {
+			return fmt.Errorf("lock PostgreSQL schema: %w", err)
+		}
+		return init(tx)
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 }

@@ -45,6 +45,11 @@ func (s *Service) ChangeMember(ctx context.Context, actor, id, _ string, in memb
 	if in.CheckOnly {
 		return s.checkCandidate(ctx, actor, id, in)
 	}
+	// Old workers cannot authorize a shared turn. Keep revocation and
+	// read-only candidate checks available while holding back new grants.
+	if s.legacyProjectWriters && !in.Remove {
+		return nil, unavailable()
+	}
 	err := s.store.EditRoster(ctx, actor, id, func(tx context.Context, r membership.Roster) (*membership.Change, error) {
 		return s.grantChange(tx, actor, id, r, in)
 	})
