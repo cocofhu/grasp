@@ -214,16 +214,21 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 		s.tools.SetActiveSession(row.ID, agent.Capabilities)
 		spec.PlatformTools = s.tools.PlatformTools(agent.Capabilities)
 	}
-	if prior := s.SessionClient(row.ID); prior != nil {
+	prior := s.SessionClient(row.ID)
+	if prior != nil && (prior.ChatID() != row.ChatID || row.ContextResetPending != "") {
 		id := prior.ChatID()
 		s.detachSession(row.ID, prior)
+		prior = nil
 		if id != row.ChatID {
 			if err := sb.CloseChat(ctx, id); err != nil {
 				return nil, err
 			}
 		}
 	}
-	client, err := sb.OpenChat(ctx, row.ChatID, spec, workspaceapi.GuestDir(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants)
+	client, err := sb.OpenOrReuseChat(ctx, row.ChatID, spec, workspaceapi.GuestDir(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants, prior)
+	if prior != nil && prior != client {
+		s.detachSession(row.ID, prior)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -546,10 +546,29 @@ before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
 acknowledgement gives an unknown outcome. Neither hop retries the request.
 Opening a stream does not acknowledge a business action. For a managed chat,
 Server opens the Turn service with a stable operation derived from the saved
-user message ID. Runner checks that the signed request names the same
-operation. Only the bound Worker can acknowledge admission. Recovery opens
-an observation stream with that operation and the original Worker generation.
-It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
+user message ID. Runner checks that the signed request names the same initial
+operation. Only the bound Worker can acknowledge admission.
+
+A Runner advertising `X-Grasp-Turn-Reuse: v1` on a signed Chat binding can
+accept `reuse=v1` on the signed Turn start. It echoes the header on the
+WebSocket upgrade. Without both confirmations Server uses one stream per
+operation. The first turn still prepares the native session over `/ws`.
+Every subsequent turn refreshes its signed binding. After a matching
+`turn/released`, the same Server can reuse the Turn WebSocket for the same
+launch, Chat and Worker generation. Context resets require fresh preparation.
+
+The initial start carries the tool grant in private headers. On reuse,
+Server sends a binary `NextTurn` frame with a new operation ID, a higher
+epoch and the new grant. Runner consumes the grant, revokes the preceding
+authority even when the new turn has no tools, and forwards only the start
+command to the Worker. Controls must match the current operation and epoch.
+The Gateway checks connection ownership throughout the stream. A released
+socket expires after the idle interval and cannot keep a Worker alive.
+
+A closed idle socket can be replaced before dispatch. After an uncertain
+write, recovery opens an observation stream with the original operation
+and Worker generation. It carries no prompt. A replacement Worker cannot
+settle its predecessor's turn.
 
 The dispatch checkpoint pins the Gateway launch and the Chat. The Worker
 generation combines a per-process Runner boot ID with a per-Worker ID.

@@ -40,13 +40,21 @@ func (c *ACPClient) WithTurnDialer(dial func(context.Context, string) (net.Conn,
 	return c
 }
 
-// StartTurn uses a new operation-bound stream after session preparation.
+// ReusableBy requires a fresh binding on the same authorized sandbox
+// launch. The Runner changes generation whenever the launch config changes.
+func (c *ACPClient) ReusableBy(next *ACPClient) bool {
+	return c != nil && next != nil && next.reuseOffered && c.released.Load() &&
+		c.chatID == next.chatID && c.chatGeneration != "" && c.chatGeneration == next.chatGeneration &&
+		c.runtimeBinding == next.runtimeBinding && c.IsConnected() && c.InFlightOpID() == ""
+}
+
+// StartTurn uses a fresh operation identity even on a released socket.
 // Only the selected worker can acknowledge admission. From the first write
 // onwards a lost response is reconciled by observing, never by resending.
 func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.PromptImage, onEvent func(json.RawMessage)) (*ChatResult, error) {
 	e := currentExecution(ctx)
 	gen, _ := ctx.Value(workerKey{}).(string)
-	if e.id == "" || e.epoch <= 0 || gen == "" || c.chatGeneration != gen || !c.IsConnected() {
+	if e.id == "" || e.epoch <= 0 || gen == "" || c.chatGeneration != gen || (!c.IsConnected() && !c.released.Load()) {
 		return nil, errors.New("turn has no matching prepared worker")
 	}
 	images, err := c.prepareImages(ctx, images)
@@ -65,10 +73,20 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 		attachImages(msg, images)
 	}
 	turnLimitFields(msg, ctx, c.agentIdle())
-	c.redial()
+	if err := c.checkOrigin(ctx); err != nil {
+		return nil, err
+	}
+	// An idle channel can expire after binding or while preparing images.
+	// No write has been attempted, so opening the new operation is safe.
+	reuse := c.released.Swap(false) && c.IsConnected()
+	if !reuse {
+		c.redial()
+	}
 	release := c.acquireReader()
 	defer release()
-	if err = c.openTurn(ctx, link.TurnStartPath, op); err != nil {
+	if reuse {
+		c.drainEvents()
+	} else if err = c.openTurn(ctx, link.TurnStartPath, op); err != nil {
 		return nil, err
 	}
 	if check, ok := ctx.Value(dispatchCheckKey{}).(func() error); ok {
@@ -79,7 +97,12 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err = c.send(msg); err != nil {
+	if reuse {
+		err = c.sendNextTurn(ctx, msg)
+	} else {
+		err = c.send(msg)
+	}
+	if err != nil {
 		return nil, errors.Join(ErrResumePending, err)
 	}
 	return c.followTurn(ctx, op, false, onEvent)
@@ -87,6 +110,9 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 
 func (c *ACPClient) openTurn(ctx context.Context, path, op string, receiptIDs ...string) error {
 	uri := chatURL(path, c.chatID) + "&operation=" + op + "&epoch=" + strconv.FormatInt(currentExecution(ctx).epoch, 10)
+	if path == link.TurnStartPath && c.reuseOffered {
+		uri += "&reuse=" + link.TurnReuseV1
+	}
 	if path == link.TurnObservePath {
 		uri += "&after=" + strconv.Itoa(streamFor(ctx).after)
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/link"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -125,8 +126,12 @@ type ACPClient struct {
 	cwd                    string
 	mcpServers             json.RawMessage // JSON array, may be nil
 	chatID, chatGeneration string
-	runtimeBinding         string
-	dialTurn               func(context.Context, string) (net.Conn, error)
+	// Only a released Turn socket can carry a subsequent operation.
+	reuseOffered   bool
+	reuseAccepted  atomic.Bool
+	released       atomic.Bool
+	runtimeBinding string
+	dialTurn       func(context.Context, string) (net.Conn, error)
 
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
 	blobs blob.Store
@@ -143,9 +148,9 @@ type ACPClient struct {
 	// bridgeModel is the session ACP_BRIDGE_MODEL string used at ingest to
 	// backfill weak usage keys (default/unknown/empty). Empty disables backfill.
 	bridgeModel string
-	// execution is the nonsecret route captured when this connection opened.
+	// execution is the nonsecret route captured for the current operation.
 	// It is independent of later edits to the Agent or its default group.
-	execution *messageapi.ChatExecution
+	execution atomic.Pointer[messageapi.ChatExecution]
 
 	mu        sync.Mutex
 	conn      *websocket.Conn
@@ -228,21 +233,24 @@ func (c *ACPClient) WithBridgeModel(model string) *ACPClient {
 	return c
 }
 
-// WithExecution sets immutable launch metadata before the connection is used.
+// WithExecution replaces the operation metadata, including an absent route.
 func (c *ACPClient) WithExecution(execution *messageapi.ChatExecution) *ACPClient {
 	if execution != nil {
 		cp := *execution
-		c.execution = &cp
+		c.execution.Store(&cp)
+	} else {
+		c.execution.Store(nil)
 	}
 	return c
 }
 
 // Execution returns a copy so callers can add per-turn timestamps safely.
 func (c *ACPClient) Execution() *messageapi.ChatExecution {
-	if c.execution == nil {
+	execution := c.execution.Load()
+	if execution == nil {
 		return nil
 	}
-	cp := *c.execution
+	cp := *execution
 	return &cp
 }
 
@@ -259,8 +267,8 @@ func (c *ACPClient) prepareImages(ctx context.Context, images []blob.PromptImage
 // usageModel names usage the agent reports without a model: the model of the
 // turn's execution, which is what the reply shows, else the launch model.
 func (c *ACPClient) usageModel() string {
-	if c.execution != nil {
-		if model := strings.TrimSpace(c.execution.ModelID); model != "" {
+	if execution := c.execution.Load(); execution != nil {
+		if model := strings.TrimSpace(execution.ModelID); model != "" {
 			return model
 		}
 	}
@@ -406,6 +414,9 @@ func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(contex
 		return fmt.Errorf("ws dial: %w", err)
 	}
 	c.mu.Lock()
+	c.reuseAccepted.Store(c.reuseOffered && strings.HasPrefix(uri, link.TurnStartPath+"?") &&
+		response.Header.Get(link.TurnReuseHeader) == link.TurnReuseV1)
+	c.released.Store(false)
 	c.conn = conn
 	c.done = make(chan struct{})
 	done := c.done
@@ -633,6 +644,7 @@ func (c *ACPClient) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.connected = false
+	c.released.Store(false)
 	c.stopReadLocked()
 	if c.conn != nil {
 		_ = c.conn.Close()
