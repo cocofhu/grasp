@@ -117,6 +117,10 @@ func (p testProject) ReferenceScopes() chatref.ReferenceScopes { return p.scopes
 
 type unavailableScopes struct{}
 
+func (unavailableScopes) LaunchConversationScope(context.Context, string, string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{}, errors.New("project scope is not part of this test")
+}
+
 func (unavailableScopes) SessionReferenceScope(string, string) (chatref.ReferenceScope, error) {
 	return chatref.ReferenceScope{}, errors.New("session scope is not part of this test")
 }

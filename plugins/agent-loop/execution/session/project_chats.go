@@ -9,7 +9,6 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
@@ -167,21 +166,4 @@ func (s *Service) watchSender(ctx context.Context, id string, q *conversationTur
 		}
 	}()
 	return guarded, cancel
-}
-
-// A shared chat cannot use the execution account to pin private history.
-func (s *Service) checkProjectReferences(ctx context.Context, row *conversationapi.Session, refs []chatref.ReferenceInput) error {
-	if !messageapi.IsProjectChat(row.ID) {
-		return nil
-	}
-	for _, ref := range refs {
-		if strings.TrimSpace(ref.Kind) != string(chatref.ReferenceKindConversation) {
-			continue
-		}
-		target, err := s.LoadContext(ctx, strings.TrimSpace(ref.Target))
-		if err != nil || !messageapi.IsProjectChat(target.ID) || target.ProjectID != row.ProjectID || target.UserID != row.UserID {
-			return hiddenChat()
-		}
-	}
-	return nil
 }

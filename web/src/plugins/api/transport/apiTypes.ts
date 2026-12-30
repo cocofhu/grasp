@@ -250,10 +250,7 @@ export interface PlatformStatusMetrics {
 }
 
 /** A setting's configured value, source, and editability. */
-export type SettingItem = components['schemas']['InstallationSettingItem'] & {
-  /** Optional reason supplied for a locked sandbox memory setting. */
-  lockReason?: 'template' | 'unavailable'
-}
+export type SettingItem = components['schemas']['InstallationSettingItem']
 
 export type BrandSettings = components['schemas']['InstallationBrandSettings']
 

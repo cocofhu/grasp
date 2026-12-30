@@ -63,6 +63,16 @@ func TestConversationReferenceEndpoints(t *testing.T) {
 	if res := hn.do(http.MethodGet, "/api/conversations/references/search?lane=conversation&agent=Conversation", nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"target":"cur"`) || strings.Contains(res.Body.String(), `"target":"bob"`) {
 		t.Fatalf("launch search: %d %s", res.Code, res.Body)
 	}
+	res = hn.do(http.MethodGet, "/api/conversations/references/search?lane=conversation&targets=old&targets=bob&targets=missing", nil)
+	if err := json.Unmarshal(res.Body.Bytes(), &body); res.Code != http.StatusOK || err != nil || len(body.Items) != 1 || body.Items[0].Target != "old" {
+		t.Fatalf("launch must return only selected, visible chats: %d %s", res.Code, res.Body)
+	}
+	if res := hn.do(http.MethodGet, "/api/conversations/references/search?lane=conversation"+strings.Repeat("&targets=old", 6), nil); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "reference_limit") {
+		t.Fatalf("too many targets: %d %s", res.Code, res.Body)
+	}
+	if res := hn.do(http.MethodGet, "/api/conversations/references/search?lane=conversation&projectId=unknown", nil); res.Code == http.StatusOK {
+		t.Fatal("unknown project fell back to account-wide search")
+	}
 	if res := hn.do(http.MethodGet, "/api/conversations/references/search?lane=github&repositories=missing,", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("launch search unknown repository: %d %s", res.Code, res.Body)
 	}

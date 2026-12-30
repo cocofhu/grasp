@@ -598,6 +598,7 @@
         "manage": "Manage Agents"
       },
       "home": {
+        "invalidReference": "You can’t reference “{title}” in this project. Remove it or choose another chat.",
         "noAgent": "Choose an Agent first"
       },
       "link": {

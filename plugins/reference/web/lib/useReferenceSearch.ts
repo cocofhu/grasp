@@ -16,7 +16,7 @@ type LaneParams = Omit<ReferenceSearchParams, 'lane' | 'page'>
 
 function scopeKey(scope: ReferenceScope) {
   if ('sessionId' in scope) return `s:${scope.sessionId}`
-  return `l:${scope.agent}:${scope.repositories.join(',')}`
+  return JSON.stringify([scope.projectId, scope.agent, scope.repositories])
 }
 
 function fetchLane(scope: ReferenceScope, params: ReferenceSearchParams, signal: AbortSignal, scopedSearch?: ScopedReferenceSearch) {
@@ -24,7 +24,7 @@ function fetchLane(scope: ReferenceScope, params: ReferenceSearchParams, signal:
   const client = getFeatures().reference?.client
   if (!client) return Promise.resolve<ReferenceSearchResult<any>>({ lane: params.lane, items: [] })
   if ('sessionId' in scope) return client.session<any>(scope.sessionId, params, signal)
-  return client.launch<any>({ ...params, agent: scope.agent, repositories: scope.repositories }, signal)
+  return client.launch<any>({ ...params, ...scope }, signal)
 }
 type LaneState<T> = {
   items: T[]
@@ -171,8 +171,16 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     return { q }
   }
 
+  let previousScope = scopeKey(scope.value)
+
   /** Each tab keeps a result count. An exact GitHub URL searches only its own kind. */
   function search(q: string, tab: ReferenceTab, state: GitHubStateFilter) {
+    const key = scopeKey(scope.value)
+    if (key !== previousScope) {
+      // Never offer a stale row from another project while the new request loads.
+      for (const name of names) skip(name)
+      previousScope = key
+    }
     const query = q.trim()
     const link = /^https?:\/\//i.test(query) ? parseGitHubReference(query) : null
     const linkLane = referenceSource(link?.kind)?.lane
