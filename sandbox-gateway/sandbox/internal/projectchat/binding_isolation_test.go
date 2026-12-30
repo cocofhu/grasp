@@ -2,8 +2,10 @@ package projectchat
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -106,5 +108,54 @@ func TestProjectBindingsExceedStandaloneChatLimit(t *testing.T) {
 		if again, err := bind(id); err != nil || again != w {
 			t.Fatalf("chat %s did not reuse its worker: %v", id, err)
 		}
+	}
+}
+
+func TestDeadWorkerReleasesDesktopBeforeRebind(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	run := t.TempDir()
+	t.Setenv("GRASP_DESKTOP_RUN_DIR", run)
+	m, err := New(t.TempDir(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	m.executable = filepath.Join(t.TempDir(), "worker")
+	if err := os.WriteFile(m.executable, []byte("#!/bin/sh\nread -r line <&4\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(launchConfig{CWD: m.workspace, Env: map[string]string{"AGENT_PROVIDER": "opencode"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish, err := m.beginChange(t.Context(), "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := m.bind(t.Context(), "one", body)
+	finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := filepath.Join(run, "control")
+	state := fmt.Sprintf(`{"clients":{"viewer":"2099-01-01T00:00:00Z"},"input":{"chat":"%x","expires":"2099-01-01T00:00:00Z"}}`, sha256.Sum256([]byte("one")))
+	if err := os.WriteFile(control, []byte(state), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-w.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker still registered")
+	}
+	data, err := os.ReadFile(control)
+	var got struct {
+		Clients map[string]time.Time `json:"clients"`
+		Input   *json.RawMessage     `json:"input"`
+	}
+	if err != nil || json.Unmarshal(data, &got) != nil || got.Input != nil || got.Clients["viewer"].IsZero() {
+		t.Fatalf("worker cleanup left the wrong owner: %s (%v)", data, err)
 	}
 }

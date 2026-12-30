@@ -109,6 +109,10 @@ const (
 	DesktopInstructions     Key = "desktop_instructions"
 	DesktopMissing          Key = "desktop_missing"
 	DesktopUserControl      Key = "desktop_user_control"
+	DesktopTabMissing       Key = "desktop_tab_missing"
+	DesktopTabBusy          Key = "desktop_tab_busy"
+	DesktopBlenderBusy      Key = "desktop_blender_busy"
+	DesktopReview           Key = "desktop_review"
 	DesktopChatBusy         Key = "desktop_chat_busy"
 	DesktopToolScreenshot   Key = "desktop_tool_screenshot"
 	DesktopRegionX          Key = "desktop_region_x"
@@ -284,7 +288,11 @@ var en = map[Key]string{
 	DesktopInstructions:     "Grasp cloud desktop (desktop MCP).\n- When the user asks to use the desktop UI or to verify a system file picker, take a screenshot first to find the position, then act with move / click / type_text / key and verify the result.\n- For other tasks prefer the command line; list_apps shows each app's cli field. Apps with their own MCP (such as Blender) can be driven through its tools. Use this MCP when you need the mouse and keyboard.\n- Screenshots and mouse and keyboard use full-screen pixel coordinates. A partial screenshot states where it sits on the screen. While the user has taken over, mouse and keyboard tools return \"the user is in control\"; screenshots and window and app lists still work.",
 	DesktopMissing:          "This image has no desktop (/etc/grasp-desktop is missing). Use a desktop image, or finish the task with the command line and the browser MCP.",
 	DesktopUserControl:      "The user controls the desktop. Wait until control is returned. Desktop screenshots and window lists remain available.",
-	DesktopChatBusy:         "Desktop input is busy or unavailable. Another chat may be using the browser or desktop. Retry after 30 seconds of inactivity. Desktop screenshots and window lists remain available.",
+	DesktopTabMissing:       "Could not identify the browser tab. List pages again before retrying.",
+	DesktopTabBusy:          "Another chat is using this tab. Open your own with new_page or retry later.",
+	DesktopBlenderBusy:      "Blender is processing another tool call. Retry after it finishes.",
+	DesktopReview:           "The user returned control. Take a fresh desktop screenshot or browser snapshot before continuing.",
+	DesktopChatBusy:         "Desktop input is busy or unavailable. Another chat may be using the browser or desktop. Retry after %d minutes of inactivity. Desktop screenshots and window lists remain available.",
 	DesktopToolScreenshot:   "Capture the whole desktop or a region (PNG). Returns the screen size and the captured region's position; mouse and keyboard use full-screen coordinates.",
 	DesktopRegionX:          "Region's top-left x in pixels",
 	DesktopRegionY:          "Region's top-left y in pixels",

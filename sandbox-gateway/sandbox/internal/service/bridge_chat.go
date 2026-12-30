@@ -207,6 +207,9 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	defer func() {
 		// The Server may already have acknowledged prompt_done. Keep the
 		// turn reserved until its native resume pointer is on disk.
+		if b.ReleaseDesktop != nil {
+			b.ReleaseDesktop(b.ID())
+		}
 		b.rememberSession(p)
 		b.turnMu.Lock()
 		if b.activeTurn == th {

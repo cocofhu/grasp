@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"backend/internal/desktop"
 )
 
 // A worker owns its private in-memory grant. A replacement has a new Unix
@@ -122,6 +124,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 	}
 	go func() {
 		_ = w.cmd.Wait()
+		desktop.ReleaseChat(id)
 		if stopMCP != nil {
 			stopMCP()
 		}

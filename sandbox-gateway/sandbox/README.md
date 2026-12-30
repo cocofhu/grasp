@@ -99,7 +99,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 - 新工作区的共享 Agent 默认带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`），所有 Agent 继承；单个 Agent 可同名覆盖或在 MCP 页签删除。
 - 平台把合并后的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
 - 镜像预装 **`chrome-devtools-mcp@1.14.0`**，通过 `--browser-url` 接入预览栈中的 Chromium。用户可在 noVNC 中看到 Agent 操作的浏览器。
-- 平台写入配置时，把 `chrome-devtools` 的 stdio 命令包一层 `grasp-desktop browser-mcp` 代理：Agent 按 `pageId` 换到另一个标签页时，代理先把该页切到前台，`select_page` 未指定时默认 `bringToFront: true`；用户接管桌面期间不切换。运行时必须提供该子命令。
+- 平台为内置浏览器和本机 Blender MCP 接入 `grasp-desktop browser-mcp` 标准输入输出代理。项目会话默认在各自的后台标签页工作，共享登录状态。主动切到前台时，与桌面键鼠共用操作权。Blender 同一实例按调用互斥。用户接管和交还规则见[桌面控制协议](docs/PROTOCOL.md)。
 - 网页上传时，Agent 在当前标签页用 `take_snapshot` 定位文件输入框或打开文件选择器的按钮，用 `upload_file` 选择沙箱内可读的聊天附件或工作区文件，再按页面流程提交并确认结果。操作用户的直连预览页时，由用户选文件，Agent 读取最新页面状态后继续。
 - 存量工作区升级后不会自动获得该条目：在共享 Agent 的 MCP 页签点「快捷添加 → 浏览器」。
 

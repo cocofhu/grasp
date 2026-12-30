@@ -364,9 +364,16 @@ func (s *MCPServer) Call(ctx context.Context, name string, rawArgs json.RawMessa
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	var observed func()
+	if s.Control != nil && name == "screenshot" && s.Chat != "" {
+		observed = s.Control.observation(s.Chat)
+	}
 	res, err := s.dispatch(ctx, name, args)
 	if err != nil {
 		return errResult(err.Error())
+	}
+	if observed != nil && !res.IsError {
+		observed()
 	}
 	return res
 }

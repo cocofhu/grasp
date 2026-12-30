@@ -9,6 +9,7 @@ import (
 	"os"
 	"syscall"
 
+	"backend/internal/desktop"
 	"backend/internal/handler"
 	"backend/internal/projectchat"
 	"backend/internal/service"
@@ -45,6 +46,7 @@ func ServeWorker(chats *service.ChatManager) error {
 		_ = watch.Close()
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
+	chats.Default().ReleaseDesktop = desktop.ReleaseChat
 	if os.Getenv("GRASP_WORKER_MCP") == "1" {
 		chats.Default().BeginPlatformTurn = projectchat.BeginPlatformTurn
 	}

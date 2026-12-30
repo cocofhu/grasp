@@ -4,7 +4,7 @@
 //	grasp-desktop mcp                               desktop MCP on stdio
 //	grasp-desktop vnc-ws [-addr 0.0.0.0:6080]       RFB + /audio WebSocket (replaces websockify)
 //	grasp-desktop browser-mcp [--check] [-- cmd args...]
-//	                                                browser MCP proxy that keeps the agent's tab in front
+//	                                                stdio proxy for browser and Blender tools
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 // The built-in stdio servers outlive each turn. Leave the checkout before
 // serving or spawning the browser child. Custom commands retain their cwd.
 func builtinMCP(args []string, lookup func(string) (string, error)) bool {
-	if slices.Equal(args, []string{"mcp"}) {
+	if slices.Equal(args, []string{"mcp"}) || slices.Equal(args, []string{"browser-mcp", "--", blenderMCP}) {
 		return true
 	}
 	if !slices.Equal(args, []string{"browser-mcp", "--", defaultBrowserMCP, "--browser-url=http://127.0.0.1:9222"}) {
