@@ -23,7 +23,7 @@ The IDE and new terminals opened from a chat’s Resources panel start in that c
 
 A workspace sets the agent’s starting directory. The agent can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
-Creating a project with repositories checks them out individually. The form suggests each repository’s configured branch. Clear the branch when creating or retrying a checkout to use the remote HEAD. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
+In **New project**, turn on a repository to edit its branch. Turning it off keeps your branch choice in the form. Grasp checks out only the repositories you leave on. The form suggests each repository’s configured branch. Clear the branch when creating or retrying a checkout to use the remote HEAD. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
 
 ## Rename a task or workspace {#rename}
 
@@ -92,9 +92,9 @@ If Git encounters a conflict during the merge itself, run `git status` in the **
 
 Closing the last chat keeps its workspace. Reopen that chat to continue there. In task details you can remove a single isolated copy or review all copies before deleting a task.
 
-**Delete workspace** removes the selected working directories and keeps Git branches. Close active chats and wait for setup to finish. Commit or back up local work, including untracked files and files in ordinary directories. Grasp blocks deletion while local changes remain.
+**Delete workspace** removes the selected working directories and keeps Git branches. Wait for setup to finish. Commit or back up local work, including untracked files and files in ordinary directories. Grasp blocks deletion while local changes remain.
 
-Check the affected list before confirming. Chats in removed workspaces become read-only by default. You can choose to delete the affected chats permanently. If removal is interrupted, retry with the original choices.
+Review the workspaces, isolated copies and chats in the dialog. When you confirm, Grasp closes the listed chats and cancels their queued tasks. You can still read the chat history by default. Turn on **Permanently delete chats** to delete those chats and their messages irreversibly. If removal is interrupted, retry with the original choices.
 
 During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.
 
@@ -119,3 +119,11 @@ Stop terminals, agents and background processes using the directory. Inspect and
 ```
 
 Check the path and enter the full workspace ID again when prompted. The tool rechecks the checkout and runs `git worktree remove` for that checkout alone. It keeps branches and other repositories. It stops if it finds symbolic links, inconsistent Git registration, a commit unreachable from the original branch, local changes, untracked files or ignored files. Inspect and back up the affected content before proceeding.
+
+## Permanently delete a project {#delete-project}
+
+As the project owner, open **Project → Settings → Delete permanently**. Check the workspace, chat and recovery point counts. Select the project name to see member, repository and service counts. Deletion closes active chats and removes the project’s workspaces, messages, local files, services, previews and recovery points. Remote Git repositories stay intact.
+
+If the sandbox is stopped or recovery failed, try **Wake sandbox** to check local changes. If the dialog offers **Delete directly without checking local changes**, turn it on only if you can discard the local data. Enter the exact project name to confirm. **Unpushed commits, local changes and recovery points will be lost permanently.** This option applies only to the entire project.
+
+Other accounts’ private chats or active terminals, desktop sessions and background jobs can block deletion. Resolve the issues listed in the dialog, then select **Check again**.

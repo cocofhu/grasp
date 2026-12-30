@@ -170,12 +170,20 @@ describe('default workspace checkout', () => {
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid=workspace-name]').setValue('Shop')
-    await w.get('input[value=web]').setValue(true)
-    await w.get('input[value=docs]').setValue(true)
-    const inputs = w.findAll<HTMLInputElement>('input:not([type=checkbox]):not([data-testid])')
+    const web = w.get('[data-testid=repository-switch-web]')
+    expect(w.get('[data-testid=repository-switch-api]').attributes('aria-checked')).toBe('true')
+    expect(web.attributes('aria-checked')).toBe('false')
+    expect(w.get('[data-testid=repository-branch-web]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid=repository-switch-docs]').trigger('click')
+    await web.trigger('keydown', { key: ' ' })
+    const inputs = w.findAll<HTMLInputElement>('[data-testid^=repository-branch-]')
     expect(inputs.map((field) => field.element.value)).toEqual(['release', 'stable', 'stable'])
     await inputs[1]!.setValue('')
     expect(inputs[1]!.element.placeholder).toBe(t('baseDefault'))
+    await web.trigger('click')
+    expect(inputs[1]!.element.disabled).toBe(true)
+    await web.trigger('click')
+    expect(inputs[1]!.element.value).toBe('')
     await inputs[2]!.setValue('topic')
     await w.get('[data-testid=workspace-create]').trigger('click')
     await flushPromises()
@@ -185,8 +193,8 @@ describe('default workspace checkout', () => {
       requestId: expect.any(String),
       repos: [
         { repositoryId: 'api', branch: 'release' },
-        { repositoryId: 'web' },
         { repositoryId: 'docs', branch: 'topic' },
+        { repositoryId: 'web' },
       ],
     })
     w.unmount()
@@ -200,7 +208,7 @@ describe('default workspace checkout', () => {
     await w.get('[data-testid=workspace-name]').setValue('Shop')
     const create = w.get('[data-testid=workspace-create]')
     expect(create.attributes('disabled')).toBeDefined()
-    const branch = w.get<HTMLInputElement>('input:not([type=checkbox]):not([data-testid])')
+    const branch = w.get<HTMLInputElement>('[data-testid=repository-branch-api]')
     await branch.setValue('topic')
     list.resolve(repositories)
     await flushPromises()
@@ -465,15 +473,16 @@ describe('child workspaces', () => {
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid="workspace-name"]').setValue('Fix')
-    const checkboxes = w.findAll<HTMLInputElement>('input[type=checkbox]')
-    expect(checkboxes.map((row) => row.element.checked)).toEqual([true, true, false])
-    await checkboxes[2]!.setValue(true)
-    await checkboxes[2]!.setValue(false)
+    const switches = w.findAll('[data-testid^=repository-switch-]')
+    expect(switches.map((row) => row.attributes('aria-checked'))).toEqual(['true', 'true', 'false'])
+    await switches[2]!.trigger('click')
+    expect(w.get('[data-testid=repository-base-docs]').attributes('disabled')).toBeUndefined()
+    await switches[2]!.trigger('click')
+    expect(w.get('[data-testid=repository-base-docs]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-testid="workspace-create"]').attributes('disabled')).toBeUndefined()
     await w.get('[data-testid="workspace-branch"]').setValue('fix')
-    const inputs = w.findAll('input:not([type=checkbox]):not([data-testid])')
-    await inputs[0]!.setValue('stable')
-    await inputs[3]!.setValue('cart')
+    await w.get('[data-testid=repository-base-api]').setValue('stable')
+    await w.get('[data-testid=repository-branch-web]').setValue('cart')
     await w.get('[data-testid="workspace-create"]').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledWith('f', {
@@ -559,6 +568,21 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
+  it('offers only ready project repositories to a shared workspace', async () => {
+    tree.save({ ...project, shared: true, spaces: [{ ...root, repos: partial.repos }] })
+    tree.manager.value = { kind: 'workspace', projectId: project.id }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    expect(projectsApi.listRepositories).not.toHaveBeenCalled()
+    expect(w.text()).not.toContain(t('attachRepo'))
+    const choices = w.findAll('[role=switch]')
+    expect(choices.map(choice => choice.attributes('aria-label'))).toEqual(['api'])
+    await choices[0]!.trigger('click')
+    expect(w.get('[data-testid=workspace-branch]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid=repository-branch-api]').attributes('disabled')).toBeDefined()
+    w.unmount()
+  })
+
   it('omits branch and start reference so project workspaces use the repository defaults', async () => {
     const create = vi.spyOn(projectsApi, 'createSpace').mockResolvedValue(child)
     tree.manager.value = { kind: 'workspace', projectId: project.id }
@@ -635,8 +659,17 @@ describe('child workspaces', () => {
     expect(w.text()).toContain('Cart logic')
     expect(w.text()).toContain('Older than sidebar')
     expect(w.text()).not.toContain('Unaffected')
-    await w.get('[data-testid=delete-task]').setValue(true)
-    if (deleteSessions) await w.get('[data-testid=delete-sessions]').setValue(true)
+    const copies = w.get('[data-testid=delete-task]')
+    const sessions = w.get('[data-testid=delete-sessions]')
+    for (const toggle of [copies, sessions]) {
+      expect(toggle.attributes('role')).toBe('switch')
+      expect(toggle.attributes('aria-checked')).toBe('false')
+    }
+    await copies.trigger('keydown', { key: ' ' })
+    expect(copies.attributes('aria-checked')).toBe('true')
+    if (deleteSessions) await sessions.trigger('click')
+    expect(sessions.attributes('aria-checked')).toBe(String(deleteSessions))
+    expect(w.get('[aria-live=polite] [aria-hidden=false]').text()).toBe(t(deleteSessions ? 'deleteHistoryWarning' : 'readOnly'))
     expect(w.get('[data-testid=delete-list]').findAll('li').map(row => row.text())).toEqual(['Shop / Cart','Shop / Fix','Shop / Deep'])
     tree.save({ ...partial, id: 'later', name: 'Later' })
     await w.get('[data-testid=confirm-delete-space]').trigger('click')
@@ -644,7 +677,8 @@ describe('child workspaces', () => {
     expect(remove).toHaveBeenCalledWith(child, {
       deleteTask: true,
       deleteSessions,
-      ...(deleteSessions && { expectedSessionIds: ['source', 'old-chat'] }),
+      closeSessions: true,
+      expectedSessionIds: ['source', 'old-chat'],
       expectedSpaceIds: ['child', 'partial', 'deep'],
     })
     expect(tree.manager.value).toBeUndefined()
@@ -661,14 +695,18 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
-  it('retains the preview on local changes and does not remove the workspace from the tree', async () => {
+  it.each([
+    [{ status: 409 }, 'deleteBlocked'],
+    [{ status: 409, code: 'request_conflict', params: { reason: 'local' } }, 'deleteReason.local'],
+    [{ status: 409, code: 'request_conflict', params: { reason: 'services' } }, 'deleteReason.services'],
+  ] as const)('retains the preview on conflict and shows %o as %s', async (failure, key) => {
     tree.manager.value = { kind: 'delete', projectId: project.id, spaceId: child.id }
-    vi.spyOn(projectsApi, 'deleteSpace').mockRejectedValue({ status: 409 })
+    vi.spyOn(projectsApi, 'deleteSpace').mockRejectedValue(failure)
     const w = mount(ProjectManager, { global })
     await flushPromises()
     await w.get('[data-testid=confirm-delete-space]').trigger('click')
     await flushPromises()
-    expect(w.get('[role=alert]').text()).toContain(t('deleteBlocked'))
+    expect(w.get('[role=alert]').text()).toContain(t(key))
     expect(tree.projects.value[0]?.spaces).toHaveLength(2)
     w.unmount()
   })

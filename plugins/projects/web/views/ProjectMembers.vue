@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { api } from '../contracts/client'
 import { useProjects } from '../contracts/useProjects'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
@@ -172,13 +173,8 @@ async function save(username: string, next?: string, run = false) {
             {{ t('projects.members.' + (duplicate ? 'unavailable' : candidate)) }}
           </p>
           <AppSelect v-model="role" :options="options" :aria-label="t('projects.members.role')" />
-          <template v-if="canGrant">
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="execution" type="checkbox" class="accent-accent" data-testid="grant-execution" />
-              {{ t('projects.members.enable') }}
-            </label>
-            <p class="text-xs leading-relaxed text-txt2">{{ t('projects.members.risk') }}</p>
-          </template>
+          <AppSwitchRow v-if="canGrant" v-model="execution" class="rounded-lg border border-line"
+            :label="t('projects.members.enable')" :description="t('projects.members.risk')" :disabled="saving" test-id="grant-execution" />
           <p v-else class="text-xs text-txt3">{{ t('projects.members.note') }}</p>
         </div>
         <template #footer>

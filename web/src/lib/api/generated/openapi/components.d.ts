@@ -1488,7 +1488,11 @@ export interface components {
         ProjectLifecycleRequest: {
             /** @enum {string} */
             action: "archive" | "restore" | "delete";
+            /** @description For delete only. Include in both preview and confirmation to close project chats and cancel queued turns. */
+            cascade?: boolean;
             confirmation?: string;
+            /** @description Acknowledge loss of unverified local data. Requires delete, cascade and the direct confirmation or its recorded operation. */
+            direct?: boolean;
             /** Format: int64 */
             expires?: number;
             name?: string;
@@ -1502,6 +1506,10 @@ export interface components {
             busySpaces?: number;
             complete: boolean;
             confirmation: string;
+            /** @description This operation was authorized without restoring the sandbox. */
+            direct?: boolean;
+            /** @description Separate confirmation for discarding the stopped or failed sandbox without waking it. */
+            directConfirmation?: string;
             /** Format: int64 */
             expires: number;
             failed: boolean;
@@ -1892,11 +1900,13 @@ export interface components {
             sizeBytes?: number;
         };
         SpaceDeleteInput: {
-            /** @description Delete chats of removed workspaces. By default retain read-only history. */
+            /** @description Close confirmed chats and cancel queued turns even when keeping history. */
+            closeSessions?: boolean;
+            /** @description Close the confirmed chats, cancel queued turns and delete their history. Otherwise retain closed chats as read-only history. */
             deleteSessions?: boolean;
             /** @description Confirm removal of the task and its isolated copies. */
             deleteTask?: boolean;
-            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
+            /** @description Required when closeSessions or deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
             expectedSessionIds?: string[];
             /** @description Required when deleteTask is true. Include the default workspace and all its isolated copies. */
             expectedSpaceIds?: string[];
@@ -1908,9 +1918,11 @@ export interface components {
             expectedSpaceIds: string[];
         }) & ({
             /** @enum {boolean} */
+            closeSessions?: false;
+            /** @enum {boolean} */
             deleteSessions?: false;
         } | {
-            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
+            /** @description Required when closeSessions or deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
             expectedSessionIds: string[];
         }));
         SpaceMergeInput: {

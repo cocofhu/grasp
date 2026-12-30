@@ -28,13 +28,23 @@ func TestInspectProjectRequiresVerifiedCheckout(t *testing.T) {
 		return report
 	}
 	f.exec.setGuestBusy(true)
-	if report := inspect(); !report.Busy {
+	if report := inspect(); !report.Busy || report.ChatsOnly || !report.Unverified {
 		t.Fatal("active guest reported safe to delete", report)
 	}
 	f.exec.setGuestBusy(false)
 	if report := inspect(); !report.Unverified {
 		t.Fatal("accepted a guest without a verified checkout", report)
 	}
+	f.verifyProjectCheckout()
+	if report := inspect(); report.Unverified || report.ChatsOnly || !strings.HasSuffix(report.Stamp, strings.Repeat("a", 64)) {
+		t.Fatal("missing verified checkout stamp", report)
+	}
+	if report, err := f.sbx.InspectProject(ctx, "alice", "project", projectstate.RestoreProject); err != nil || !report.Unverified {
+		t.Fatal("restore accepted a running guest", report, err)
+	}
+}
+
+func (f *stopFixture) verifyProjectCheckout() {
 	f.fg.Commands.Set(func(ctx context.Context, command string, input io.Reader) ([]byte, error) {
 		if strings.Contains(command, "'python3' '-s'") && !strings.Contains(command, "--stamp") {
 			data, err := io.ReadAll(input)
@@ -45,12 +55,78 @@ func TestInspectProjectRequiresVerifiedCheckout(t *testing.T) {
 		}
 		return f.exec.run(ctx, command, input)
 	})
-	if report := inspect(); report.Unverified || !strings.HasSuffix(report.Stamp, strings.Repeat("a", 64)) {
-		t.Fatal("missing verified checkout stamp", report)
+}
+
+func TestInspectProjectDistinguishesChatActivity(t *testing.T) {
+	f := newStopFixture(t)
+	f.verifyProjectCheckout()
+	ctx := t.Context()
+	row := f.recovery(t)
+	inspect := func(action projectstate.LifecycleAction, chatsOnly bool) projectstate.ResourceImpact {
+		t.Helper()
+		report, err := f.sbx.InspectProject(ctx, row.ProjectOwner, row.ProjectID, action)
+		if err != nil || !report.Busy || report.ChatsOnly != chatsOnly || report.Unverified {
+			t.Fatal(action, report, err)
+		}
+		return report
 	}
-	if report, err := f.sbx.InspectProject(ctx, "alice", "project", projectstate.RestoreProject); err != nil || !report.Unverified {
-		t.Fatal("restore accepted a running guest", report, err)
+	f.exec.setGuestBusy(true)
+	running := inspect(projectstate.DeleteProject, true)
+	inspect(projectstate.ArchiveProject, false)
+	if err := f.sbx.ApplyProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.DeleteProject); err == nil {
+		t.Fatal("deleted a project while its worker was active")
 	}
+	f.exec.setGuestBusy(false)
+	f.sbx.SetConversationBusyLookup(func(id uint) bool { return id == row.ID })
+	if queued := inspect(projectstate.DeleteProject, true); queued != running {
+		t.Fatal("inconsistent impact for queued and running chats", queued, running)
+	}
+	f.sbx.SetConversationBusyLookup(nil)
+	idle, err := f.sbx.InspectProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.DeleteProject)
+	running.Busy, running.ChatsOnly = false, false
+	if err != nil || idle != running || !strings.HasSuffix(idle.Stamp, strings.Repeat("a", 64)) {
+		t.Fatal("closing chats changed the verified checkout", idle, running, err)
+	}
+}
+
+func TestInspectProjectPreservesOtherBlockersAlongsideChats(t *testing.T) {
+	f := newStopFixture(t)
+	f.verifyProjectCheckout()
+	ctx := t.Context()
+	row := f.recovery(t)
+	f.sbx.SetConversationBusyLookup(func(uint) bool { return true })
+	blocked := func() {
+		t.Helper()
+		report, err := f.sbx.InspectProject(ctx, row.ProjectOwner, row.ProjectID, projectstate.DeleteProject)
+		if err != nil || !report.Busy || report.ChatsOnly {
+			t.Fatal("classified another blocker as chat activity", report, err)
+		}
+	}
+	for _, activity := range []gateway.GuestActivity{{Model: true, Interaction: true}, {Model: true, Background: true}} {
+		f.fg.Activity = func() (gateway.GuestActivity, error) { return activity, nil }
+		blocked()
+	}
+	f.fg.Activity = func() (gateway.GuestActivity, error) { return gateway.GuestActivity{}, errors.New("offline") }
+	blocked()
+	f.fg.Activity = nil
+	_, release, err := f.sbx.AcquireProject(ctx, row.ProjectOwner, row.ProjectID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked()
+	release()
+	records := sandboxrecords.NewRecords(f.db)
+	if err := records.AcquireExternal(ctx, row.ID, "terminal", workspaceLease); err != nil {
+		t.Fatal(err)
+	}
+	blocked()
+	if err := records.ReleaseWorkspace(ctx, row.ID, "terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := records.AcquireWorkspace(ctx, row.ID, "writer", true, workspaceLease); err != nil {
+		t.Fatal(err)
+	}
+	blocked()
 }
 
 func TestApplyProjectArchiveRestoreAndDelete(t *testing.T) {

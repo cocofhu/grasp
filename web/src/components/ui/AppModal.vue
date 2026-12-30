@@ -14,6 +14,7 @@ const props = withDefaults(
     open: boolean
     /** Keep the dialog in its parent's fullscreen layer. */
     inline?: boolean
+    appearance?: 'default' | 'action'
     title?: string
     width?: number
     hideBody?: boolean
@@ -175,8 +176,8 @@ defineExpose({ scrollAreaEl })
 <template>
   <Teleport to="body" :disabled="inline">
     <Transition name="modal" @before-enter="showEnteringOverlay" @before-leave="hideLeavingOverlay" @after-leave="onAfterLeave">
-      <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="onBackdropClick" />
+      <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center p-4" :class="{ 'action-modal': appearance === 'action' }">
+        <div class="modal-backdrop absolute inset-0 bg-black/60 backdrop-blur-sm" @click="onBackdropClick" />
         <div
           ref="dialogEl"
           class="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card"
@@ -186,7 +187,7 @@ defineExpose({ scrollAreaEl })
           :aria-labelledby="titleId"
           :style="{ maxWidth: (width || 560) + 'px' }"
         >
-          <div class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-5">
+          <div class="modal-heading flex h-14 shrink-0 items-center gap-2 border-b border-line px-5">
             <div v-if="$slots.header" :id="titleId" class="flex min-w-0 flex-1 items-center">
               <slot name="header" />
             </div>
@@ -225,6 +226,52 @@ defineExpose({ scrollAreaEl })
 </template>
 
 <style scoped>
+.action-modal {
+  --gutter: clamp(16px, 5vw, 24px);
+}
+.action-modal .modal-backdrop {
+  background: light-dark(rgb(23 26 43 / 38%), rgb(5 6 13 / 64%));
+  backdrop-filter: blur(3px);
+}
+.action-modal [role="dialog"] {
+  border-radius: 20px;
+  box-shadow: 0 24px 75px -18px rgb(15 17 34 / 30%), 0 5px 18px rgb(15 17 34 / 8%);
+}
+.action-modal .modal-heading {
+  border: 0;
+  height: auto;
+  padding: 19px calc(var(--gutter) - 5px) 0 var(--gutter);
+}
+.action-modal .modal-heading > div {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+.action-modal .modal-scroll-area { padding: 16px var(--gutter) 4px; }
+.action-modal .app-modal-footer {
+  border: 0;
+  padding: 18px var(--gutter) 22px;
+  gap: 10px;
+}
+.action-modal .app-modal-footer :deep(button) {
+  height: 38px;
+  min-width: 76px;
+  border-radius: 10px;
+}
+.action-modal .app-modal-footer :deep(button.action-danger) {
+  background-color: #cc3041;
+  color: white;
+  border-color: rgb(125 15 28 / 16%);
+  box-shadow: inset 0 1px rgb(255 255 255 / 15%), 0 1px 2px rgb(90 8 18 / 9%);
+}
+.action-modal .app-modal-footer :deep(button.action-danger:disabled) {
+  opacity: 1;
+  color: light-dark(#a34350, #f2a1ad);
+  background-color: light-dark(#fbe9ec, #4c2b31);
+  border-color: transparent;
+}
+
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity var(--dur-overlay) var(--ease-out-expo);
