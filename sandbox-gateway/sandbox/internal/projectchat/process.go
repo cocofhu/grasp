@@ -29,6 +29,10 @@ type worker struct {
 	transport  *http.Transport
 	token      string
 	done       chan struct{}
+
+	// Protected by Manager.mu, together with registry membership.
+	idleSince time.Time
+	requests  int
 }
 
 func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *os.File, digest [sha256.Size]byte) (*worker, error) {
@@ -174,27 +178,31 @@ func (w *worker) serve(writer http.ResponseWriter, req *http.Request) {
 const ActivityPath = "/internal/activity"
 
 func (w *worker) activity(ctx context.Context) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker"+ActivityPath, nil)
-	if err != nil {
-		return false, err
-	}
-	req.Header.Set("X-Grasp-Worker", w.token)
-	resp, err := w.transport.RoundTrip(req)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("probe status %d", resp.StatusCode)
-	}
 	var result struct {
 		Busy *bool `json:"busy"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+	if err := w.probe(ctx, ActivityPath, &result); err != nil {
 		return false, err
 	}
 	if result.Busy == nil {
 		return false, errors.New("missing busy state")
 	}
 	return *result.Busy, nil
+}
+
+func (w *worker) probe(ctx context.Context, path string, result any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://worker"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Grasp-Worker", w.token)
+	resp, err := w.transport.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("probe status %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(result)
 }

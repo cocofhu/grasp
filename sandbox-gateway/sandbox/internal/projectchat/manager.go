@@ -33,13 +33,13 @@ var errBusy = errors.New("chat unavailable")
 // Manager supervises per-chat processes; it never starts an Agent of its own.
 // Binding changes serialize independently of turn, cancel and model requests.
 type Manager struct {
-	artifacts  artifactCache
-	workspace  string
-	homes      string
-	secret     []byte
-	boot       string
-	executable string
-	limit      int
+	artifacts   artifactCache
+	workspace   string
+	homes       string
+	secret      []byte
+	boot        string
+	executable  string
+	idleTimeout time.Duration
 
 	// Only shutdown takes the exclusive side. An individual binding
 	// serializes on its own chat ID while other workers keep starting.
@@ -47,12 +47,11 @@ type Manager struct {
 	closed   bool
 	mu       sync.RWMutex
 	changing map[string]chan struct{}
-	reserved int
 	chats    map[string]*worker
 }
 
-func New(workspace, password string, limit int) (*Manager, error) {
-	if password == "" || !filepath.IsAbs(workspace) || limit <= 0 {
+func New(workspace, password string) (*Manager, error) {
+	if password == "" || !filepath.IsAbs(workspace) {
 		return nil, errConfig
 	}
 	workspace, err := filepath.EvalSymlinks(workspace)
@@ -73,7 +72,8 @@ func New(workspace, password string, limit int) (*Manager, error) {
 	}
 	return &Manager{
 		workspace: workspace, homes: homes, executable: executable,
-		boot: rand.Text(), secret: []byte(password), limit: limit, chats: make(map[string]*worker),
+		idleTimeout: chatIdleTimeout(),
+		boot:        rand.Text(), secret: []byte(password), chats: make(map[string]*worker),
 		changing: make(map[string]chan struct{}),
 	}, nil
 }
@@ -120,38 +120,14 @@ func (m *Manager) beginChange(ctx context.Context, id string) (func(), error) {
 	}
 }
 
-// detach reserves a slot across a slow start or shutdown. Capacity counts
-// both published workers and in-flight reservations, including replacements.
-func (m *Manager) detach(id string, create bool) (*worker, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for key, w := range m.chats {
-		if w.exited() {
-			delete(m.chats, key)
-		}
-	}
-	old := m.chats[id]
-	if old == nil && (!create || len(m.chats)+m.reserved >= m.limit) {
-		return nil, false
-	}
-	delete(m.chats, id)
-	m.reserved++
-	return old, true
-}
-
-func (m *Manager) finishSlot(id string, w *worker) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.reserved--
-	if w != nil {
-		m.chats[id] = w
-	}
-}
-
+// beginChange serializes this chat while its old worker stops outside the lock.
 func (m *Manager) remove(id string) {
-	if w, ok := m.detach(id, false); ok {
-		defer m.finishSlot(id, nil)
-		w.stop()
+	m.mu.Lock()
+	old := m.chats[id]
+	delete(m.chats, id)
+	m.mu.Unlock()
+	if old != nil {
+		old.stop()
 	}
 }
 
@@ -172,6 +148,9 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 	digest := sha256.Sum256(body)
 	if prev := m.lookup(id); prev != nil && !prev.exited() {
 		if prev.digest == digest {
+			m.mu.Lock()
+			prev.idleSince = time.Time{}
+			m.mu.Unlock()
 			return prev, nil
 		}
 		// Don't kill an executing turn during recovery or configuration refresh.
@@ -182,15 +161,7 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 			return nil, errBusy
 		}
 	}
-	old, ok := m.detach(id, true)
-	if !ok {
-		return nil, errBusy
-	}
-	var next *worker
-	defer func() { m.finishSlot(id, next) }()
-	if old != nil {
-		old.stop()
-	}
+	m.remove(id)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -199,7 +170,10 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 	if err != nil {
 		return nil, err
 	}
-	next = w
+	m.mu.Lock()
+	m.chats[id] = w
+	m.mu.Unlock()
+	go m.watchIdle(id, w)
 	return w, nil
 }
 
@@ -277,7 +251,10 @@ func (m *Manager) Proxy(c *gin.Context) {
 		return
 	}
 	id := c.Query("chat")
-	w := m.lookup(id)
+	w, release := m.acquire(id, req)
+	if release != nil {
+		defer release()
+	}
 	if req.URL.Path == link.TurnObservePath && (w == nil || w.exited() || w.generation != req.Header.Get(generationHeader)) {
 		m.reportTurnLoss(c, id)
 		return

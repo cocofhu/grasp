@@ -9,6 +9,8 @@ keywords: [reclaim, restore, E2B, snapshot, Docker, Kubernetes, backup, sandbox_
 
 Each project has one sandbox shared by its workspaces and chats. The idle timeout in Settings → General applies to E2B only and defaults to **6 hours (360 minutes)**. Docker and Kubernetes sandboxes stay up while idle. The global capacity limit spans all backends and defaults to **15 sandboxes**.
 
+Projects have no fixed chat count limit. Each chat has its own idle timer. After **10 minutes** of continuous inactivity by default, Grasp stops the chat process if it can safely restore the conversation. Your history and project files stay available. Sending another message resumes the chat. Running tasks, pending approvals and undelivered results keep the process alive. Other chats and the project sandbox keep running independently.
+
 The monitor cards show the latest sample. If a replacement sandbox has no disk reading, the disk card shows “—”. Older readings remain in the chart and statistics for the selected time range.
 
 On Docker, the Gateway must rule out external mounts and the Runner must verify a dedicated tmpfs at the workspace before reporting disk usage. Shared volumes, host directories, Kubernetes PVC subdirectories and unverified mounts omit disk readings. E2B reports the guest filesystem containing the workspace.
@@ -17,7 +19,7 @@ On Docker, the Gateway must rule out external mounts and the Runner must verify 
 
 | Behavior | Docker | Kubernetes | E2B |
 | --- | --- | --- | --- |
-| Idle expiry | Never reclaimed; container and processes keep running | Same | Countdown starts once a model turn completes with an empty queue; regular terminal sessions, background processes, and web views do not reset it. An active local IDE over the Grasp SSH gateway pauses the timer. Native snapshot pause triggers on expiry |
+| Idle expiry | The project container keeps running | Same | Countdown starts once a model turn completes with an empty queue; regular terminal sessions, background processes, and web views do not reset it. An active local IDE over the Grasp SSH gateway pauses the timer. Native snapshot pause triggers on expiry |
 | Stop environment | Save and verify a workspace archive, then delete the container | Save and verify a workspace archive, then delete Deployment, Pods, PVC, and dedicated resources | Native snapshot pause; when keeping multiple recovery points, saves an independent snapshot and releases the guest without duplicate file archives |
 | Next use | Recreate environment, restore newest successful archive, reconnect | Same | Restore newest successful snapshot and reconnect |
 | Periodic backup while running | None | None | None |

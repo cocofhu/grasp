@@ -2,14 +2,18 @@ package projectchat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 )
 
 func TestBindingChangesAreLocalToOneChat(t *testing.T) {
-	m, err := New(t.TempDir(), "fixture", 2)
+	m, err := New(t.TempDir(), "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,16 +30,6 @@ func TestBindingChangesAreLocalToOneChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := m.detach("a", true); !ok {
-		t.Fatal("cannot reserve a")
-	}
-	if _, ok := m.detach("b", true); !ok {
-		t.Fatal("cannot reserve b")
-	}
-	if _, ok := m.detach("c", true); ok {
-		t.Fatal("oversubscribed the project")
-	}
-	m.finishSlot("b", nil)
 	endB()
 	if busy, why := m.RuntimeActivity(); !busy || why != "binding" {
 		t.Fatal("lost A's activity after B completed")
@@ -49,7 +43,6 @@ func TestBindingChangesAreLocalToOneChat(t *testing.T) {
 		}
 		t.Fatalf("same chat changed twice: %v", err)
 	}
-	m.finishSlot("a", nil)
 	releaseA()
 	next, err := m.beginChange(ctx, "a")
 	if err != nil {
@@ -63,33 +56,55 @@ func TestBindingChangesAreLocalToOneChat(t *testing.T) {
 	}
 }
 
-func TestConcurrentChatCapacity(t *testing.T) {
-	m, err := New(t.TempDir(), "fixture", 1)
+func TestProjectBindingsExceedStandaloneChatLimit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("SANDBOX_MAX_CHATS", "1")
+	m, err := New(t.TempDir(), "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := m.beginChange(t.Context(), "a")
+	defer m.Close()
+	// Keep real worker processes alive on the supervisor pipe without starting a CLI.
+	m.executable = filepath.Join(t.TempDir(), "worker")
+	if err := os.WriteFile(m.executable, []byte("#!/bin/sh\nread -r line <&4\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(launchConfig{CWD: m.workspace, Env: map[string]string{"AGENT_PROVIDER": "opencode"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := m.detach("a", true); !ok {
-		t.Fatal("first slot unavailable")
+	bind := func(id string) (*worker, error) {
+		finish, err := m.beginChange(t.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		defer finish()
+		return m.bind(t.Context(), id, body)
 	}
-	live := &worker{done: make(chan struct{})}
-	m.finishSlot("a", live)
-	held()
-	old, ok := m.detach("a", true)
-	if !ok || old != live {
-		t.Fatal("replacement lost its slot")
+	var workers [9]*worker
+	var group sync.WaitGroup
+	for i := range workers {
+		group.Go(func() {
+			w, err := bind(strconv.Itoa(i))
+			if err != nil {
+				t.Errorf("bind chat %d: %v", i, err)
+			}
+			workers[i] = w
+		})
 	}
-	if _, ok := m.detach("b", true); ok {
-		t.Fatal("replacement double counted capacity")
+	group.Wait()
+	seen := make(map[*worker]bool)
+	for i, w := range workers {
+		id := strconv.Itoa(i)
+		if w == nil || w.exited() || m.lookup(id) != w {
+			t.Fatalf("chat %s lost its worker", id)
+		}
+		if seen[w] {
+			t.Fatalf("chat %s reused another chat's worker", id)
+		}
+		seen[w] = true
+		if again, err := bind(id); err != nil || again != w {
+			t.Fatalf("chat %s did not reuse its worker: %v", id, err)
+		}
 	}
-	m.finishSlot("a", live)
-	close(live.done)
-	if _, ok := m.detach("b", true); !ok {
-		t.Fatal("exited worker held a slot")
-	}
-	m.finishSlot("b", nil)
-	m.Close()
 }

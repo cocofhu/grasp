@@ -132,3 +132,41 @@ func (b *Bridge) storedSession(cwd string) (string, bool) {
 	b.mu.Unlock()
 	return f.load(b.agent().Name(), cwd)
 }
+
+// WorkerReleasable checks the single chat on a managed worker. Unlike a
+// sandbox pause, stopping the process loses any state held only in memory.
+func (m *ChatManager) WorkerReleasable() bool {
+	b := m.Default()
+	// Follow the connect lock order. Let a handshake, rebuild or prompt
+	// admission finish rather than making an idle probe wait for it.
+	if !b.ensureMu.TryLock() {
+		return false
+	}
+	defer b.ensureMu.Unlock()
+	if b.pendingRebuild != nil || !b.enqueueMu.TryLock() {
+		return false
+	}
+	defer b.enqueueMu.Unlock()
+	if busy, _ := m.RuntimeActivity(); busy {
+		return false
+	}
+
+	b.mu.Lock()
+	sess, history := b.sess, b.sessHistory
+	ready := !b.closed && !b.reviving && b.compactPreamble == ""
+	b.mu.Unlock()
+	if lost, _ := b.lostSession.Load().(string); !ready || lost != "" {
+		return false
+	}
+	if !history {
+		return true
+	}
+	// Read the same pointer a fresh worker will use. A write may have
+	// failed, or the file may still identify an older conversation.
+	id := resumePointer(sess)
+	if id == "" {
+		return false
+	}
+	stored, continued := b.storedSession(sess.CWD())
+	return continued && stored == id
+}

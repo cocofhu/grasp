@@ -15,7 +15,7 @@ import (
 )
 
 func TestTurnLossRequiresStableAuthenticatedSlot(t *testing.T) {
-	m, err := New(t.TempDir(), "fixture", 2)
+	m, err := New(t.TempDir(), "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
