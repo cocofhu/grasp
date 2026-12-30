@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 修复项目沙箱中 Agent 已获授权却无法发现和调用 `ask_question`、`ask_form` 和 `set_preview` 的问题。助手现在可以在回复中添加选择题和表单，也可以登记应用预览。
+
 - 移除项目侧栏任务列表上方的「搜索会话」按钮。仍可点击侧栏底部的「执行中」查找历史会话。
 
 - 共享聊天首发时会先检查粘贴或草稿恢复的会话引用。引用失效时保留草稿，避免创建空任务。成员仍可复用旧个人会话的引用标签。桌面窗口缩窄再放大时，已打开的终端保持连接。

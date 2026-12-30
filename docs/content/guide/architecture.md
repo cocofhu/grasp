@@ -40,7 +40,7 @@ Runner 登记和会话 Worker 的生命周期相互独立。连接交接后，�
 
 沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。
 
-Runner 还可以直连一个 HTTP(S) 受限入口，用于平台工具、产物和授权引用。Server 默认在 8094 端口单独监听。控制、聊天和交互继续经过本池 Gateway。禁止 Runner 访问网页 API 及 Server 的包读取端口。详见[访问地址](/help/security/#addresses)。
+Runner 还可以直连一个 HTTP(S) 受限入口，用于平台工具、产物和授权引用。Server 默认在 8094 端口单独监听。沙箱控制、聊天消息流、终端和桌面连接经过本池 Gateway。禁止 Runner 访问网页 API 及 Server 的包读取端口。详见[访问地址](/help/security/#addresses)。
 
 ## 资源池与驱动 {#gateways}
 

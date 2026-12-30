@@ -40,7 +40,7 @@ Runner registration and chat Workers have independent lifetimes. The holder rech
 
 Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092.
 
-The Runner also has a single HTTP(S) origin for platform tools, artifacts and authorized references. Server listens separately on port 8094 by default. Chat, interaction and control traffic stays on the pool Gateway. Keep the browser API and bundle reader off the Runner network. See [access settings](/en/help/security/#addresses).
+The Runner also has a single HTTP(S) origin for platform tools, artifacts and authorized references. Server listens separately on port 8094 by default. Sandbox control requests, chat streams, terminal sessions and desktop connections go through the pool Gateway. Keep the browser API and bundle reader off the Runner network. See [access settings](/en/help/security/#addresses).
 
 ## Resource pools {#gateways}
 
