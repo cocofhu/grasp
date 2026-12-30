@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 从侧栏「执行中」打开会话面板后，搜索框会自动获得焦点，可以直接输入关键词。
+
 - 移除项目侧栏任务列表上方的「搜索会话」按钮。仍可点击侧栏底部的「执行中」查找历史会话。
 
 - 修复 Cursor 等会话中，快速发送第二条消息或断线重连后，排队消息的 Steer 按钮一直不出现的问题。页面确认当前回合后再启用停止按钮。

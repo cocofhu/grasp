@@ -15,7 +15,7 @@ const { project } = defineProps<{
 defineEmits<{ close: []; navigate: [] }>()
 const { t } = useI18n()
 const { sessions, loaded } = useConversations()
-const closeButton = ref<HTMLButtonElement>()
+const searchInput = ref<HTMLInputElement>()
 const search = ref('')
 const query = computed(() => search.value.trim().toLocaleLowerCase())
 const projectChats = computed(() => workspaceChats(sessions.value.filter(s => s.projectId === project?.id)))
@@ -29,13 +29,14 @@ const matches = computed(() => projectChats.value
   })
   .map(({ main }) => main))
 
-onMounted(() => closeButton.value?.focus())
+onMounted(() => searchInput.value?.focus())
 </script>
 
 <template>
   <section class="px-1" @keydown.esc.stop.prevent="$emit('close')">
     <div class="mb-2 flex items-center gap-1">
       <input
+        ref="searchInput"
         v-model="search"
         class="input min-w-0 flex-1 md:text-[13px]"
         type="search"
@@ -43,7 +44,6 @@ onMounted(() => closeButton.value?.focus())
         :placeholder="t('projects.search')"
       />
       <button
-        ref="closeButton"
         type="button"
         class="grid size-9 shrink-0 place-items-center rounded-md text-txt2 hover:bg-elevated"
         :aria-label="t('common.buttons.close')"
