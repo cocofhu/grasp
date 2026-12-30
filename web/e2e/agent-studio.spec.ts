@@ -59,10 +59,10 @@ async function addSkill(page: Page, name: string) {
   await page.getByTestId('skills-back').click()
 }
 
-test('legacy links open the agent and switching keeps the current tab', async ({ page }) => {
+test('agent links open the selected tab and switching keeps it', async ({ page }) => {
   const requests: string[] = []
   page.on('request', req => { if (req.url().endsWith('/api/installation/shared-agent-config')) requests.push(req.url()) })
-  await openStudio(page, '/agents?view=defaults&agent=alpha&studioTab=mcp')
+  await openStudio(page, '/agents?agent=alpha&studioTab=mcp')
   await expect(page.locator('[data-mcp-name="alpha-fs"]')).toBeVisible()
   await openSwitcher(page)
   await expect(page.getByTestId('agent-resource-sidebar').locator('[data-resource-key]')).toHaveText(['alpha', 'beta'])
@@ -510,14 +510,12 @@ test('tool permissions stay visible on narrow screens and save only the selected
   await expect(page.locator('[data-test="studio-save"]')).toHaveCount(0)
 })
 
-test('empty catalogs only offer create and import, including on legacy links', async ({ page }) => {
+test('empty catalogs only offer create and import', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockInstallationApi(page)
   await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents')}`)
   await dismissOnboardingIfOpen(page)
   await expect(page.getByTestId('agent-studio-empty')).toBeVisible()
-  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
-  await dismissOnboardingIfOpen(page)
   const empty = page.getByTestId('agent-studio-empty')
   await expect(empty.getByRole('button')).toHaveCount(2)
   await expect(page.getByTestId('agent-studio-empty-create')).toBeVisible()

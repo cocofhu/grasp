@@ -28,9 +28,10 @@ type profileCache struct {
 // Bind the encrypted profile to the key and immutable snapshot. A stale fill
 // racing a save (including a save by an older server) cannot restore grants.
 type profileEntry struct {
-	Key     string
-	Payload string
-	Agent   agentapi.Agent
+	Key             string
+	Payload         string
+	Agent           agentapi.Agent
+	ExecutableFiles map[string]bool
 }
 
 // EnableProfileCache enables optional, lazy reads before serving the catalog.
@@ -45,7 +46,7 @@ func (v *Versions) EnableProfileCache(tenant, url string) {
 	opts.MaxRetries = -1
 	opts.ContextTimeoutEnabled = true
 	opts.DialTimeout = profileTimeout
-	v.profiles = &profileCache{client: redis.NewClient(opts), prefix: "grasp:" + tenant + ":agent:v1:"}
+	v.profiles = &profileCache{client: redis.NewClient(opts), prefix: "grasp:" + tenant + ":agent:v2:"}
 }
 
 // ReadProfile checks Redis first. SQL remains the authority for the current
@@ -89,6 +90,7 @@ func (c *profileCache) get(ctx context.Context, name string) (*profileEntry, boo
 	if err != nil || json.Unmarshal([]byte(plain), &e) != nil || e.Key != key || e.Agent.Name != name {
 		return nil, true
 	}
+	e.Agent.ExecutableFiles = e.ExecutableFiles
 	return &e, true
 }
 
@@ -102,7 +104,7 @@ func (c *profileCache) put(ctx context.Context, payload string, a agentapi.Agent
 		}
 	}
 	key := c.prefix + a.Name
-	raw, err := json.Marshal(profileEntry{Key: key, Payload: payload, Agent: a})
+	raw, err := json.Marshal(profileEntry{Key: key, Payload: payload, Agent: a, ExecutableFiles: a.ExecutableFiles})
 	if err != nil || len(raw) > maxProfileBytes {
 		return
 	}

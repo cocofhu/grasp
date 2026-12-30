@@ -177,7 +177,8 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 	if err != nil {
 		return Agent{}, false, err
 	}
-	files, err := s.readFiles(n)
+	executables := make(map[string]bool)
+	files, err := s.readFiles(n, executables)
 	if err != nil {
 		return Agent{}, false, err
 	}
@@ -203,6 +204,7 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 		ModelBinding:       cfg.ModelBinding,
 		AcpBackend:         backend,
 		Files:              files,
+		ExecutableFiles:    executables,
 		MCP:                cfg.MCP,
 		Env:                env,
 		Layout:             layout,
@@ -212,12 +214,12 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 }
 
 // readFiles loads the agent's working-dir tree from workspace/.
-func (s *AgentService) readFiles(name string) ([]AgentFile, error) {
+func (s *AgentService) readFiles(name string, executables map[string]bool) ([]AgentFile, error) {
 	dir := filepath.Join(s.root, sanitize(name))
-	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName))
+	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName), executables)
 }
 
-func readTreeIfDir(dir string) ([]AgentFile, error) {
+func readTreeIfDir(dir string, executables map[string]bool) ([]AgentFile, error) {
 	fi, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -244,7 +246,17 @@ func readTreeIfDir(dir string) ([]AgentFile, error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, AgentFile{Path: filepath.ToSlash(rel), Content: string(b)})
+		name := filepath.ToSlash(rel)
+		if executables != nil {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if info.Mode().IsRegular() && info.Mode()&0100 != 0 {
+				executables[name] = true
+			}
+		}
+		out = append(out, AgentFile{Path: name, Content: string(b)})
 		return nil
 	})
 	if err != nil {

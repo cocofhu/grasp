@@ -18,6 +18,9 @@ type Agent struct {
 	AcpBackend clicatalog.Backend `json:"acpBackend"`
 	// Files is the agent's working directory, copied into ConfigRoot at run.
 	Files []AgentFile `json:"files"`
+	// ExecutableFiles records the owner execute bit from the trusted snapshot.
+	// Studio edits content only and cannot grant execute permission.
+	ExecutableFiles map[string]bool `json:"-"`
 	// MCP lists the MCP servers wired into the sandbox for this agent.
 	MCP []MCPServer `json:"mcp"`
 	// Env are environment variables injected into the sandbox for this agent.

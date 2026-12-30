@@ -66,7 +66,6 @@ function syncStudioQuery() {
   if (applyingStudioQuery) return
   const useStudioTabKey = embedded.value
   const next: Record<string, unknown> = useStudioTabKey ? { ...route.query } : {}
-  if (next.view === 'defaults') delete next.view
   if (activeName.value) next.agent = activeName.value
   else if (useStudioTabKey) delete next.agent
 
@@ -74,13 +73,12 @@ function syncStudioQuery() {
   if (tab.value !== 'instructions') next.studioTab = tab.value
   else delete next.studioTab
 
-
   const curAgent = typeof route.query.agent === 'string' ? route.query.agent : ''
   const curTab = typeof route.query.studioTab === 'string' ? route.query.studioTab : ''
   const nextTab = typeof next.studioTab === 'string' ? next.studioTab : ''
   if (
     curAgent === (typeof next.agent === 'string' ? next.agent : '') &&
-    curTab === nextTab && route.query.view !== 'defaults'
+    curTab === nextTab
   ) {
     return
   }

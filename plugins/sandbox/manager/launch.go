@@ -19,6 +19,7 @@ import (
 // LaunchAgent contains the resolved Agent configuration for this preparation.
 type LaunchAgent struct {
 	Files                    map[string]string
+	ExecutableFiles          map[string]bool
 	Backend                  clicatalog.Backend
 	ModelBinding             *modelrouting.AgentBinding
 	Env                      map[string]string
@@ -76,7 +77,7 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 
 	codexLogin := runtime.CodexLoginFileFromEnv(backend, env)
 	home, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{
-		Files: agent.Files, MCP: specs, Backends: []clicatalog.Backend{backend},
+		Files: agent.Files, ExecutableFiles: agent.ExecutableFiles, MCP: specs, Backends: []clicatalog.Backend{backend},
 		PrepareSettings: func(dir string) (map[string]any, error) {
 			merged, err := runtime.PrepareBoundAuth(backend, env, dir)
 			if err != nil {

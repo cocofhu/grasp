@@ -1722,16 +1722,16 @@ describe('AgentStudio agent switching', () => {
     await wrapper.get(`[data-test="sidebar-stub"] [data-key="${key}"]`).trigger('click')
     await flushPromises()
   }
-  it('only lists actual agents and normalizes a legacy link', async () => {
+  it('lists actual agents and selects the first one on entry', async () => {
     mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountSwitcher({ view: 'defaults' })
+    const { wrapper, router } = await mountSwitcher()
     expect(wrapper.findAll('[data-test="sidebar-stub"] button').map(b => b.text())).toEqual(['alpha', 'beta'])
     expect(router.currentRoute.value.query).toEqual({ agent: 'alpha' })
   })
 
   it('keeps create and import available for an empty catalog', async () => {
     mocks.listAgents.mockResolvedValue([])
-    const { wrapper } = await mountSwitcher({ view: 'defaults' })
+    const { wrapper } = await mountSwitcher()
     expect(wrapper.get('[data-testid="agent-studio-empty"]').findAll('button')).toHaveLength(2)
   })
 

@@ -40,8 +40,9 @@ func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
 		files[file.Path] = file.Content
 	}
 	return sandboxops.LaunchAgent{
-		Files:   files,
-		Backend: agent.AcpBackend, ModelBinding: agent.ModelBinding,
+		Files:           files,
+		ExecutableFiles: agent.ExecutableFiles,
+		Backend:         agent.AcpBackend, ModelBinding: agent.ModelBinding,
 		Env: agent.Env, CredentialBindings: agent.CredentialBindings,
 		Capabilities: agent.Capabilities, MCP: launchMCPInput(agent.MCP),
 		ConfigRoot: agent.Layout.ConfigRoot, WorkspaceDir: agent.Layout.WorkspaceDir,

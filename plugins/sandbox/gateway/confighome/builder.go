@@ -3,6 +3,7 @@ package confighome
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,7 +19,8 @@ import (
 // /root/.cursor, /root/.claude) for an ACP backend.
 type ConfigHomeSpec struct {
 	// Files is the resolved snapshot shared by the chat menu and its worker.
-	Files map[string]string
+	Files           map[string]string
+	ExecutableFiles map[string]bool
 	// PrepareSettings resolves native account settings from the staged files.
 	PrepareSettings func(dir string) (map[string]any, error)
 	// MCP includes user servers and the authorized local grasp-tool command.
@@ -69,7 +71,7 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 		}
 	}()
 
-	if err := writeSnapshot(dir, spec.Files); err != nil {
+	if err := writeSnapshot(dir, spec.Files, spec.ExecutableFiles); err != nil {
 		return "", err
 	}
 	if spec.PrepareSettings != nil {
@@ -86,7 +88,7 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 	return dir, nil
 }
 
-func writeSnapshot(dir string, files map[string]string) error {
+func writeSnapshot(dir string, files map[string]string, executables map[string]bool) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -99,7 +101,11 @@ func writeSnapshot(dir string, files map[string]string) error {
 		if err := root.MkdirAll(filepath.Dir(name), 0700); err != nil {
 			return err
 		}
-		if err := root.WriteFile(name, []byte(content), 0600); err != nil {
+		mode := fs.FileMode(0600)
+		if executables[name] {
+			mode = 0700
+		}
+		if err := root.WriteFile(name, []byte(content), mode); err != nil {
 			return err
 		}
 	}

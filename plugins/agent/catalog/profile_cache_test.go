@@ -215,8 +215,12 @@ func TestCachedSkillFilesWithoutLocalCheckout(t *testing.T) {
 	cache, options := profileRedis(t)
 	first, second := cachedCatalog(t, db, options), cachedCatalog(t, db, options)
 	a := agentapi.Agent{Name: "reviewer", AcpBackend: clicatalog.BackendCodex,
-		Files: []agentapi.AgentFile{{Path: "AGENTS.md", Content: "agent"}, {Path: "skills/own/SKILL.md", Content: "own"}}}
+		Files: []agentapi.AgentFile{{Path: "AGENTS.md", Content: "agent"}, {Path: "skills/own/SKILL.md", Content: "own"}, {Path: "skills/own/scripts/run.sh", Content: "echo test"}}}
 	if err := first.Save(a); err != nil {
+		t.Fatal(err)
+	}
+	const script = "skills/own/scripts/run.sh"
+	if err := os.Chmod(filepath.Join(first.Root(), a.Name, profile.WorkDirName, script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := first.Get(a.Name); !ok || len(cache.Keys()) != 1 {
@@ -224,7 +228,7 @@ func TestCachedSkillFilesWithoutLocalCheckout(t *testing.T) {
 	}
 	bucket.readErr = errors.New("snapshot unavailable")
 	got, ok := second.Get(a.Name)
-	if !ok || !slices.Equal(got.Files, a.Files) {
+	if !ok || !slices.Equal(got.Files, a.Files) || !got.ExecutableFiles[script] || len(got.ExecutableFiles) != 1 {
 		t.Fatalf("cached files changed %#v", got)
 	}
 }
