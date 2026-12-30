@@ -20,17 +20,14 @@ import (
 func TestPlatformStdioArchives(t *testing.T) {
 	for _, chat := range []string{"one", "two", "revoked"} {
 		t.Run(chat, func(t *testing.T) {
-			profile := t.TempDir()
-			if err := os.WriteFile(filepath.Join(profile, "config.toml"), []byte("[mcp_servers.grasp-tool]\nurl='http://stale'\nbearer_token='stale'\nrequired=true\ndisabled_tools=['send_artifact']\n"), 0600); err != nil {
-				t.Fatal(err)
-			}
+			files := map[string]string{"config.toml": "[mcp_servers.grasp-tool]\nurl='http://stale'\nbearer_token='stale'\nrequired=true\ndisabled_tools=['send_artifact']\n"}
 			servers := []gateway.MCPServerSpec{{Name: "third-party", Command: "unrelated"}}
 			var caps *grants.AgentCapabilities
 			if chat != "revoked" {
 				caps = &grants.AgentCapabilities{Tools: []string{"get_history"}}
 			}
 			specs := residentMCP(servers, nil, nil, caps)
-			dir, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{MCP: specs, WorkDirSrc: profile, Backends: []clicatalog.Backend{clicatalog.BackendCodex, clicatalog.BackendOpenCode}})
+			dir, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{MCP: specs, Files: files, Backends: []clicatalog.Backend{clicatalog.BackendCodex, clicatalog.BackendOpenCode}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -3,7 +3,6 @@ package confighome
 import (
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,9 +21,6 @@ type ConfigHomeSpec struct {
 	Files map[string]string
 	// PrepareSettings resolves native account settings from the staged files.
 	PrepareSettings func(dir string) (map[string]any, error)
-	// WorkDirSrc, when set, is the agent's working directory on the host
-	// in a temporary checkout. It supplies AGENTS.md, skills and other files.
-	WorkDirSrc string
 	// MCP includes user servers and the authorized local grasp-tool command.
 	MCP []MCPServerSpec
 	// Backends selects the native configuration formats to materialize.
@@ -73,7 +69,7 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 		}
 	}()
 
-	if err := writeConfigWorkspace(dir, spec); err != nil {
+	if err := writeSnapshot(dir, spec.Files); err != nil {
 		return "", err
 	}
 	if spec.PrepareSettings != nil {
@@ -107,17 +103,6 @@ func writeSnapshot(dir string, files map[string]string) error {
 			return err
 		}
 	}
-	return nil
-}
-
-func writeConfigWorkspace(dir string, spec ConfigHomeSpec) error {
-	if spec.Files != nil {
-		return writeSnapshot(dir, spec.Files)
-	}
-	if spec.WorkDirSrc != "" {
-		return copyTree(spec.WorkDirSrc, dir)
-	}
-
 	return nil
 }
 
@@ -395,46 +380,4 @@ func asStringAnyMap(v any) map[string]any {
 	default:
 		return nil
 	}
-}
-
-// copyTree recursively copies the host directory src into dst.
-func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("unsupported Agent file %q", rel)
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		mode := fs.FileMode(0600)
-		if info.Mode()&0111 != 0 {
-			mode = 0700
-		}
-		if err := os.WriteFile(target, b, mode); err != nil {
-			return err
-		}
-		return os.Chmod(target, mode)
-	})
 }

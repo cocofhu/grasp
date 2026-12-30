@@ -14,26 +14,16 @@ import (
 
 // Pin the exact files and bytes supplied to Agents during the gateway move.
 func TestConfigHomeLayoutContract(t *testing.T) {
-	agent := t.TempDir()
-	for _, input := range []struct{ name, body string }{
-		{"AGENTS.md", "Workspace instructions.\n"},
-		{"skills/demo/SKILL.md", "Agent skill.\n"},
-		{"settings.json", `{"route":{"user":"kept"}}`},
-	} {
-		name := filepath.Join(agent, input.name)
-		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(name, []byte(input.body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	files := map[string]string{
+		"AGENTS.md":            "Workspace instructions.\n",
+		"skills/demo/SKILL.md": "Agent skill.\n",
+		"settings.json":        `{"route":{"user":"kept"}}`,
 	}
-
 	oldBase := HomeBaseDir
 	HomeBaseDir = filepath.Join(t.TempDir(), "work")
 	t.Cleanup(func() { HomeBaseDir = oldBase })
 	home, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: agent,
+		Files: files,
 		MCP: []MCPServerSpec{
 			{Name: "remote", URL: "https://example.test/mcp", Headers: map[string]string{"X-Fixture": "route"}},
 			{Name: "local", Command: "fixture-mcp", Args: []string{"--stdio"}, Env: map[string]string{"FIXTURE_MODE": "test"}},

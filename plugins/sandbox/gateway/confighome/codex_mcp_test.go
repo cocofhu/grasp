@@ -13,7 +13,6 @@ import (
 )
 
 func TestCodexConfigHomeProvidesNativeMCPAndPreservesUserSettings(t *testing.T) {
-	work := t.TempDir()
 	const original = `model = "user-model"
 model_reasoning_effort = "low"
 [model_providers.user]
@@ -33,15 +32,13 @@ Authorization = "OLD_AUTH_TOKEN"
 [mcp_servers.grasp-tool.tools.get_history]
 approval_mode = "prompt"
 `
-	if err := os.WriteFile(filepath.Join(work, "config.toml"), []byte(original), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	files := map[string]string{"config.toml": original}
 	for _, route := range []string{"first", "second"} {
 		specs := []MCPServerSpec{
 			{Name: "grasp-tool", URL: "http://mcp.example/sessions/" + route, Headers: map[string]string{"Authorization": "Bearer synthetic-" + route}},
 			{Name: "local-tool", Command: "node", Args: []string{"/tools/mcp.js"}, Env: map[string]string{"FIXTURE": route}},
 		}
-		home, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: specs})
+		home, err := Build("", ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: specs})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,18 +84,15 @@ approval_mode = "prompt"
 			t.Fatal("native Codex MCP refresh did not replace the managed server")
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(work, "config.toml")); err != nil || string(data) != original {
+	if files["config.toml"] != original {
 		t.Fatal("building native MCP config modified the source workspace")
 	}
 }
 
 func TestCodexNativeMCPRejectsMalformedUserConfigWithoutEchoingIt(t *testing.T) {
-	work := t.TempDir()
 	const content = `private-unparseable-credential = "unterminated`
-	if err := os.WriteFile(filepath.Join(work, "config.toml"), []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: []MCPServerSpec{{Name: "history", URL: "http://mcp.example"}}}); err == nil || strings.Contains(err.Error(), "private-unparseable-credential") {
+	files := map[string]string{"config.toml": content}
+	if _, err := Build("", ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: []MCPServerSpec{{Name: "history", URL: "http://mcp.example"}}}); err == nil || strings.Contains(err.Error(), "private-unparseable-credential") {
 		t.Fatal("malformed native config must fail without echoing its contents")
 	}
 }

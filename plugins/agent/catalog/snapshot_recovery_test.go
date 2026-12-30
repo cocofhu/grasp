@@ -34,7 +34,7 @@ func TestCatalogRecoversAfterUnreadableSnapshot(t *testing.T) {
 	if _, err := profiles.Create(duplicate); !errors.Is(err, profile.ErrAgentExists) {
 		t.Fatalf("duplicate profile: %v", err)
 	}
-	if profiles.WorkDir(agent.Name) == "" {
+	if a, ok, err := profiles.Lookup(agent.Name); err != nil || !ok || len(a.Files) != 1 || a.Files[0] != agent.Files[0] {
 		t.Fatal("missing initial checkout")
 	}
 
@@ -84,7 +84,7 @@ func checkUnavailableProfiles(t *testing.T, profiles *agentcatalog.Service) {
 	if _, ok, err := profiles.Lookup("writer"); err == nil || ok {
 		t.Fatalf("stale profile: %t, %v", ok, err)
 	}
-	if profiles.Root() != "" || profiles.WorkDir("writer") != "" || profiles.Exists("writer") {
+	if profiles.Root() != "" || profiles.Exists("writer") {
 		t.Fatal("stale checkout after publication")
 	}
 	if _, err := profiles.DiffRevision("writer", "old"); err == nil {

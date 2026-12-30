@@ -9,13 +9,7 @@ import (
 )
 
 func TestImportAgentInstructions(t *testing.T) {
-	work := t.TempDir()
-	write := func(dir, name, body string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	files := map[string]string{"AGENTS.md": "# Role", "CLAUDE.md": "Custom notes\r\n"}
 	check := func(dir, name, want string) {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join(dir, name))
@@ -26,11 +20,9 @@ func TestImportAgentInstructions(t *testing.T) {
 			t.Fatalf("%s = %q, %v, want %q", name, data, err, want)
 		}
 	}
-	write(work, "AGENTS.md", "# Role")
-	write(work, "CLAUDE.md", "Custom notes\r\n")
 	for _, backend := range clicatalog.Backends() {
 		t.Run(string(backend), func(t *testing.T) {
-			spec := ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{backend}}
+			spec := ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{backend}}
 			home, err := Build(t.TempDir(), spec)
 			if err != nil {
 				t.Fatal(err)
@@ -44,21 +36,20 @@ func TestImportAgentInstructions(t *testing.T) {
 			}
 			check(home, "CLAUDE.md", claude)
 			check(home, "CODEBUDDY.md", buddy)
-			check(work, "CLAUDE.md", "Custom notes\r\n")
-			check(work, "CODEBUDDY.md", "")
+			if _, ok := files["CODEBUDDY.md"]; ok || files["CLAUDE.md"] != "Custom notes\r\n" {
+				t.Fatal("modified source instructions")
+			}
 		})
 	}
-	if err := os.Remove(filepath.Join(work, "AGENTS.md")); err != nil {
-		t.Fatal(err)
-	}
-	spec := ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy}}
+	delete(files, "AGENTS.md")
+	spec := ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{clicatalog.BackendClaudeCode, clicatalog.BackendCodeBuddy}}
 	home, err := Build(t.TempDir(), spec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	check(home, "CLAUDE.md", "Custom notes\r\n")
 	check(home, "CODEBUDDY.md", "")
-	write(work, "AGENTS.md", "# New role")
+	files["AGENTS.md"] = "# New role"
 	home, err = Build(t.TempDir(), spec)
 	if err != nil {
 		t.Fatal(err)
@@ -103,14 +94,9 @@ func TestImportAgentsMarkdown(t *testing.T) {
 }
 
 func TestImportFailureDiscardsStagedHome(t *testing.T) {
-	work, output := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(work, "AGENTS.md"), nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(work, "CODEBUDDY.md"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Build(output, ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendCodeBuddy}}); err == nil {
+	output := t.TempDir()
+	files := map[string]string{"AGENTS.md": "", "CODEBUDDY.md/nested": ""}
+	if _, err := Build(output, ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{clicatalog.BackendCodeBuddy}}); err == nil {
 		t.Fatal("invalid memory file accepted")
 	}
 	if entries, err := os.ReadDir(output); err != nil || len(entries) != 0 {

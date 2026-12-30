@@ -59,7 +59,7 @@ func TestAgentServiceCRUD(t *testing.T) {
 	}
 }
 
-func TestSkillSaveFilesAndWorkDir(t *testing.T) {
+func TestAgentSaveNestedFiles(t *testing.T) {
 	root := t.TempDir()
 	s := NewAgentService(root)
 
@@ -78,11 +78,8 @@ func TestSkillSaveFilesAndWorkDir(t *testing.T) {
 		t.Fatalf("save: %v", err)
 	}
 
-	if wd := s.WorkDir("coder"); wd == "" {
-		t.Fatal("WorkDir should exist after save")
-	}
-	if s.WorkDir("ghost") != "" {
-		t.Error("WorkDir for missing agent should be empty")
+	if !s.Exists("coder") || s.Exists("ghost") {
+		t.Fatal("unexpected Agent catalog after save")
 	}
 
 	got, ok := s.Get("coder")

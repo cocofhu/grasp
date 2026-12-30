@@ -20,23 +20,11 @@ func cleanupConfigHome(t *testing.T, dir string) {
 }
 
 func TestBuildConfigHome(t *testing.T) {
-	// A verbatim-copied agent working dir (rules + a nested file).
-	src := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(src, "skills"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "AGENTS.md"), []byte("hi"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(src, "skills", "s.md"), []byte("skill"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	HomeBaseDir = t.TempDir()
 	t.Cleanup(func() { HomeBaseDir = "" })
 
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: src,
+		Files: map[string]string{"AGENTS.md": "hi", "skills/s.md": "skill"},
 		MCP: []MCPServerSpec{
 			{Name: "grasp-tool", URL: "http://host:9099", Headers: map[string]string{"Authorization": "Bearer x"}},
 			{Name: "local", Command: "node", Args: []string{"server.js"}, Env: map[string]string{"K": "V"}},
@@ -171,13 +159,9 @@ func TestBuildConfigHomeSettings(t *testing.T) {
 
 func TestBuildConfigHomeSettingsMergeUserWins(t *testing.T) {
 	HomeBaseDir = ""
-	src := t.TempDir()
 	userSettings := `{"env":{"ANTHROPIC_API_KEY":"user-key"},"custom":true}`
-	if err := os.WriteFile(filepath.Join(src, "settings.json"), []byte(userSettings), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: src,
+		Files: map[string]string{"settings.json": userSettings},
 		Settings: map[string]any{
 			"envRouteMode": "staging",
 			"endpoint":     "https://staging-codebuddy.tencent.com",
@@ -255,12 +239,8 @@ func TestBuildConfigHomeWritesOpenCodeJSON(t *testing.T) {
 
 func TestBuildConfigHomeMergesOpenCodeJSONUserWins(t *testing.T) {
 	HomeBaseDir = ""
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "opencode.json"), []byte(`{"model":"user/model"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc:     src,
+		Files:          map[string]string{"opencode.json": `{"model":"user/model"}`},
 		Backends:       []clicatalog.Backend{clicatalog.BackendOpenCode},
 		OpenCodeConfig: map[string]any{"model": "platform/model"},
 	})
@@ -342,15 +322,11 @@ func TestBuildConfigHomeWritesOpenCodeMCP(t *testing.T) {
 
 func TestBuildConfigHomeOpenCodeMCPMergesUserServers(t *testing.T) {
 	HomeBaseDir = ""
-	src := t.TempDir()
 	user := `{"model":"user/model","mcp":{"user":{"type":"local","command":["user-mcp"]}}}`
-	if err := os.WriteFile(filepath.Join(src, "opencode.json"), []byte(user), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: src,
-		Backends:   []clicatalog.Backend{clicatalog.BackendOpenCode},
-		MCP:        []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
+		Files:    map[string]string{"opencode.json": user},
+		Backends: []clicatalog.Backend{clicatalog.BackendOpenCode},
+		MCP:      []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -375,15 +351,11 @@ func TestBuildConfigHomeOpenCodeMCPMergesUserServers(t *testing.T) {
 
 func TestBuildConfigHomeRejectsInvalidUserOpenCodeJSON(t *testing.T) {
 	HomeBaseDir = ""
-	src := t.TempDir()
 	const invalid = `{"model":`
-	if err := os.WriteFile(filepath.Join(src, "opencode.json"), []byte(invalid), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: src,
-		Backends:   []clicatalog.Backend{clicatalog.BackendOpenCode},
-		MCP:        []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
+		Files:    map[string]string{"opencode.json": invalid},
+		Backends: []clicatalog.Backend{clicatalog.BackendOpenCode},
+		MCP:      []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "decode existing opencode.json") {
 		if dir != "" {
@@ -395,13 +367,9 @@ func TestBuildConfigHomeRejectsInvalidUserOpenCodeJSON(t *testing.T) {
 
 func TestBuildConfigHomeRejectsInvalidUserSettingsJSON(t *testing.T) {
 	HomeBaseDir = ""
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "settings.json"), []byte(`{"env":`), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		WorkDirSrc: src,
-		Settings:   map[string]any{"env": map[string]any{"FOO": "1"}},
+		Files:    map[string]string{"settings.json": `{"env":`},
+		Settings: map[string]any{"env": map[string]any{"FOO": "1"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "decode existing settings.json") {
 		if dir != "" {

@@ -3,7 +3,6 @@ package onboarding_test
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -166,15 +165,20 @@ func TestOnboardingBootstrapCreatesAssistantWithEnglishInstructions(t *testing.T
 		t.Fatal(err)
 	}
 	name := onboarding.DefaultAgentName
-	_, ok := svc.Skills.Get(name)
+	agent, ok := svc.Skills.Get(name)
 	if !ok {
 		t.Fatalf("missing Agent %s", name)
 	}
-	md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
-	if err != nil {
-		t.Fatal(err)
+	var md string
+	for _, f := range agent.Files {
+		if f.Path == "AGENTS.md" {
+			md = f.Content
+		}
 	}
-	if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+	if strings.TrimSpace(md) == "" {
+		t.Fatal("missing Assistant instructions")
+	}
+	if strings.ContainsFunc(md, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
 		t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
 	}
 }

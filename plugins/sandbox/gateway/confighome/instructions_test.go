@@ -9,56 +9,35 @@ import (
 )
 
 func TestAgentInstructionsAcrossBackends(t *testing.T) {
-	agent := t.TempDir()
 	const instructions = "# Role\r\n\r\nReview changes.\r\n"
-	write := func(rel, body string) {
-		t.Helper()
-		path := filepath.Join(agent, rel)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
-			t.Fatal(err)
-		}
+	files := map[string]string{
+		"AGENTS.md":                      instructions,
+		"rules/base.md":                  "---\nalwaysApply: true\n---\nold instructions",
+		"rules/grasp-tool.md":            "retired",
+		"rules/nested/legacy.mdc":        "---\nbroken: [\n---\nlegacy",
+		"rules/default.rules":            "native command policy",
+		"skills/review/rules/tips.md":    "skill-local file",
+		"skills/review/scripts/check.sh": "echo review",
 	}
-	write("rules/base.md", "---\nalwaysApply: true\n---\nold instructions")
-	write("AGENTS.md", instructions)
-	write("rules/grasp-tool.md", "retired")
-	write("rules/nested/legacy.mdc", "---\nbroken: [\n---\nlegacy")
-	write("rules/default.rules", "native command policy")
-	write("skills/review/rules/tips.md", "skill-local file")
-	write("skills/review/scripts/check.sh", "echo review")
 	for _, backend := range clicatalog.Backends() {
 		t.Run(string(backend), func(t *testing.T) {
-			home, err := Build(t.TempDir(), ConfigHomeSpec{WorkDirSrc: agent, Backends: []clicatalog.Backend{backend}})
+			home, err := Build(t.TempDir(), ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{backend}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			for name, expected := range map[string]string{
-				"AGENTS.md":                      instructions,
-				"rules/base.md":                  "---\nalwaysApply: true\n---\nold instructions",
-				"rules/grasp-tool.md":            "retired",
-				"rules/nested/legacy.mdc":        "---\nbroken: [\n---\nlegacy",
-				"rules/default.rules":            "native command policy",
-				"skills/review/rules/tips.md":    "skill-local file",
-				"skills/review/scripts/check.sh": "echo review",
-			} {
+			for name, expected := range files {
 				if got, err := os.ReadFile(filepath.Join(home, name)); err != nil || string(got) != expected {
 					t.Errorf("%s changed: %q %v", name, got, err)
 				}
 			}
 		})
 	}
-	if got, err := os.ReadFile(filepath.Join(agent, "rules/grasp-tool.md")); err != nil || string(got) != "retired" {
-		t.Fatal("source changed", err)
+	if files["rules/grasp-tool.md"] != "retired" {
+		t.Fatal("source changed")
 	}
 }
 
 func TestResolvedAgentFiles(t *testing.T) {
-	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "AGENTS.md"), []byte("stale"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	files := map[string]string{
 		"AGENTS.md":                    "chosen instructions",
 		"skills/commit/SKILL.md":       "# Commit",
@@ -67,7 +46,7 @@ func TestResolvedAgentFiles(t *testing.T) {
 	}
 	settingsPrepared := false
 	home, err := Build(t.TempDir(), ConfigHomeSpec{
-		Files: files, WorkDirSrc: src,
+		Files: files,
 		PrepareSettings: func(dir string) (map[string]any, error) {
 			settingsPrepared = true
 			for path, want := range files {

@@ -14,6 +14,7 @@ import (
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
@@ -89,7 +90,7 @@ func TestCatalogLostUploadReceiptCannotPublish(t *testing.T) {
 	if saved, err := writer.Create(agent); err != nil || saved.Name != agent.Name {
 		t.Fatalf("retry: %+v %v", saved, err)
 	}
-	dir := reader.WorkDir(agent.Name)
+	dir := filepath.Join(reader.Root(), agent.Name, profile.WorkDirName)
 	if err := writer.Rename(agent.Name, "writer"); err != nil {
 		t.Fatal(err)
 	}

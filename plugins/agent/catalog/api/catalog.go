@@ -36,6 +36,5 @@ type Provisioning interface {
 	Getter
 	Save(Agent) error
 	List() ([]Agent, error)
-	WorkDir(name string) string
 	EnsureDefaultAgent(func() Agent) error
 }

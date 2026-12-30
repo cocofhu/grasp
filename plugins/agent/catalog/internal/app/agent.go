@@ -560,20 +560,6 @@ func (s *AgentService) Exists(name string) bool {
 	return err == nil
 }
 
-// WorkDir returns the agent's on-disk workspace/ directory if it exists.
-func (s *AgentService) WorkDir(name string) string {
-	s, viewErr := s.view()
-	if viewErr != nil {
-		reportRead(viewErr)
-		return ""
-	}
-	d := filepath.Join(s.root, sanitize(name), profile.WorkDirName)
-	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
-		return d
-	}
-	return ""
-}
-
 // sanitize prevents path traversal in agent names (no ReplaceAll("..","") incomplete sanitization).
 // Write-identity rules (Create/Rename targets) live in profile.NormalizeAndValidateAgentName.
 func sanitize(name string) string {
