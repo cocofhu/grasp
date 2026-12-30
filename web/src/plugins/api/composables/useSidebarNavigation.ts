@@ -4,7 +4,7 @@ import { isSettingsChrome, settingsNavItems } from '@/data/settingsNav'
 import { useAuth } from './useAuth'
 
 type NavigationMode = 'workspace' | 'settings'
-type ChatFilter = 'search' | 'running' | null
+type ChatFilter = 'running' | null
 interface SidebarNavigation {
   chatFilter: Ref<ChatFilter>
   settingsChrome: ComputedRef<boolean>
