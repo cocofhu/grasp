@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 从侧栏「执行中」打开会话面板后，搜索框会自动获得焦点，可以直接输入关键词。
+
 - 修复项目沙箱中 Agent 已获授权却无法发现和调用 `ask_question`、`ask_form` 和 `set_preview` 的问题。助手现在可以在回复中添加选择题和表单，也可以登记应用预览。
 
 - 移除项目侧栏任务列表上方的「搜索会话」按钮。仍可点击侧栏底部的「执行中」查找历史会话。
