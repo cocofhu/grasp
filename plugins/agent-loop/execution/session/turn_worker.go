@@ -203,7 +203,7 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 			if in.Err == nil {
 				ctx, in.Err = c.prepareDispatch(ctx, q, prep)
 				if in.Err == nil {
-					ctx = c.turnStream(ctx, q.ID, 0, nil)
+					ctx = c.turnStream(ctx, q, 0, nil)
 				}
 			}
 			out := c.runAgent(ctx, prep, in)
@@ -424,7 +424,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if q.CancelOnResume || ctx.Err() != nil {
 		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
 	}
-	observing, err = c.resumeStream(observing, q.ID)
+	observing, err = c.resumeStream(observing, q)
 	if err != nil {
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
@@ -552,9 +552,11 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		event = func(raw json.RawMessage) { actions.observe(ctx, raw) }
 	}
 	chat := func(ctx context.Context, id uint, prompt string, images []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
-		// Input construction, baseline capture and dispatch checks still belong
-		// to preparation. An interrupting steer must not discard this prompt.
-		c.setPhase(ConversationPhaseRunning)
+		// Only in-process backends start immediately. The managed reader
+		// reports readiness after acceptance, including after reattachment.
+		if prep.resumeID == "" && !s.backend.CanResume() {
+			c.setPhase(ConversationPhaseRunning, false)
+		}
 		if prep.resumeID != "" {
 			a, err := s.selection.Agent(prep.row)
 			if err != nil {
@@ -581,6 +583,9 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		},
 		FailureText: func(err error) string { return agentloopmsg.StoredFailureText(i18n.EN, err) },
 	})
+	if retryObservation(out.Err) {
+		c.setPhase(ConversationPhasePreparing, false)
+	}
 	actions.reconcile(ctx, prep, &out)
 	return out
 }

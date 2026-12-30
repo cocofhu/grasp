@@ -11,6 +11,7 @@ import type { ConversationQueueItem } from '../../lib/conversation/useConversati
 const box = vi.hoisted(() => ({
   calls: [] as string[],
   busy: true,
+  confirmed: undefined as undefined | import('vue').Ref<string>,
   cancel: vi.fn(),
   send: vi.fn(async (..._args: unknown[]) => true),
   removeQueued: vi.fn(async (_id: string) => undefined),
@@ -53,6 +54,7 @@ vi.mock('../../lib/conversation/useConversationChat', () => ({
     queued: box.queued,
     displayQueued: box.displayQueued,
     busy: ref(box.busy),
+    confirmedActiveId: box.confirmed,
     cancel: box.cancel,
     steerable: ref(false),
     phase: ref(''),
@@ -121,6 +123,7 @@ const textarea = (w: ReturnType<typeof mountPane>) => w.find('textarea').element
 beforeEach(() => {
   box.calls = []
   box.busy = true
+  box.confirmed = ref('active')
   box.cancel.mockClear()
   box.send.mockReset()
   box.send.mockImplementation(async (text: unknown) => {
@@ -154,12 +157,32 @@ describe('ConversationPane queue', () => {
     expect(list[0]!.find('[data-testid="clarify-queue-edit"]').exists()).toBe(true)
   })
 
-  it('can stop previously acknowledged waiters while the server is recovering its queue', async () => {
+  it('only enables stop while a running turn has a confirmed ID', async () => {
+    const w = mountPane()
+    await flushPromises()
+    const stop = w.get('[data-testid="conversation-stop"]')
+    await stop.trigger('click')
+    expect(box.cancel).toHaveBeenCalledOnce()
+    box.confirmed!.value = ''
+    await flushPromises()
+    expect(stop.attributes('disabled')).toBeDefined()
+    await stop.trigger('click')
+    expect(box.cancel).toHaveBeenCalledOnce()
+    box.confirmed!.value = 'resumed'
+    await flushPromises()
+    await stop.trigger('click')
+    expect(box.cancel).toHaveBeenCalledTimes(2)
+    w.unmount()
+  })
+
+  it('keeps stop disabled while only waiters have been acknowledged', async () => {
     box.busy = false
+    box.confirmed!.value = ''
     const w = mountPane()
     await flushPromises()
     await w.get('[data-testid="conversation-stop"]').trigger('click')
-    expect(box.cancel).toHaveBeenCalledOnce()
+    expect(w.get('[data-testid="conversation-stop"]').attributes('disabled')).toBeDefined()
+    expect(box.cancel).not.toHaveBeenCalled()
     box.queued!.value = [local]
     await flushPromises()
     expect(w.find('[data-testid="conversation-stop"]').exists()).toBe(false)

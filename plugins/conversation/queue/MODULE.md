@@ -65,7 +65,7 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 
 ## Public API
 
-`PendingStore.StartedSessionIDs` supplies a one-column subquery for counting active conversations without reading queue payloads. `PendingStore.Depths` reads active and waiting counts for the requested sessions in one query. `ReadQueue` reads one session in delivery order and can omit payloads for change detection. Neither operation updates the writer's expected snapshot.
+`PendingStore.StartedSessionIDs` supplies a one-column subquery for counting active conversations without reading queue payloads. `PendingStore.Depths` reads active and waiting counts for the requested sessions in one query. Busy sessions also load the latest control state in batches, checking the current execution lease. `ReadQueue` reads one session in delivery order and can omit payloads for change detection. Neither operation updates the writer's expected snapshot.
 
 The session, pending queue, and stream types expose the current turn state to the conversation service. The current `send_message` tool appends an ordinary turn to the destination FIFO. Recovery must also accept a committed first turn and its receipt saved together with a new conversation by the earlier 6.0 handoff tool.
 
