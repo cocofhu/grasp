@@ -134,7 +134,7 @@ func TestLastViewerExpiryAndLateObservation(t *testing.T) {
 	}
 	set(HolderUser, "a")
 	set(HolderAgent, "a")
-	observed := ctl.observation("a")
+	observed := ctl.observation("a", "")
 	set(HolderUser, "b")
 	set(HolderUser, "c")
 	set(HolderAgent, "b")

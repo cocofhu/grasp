@@ -366,7 +366,7 @@ func (s *MCPServer) Call(ctx context.Context, name string, rawArgs json.RawMessa
 	defer cancel()
 	var observed func()
 	if s.Control != nil && name == "screenshot" && s.Chat != "" {
-		observed = s.Control.observation(s.Chat)
+		observed = s.Control.observation(s.Chat, "")
 	}
 	res, err := s.dispatch(ctx, name, args)
 	if err != nil {

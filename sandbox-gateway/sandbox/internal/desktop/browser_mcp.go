@@ -38,8 +38,8 @@ type BrowserProxy struct {
 	seq       int
 	front     int
 	pending   map[string]toolReply
-	resolving map[string]bool
-	tabs      map[int]func()
+	resolving map[string]*desktopAction
+	tabs      map[int]*browserTab
 	stopped   bool
 }
 
@@ -51,15 +51,21 @@ func (p *BrowserProxy) Serve(ctx context.Context, in io.Reader, out io.Writer, c
 	p.front = noFront
 	p.stopped = false
 	p.pending = make(map[string]toolReply)
-	p.resolving = make(map[string]bool)
-	p.tabs = make(map[int]func())
+	p.resolving = make(map[string]*desktopAction)
+	p.tabs = make(map[int]*browserTab)
 	p.mu.Unlock()
 	defer p.shutdown()
 	out = &browserReplies{dst: out}
+	childInput := &browserReplies{dst: child}
+	if p.RouteTabs && p.Chat != "" && p.Control != nil {
+		watch, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go p.watchTabs(watch, childInput)
+	}
 	down := make(chan error, 1)
 	go func() { down <- p.relayDown(childOut, out) }()
 	up := make(chan error, 1)
-	go func() { up <- p.relayUp(ctx, in, &browserReplies{dst: child}, out) }()
+	go func() { up <- p.relayUp(ctx, in, childInput, out) }()
 	select {
 	case err := <-down:
 		return err

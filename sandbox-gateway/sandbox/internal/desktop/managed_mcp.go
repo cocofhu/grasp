@@ -76,8 +76,8 @@ func (p *BrowserProxy) shutdown() {
 	for _, done := range pending {
 		_ = done(nil)
 	}
-	for _, release := range tabs {
-		release()
+	for _, tab := range tabs {
+		tab.release()
 	}
 }
 
@@ -85,17 +85,22 @@ func refuse(out io.Writer, id json.RawMessage, err error) error {
 	return json.NewEncoder(out).Encode(rpcResponse{JSONRPC: "2.0", ID: id, Result: errResult(err.Error())})
 }
 
+func (p *BrowserProxy) privateCall(child io.Writer, name string, args map[string]int, done toolReply) error {
+	id, _ := json.Marshal("grasp-" + name + "-" + rand.Text())
+	line, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": json.RawMessage(id), "method": "tools/call",
+		"params": map[string]any{"name": name, "arguments": args},
+	})
+	return p.send(child, id, append(line, '\n'), done)
+}
+
 // The pinned Chrome DevTools server numbers pages separately per connection.
 // Resolve that local number through its interop tool, never through page order,
 // title or URL. The lookup is private and must not select the page.
-func (p *BrowserProxy) resolveTab(child io.Writer, page int, next func(string) error) error {
-	id, _ := json.Marshal("grasp-tab-" + rand.Text())
-	line, _ := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": json.RawMessage(id), "method": "tools/call",
-		"params": map[string]any{"name": "get_tab_id", "arguments": map[string]int{"pageId": page}},
-	})
-	return p.send(child, id, append(line, '\n'), func(raw []byte) error {
+func (p *BrowserProxy) resolveTab(child io.Writer, page int, cancel func(), next func(string) error) error {
+	return p.privateCall(child, "get_tab_id", map[string]int{"pageId": page}, func(raw []byte) error {
 		if raw == nil {
+			cancel()
 			return nil
 		}
 		var r browserReply
@@ -106,8 +111,6 @@ func (p *BrowserProxy) resolveTab(child io.Writer, page int, next func(string) e
 	})
 }
 
-// A newly opened tab belongs to this MCP connection until close or exit.
-// A pre-existing tab is shared, with exclusive access for one call at a time.
 func (p *BrowserProxy) tabLock(tab string) (func(), error) {
 	if tab == "" {
 		return nil, errors.New(i18n.T(i18n.DesktopTabMissing))
@@ -117,41 +120,6 @@ func (p *BrowserProxy) tabLock(tab string) (func(), error) {
 		return nil, errors.New(i18n.T(i18n.DesktopTabBusy))
 	}
 	return unlock, nil
-}
-
-func (p *BrowserProxy) rememberTab(child, out io.Writer, id, raw []byte, page int) error {
-	return p.resolveTab(child, page, func(tab string) error {
-		release, err := p.tabLock(tab)
-		if err != nil {
-			// The page already exists. Preserve the successful result so
-			// the caller does not retry the navigation as a new action.
-			_, writeErr := out.Write(raw)
-			return writeErr
-		}
-		p.mu.Lock()
-		if p.stopped {
-			p.mu.Unlock()
-			release()
-			return nil
-		}
-		if prior := p.tabs[page]; prior != nil {
-			prior()
-		}
-		p.tabs[page] = release
-		p.mu.Unlock()
-		_, err = out.Write(raw)
-		return err
-	})
-}
-
-func (p *BrowserProxy) forgetTab(page int) {
-	p.mu.Lock()
-	release := p.tabs[page]
-	delete(p.tabs, page)
-	p.mu.Unlock()
-	if release != nil {
-		release()
-	}
 }
 
 // A cancellation may arrive before the original call reaches Chrome. In
@@ -207,81 +175,90 @@ func (p *BrowserProxy) managed(call *toolCall, line []byte, child, out io.Writer
 		// Tools with no explicit target may affect the whole browser.
 		front = true
 	}
-	run := func(unlock func()) error {
-		return p.runBrowserCall(call, line, child, out, page, front, unlock)
+	action := desktopAction{chat: p.Chat, front: front}
+	switch call.name {
+	case "take_snapshot", "take_screenshot":
+		action.observe = true
+	case "new_page", "list_pages", "get_tab_id", "select_page",
+		"list_console_messages", "get_console_message", "list_network_requests", "get_network_request":
+		// These tools do not dispatch input to the page.
+	default:
+		// A click, key or script can open a popup even on a background tab.
+		// Unrecognized tools must also respect the foreground reservation.
+		action.mayFocus = true
 	}
 	p.mu.Lock()
-	owned := p.tabs[page] != nil
+	owned := p.tabs[page]
 	p.mu.Unlock()
-	if !p.RouteTabs || !hasPage || owned || call.name == "get_tab_id" {
-		return run(func() {})
+	if owned != nil {
+		action.tab = owned.id
 	}
+	if !p.RouteTabs || !hasPage || owned != nil || call.name == "get_tab_id" || call.name == "new_page" {
+		return p.runBrowserCall(call, line, child, out, action, func() {})
+	}
+	// Bind the lookup to the prompt before sending any private requests.
+	turn, err := p.Control.browserTurn(p.Chat)
+	if err != nil {
+		return refuse(out, id, err)
+	}
+	action.turn = turn
 	p.mu.Lock()
 	if p.stopped {
 		p.mu.Unlock()
 		return nil
 	}
-	p.resolving[string(id)] = true
+	p.resolving[string(id)] = &action
 	p.mu.Unlock()
-	return p.resolveTab(child, page, func(tab string) error {
+	return p.resolveTab(child, page, func() {}, func(tab string) error {
 		p.mu.Lock()
-		active := p.resolving[string(id)]
-		delete(p.resolving, string(id))
-		p.mu.Unlock()
-		if !active {
+		if p.resolving[string(id)] != &action {
+			p.mu.Unlock()
 			return nil
 		}
-		release, err := p.tabLock(tab)
+		delete(p.resolving, string(id))
+		p.mu.Unlock()
+		release, err := p.sharedTab(tab)
 		if err != nil {
 			return refuse(out, id, err)
 		}
-		return run(release)
+		action.tab = tab
+		return p.runBrowserCall(call, line, child, out, action, release)
 	})
 }
 
-func (p *BrowserProxy) runBrowserCall(call *toolCall, line []byte, child, out io.Writer, page int, front bool, unlock func()) error {
+func (p *BrowserProxy) runBrowserCall(call *toolCall, line []byte, child, out io.Writer, action desktopAction, unlock func()) error {
 	id := call.msg["id"]
-	state := p.Control.load()
-	if p.Control.effective(state.Clients).Holder == HolderUser {
-		unlock()
-		return refuse(out, id, errors.New(i18n.T(i18n.DesktopUserControl)))
-	}
 	var observed func()
-	if call.name == "take_snapshot" || call.name == "take_screenshot" {
-		observed = p.Control.observation(p.Chat)
-	} else if owner := state.Input; owner != nil && owner.Chat == p.Chat && owner.Review != "" && owner.Expires.After(p.Control.now()) && call.name != "list_pages" {
-		unlock()
-		return refuse(out, id, errors.New(i18n.T(i18n.DesktopReview)))
+	if action.observe && action.tab != "" {
+		observed = p.Control.observation(p.Chat, action.tab)
 	}
-	if front {
-		done, err := p.Control.beginInput(p.Chat)
-		if err != nil {
-			unlock()
-			return refuse(out, id, err)
+	done, err := p.Control.beginAction(action)
+	if err != nil {
+		unlock()
+		return refuse(out, id, err)
+	}
+	if p.RouteTabs && call.name == "new_page" {
+		return p.openTab(child, out, id, line, done)
+	}
+	var before map[int]*browserTab
+	if p.RouteTabs {
+		switch call.name {
+		case "list_pages", "close_page", "select_page":
+			before = p.trackedTabs()
 		}
-		release := unlock
-		unlock = func() { done(); release() }
 	}
 	return p.send(child, id, line, func(raw []byte) error {
+		done()
 		unlock()
 		if raw == nil {
 			return nil
 		}
 		var r browserReply
-		if (observed != nil || call.name == "close_page" || call.name == "new_page") && json.Unmarshal(raw, &r) == nil && r.ok() {
+		if (observed != nil || len(before) != 0) && json.Unmarshal(raw, &r) == nil && r.ok() {
 			if observed != nil {
 				observed()
 			}
-			if call.name == "close_page" {
-				p.forgetTab(page)
-			}
-			if p.RouteTabs && call.name == "new_page" {
-				for _, created := range r.Result.Data.Pages {
-					if created.Selected {
-						return p.rememberTab(child, out, id, raw, created.ID)
-					}
-				}
-			}
+			p.reconcileTabs(before, r)
 		}
 		_, err := out.Write(raw)
 		return err

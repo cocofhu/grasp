@@ -23,6 +23,8 @@ func TestManagedTabsUseChromeIdentityAndKeepBackgroundFocus(t *testing.T) {
 					return tabReply(msg, tab)
 				}
 				return tabReply(msg, "A")
+			case "close_page":
+				return `{"jsonrpc":"2.0","id":3,"result":{"structuredContent":{"pages":[{"id":7,"selected":true}]}}}`
 			case "new_page":
 				return fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"pages":[{"id":%d,"selected":true}]}}}`, created)
 			}
@@ -52,9 +54,13 @@ func TestManagedTabsUseChromeIdentityAndKeepBackgroundFocus(t *testing.T) {
 		t.Fatal("implicit focus change")
 	}
 	b.response(2)
-	b.call(3, "click", `{"pageId":2}`)
-	expectTool(t, b.next(), "click", 3)
+	b.call(3, "take_snapshot", `{"pageId":2}`)
+	expectTool(t, b.next(), "take_snapshot", 3)
 	b.response(3)
+	for _, name := range []string{"click", "press_key", "evaluate_script", "unknown_action"} {
+		b.call(30, name, `{"pageId":2}`)
+		assertBrowserRefused(t, b.response(30), "Another chat")
+	}
 	b.call(4, "close_page", `{"pageId":7}`)
 	assertBrowserRefused(t, b.response(4), "Another chat")
 	b.next()
@@ -121,8 +127,8 @@ func TestBrowserHandoffNeedsSuccessfulObservation(t *testing.T) {
 	}
 	release()
 	h := startBrowserProxy(t, context.Background(), &BrowserProxy{Chat: "a", Control: ctl, RouteTabs: true}, func(msg map[string]any) string {
-		if name, _ := toolOf(msg); name == "get_tab_id" {
-			return tabReply(msg, "a")
+		if name, args := toolOf(msg); name == "get_tab_id" {
+			return tabReply(msg, fmt.Sprint(args["pageId"]))
 		}
 		if msg["id"] == float64(2) {
 			return `{"jsonrpc":"2.0","id":2,"result":{"isError":true}}`
@@ -147,6 +153,40 @@ func TestBrowserHandoffNeedsSuccessfulObservation(t *testing.T) {
 	if h.response(5)["result"].(map[string]any)["isError"] == true {
 		t.Fatal("fresh snapshot not acknowledged")
 	}
+	if _, err := ctl.beginInput("a"); err == nil {
+		t.Fatal("a browser snapshot authorized desktop input")
+	}
+	h.call(6, "select_page", `{"pageId":2,"bringToFront":true}`)
+	assertBrowserRefused(t, h.response(6), "snapshot")
+	h.call(7, "select_page", `{"pageId":1,"bringToFront":true}`)
+	if h.response(7)["result"].(map[string]any)["isError"] == true {
+		t.Fatal("could not resume the observed page")
+	}
+	if _, err := ctl.beginInput("a"); err == nil {
+		t.Fatal("browser focus cleared the desktop review")
+	}
+	ctl.observation("a", "")()
+	release, err = ctl.beginInput("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	h.call(8, "click", `{"pageId":2}`)
+	assertBrowserRefused(t, h.response(8), "snapshot")
+	h.call(9, "take_screenshot", `{"pageId":2}`)
+	h.response(9)
+	h.call(10, "click", `{"pageId":2}`)
+	if h.response(10)["result"].(map[string]any)["isError"] == true {
+		t.Fatal("screenshot did not acknowledge target tab")
+	}
+	if _, err = ctl.Set(HolderUser, "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ctl.Set(HolderAgent, "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	h.call(11, "click", `{"pageId":2}`)
+	assertBrowserRefused(t, h.response(11), "snapshot")
 }
 
 func TestBlenderSerializesOnlyInFlightTools(t *testing.T) {

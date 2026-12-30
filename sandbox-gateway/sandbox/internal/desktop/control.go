@@ -31,8 +31,9 @@ type Control struct {
 
 // The viewer leases and the chat to resume are committed together.
 type controlFile struct {
-	Input   *inputOwner          `json:"input,omitempty"`
-	Clients map[string]time.Time `json:"clients"`
+	Turns   map[string]*browserTurn `json:"turns,omitempty"`
+	Input   *inputOwner             `json:"input,omitempty"`
+	Clients map[string]time.Time    `json:"clients"`
 }
 
 // ControlStore reads and writes RunDir/control. Any unexpired viewer makes
@@ -113,6 +114,7 @@ func (s *ControlStore) Set(holder, client string) (Control, error) {
 				f.Input = nil
 			} else {
 				owner.Review = rand.Text()
+				owner.Reviewed = nil
 				returned := now
 				if ctl.Holder == HolderUser {
 					returned = ctl.ExpiresAt
@@ -126,12 +128,16 @@ func (s *ControlStore) Set(holder, client string) (Control, error) {
 }
 
 func (s *ControlStore) inputRunning() bool {
-	unlock, err := s.lock(".input", syscall.LOCK_EX|syscall.LOCK_NB)
+	unlock, err := s.lock(".input", syscall.LOCK_SH|syscall.LOCK_NB)
 	if err == nil {
 		unlock()
 	}
 	return errors.Is(err, syscall.EWOULDBLOCK)
 }
+
+// Callers can validate a snapshot or acquire a kernel lock under the guard
+// without rewriting the control file.
+var errControlUnchanged = errors.New("unchanged control state")
 
 func (s *ControlStore) update(change func(*controlFile) error) error {
 	unlock, err := s.lock(".guard", syscall.LOCK_EX)
@@ -141,6 +147,9 @@ func (s *ControlStore) update(change func(*controlFile) error) error {
 	defer unlock()
 	current := s.load()
 	if err := change(&current); err != nil {
+		if err == errControlUnchanged {
+			return nil
+		}
 		return err
 	}
 	b, err := json.Marshal(current)
