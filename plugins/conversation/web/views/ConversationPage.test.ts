@@ -41,7 +41,7 @@ vi.mock('../components/conversation/ConversationPane.vue', () => ({ default: { t
 
 import ConversationPage from './ConversationPage.vue'
 
-async function mountAt(path: string, filter?: 'search' | 'running') {
+async function mountAt(path: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -52,8 +52,8 @@ async function mountAt(path: string, filter?: 'search' | 'running') {
   await router.push(path)
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...projects, ...shell, ...common } } })
   const global = { plugins: [router, i18n] }
-  const wrapper = filter
-    ? mount(SidebarChatSearch, { props: { running: filter === 'running', project: { id: 'project-a', name: 'Selected project' } }, global })
+  const wrapper = path === '/dashboard'
+    ? mount(SidebarChatSearch, { props: { project: { id: 'project-a', name: 'Selected project' } }, global })
     : mount(ConversationPage, { global })
   await flushPromises()
   return { router, wrapper }
@@ -61,7 +61,7 @@ async function mountAt(path: string, filter?: 'search' | 'running') {
 
 describe('ConversationPage', () => {
   it('limits the running shortcut to active work and accepts searches for other sessions', async () => {
-    const { wrapper } = await mountAt('/dashboard', 'running')
+    const { wrapper } = await mountAt('/dashboard')
     expect(wrapper.get('h2').text()).toContain('Selected project')
     expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/busy'])
     await wrapper.get('input[type="search"]').setValue('Reviewer')
@@ -71,10 +71,11 @@ describe('ConversationPage', () => {
     wrapper.unmount()
   })
 
-  it('keeps closed and read-only chats reachable without repeating the project tree', async () => {
-    const { wrapper } = await mountAt('/dashboard', 'search')
-    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/s-run','/conversations/retained','/conversations/s-end','/conversations/busy','/conversations/idle'])
+  it('finds closed and read-only chats and returns to running chats when cleared', async () => {
+    const { wrapper } = await mountAt('/dashboard')
     const input = wrapper.get('input[type="search"]')
+    await input.setValue('dev')
+    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/s-run', '/conversations/retained', '/conversations/s-end'])
     await input.setValue('design notes')
     const link = wrapper.get('[data-testid="chat-result-retained"]')
     expect(link.text()).toContain(catalogText(pages, 'pages.conversation.closedBar.readOnly'))
@@ -82,6 +83,8 @@ describe('ConversationPage', () => {
     expect(wrapper.findAll('a')).toHaveLength(1)
     await input.setValue('missing')
     expect(wrapper.get('[role=status]').text()).toBe(catalogText(projects, 'projects.noMatch'))
+    await input.setValue('')
+    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/busy'])
     await input.trigger('keydown', { key: 'Escape' })
     expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
