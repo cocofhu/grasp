@@ -3,6 +3,7 @@ package agent
 
 import (
 	"context"
+	"os"
 
 	"gorm.io/gorm"
 
@@ -21,7 +22,6 @@ import (
 type Service struct {
 	Credentials *credential.Service
 	Catalog     *agentcatalog.Service
-	Shared      *agentcatalog.Shared
 	Models      *modelconfig.Module
 	OpenCode    *opencodecatalog.Store
 	Onboarding  *onboarding.Service
@@ -44,7 +44,8 @@ func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, err
 		return nil, err
 	}
 	var err error
-	s.Catalog, s.Shared, err = agentcatalog.Open(db, agentcatalog.Options{
+	s.Catalog, err = agentcatalog.Open(db, agentcatalog.Options{
+		RedisURL:                  os.Getenv("GRASP_REDIS_URL"),
 		ValidateCapabilities:      grants.Validate,
 		ResolveModelConfiguration: s.resolveModelConfiguration,
 		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
@@ -56,7 +57,7 @@ func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, err
 		return nil, err
 	}
 	models := onboarding.NewModelSelection(s.Models.Configurations, s.Models.Connections.ResolveConfiguration)
-	s.Onboarding = onboarding.New(s.Catalog, s.Shared, models)
+	s.Onboarding = onboarding.New(s.Catalog, models)
 	return s, nil
 }
 

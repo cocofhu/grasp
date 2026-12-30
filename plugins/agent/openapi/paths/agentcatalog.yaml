@@ -240,44 +240,6 @@
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
 
-/installation/shared-agent-config:
-  get:
-    operationId: getSharedAgent
-    tags: [agentcatalog]
-    summary: Read the shared Agent defaults for the installation
-    security: [{InstallationSession: []}]
-    responses:
-      '200':
-        description: Shared defaults, including empty defaults before the first save.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
-      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '503': {$ref: '#/components/responses/AgentCatalogFailure'}
-  put:
-    operationId: putSharedAgent
-    tags: [agentcatalog]
-    summary: Replace the shared Agent defaults for the installation
-    security: [{InstallationSession: []}]
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/AgentCatalogSharedInput'}
-    responses:
-      '200':
-        description: The saved shared defaults.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
-      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '503': {$ref: '#/components/responses/AgentCatalogFailure'}
-
 /installation/agents/export:
   get:
     operationId: exportInstallationAgents

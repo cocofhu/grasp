@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import type { ModelBinding, ModelConfiguration } from '@/plugins/api/transport/apiTypes'
 import { ACP_BACKENDS, switchBackendRegions, type BackendId } from '@/plugins/api/shared/regionPolicy'
 import { defaultConfigRootFor, kvToRec, recToKV } from '../../lib/agent/agentStudioDraft'
@@ -14,7 +13,6 @@ type BindingDraft = {
 }
 const props = defineProps<{ draft: BindingDraft; disabled?: boolean }>()
 const emit = defineEmits<{ modelValidity: [value: boolean] }>()
-const { t } = useI18n()
 
 function selectModel(configuration: ModelConfiguration) {
   if (props.disabled || !ACP_BACKENDS.some((row) => row.id === configuration.backend)) return
@@ -28,8 +26,7 @@ function selectModel(configuration: ModelConfiguration) {
 </script>
 
 <template>
-  <section class="min-w-0 space-y-3" data-testid="agent-runtime-bindings">
-    <h3 class="m-0 text-[13px] font-semibold text-txt">{{ t('pages.agentStudio.wizard.steps.apiKey') }}</h3>
+  <section class="min-w-0" data-testid="agent-runtime-bindings">
     <ModelBindingEditor
       v-model="draft.modelBinding"
       :disabled="disabled"

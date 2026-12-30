@@ -1,7 +1,6 @@
 {
   "pages": {
     "markdownEditor": {
-      "syncHint": "↔ 与 Monaco 全文双向同步 · 预览区不展示 frontmatter",
       "resizeSash": "拖拽调整宽度",
       "edit": "编辑",
       "preview": "预览",

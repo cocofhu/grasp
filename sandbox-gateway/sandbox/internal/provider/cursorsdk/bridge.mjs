@@ -66,7 +66,7 @@ function errorText(err) {
   return `${err.name && err.name !== "Error" ? `${err.name}: ` : ""}${err.message ?? String(err)}${code}`;
 }
 
-async function open({ agentId, cwd: dir, model, mcpServers, apiKey }) {
+async function open({ agentId, cwd: dir, model, mcpServers, apiKey, instructionsDir }) {
   cwd = dir;
   agentOptions = {
     apiKey,
@@ -76,6 +76,7 @@ async function open({ agentId, cwd: dir, model, mcpServers, apiKey }) {
     ...(mcpServers && Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
     local: {
       cwd: dir,
+      ...(instructionsDir ? { dirs: [instructionsDir] } : {}),
       // Team, MDM and plugin settings sync from the account at start and can
       // block the first turn; project rules and the user's config still load.
       settingSources: ["project", "user"],

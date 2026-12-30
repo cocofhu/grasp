@@ -17,12 +17,8 @@ import (
 // and a live probe can read only the currently attached chat.
 type Resolver struct {
 	Catalog modelapi.Selection
-	Agents  interface {
-		Get(string) (agentapi.Agent, bool)
-		Effective(agentapi.Agent) agentapi.Agent
-	}
-	Effective func(agentapi.Agent) agentapi.Agent
-	Live      func(ctx context.Context, sandboxID uint, chatID string) (selected string, efforts []string, err error)
+	Agents  agentapi.Getter
+	Live    func(ctx context.Context, sandboxID uint, chatID string) (selected string, efforts []string, err error)
 }
 
 // Route contains a fully validated next-turn selection.
@@ -37,11 +33,7 @@ type Patch struct {
 
 // Initial validates the requested settings before a session is reserved.
 func (s *Resolver) Initial(agent agentapi.Agent, in Route) (Route, error) {
-	effective := agent
-	if s.Effective != nil {
-		effective = s.Effective(agent)
-	}
-	effective, err := SelectConfiguration(s.Catalog, effective, in.ConfigurationID)
+	effective, err := SelectConfiguration(s.Catalog, agent, in.ConfigurationID)
 	if err != nil {
 		return Route{}, err
 	}
@@ -73,9 +65,6 @@ func (s *Resolver) Change(ctx context.Context, row *conversationapi.Session, pat
 	agent, ok := s.Agents.Get(row.AgentName)
 	if !ok {
 		return Route{}, agenterr.NewAgentNotFound(row.AgentName)
-	}
-	if s.Effective != nil {
-		agent = s.Effective(agent)
 	}
 	configurationID := ConfigurationID(row)
 	if patch.ConfigurationID != nil {
@@ -116,11 +105,6 @@ func (s *Resolver) Agent(row *conversationapi.Session) (agentapi.Agent, error) {
 	agent, ok := s.Agents.Get(row.AgentName)
 	if !ok {
 		return agentapi.Agent{}, agenterr.NewAgentNotFound(row.AgentName)
-	}
-	if s.Effective != nil {
-		agent = s.Effective(agent)
-	} else {
-		agent = s.Agents.Effective(agent)
 	}
 	return SelectConfiguration(s.Catalog, agent, ConfigurationID(row))
 }

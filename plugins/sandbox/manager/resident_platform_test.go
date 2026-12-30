@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -29,7 +30,7 @@ func TestPlatformStdioArchives(t *testing.T) {
 				caps = &grants.AgentCapabilities{Tools: []string{"get_history"}}
 			}
 			specs := residentMCP(servers, nil, nil, caps)
-			dir, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{MCP: specs, WorkDirSrc: profile, Codex: true, OpenCode: true})
+			dir, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{MCP: specs, WorkDirSrc: profile, Backends: []clicatalog.Backend{clicatalog.BackendCodex, clicatalog.BackendOpenCode}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -38,7 +38,7 @@ describe('Agent wizard with explicit saved model', () => {
  })
  it('requires tool confirmation only for path-dependent content and clears the model on tool changes', async () => {
   const { w } = setup(); await flushPromises()
-  w.draft.value.modelBinding = { kind: 'configuration', configurationId: 'cfg' }; w.draft.value.rulesEdited = true
+  w.draft.value.modelBinding = { kind: 'configuration', configurationId: 'cfg' }; w.draft.value.skills.push({ name: 'demo', content: '' })
   w.selectAcp('opencode'); expect(w.showAcpConfirm.value).toBe(true); expect(w.draft.value.acpBackend).toBe('cursor')
   w.cancelAcpSwitch(); expect(w.showAcpConfirm.value).toBe(false)
   w.selectAcp('codebuddy'); w.confirmAcpSwitch()

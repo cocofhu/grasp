@@ -22,7 +22,7 @@ import (
 
 func TestCatalogReadErrors(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	agents, shared, err := agentcatalog.Open(db, agentcatalog.Options{})
+	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +61,6 @@ func TestCatalogReadErrors(t *testing.T) {
 	}
 	for _, path := range []string{"/agents", "/agents/editor", "/agents/editor/revisions"} {
 		get(path, http.StatusServiceUnavailable)
-	}
-	if _, err := shared.Load(); err == nil {
-		t.Fatal("missing catalog head returned empty shared settings")
 	}
 }
 

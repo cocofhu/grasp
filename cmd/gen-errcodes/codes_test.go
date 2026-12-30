@@ -126,7 +126,6 @@ var statusExceptions = map[string]string{
 	"identitycodes.EmbedTicketInvalid":      "pre-existing: 401 and 404; review",
 	"agentcodes.ModelCatalogUnavailable":    "pre-existing: 503 and in-band 200",
 	"agentcodes.OpenCodeCatalogUnavailable": "pre-existing: 503 and in-band 200",
-	"agentcodes.SharedAgentUnavailable":     "pre-existing: 404 and 500; review",
 }
 
 func TestCodeKeepsOneStatus(t *testing.T) {

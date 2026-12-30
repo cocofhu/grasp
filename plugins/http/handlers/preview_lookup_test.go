@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/preview"
@@ -32,9 +31,8 @@ func TestLookupPreviewRegistration(t *testing.T) {
 		"3000":    "10.0.0.5:3000",
 	})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost()
-	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	preview := previewtest.New(db, mgr, preview.Options{})
 
 	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{

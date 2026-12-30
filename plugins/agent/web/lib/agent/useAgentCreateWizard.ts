@@ -19,7 +19,6 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
   const progressPct = computed(() => ((draft.value.step + 1) / WIZARD_STEPS.length) * 100)
   const authConfigured = computed(() => !!draft.value.modelBinding?.configurationId)
   const showAuthReminder = computed(() => !authConfigured.value)
-  const headSub = computed(() => t(`pages.agentStudio.wizard.head.${currentStep.value.id === 'review' ? 'review' : currentStep.value.id === 'basics' ? 'basics' : 'optional'}`))
   const reviewItems = computed(() => {
     const configuration = modelConfigurations.value.find((row) => row.id === draft.value.modelBinding?.configurationId)
     return buildReviewSummary(draft.value, { model: configuration?.name || draft.value.modelBinding?.configurationId })
@@ -63,5 +62,5 @@ export function useAgentCreateWizard(props: AgentCreateWizardProps, emit: AgentC
   }
   function goNext() { if (creating.value || (currentStep.value.id === 'basics' && !validateName()) || (currentStep.value.id === 'acp' && !validModel())) return; if (currentStep.value.id === 'review') { void submitCreate(); return }; markConfigured(currentStep.value.id); draft.value.step++; stepAnimKey.value++ }
   function chipClass(kind: string) { return kind === 'ok' ? 'border-ok/35 bg-ok/10 text-ok' : 'border-line bg-elevated text-txt3' }
-  return { t, draft, nameError, creating, createError, showAcpConfirm, stepAnimKey, currentStep, progressPct, reviewItems, showAuthReminder, headSub, close, selectAcp, confirmAcpSwitch, cancelAcpSwitch, goPrev, goNext, submitCreate, chipClass, WIZARD_STEPS }
+  return { t, draft, nameError, creating, createError, showAcpConfirm, stepAnimKey, currentStep, progressPct, reviewItems, showAuthReminder, close, selectAcp, confirmAcpSwitch, cancelAcpSwitch, goPrev, goNext, submitCreate, chipClass, WIZARD_STEPS }
 }

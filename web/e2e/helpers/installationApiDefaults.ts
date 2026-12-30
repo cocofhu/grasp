@@ -17,7 +17,6 @@ export async function mockInstallationApi(page: Page) {
     else if (path === '/api/settings/brand') body = { productName: 'Grasp' }
     else if (path === '/api/notifications') body = { ...pageResult, allCount: 0, unreadCount: 0, readCount: 0 }
     else if (path === '/api/agents') body = []
-    else if (path === '/api/installation/shared-agent-config') body = { env: {}, mcp: [], files: [], layout: {} }
     else if (path === '/api/projects') body = {projects:[{ id: 'notes', name: 'Notes', defaultSpaceId: 'root', spaces: [{ id: 'root', projectId: 'notes', taskId:'baseline',kind:'default',revision:1,name: 'Notes', repos: [], ready: true }] }]}
     else if(path === '/api/conversations') body = {sessions:[],maxSandboxes:15,usedSandboxes:0}
     await route.fulfill({ json: body })

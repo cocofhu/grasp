@@ -62,10 +62,10 @@ func BuildCapabilities(bridge *service.Bridge) gin.H {
 		},
 		// Each worker reports paths relative to its own configuration root.
 		"config": gin.H{
-			"mcp":    gin.H{"path": root + "/mcp.json", "schema": "mcpServers"},
-			"rules":  gin.H{"dir": root + "/rules"},
-			"skills": gin.H{"dir": root + "/skills"},
-			"env":    gin.H{"via": "container-env"},
+			"mcp":          gin.H{"path": root + "/mcp.json", "schema": "mcpServers"},
+			"instructions": gin.H{"path": root + "/AGENTS.md"},
+			"skills":       gin.H{"dir": root + "/skills"},
+			"env":          gin.H{"via": "container-env"},
 		},
 	}
 }

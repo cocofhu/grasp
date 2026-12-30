@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 	httpapi "github.com/cocofhu/grasp/plugins/http/handlers"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
@@ -32,9 +31,8 @@ func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 	authSvc := auth.NewHTTP(identity.NewAuth(db, nil).Ports)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost()
-	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(nil, browser.Config{})
 
 	h := newHandlers(&httpapi.Handlers{Sbx: sbx, Auth: authSvc}, bsvc)

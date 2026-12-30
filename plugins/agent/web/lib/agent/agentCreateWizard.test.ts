@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assembleCreatePayload, applyAcpBackend, buildDefaultRule, buildReviewSummary, configRootFor, freshDraft, hasPathDeps, validateBasics, WIZARD_STEPS, ACP_BACKENDS } from './agentCreateWizard'
+import { assembleCreatePayload, applyAcpBackend, buildReviewSummary, configRootFor, freshDraft, hasPathDeps, validateBasics, WIZARD_STEPS, ACP_BACKENDS } from './agentCreateWizard'
 describe('Agent creation data contract', () => {
  it('has one combined tool and named-model step and no Git step', () => {
   expect(WIZARD_STEPS.map(step => [step.id, step.skip])).toEqual([['basics', false], ['acp', false], ['review', false]])
@@ -15,7 +15,7 @@ describe('Agent creation data contract', () => {
  it('does not clear a selection on reselection and detects path-dependent edits', () => {
   const d = freshDraft(); d.modelBinding = { kind: 'configuration', configurationId: 'cfg' }
   applyAcpBackend(d, 'cursor'); expect(d.modelBinding?.configurationId).toBe('cfg')
-  expect(hasPathDeps(d)).toBe(false); d.rulesEdited = true; expect(hasPathDeps(d)).toBe(true)
+  expect(hasPathDeps(d)).toBe(false); d.skills.push({name: 'demo', content: ''}); expect(hasPathDeps(d)).toBe(true)
  })
  it('validates names and compares normalized duplicates', () => {
   const d = freshDraft(); expect(validateBasics(d, [])).toBe('required')
@@ -28,19 +28,16 @@ describe('Agent creation data contract', () => {
   d.skills = [{ name: 'git', content: '# skill' }, { name: '', content: '' }]
   d.commands = [{ name: 'ship', content: '' }]
   const p = assembleCreatePayload(d)
-  expect(p.files?.map(f => f.path)).toEqual(['rules/reviewer.md', 'skills/git/SKILL.md', 'commands/ship.md'])
-  expect(p.files?.[0].content).toContain('Review PRs')
-  expect(buildDefaultRule('reviewer')).toContain('alwaysApply: true')
-  d.rulesEdited = true; d.rulesContent = '# custom'; expect(assembleCreatePayload(d).files?.[0].content).toBe('# custom')
+  expect(p.files?.map(f => f.path)).toEqual(['AGENTS.md', 'skills/git/SKILL.md', 'commands/ship.md'])
+  expect(p.files?.[0].content).toBe(d.description)
  })
- it('writes English starter files', () => {
+ it('omits empty instructions and writes English skill and command templates', () => {
   const d = freshDraft(); d.name = 'reviewer'
   d.skills = [{ name: 'git', content: '' }]
   d.commands = [{ name: 'ship', content: '' }]
   const files = assembleCreatePayload(d).files ?? []
   expect(files.map(f => f.content).join('\n')).not.toMatch(/\p{Script=Han}/u)
-  expect(files[0].content).toContain('description: reviewer identity')
-  expect(buildDefaultRule('reviewer')).toContain('reviewer identity')
+  expect(files.map(f => f.path)).toEqual(['skills/git/SKILL.md', 'commands/ship.md'])
  })
  it('serializes only a named model, excluding derived model and auth env and any Git authorization', () => {
   const d = freshDraft(); d.name = 'configured'; d.modelBinding = { kind: 'configuration', configurationId: 'cfg', allConfigurations: true }
@@ -75,13 +72,12 @@ describe('Agent creation data contract', () => {
   expect(assembleCreatePayload(d)).not.toHaveProperty('icon')
   d.env.push({ k: 'FEATURE', v: 'on' }, { k: '', v: '' })
  })
- it('preserves the user’s rules verbatim and supplies no language preference', () => {
+ it('preserves the user’s instructions verbatim and supplies no language preference', () => {
   const draft=freshDraft()
   draft.name='reviewer'
-  draft.rulesEdited=true
-  draft.rulesContent='请优先审查数据一致性。'
+  draft.description='请优先审查数据一致性。'
   const payload=assembleCreatePayload(draft)
-  expect(payload.files?.[0].content).toBe(draft.rulesContent)
+  expect(payload.files?.[0].content).toBe(draft.description)
   expect(payload).not.toHaveProperty('language')
  })
 })

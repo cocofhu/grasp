@@ -13,7 +13,6 @@ type Getter interface {
 type Profiles interface {
 	Lookup(name string) (Agent, bool, error)
 	List() ([]Agent, error)
-	Effective(Agent) Agent
 	Exists(name string) bool
 	Create(Agent) (Agent, error)
 	Delete(name string) error
@@ -30,21 +29,6 @@ type Workspace interface {
 	DiffRevision(agent, sha string) (string, error)
 	RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error)
 	SaveAgentWithVcs(agent Agent, author, reason string, recordVcs bool) ([]string, error)
-}
-
-// SharedSettings reads and replaces the installation's Agent defaults.
-type SharedSettings interface {
-	Get() SharedAgentConfig
-	Load() (SharedAgentConfig, error)
-	Save(SharedAgentConfig) error
-}
-
-// RuntimeProfiles supplies the same effective configuration and files to each launch.
-type RuntimeProfiles interface {
-	Getter
-	Effective(Agent) Agent
-	WorkDir(name string) string
-	SharedWorkDir() string
 }
 
 // Provisioning provisions the default Assistant without replacing user edits.

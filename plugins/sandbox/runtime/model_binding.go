@@ -195,14 +195,14 @@ func ClearModelRoutingEnv(env map[string]string) { envauth.ClearModelRoutingEnv(
 // PrepareBoundAuth keeps the existing platform login contract and delegates
 // explicit model connections to the in-sandbox adapter, which supports their
 // protocol-specific authentication without pretending they are platform keys.
-func PrepareBoundAuth(backend clicatalog.Backend, env map[string]string, workDir string, sharedWorkDir ...string) (map[string]string, error) {
+func PrepareBoundAuth(backend clicatalog.Backend, env map[string]string, workDir string) (map[string]string, error) {
 	if env[EnvModelConnection] != "" {
 		if strings.TrimSpace(env[EnvModelAPIKey]) == "" {
 			return nil, fmt.Errorf("model connection credential is unavailable")
 		}
 		return env, nil
 	}
-	return PrepareAuthEnv(backend, env, workDir, sharedWorkDir...)
+	return PrepareAuthEnv(backend, env, workDir)
 }
 
 // InstallBoundCodexLoginFile installs platform login material only when that

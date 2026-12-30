@@ -10,7 +10,7 @@ const baseURL = `http://127.0.0.1:${e2ePort}`
 // Without a UTF-8 locale Chromium reports non-ASCII download names (e.g. 语音.wav) as "download".
 const browserEnv = process.env.LANG || process.env.LC_ALL ? undefined : { ...process.env, LANG: 'C.UTF-8' }
 
-const MOBILE_CRITICAL_TESTS = /(?:mobile-browser-contract|projects|installation-(?:credentials|shared-env|audit)|desktop-sidebar-hide|shell-loading|artifacts-page-version)\.spec\.ts/
+const MOBILE_CRITICAL_TESTS = /(?:mobile-browser-contract|projects|installation-(?:credentials|audit)|desktop-sidebar-hide|shell-loading|artifacts-page-version)\.spec\.ts/
 
 // Run the browser contract and explicitly tagged critical cases on both mobile engines in CI.
 const mobileCI = {

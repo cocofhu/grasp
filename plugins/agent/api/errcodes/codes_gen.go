@@ -80,7 +80,6 @@ const (
 	SecretEnvKey                   apperr.Code = "secret_env_key"
 	SecretsKeyMissing              apperr.Code = "secrets_key_missing"
 	ServiceTierUnavailable         apperr.Code = "service_tier_unavailable"
-	SharedAgentUnavailable         apperr.Code = "shared_agent_unavailable"
 	VCSFailed                      apperr.Code = "vcs_failed"
 	VCSRevisionNotFound            apperr.Code = "vcs_revision_not_found"
 	WorkspaceFileTooLarge          apperr.Code = "workspace_file_too_large"
@@ -171,7 +170,6 @@ func init() {
 		{SecretEnvKey, "Agent.SecretEnvKey", apperr.KindInvalidArgument},
 		{SecretsKeyMissing, "Agent.SecretsKeyMissing", apperr.KindConflict},
 		{ServiceTierUnavailable, "Agent.ServiceTierUnavailable", apperr.KindInvalidArgument},
-		{SharedAgentUnavailable, "Agent.SharedAgentUnavailable", apperr.KindUnavailable},
 		{VCSFailed, "Agent.VCSFailed", apperr.KindInternalError},
 		{VCSRevisionNotFound, "Agent.VCSRevisionNotFound", apperr.KindNotFound},
 		{WorkspaceFileTooLarge, "Agent.WorkspaceFileTooLarge", apperr.KindResourceExhausted},

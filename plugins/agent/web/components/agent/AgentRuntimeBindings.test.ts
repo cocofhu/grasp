@@ -8,7 +8,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import { fromDraft, toDraft } from '../../lib/agent/agentStudioDraft'
 import AgentRuntimeBindings from './AgentRuntimeBindings.vue'
 
-const mocks = vi.hoisted(() => ({ getSharedAgentConfig: vi.fn(), listCredentials: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listToolCapabilities: vi.fn() }))
+const mocks = vi.hoisted(() => ({ listCredentials: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listToolCapabilities: vi.fn() }))
 vi.mock('@plugins/agent/web/contracts/client', () => ({ api: mocks }))
 const binding = { kind: 'configuration' as const, configurationId: 'local-model' }
 const model = { id: 'local-model', name: 'Local Cursor', backend: 'cursor', state: 'active', binding: { kind: 'platform', credentialId: 'key' } }
@@ -30,7 +30,6 @@ describe('Agent model binding', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="model-binding-configuration-select"]').text()).toContain(model.name)
     expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([true])
-    expect(mocks.getSharedAgentConfig).not.toHaveBeenCalled()
     expect(fromDraft(draft).modelBinding).toEqual(binding)
     expect(fromDraft(draft)).not.toHaveProperty('inheritModel')
     wrapper.unmount()
@@ -40,7 +39,6 @@ describe('Agent model binding', () => {
     await flushPromises()
     expect(wrapper.emitted('modelValidity')?.at(-1)).toEqual([false])
     expect(draft.modelBinding).toEqual(modelBinding)
-    expect(mocks.getSharedAgentConfig).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

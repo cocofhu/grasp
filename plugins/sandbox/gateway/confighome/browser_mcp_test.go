@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestFollowBrowserMCP(t *testing.T) {
@@ -54,7 +55,7 @@ func TestBrowserMCPLaunchRequiresRuntime(t *testing.T) {
 
 func TestBuildConfigHomeWrapsBrowserMCP(t *testing.T) {
 	browser := MCPServerSpec{Name: "chrome-devtools", Command: "chrome-devtools-mcp", Args: []string{"--browser-url=http://127.0.0.1:9222"}}
-	dir, err := Build(t.TempDir(), ConfigHomeSpec{MCP: []MCPServerSpec{browser}, OpenCode: true, Codex: true})
+	dir, err := Build(t.TempDir(), ConfigHomeSpec{MCP: []MCPServerSpec{browser}, Backends: []clicatalog.Backend{clicatalog.BackendOpenCode, clicatalog.BackendCodex}})
 	if err != nil {
 		t.Fatal(err)
 	}

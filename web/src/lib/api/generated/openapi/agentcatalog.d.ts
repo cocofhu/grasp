@@ -201,24 +201,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/installation/shared-agent-config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the shared Agent defaults for the installation */
-        get: operations["getSharedAgent"];
-        /** Replace the shared Agent defaults for the installation */
-        put: operations["putSharedAgent"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/mcp-presets": {
         parameters: {
             query?: never;
@@ -681,59 +663,6 @@ export interface operations {
                 };
                 content?: never;
             };
-        };
-    };
-    getSharedAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Shared defaults, including empty defaults before the first save. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
-                };
-            };
-            401: components["responses"]["AgentCatalogFailure"];
-            403: components["responses"]["AgentCatalogFailure"];
-            404: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogFailure"];
-        };
-    };
-    putSharedAgent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentCatalogSharedInput"];
-            };
-        };
-        responses: {
-            /** @description The saved shared defaults. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentCatalogSharedSettings"];
-                };
-            };
-            400: components["responses"]["AgentCatalogFailure"];
-            401: components["responses"]["AgentCatalogFailure"];
-            403: components["responses"]["AgentCatalogFailure"];
-            500: components["responses"]["AgentCatalogFailure"];
-            503: components["responses"]["AgentCatalogFailure"];
         };
     };
     listMCPPresets: {

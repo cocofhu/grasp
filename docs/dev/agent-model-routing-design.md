@@ -22,7 +22,7 @@ Repository（仓库）
 - ModelConfiguration 保存名称、backend、具体 binding、启停状态和 revision。内部只允许 platform 或 connection；工具创建后不可修改。
 - Agent.modelBinding 使用 `{kind:"configuration", configurationId, configurationIds?}`。`configurationId` 指定默认组；可选 `configurationIds` 是包含默认组的有序、无重复绑定列表，缺省表示现有单组引用。列表可跨编码工具；Agent.acpBackend 对应默认组，实际会话按所选组确定工具。不在 Agent 上重复保存 Key、连接或模型角色。
 - Agent 草稿允许 modelBinding 为空，表示未配置；没有可执行的默认模型。运行入口在创建或复用沙箱前验证配置及其依赖。
-- SharedAgent 仅保存通用文件、MCP、环境和布局。
+- 每个 Agent 独立保存文件、MCP、环境和布局。
 - 仓库登记保存克隆信息、访问凭据和提交身份。
 
 ## 凭据与模型页面
@@ -51,7 +51,7 @@ Conversation 创建支持 `initialConfigurationId` 和原有 `initialModelId`；
 
 新工具首次输入主动携带早期用户要求及近期对话，保留原始消息 ID、失败状态、附件引用与可见工具结果；超出输入预算的部分明确标注摘录并提供历史入口。grasp-tool 的只读 `get_history(view="summary"|"messages", cursor?, limit?)` 复用原始 `ConversationMessage` 数据；默认当前会话，Token 与当前沙箱代次决定范围，调用方不能指定其他会话。分页固定快照并按时间/消息 ID 读取，返回 `history_version`、`next_cursor`；页内顺序为正序，游标继续读取更早消息。关闭会话和旧沙箱代次失去访问权限。显式任务交接只发送用户指定的任务说明，新会话不继承上述历史。
 
-模型组、连接、凭据、Agent 和默认配置成功保存后发出目录失效通知。本页使用响应式版本更新，浏览器其他标签页通过 BroadcastChannel/storage 通知重读；不广播密钥、对话或执行状态。读取代次阻止旧请求盖回新目录，读取失败保留已选项，失效引用要求用户重新选择。其他用户刷新时读取当前服务端配置。
+模型组、连接、凭据和 Agent成功保存后发出目录失效通知。本页使用响应式版本更新，浏览器其他标签页通过 BroadcastChannel/storage 通知重读；不广播密钥、对话或执行状态。读取代次阻止旧请求盖回新目录，读取失败保留已选项，失效引用要求用户重新选择。其他用户刷新时读取当前服务端配置。
 
 ## 失效与变更
 

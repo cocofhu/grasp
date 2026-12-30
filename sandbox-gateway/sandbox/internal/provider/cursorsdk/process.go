@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -19,10 +20,11 @@ import (
 // process is one bridge: commands go to stdin as JSON lines, responses and
 // events come back on stdout.
 type process struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout io.Reader
-	tail   *provider.OutputTail
+	instructionsDir string
+	cmd             *exec.Cmd
+	stdin           io.WriteCloser
+	stdout          io.Reader
+	tail            *provider.OutputTail
 
 	writeMu sync.Mutex
 	mu      sync.Mutex
@@ -78,6 +80,9 @@ func (p *process) run(onEvent func(json.RawMessage)) {
 		}
 	}
 	p.waitErr = p.cmd.Wait()
+	if p.instructionsDir != "" {
+		_ = os.RemoveAll(p.instructionsDir)
+	}
 	p.mu.Lock()
 	for id, ch := range p.pending {
 		close(ch)

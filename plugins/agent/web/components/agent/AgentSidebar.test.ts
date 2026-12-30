@@ -141,12 +141,7 @@ describe('Agent list sidebar', () => {
     expect(trigger.attributes('aria-expanded')).toBe('false')
   })
   it('right-click on an operable row offers only rename and delete without changing selection', async () => {
-    const wrapper = mountSidebar({ pinned: [{ id: '__installation_defaults__', label: 'Agent 默认配置' }] })
-    const pinnedEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 12 })
-    wrapper.get('[data-resource-key="__installation_defaults__"]').element.dispatchEvent(pinnedEvent)
-    await flushPromises()
-    expect(document.querySelector('[data-testid="agent-row-menu"]')).toBeNull()
-
+    const wrapper = mountSidebar()
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 48, clientY: 64 })
     wrapper.get('[data-resource-key="beta"]').element.dispatchEvent(event)
     await flushPromises()

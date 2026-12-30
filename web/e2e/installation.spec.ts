@@ -142,8 +142,6 @@ test('General shows the installation settings and ignores unrelated query parame
   await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/workspace"]')).toHaveCount(0)
   for (const path of ['/assistant', '/settings/assistant', '/settings/external-mcp', '/settings/schedules', '/settings/notification-policy', '/settings/channels']) await expect(page.getByTestId('nav-settings-chrome').locator(`a[href="${path}"]`)).toHaveCount(0)
   await expect(page.getByTestId('nav-settings-chrome').getByRole('link', { name: '平台信息' })).toHaveCount(0)
-  // Agent 默认配置 moved into the Agent list (pinned first item); no separate settings entry.
-  await expect(page.getByTestId('nav-settings-chrome').locator('a[href="/settings/shared-agent"]')).toHaveCount(0)
   await expect(sidebar.getByTestId('settings-nav-group')).toHaveText(['配置', '工作区工具', '活动记录'])
   await expect(page.getByTestId('installation-meta-delete')).toHaveCount(0)
   await expect(page.locator('#installation-meta-name')).toHaveValue('示例平台')

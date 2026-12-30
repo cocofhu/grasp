@@ -144,7 +144,7 @@ onBeforeUnmount(unbind)
       type="button"
       data-test="agent-identity-mark"
       class="identity-mark"
-      :class="[size, { has: !!shown }]"
+      :class="[size, { has: !!shown || purpose === 'change' }]"
       :aria-label="t(purpose === 'change' ? 'pages.agentStudio.identityIcon.change' : 'pages.agentStudio.identityIcon.choose')"
       :aria-expanded="open"
       @click="toggle"

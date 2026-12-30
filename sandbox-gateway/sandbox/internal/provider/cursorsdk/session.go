@@ -118,6 +118,9 @@ func (s *session) closeToolLocked(id string) {
 // open creates the agent, or resumes the one opts names.
 func (s *session) open(ctx context.Context, key string, mcp map[string]any) error {
 	cmd := map[string]any{"type": "open", "cwd": s.cwd, "model": s.model, "apiKey": key}
+	if s.proc.instructionsDir != "" {
+		cmd["instructionsDir"] = s.proc.instructionsDir
+	}
 	if s.opts.ResumeSessionID != "" {
 		cmd["agentId"] = s.opts.ResumeSessionID
 	}

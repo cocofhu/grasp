@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
@@ -23,9 +22,8 @@ import (
 func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, configurations, _, connection, primary := lifecycletest.ModelConfigurationFixture(t, db)
-	sharedRoot, agentRoot := t.TempDir(), t.TempDir()
-	shared := agentcatalogtest.NewShared(sharedRoot)
-	agents := newDefaultBindingCatalog(agentRoot, shared, connections, configurations)
+	agentRoot := t.TempDir()
+	agents := newDefaultBindingCatalog(agentRoot, connections, configurations)
 	ref := &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}
 	name := "local-all"
 	if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: clicatalog.Backend(primary.Backend), ModelBinding: ref}); err != nil {
@@ -39,11 +37,10 @@ func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(imported.ModelBinding, ref) {
 		t.Fatalf("ZIP lost dynamic binding: %+v %v", imported.ModelBinding, err)
 	}
-	shared = agentcatalogtest.NewShared(sharedRoot)
-	agents = newDefaultBindingCatalog(agentRoot, shared, connections, configurations)
+	agents = newDefaultBindingCatalog(agentRoot, connections, configurations)
 	for _, id := range []string{name, name + "-copy"} {
 		agent, ok := agents.Get(id)
-		if !ok || !reflect.DeepEqual(agents.Effective(agent).ModelBinding, ref) {
+		if !ok || !reflect.DeepEqual(agent.ModelBinding, ref) {
 			t.Fatalf("saved Agent lost dynamic binding: %s", id)
 		}
 	}
@@ -52,7 +49,7 @@ func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	local, _ := agents.Get(name)
-	selected, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), agents.Effective(local), later.ID)
+	selected, err := selection.SelectConfiguration(modelcatalog.NewSelection(db), local, later.ID)
 	if err != nil || string(selected.AcpBackend) != string(later.Backend) || selected.ModelBinding.ConfigurationID != later.ID {
 		t.Fatalf("later group not available: %+v %v", selected, err)
 	}
@@ -104,8 +101,7 @@ func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testin
 		t.Fatalf("dynamic mode bypassed revoked credentials: %v", err)
 	}
 	// An unrelated invalid group does not block saving/running the valid default.
-	shared := agentcatalogtest.NewShared(t.TempDir())
-	agents := newDefaultBindingCatalog(t.TempDir(), shared, connections, configurations)
+	agents := newDefaultBindingCatalog(t.TempDir(), connections, configurations)
 	if err := agents.Save(agent); err != nil {
 		t.Fatal("unrelated revoked group blocked saving", err)
 	}

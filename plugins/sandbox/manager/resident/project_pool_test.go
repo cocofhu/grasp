@@ -151,7 +151,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 		InstallationID: sandboxtest.InstallationID, CreateTimeout: 10 * time.Second,
 		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)),
 	})
-	svc := New(sandboxtest.ResidentStores(db), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
+	svc := New(sandboxtest.ResidentStores(db), mgr, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
 	names := startPoolProjects(t, ctx, svc, e2b, k8s)
 	checkProjectPoolBindings(t, ctx, mgr, names, k8s, e2b)
 

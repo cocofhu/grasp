@@ -67,6 +67,63 @@ describe('MarkdownSplitEditor view modes', () => {
 
   const has = (w: ReturnType<typeof mountEditor>, id: string) => w.find(`[data-testid="${id}"]`).exists()
 
+  it('keeps legacy Markdown editable and only offers the metadata panel for skills', async () => {
+    const wrapper = mountEditor({ filePath: 'rules/legacy.md' })
+    expect(has(wrapper, 'skill-metadata')).toBe(false)
+    expect(wrapper.findComponent({ name: 'CodeEditor' }).props('modelValue')).toBe(md)
+    await wrapper.setProps({ filePath: 'AGENTS.md' })
+    expect(has(wrapper, 'skill-metadata')).toBe(false)
+    await wrapper.setProps({ filePath: 'skills/demo/SKILL.md' })
+    expect(has(wrapper, 'skill-metadata')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('updates the skill description without rebuilding unrelated metadata', async () => {
+    const content = '---\nname: review\nallowed-tools: Read\ndescription: old\n---\n# Review'
+    const wrapper = mountEditor({ modelValue: content, filePath: 'skills/review/SKILL.md' })
+    await wrapper.get('[data-testid="skill-metadata"]').trigger('click')
+    await wrapper.get('textarea').setValue('new')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([content.replace('description: old', 'description: "new"')])
+    wrapper.unmount()
+  })
+
+  it('edits the Markdown body without modifying YAML and supports full source round trips', async () => {
+    const prefix = '---\r\n# note\r\nname: review\r\nallowed-tools: Read\r\ndescription: old\r\n---\r\n'
+    const wrapper = mountEditor({ modelValue: prefix + '# Review', filePath: 'skills/review/SKILL.md' })
+    const code = wrapper.findComponent({ name: 'CodeEditor' })
+    expect(code.props('modelValue')).toBe('# Review')
+    code.vm.$emit('update:modelValue', '# Revised')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([prefix + '# Revised'])
+    await wrapper.setProps({ modelValue: prefix + '# Revised' })
+    await wrapper.get('[data-testid="skill-source"]').trigger('click')
+    expect(code.props('modelValue')).toBe(prefix + '# Revised')
+    const source = prefix.replace('old', 'new') + '# Updated'
+    code.vm.$emit('update:modelValue', source)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([source])
+    await wrapper.setProps({ modelValue: source })
+    await wrapper.get('[data-testid="skill-source"]').trigger('click')
+    expect(code.props('modelValue')).toBe('# Updated')
+    expect(wrapper.get('[data-testid="skill-metadata"]').text()).toContain('new')
+    wrapper.unmount()
+  })
+
+  it('does not hide a newly typed YAML header during source editing', async () => {
+    const wrapper = mountEditor({ modelValue: '', filePath: 'skills/test/SKILL.md' })
+    await wrapper.setProps({ modelValue: md })
+    expect(wrapper.findComponent({ name: 'CodeEditor' }).props('modelValue')).toBe(md)
+    wrapper.unmount()
+  })
+
+  it('opens a new skill ready for a description without changing the saved preview preference', async () => {
+    localStorage.setItem(VIEW_MODE_KEY, 'preview')
+    const wrapper = mountEditor({ filePath: 'skills/test/SKILL.md' })
+    wrapper.vm.startEditing()
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="skill-description"]').element)
+    expect(localStorage.getItem(VIEW_MODE_KEY)).toBe('preview')
+    wrapper.unmount()
+  })
+
   it('defaults to single-column editing without minimap', async () => {
     const wrapper = mountEditor()
     await flushPromises()

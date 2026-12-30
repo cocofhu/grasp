@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestSessionGrantReplacesProfileTransportsAndClearsRevokedTools(t *testing.T) {
@@ -22,7 +23,7 @@ func TestSessionGrantReplacesProfileTransportsAndClearsRevokedTools(t *testing.T
 		}
 	}
 	for _, grant := range []bool{false, true} {
-		spec := ConfigHomeSpec{WorkDirSrc: source, Codex: true, OpenCode: true}
+		spec := ConfigHomeSpec{WorkDirSrc: source, Backends: []clicatalog.Backend{clicatalog.BackendCodex, clicatalog.BackendOpenCode}}
 		if grant {
 			spec.MCP = []MCPServerSpec{{Name: grants.GraspToolMCP, URL: "http://host/mcp/sessions/one", Headers: map[string]string{"Authorization": "Bearer current"}}}
 		}

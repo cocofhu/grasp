@@ -25,7 +25,6 @@ const {
   progressPct,
   reviewItems,
   showAuthReminder,
-  headSub,
   close,
   confirmAcpSwitch,
   cancelAcpSwitch,
@@ -66,7 +65,6 @@ function proceed() {
             <h2 class="m-0 text-[16px] font-semibold tracking-tight text-txt">
               {{ t('pages.agentStudio.wizard.title') }}
             </h2>
-            <span class="mt-0.5 block text-[12px] font-normal text-txt3">{{ headSub }}</span>
           </div>
           <button
             type="button"
@@ -114,7 +112,6 @@ function proceed() {
                 </div>
 
                 <template v-if="currentStep.id === 'basics'">
-                  <p class="sec-meta">{{ t('pages.agentStudio.wizard.basics.meta') }}</p>
                   <div class="mb-4">
                     <span class="mb-1.5 block text-[12px] font-medium text-txt2">
                       {{ t('pages.agentStudio.dialogs.createLabel') }}
@@ -142,9 +139,6 @@ function proceed() {
                       class="rounded-md w-full resize-y border border-line bg-base px-3 py-2 font-mono text-[12px] leading-6 text-txt outline-none focus:border-accent"
                       :placeholder="t('pages.agentStudio.wizard.basics.descPlaceholder')"
                     />
-                    <p class="mt-1.5 text-[11px] text-txt3">
-                      {{ t('pages.agentStudio.wizard.basics.descHint') }}
-                    </p>
                   </label>
                 </template>
 
@@ -155,7 +149,6 @@ function proceed() {
                 </template>
 
                 <template v-else-if="currentStep.id === 'review'">
-                  <p class="sec-meta">{{ t('pages.agentStudio.wizard.review.meta') }}</p>
                   <div class="flex flex-wrap gap-2">
                     <span
                       v-for="item in reviewItems"
@@ -460,13 +453,6 @@ function proceed() {
   line-height: 1.3;
   letter-spacing: -0.01em;
   color: rgb(var(--c-txt));
-}
-.sec-meta {
-  margin: 0 0 20px;
-  font-size: 13px;
-  color: rgb(var(--c-txt2));
-  line-height: 1.65;
-  max-width: 38rem;
 }
 .step-pane {
   animation: stepIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);

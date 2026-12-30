@@ -28,6 +28,7 @@ type Versions struct {
 	scratch  string
 	cached   string
 	revision int64
+	profiles *profileCache
 }
 
 // New verifies the current snapshot before exposing the service.
@@ -54,7 +55,12 @@ func New(db *gorm.DB, name string) (*Versions, error) {
 	return v, nil
 }
 
-func (v *Versions) Close() error { return os.RemoveAll(v.scratch) }
+func (v *Versions) Close() error {
+	if v.profiles != nil {
+		return errors.Join(v.profiles.client.Close(), os.RemoveAll(v.scratch))
+	}
+	return os.RemoveAll(v.scratch)
+}
 
 func (v *Versions) current(ctx context.Context) (schema.CatalogHead, error) {
 	var h schema.CatalogHead
@@ -65,14 +71,18 @@ func (v *Versions) current(ctx context.Context) (schema.CatalogHead, error) {
 // View checks SQL on every read. Previously returned paths may still be in use
 // by a sandbox builder, so they are immutable until shutdown.
 func (v *Versions) View() (string, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	h, err := v.current(ctx)
 	if err != nil {
 		return "", err
 	}
+	return v.viewAt(ctx, h)
+}
+
+func (v *Versions) viewAt(ctx context.Context, h schema.CatalogHead) (string, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	if h.Revision == v.revision && v.cached != "" {
 		if info, err := os.Stat(v.cached); err == nil && info.IsDir() {
 			return v.cached, nil
@@ -82,8 +92,11 @@ func (v *Versions) View() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v.cached = root
-	v.revision = h.Revision
+	// A read begun before a concurrent publication can arrive here last.
+	if h.Revision >= v.revision {
+		v.cached = root
+		v.revision = h.Revision
+	}
 	return root, nil
 }
 

@@ -114,7 +114,7 @@ type Spec struct {
 	Mounts []string // extra docker "-v host:container[:ro]" specs (docker driver)
 	// Labels are extra gateway labels for discovery/reconciliation.
 	Labels map[string]string
-	// ConfigHome, when set, is a host dir of rules/skills/mcp.json published as
+	// ConfigHome, when set, is a host dir of AGENTS.md, skills and mcp.json published as
 	// a .tgz and delivered in the pool bootstrap batch.
 	ConfigHome string
 	// ConfigRoot is the in-sandbox path for ConfigHome (default /root/.cursor).

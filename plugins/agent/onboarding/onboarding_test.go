@@ -41,24 +41,6 @@ func TestOnboardingBootstrapRequiresModelConfiguration(t *testing.T) {
 	}
 }
 
-func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
-	svc := newOnboardingHarness(t)
-	cfg := svc.SharedAgent.Get()
-	cfg.MCP = []agentapi.MCPServer{{Name: "chrome-devtools", Command: "custom-browser"}}
-	if err := svc.SharedAgent.Save(cfg); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 2; i++ {
-		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
-			t.Fatalf("bootstrap: %v", err)
-		}
-	}
-	shared := svc.SharedAgent.Get()
-	if len(shared.MCP) != 1 || shared.MCP[0].Command != "custom-browser" {
-		t.Fatalf("an existing chrome-devtools entry must be kept as is: %+v", shared.MCP)
-	}
-}
-
 func TestOnboardingRetryPreservesExistingRoleAndDoesNotRecreateOthers(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	existing := agentapi.Agent{Name: "Implement", AcpBackend: onboardingBackend(), ModelBinding: modelrouting.ConfigurationReference("model-onboarding-alt")}
@@ -135,14 +117,14 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 		return err
 	}})
 	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
-	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), models)
+	svc := onboarding.New(skills, models)
 	return &onboardingFixture{Service: svc, Credentials: creds}
 }
 
 func TestOnboardingRejectsInvalidAlternateBeforeSaving(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", ModelConfigurationIDs: []string{"model-onboarding", "missing"}})
-	if roster, listErr := svc.Skills.List(); listErr != nil || err == nil || len(roster) != 0 || len(svc.SharedAgent.Get().MCP) != 0 {
+	if roster, listErr := svc.Skills.List(); listErr != nil || err == nil || len(roster) != 0 {
 		t.Fatalf("invalid alternate should leave setup untouched: %v", err)
 	}
 }

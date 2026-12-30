@@ -493,3 +493,29 @@ func TestPlatformAccessPostgresCommitBoundary(t *testing.T) {
 		t.Fatal("replacement failed to revoke")
 	}
 }
+
+// A saved Assistant from before the share_artifact retirement must still
+// start a turn. Requesting the retired grant explicitly must still fail.
+func TestPlatformAccessPostgresLegacyAgent(t *testing.T) {
+	f := newPlatformFixture(t)
+	path := filepath.Join(f.files, "agents", "reader", "agent.json")
+	legacy := []byte(`{"acpBackend":"cursor","capabilities":{"tools":["get_history","share_artifact"]}}`)
+	if err := os.WriteFile(path, legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, ok := f.lookup.Agents.Get("reader")
+	if !ok || a.Capabilities == nil || !a.Capabilities.HasTool(historyTool) {
+		t.Fatal("legacy Agent lost its active tools")
+	}
+	if token, err := f.accessA.Issue(t.Context(), f.first, a.Capabilities.Tools); err != nil || token.ForRunner() == "" {
+		t.Fatalf("issue turn token for legacy Agent: %v", err)
+	}
+	for _, tool := range []string{grantsapi.ToolShareArtifact, grantsapi.ToolAskForm} {
+		if token, err := f.accessB.Issue(t.Context(), f.second, []string{tool}); !errors.Is(err, turnqueue.ErrPlatformAccess) || token.ForRunner() != "" {
+			t.Fatalf("issued unavailable or ungranted tool %q: %v", tool, err)
+		}
+	}
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, legacy) {
+		t.Fatal("launch rewrote the saved Agent", err)
+	}
+}

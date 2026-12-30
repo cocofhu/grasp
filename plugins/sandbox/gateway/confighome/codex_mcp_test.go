@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestCodexConfigHomeProvidesNativeMCPAndPreservesUserSettings(t *testing.T) {
@@ -39,7 +41,7 @@ approval_mode = "prompt"
 			{Name: "grasp-tool", URL: "http://mcp.example/sessions/" + route, Headers: map[string]string{"Authorization": "Bearer synthetic-" + route}},
 			{Name: "local-tool", Command: "node", Args: []string{"/tools/mcp.js"}, Env: map[string]string{"FIXTURE": route}},
 		}
-		home, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Codex: true, MCP: specs})
+		home, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: specs})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,13 +98,13 @@ func TestCodexNativeMCPRejectsMalformedUserConfigWithoutEchoingIt(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(work, "config.toml"), []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Codex: true, MCP: []MCPServerSpec{{Name: "history", URL: "http://mcp.example"}}}); err == nil || strings.Contains(err.Error(), "private-unparseable-credential") {
+	if _, err := Build("", ConfigHomeSpec{WorkDirSrc: work, Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: []MCPServerSpec{{Name: "history", URL: "http://mcp.example"}}}); err == nil || strings.Contains(err.Error(), "private-unparseable-credential") {
 		t.Fatal("malformed native config must fail without echoing its contents")
 	}
 }
 
 func TestCodexNativeMCPDoesNotCreateEmptyConfig(t *testing.T) {
-	home, err := Build("", ConfigHomeSpec{Codex: true, MCP: []MCPServerSpec{{Name: "empty"}, {URL: "http://ignored.example"}}})
+	home, err := Build("", ConfigHomeSpec{Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: []MCPServerSpec{{Name: "empty"}, {URL: "http://ignored.example"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

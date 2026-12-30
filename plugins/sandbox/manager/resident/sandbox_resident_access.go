@@ -3,15 +3,9 @@ package resident
 import (
 	"context"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
-
-// EffectiveAgent applies the current shared settings to an execution snapshot.
-func (s *Service) EffectiveAgent(agent agentapi.Agent) agentapi.Agent {
-	return s.skills.Effective(agent)
-}
 
 // LockRecovery serializes Conversation admission with resident recovery or release.
 func (s *Service) LockRecovery(ctx context.Context, id uint) (func(), error) {

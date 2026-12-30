@@ -224,7 +224,6 @@
   "setting_below_min": "Identity.SettingBelowMin",
   "setting_memory_too_small": "Identity.SettingMemoryTooSmall",
   "setup_complete": "Identity.SetupComplete",
-  "shared_agent_unavailable": "Agent.SharedAgentUnavailable",
   "skill_not_found": "AgentLoop.SkillNotFound",
   "skill_required": "AgentLoop.SkillRequired",
   "ssh_key_exists": "Identity.SSHKeyExists",

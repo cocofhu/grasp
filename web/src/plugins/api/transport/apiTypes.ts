@@ -144,14 +144,6 @@ export interface Agent {
   icon?: AgentIcon | null
 }
 
-/** Installation-wide shared Agent baseline (extend layer; Agent overlays on top). */
-export interface SharedAgentConfig {
-  files: AgentFile[]
-  mcp: MCPServer[]
-  env: Record<string, string>
-  layout: AgentLayout
-}
-
 /** Installation-owned credential metadata. Secret values are never returned by GET. */
 export interface CredentialItem {
   purpose?: 'tool_auth' | 'model_api' | 'git' | 'ssh' | 'mcp' | 'custom'

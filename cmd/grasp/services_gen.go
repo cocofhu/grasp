@@ -169,9 +169,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Logins == nil {
 				return stop, fmt.Errorf("agent.Outputs.Logins is nil")
 			}
-			if registry.IsNil(value.Shared) {
-				return stop, fmt.Errorf("agent.Outputs.Shared is nil")
-			}
 			if registry.IsNil(value.ModelConnections) {
 				return stop, fmt.Errorf("agent.Outputs.ModelConnections is nil")
 			}

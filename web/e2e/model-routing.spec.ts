@@ -29,17 +29,6 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
   const modelCatalogs: Record<string, { models: Record<string, unknown>[] }> = {}
   const modelCatalogReads: string[] = []
   const agents: Record<string, unknown>[] = []
-  const shared: Record<string, unknown> = { files: [], mcp: [], env: {}, layout: {} }
-  const sharedWrites: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => {
-    if (route.request().method() === 'PUT') {
-      const body = route.request().postDataJSON()
-      sharedWrites.push(body)
-      for (const key of Object.keys(shared)) delete shared[key]
-      Object.assign(shared, body)
-    }
-    await route.fulfill({ json: shared })
-  })
   await routeApi(page, '**/api/installation/credentials', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
@@ -115,7 +104,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: agents[index] })
   })
-  return { rows, keyWrites, connectionWrites, agentWrites, configurations, configurationWrites, agents, credentials, shared, sharedWrites, modelCatalogs, modelCatalogReads }
+  return { rows, keyWrites, connectionWrites, agentWrites, configurations, configurationWrites, agents, credentials, modelCatalogs, modelCatalogReads }
 }
 
 async function openCredentials(page: Page) {
@@ -334,15 +323,6 @@ test('Agent binds a saved tool-credential-model configuration by ID', async ({ p
   expect((state.agentWrites[0]?.env || {}) as object).not.toHaveProperty('ACP_BRIDGE_MODEL')
 })
 
-test('Shared settings only offer resources shared by agents', async ({ page }) => {
-  const state = await setup(page, [])
-  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
-  await expect(page.getByTestId('shared-agent-subtab-mcp')).toBeVisible()
-  await expect(page.getByTestId('shared-agent-subtab-meta')).toHaveCount(0)
-  await expect(page.getByTestId('model-binding-editor')).toHaveCount(0)
-  expect(state.sharedWrites).toHaveLength(0)
-})
-
 test('Agent distinguishes the default configuration from the configurations allowed for switching', async ({ page }, testInfo) => {
   test.setTimeout(60_000)
   const primary = connection('responses-service', 'openai-responses', 'vendor/responses')
@@ -377,8 +357,8 @@ test('Agent distinguishes the default configuration from the configurations allo
   const startupDefault = page.getByTestId('model-binding-startup-default')
   const defaultSelect = startupDefault.locator('[data-test="app-select-trigger"]')
   await expect(defaultSelect).toHaveAccessibleName('默认使用的模型配置')
-  await expect(startupDefault).toContainText('新会话默认使用此配置中的工具和模型。')
-  await expect(page.getByTestId('model-binding-available')).toContainText('选择会话中可切换到的模型配置，可包含不同工具。')
+  await expect(startupDefault).toContainText('默认使用的模型配置')
+  await expect(page.getByTestId('model-binding-available')).toContainText('允许切换的配置')
   await expect(page.getByTestId('model-binding-default-row')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-default-row').getByTestId('model-binding-startup-tag')).toHaveText('默认使用')
   await expect(page.getByTestId('model-binding-remove-team-codex')).toHaveCount(0)
@@ -426,7 +406,7 @@ test('Agent distinguishes the default configuration from the configurations allo
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 960 })
         if (width === 390) {
-          await expect(page.getByTestId('studio-mobile-back-files')).toBeVisible()
+          await expect(page.getByTestId('studio-mobile-back-instructions')).toBeVisible()
           await expect(editor).toHaveCount(0)
           continue
         }

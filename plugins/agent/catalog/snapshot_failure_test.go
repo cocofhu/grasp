@@ -58,9 +58,9 @@ func newCatalogBucket(t *testing.T) (*gorm.DB, *catalogBucket) {
 	return db, bucket
 }
 
-func openSnapshotReader(t *testing.T, db *gorm.DB) (*agentcatalog.Service, *agentcatalog.Shared) {
+func openSnapshotReader(t *testing.T, db *gorm.DB) *agentcatalog.Service {
 	t.Helper()
-	agents, shared, err := agentcatalog.Open(db, agentcatalog.Options{})
+	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +69,12 @@ func openSnapshotReader(t *testing.T, db *gorm.DB) (*agentcatalog.Service, *agen
 			t.Error(err)
 		}
 	})
-	return agents, shared
+	return agents
 }
 
 func TestCatalogLostUploadReceiptCannotPublish(t *testing.T) {
 	db, bucket := newCatalogBucket(t)
-	writer, _ := openSnapshotReader(t, db)
+	writer := openSnapshotReader(t, db)
 	agent := agentapi.Agent{Name: "editor", AcpBackend: clicatalog.BackendCodex,
 		Files: []agentapi.AgentFile{{Path: "rules.md", Content: "original"}}}
 	bucket.receiptErr = errors.New("lost upload response")
@@ -82,7 +82,7 @@ func TestCatalogLostUploadReceiptCannotPublish(t *testing.T) {
 		t.Fatalf("reported uncommitted profile: %+v %v", saved, err)
 	}
 	bucket.receiptErr = nil
-	reader, _ := openSnapshotReader(t, db)
+	reader := openSnapshotReader(t, db)
 	if _, ok, err := reader.Lookup(agent.Name); ok || err != nil {
 		t.Fatalf("lost response advanced the catalog: found=%v err=%v", ok, err)
 	}
@@ -94,7 +94,7 @@ func TestCatalogLostUploadReceiptCannotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	bucket.readErr = errors.New("snapshot unavailable")
-	if _, _, err := agentcatalog.Open(db, agentcatalog.Options{}); !errors.Is(err, bucket.readErr) {
+	if _, err := agentcatalog.Open(db, agentcatalog.Options{}); !errors.Is(err, bucket.readErr) {
 		t.Fatalf("cold start ignored missing profiles: %v", err)
 	}
 	if _, ok, err := reader.Lookup("editor"); ok || !errors.Is(err, bucket.readErr) {

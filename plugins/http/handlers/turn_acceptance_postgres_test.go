@@ -95,7 +95,7 @@ func chatReplica(t *testing.T, db *gorm.DB, chat sessiontest.Chatter, wake turnq
 	fg.Seed(sandboxtest.LocalID(chatID))
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
-	sb := resident.New(sandboxtest.ResidentStores(db), mgr, agents, nil, resident.Options{
+	sb := resident.New(sandboxtest.ResidentStores(db), mgr, nil, resident.Options{
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, nil)

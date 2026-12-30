@@ -94,5 +94,5 @@ func (h *Handlers) ConversationEmbedModelCatalog(c *gin.Context) {
 		writeModelCatalogUnavailable(c, err)
 		return
 	}
-	h.writePreviewModelCatalog(c, h.Agents.Effective(agent))
+	h.writePreviewModelCatalog(c, agent)
 }

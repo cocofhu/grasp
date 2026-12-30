@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func cleanupConfigHome(t *testing.T, dir string) {
@@ -228,34 +230,10 @@ func TestBuildConfigHomeNoSettingsWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestAgentRulesRetainTheirContents(t *testing.T) {
-	src := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(src, "rules"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	names := []string{"base.md", "grasp-tool.md"}
-	for _, name := range names {
-		if err := os.WriteFile(filepath.Join(src, "rules", name), []byte("explicit user rule"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	home, err := BuildConfigHome(ConfigHomeSpec{WorkDirSrc: src, MCP: []MCPServerSpec{{Name: "grasp-tool", URL: "http://local/sessions/valid"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	for _, name := range names {
-		b, err := os.ReadFile(filepath.Join(home, "rules", name))
-		if err != nil || string(b) != "explicit user rule" {
-			t.Fatalf("unexpected rule %s: %q err=%v", name, b, err)
-		}
-	}
-}
-
 func TestBuildConfigHomeWritesOpenCodeJSON(t *testing.T) {
 	HomeBaseDir = ""
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		OpenCode:       true,
+		Backends:       []clicatalog.Backend{clicatalog.BackendOpenCode},
 		OpenCodeConfig: map[string]any{"model": "openai/gpt-4.1"},
 	})
 	if err != nil {
@@ -283,7 +261,7 @@ func TestBuildConfigHomeMergesOpenCodeJSONUserWins(t *testing.T) {
 	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
 		WorkDirSrc:     src,
-		OpenCode:       true,
+		Backends:       []clicatalog.Backend{clicatalog.BackendOpenCode},
 		OpenCodeConfig: map[string]any{"model": "platform/model"},
 	})
 	if err != nil {
@@ -302,7 +280,7 @@ func TestBuildConfigHomeMergesOpenCodeJSONUserWins(t *testing.T) {
 func TestBuildConfigHomeWritesOpenCodeMCP(t *testing.T) {
 	HomeBaseDir = ""
 	dir, err := BuildConfigHome(ConfigHomeSpec{
-		OpenCode: true,
+		Backends: []clicatalog.Backend{clicatalog.BackendOpenCode},
 		MCP: []MCPServerSpec{
 			{
 				Name:    "scheduler",
@@ -371,7 +349,7 @@ func TestBuildConfigHomeOpenCodeMCPMergesUserServers(t *testing.T) {
 	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
 		WorkDirSrc: src,
-		OpenCode:   true,
+		Backends:   []clicatalog.Backend{clicatalog.BackendOpenCode},
 		MCP:        []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
 	})
 	if err != nil {
@@ -404,7 +382,7 @@ func TestBuildConfigHomeRejectsInvalidUserOpenCodeJSON(t *testing.T) {
 	}
 	dir, err := BuildConfigHome(ConfigHomeSpec{
 		WorkDirSrc: src,
-		OpenCode:   true,
+		Backends:   []clicatalog.Backend{clicatalog.BackendOpenCode},
 		MCP:        []MCPServerSpec{{Name: "platform", URL: "http://host/mcp"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "decode existing opencode.json") {

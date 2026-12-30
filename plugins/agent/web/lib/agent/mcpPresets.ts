@@ -1,4 +1,5 @@
 import { api } from '@plugins/agent/web/contracts/client'
+import type { IconName } from '@/plugins/api/icons'
 import type { MCPPreset } from '@/plugins/api/transport/apiTypes'
 import { apiMcpToDraft, type DraftMCP } from './agentStudioDraft'
 
@@ -10,6 +11,13 @@ export const MCP_PRESET_LABEL_KEYS: Record<MCPPreset['id'], string> = {
   desktop: 'pages.agentStudio.mcp.addDesktop',
   blender: 'pages.agentStudio.mcp.addBlender',
 }
+
+export const MCP_PRESET_VISUALS = {
+  'grasp-tool': { icon: 'artifact', color: 'bg-accent-dim text-accent-2' },
+  browser: { icon: 'stage-browser', color: 'bg-info/10 text-info' },
+  desktop: { icon: 'computer', color: 'bg-ok/10 text-ok' },
+  blender: { icon: 'layers', color: 'bg-warn/10 text-warn' },
+} as const satisfies Record<MCPPreset['id'], { icon: IconName; color: string }>
 
 let cached: Promise<MCPPreset[]> | null = null
 

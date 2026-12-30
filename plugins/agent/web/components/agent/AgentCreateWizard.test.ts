@@ -204,7 +204,7 @@ describe('AgentCreateWizard 3-step IA', () => {
     wrapper.unmount()
   })
 
-  it('reviews an explicit model without inheritance or a false missing-key reminder', async () => {
+  it('reviews an explicit model without a missing-key reminder', async () => {
     const wrapper = mountWizard()
     fillName('skip-agent')
     await wrapper.vm.$nextTick()

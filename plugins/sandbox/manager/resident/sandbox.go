@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -47,7 +46,6 @@ type Service struct {
 	validateWorkspace       func(context.Context, string, string, worktree.Validator) error
 	db                      *gorm.DB
 	mgr                     *gateway.Manager
-	skills                  agentapi.RuntimeProfiles
 	tools                   sessionScope
 	reclaimWithGuest        func(context.Context, sandboxops.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease) error
@@ -125,7 +123,7 @@ type Options struct {
 	Repository envauth.RepositoryLookup
 }
 
-func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, opts Options, usage usageinput.Reporter) *Service {
+func newSandboxState(db *gorm.DB, mgr *gateway.Manager, opts Options, usage usageinput.Reporter) *Service {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -135,7 +133,7 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeP
 	s := &Service{
 		legacyProjectWriters: os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") == "46",
 
-		db: db, mgr: mgr, skills: skills, usage: usage,
+		db: db, mgr: mgr, usage: usage,
 		mcpEndpoint:             opts.MCPEndpoint,
 		env:                     opts.Env,
 		credentialReferences:    opts.CredentialReferences,

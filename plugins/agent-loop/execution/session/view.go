@@ -72,9 +72,6 @@ func (s *Service) agentMeta(name string) (backend clicatalog.Backend, model stri
 	if !ok {
 		return clicatalog.BackendUnset, ""
 	}
-	if s.sbx != nil {
-		a = s.sbx.EffectiveAgent(a)
-	}
 	return a.AcpBackend, strings.TrimSpace(a.Env["ACP_BRIDGE_MODEL"])
 }
 
@@ -90,9 +87,6 @@ func (s *Service) populateAgentView(ctx context.Context, v *ConversationView, li
 	}
 	if agent.Capabilities != nil {
 		v.Capabilities = agent.Capabilities.Clone()
-	}
-	if s.sbx != nil {
-		agent = s.sbx.EffectiveAgent(agent)
 	}
 	v.Skills = conversationSkills(agent.Files)
 

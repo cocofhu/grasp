@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AgentSidebar from './AgentSidebar.vue'
 import type { ResourceListItem } from '@/components/ui/ResourceList.vue'
 
-defineProps<{ label: string; nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string }>()
+defineProps<{ label: string; nodes: ResourceListItem[]; activeKey: string }>()
 const emit = defineEmits<{
   (e: 'select', key: string): void
   (e: 'rename', agentName: string): void
@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
       ref="trigger"
       type="button"
       data-testid="agent-switcher-trigger"
-      class="inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-1 text-[13px] font-medium text-txt transition hover:bg-overlay"
+      class="inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[18px] font-semibold tracking-tight text-txt transition hover:bg-overlay"
       :title="label"
       :aria-label="`${label} · ${t('pages.agentStudio.switcher.trigger')}`"
       aria-haspopup="dialog"
@@ -95,13 +95,12 @@ onBeforeUnmount(() => {
       role="dialog"
       :aria-label="t('pages.agentStudio.switcher.trigger')"
       data-testid="agent-switcher-panel"
-      class="absolute left-0 top-full z-50 mt-1.5 flex h-[min(440px,calc(100dvh-160px))] w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card"
+      class="absolute left-0 top-full z-50 mt-1.5 flex max-h-[min(440px,calc(100dvh-160px))] w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card"
     >
       <AgentSidebar
         ref="list"
         class="min-h-0 flex-1"
         :nodes="nodes"
-        :pinned="pinned"
         :active-key="activeKey"
         @select="onSelect"
         @rename="hide(); emit('rename', $event)"

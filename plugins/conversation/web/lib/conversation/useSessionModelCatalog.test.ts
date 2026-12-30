@@ -2,7 +2,7 @@
 import { effectScope, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ listAgents: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listCredentials: vi.fn(), getSharedAgentConfig: vi.fn() }))
+const mocks = vi.hoisted(() => ({ listAgents: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listCredentials: vi.fn() }))
 vi.mock('@plugins/agent/web/contracts/client', () => ({ api: mocks }))
 vi.mock('@plugins/agent/web/contracts/cliCatalog', () => ({ loadCliModels: vi.fn(async () => []), cliCatalogFailed: () => false }))
 import { useSessionModelCatalog } from './useSessionModelCatalog'
@@ -65,7 +65,6 @@ describe('reactive session group catalog', () => {
     expect(catalog.choices.value).toHaveLength(2)
     mocks.listAgents.mockResolvedValue([{ name: 'Coder', acpBackend: 'opencode', modelBinding: { kind: 'configuration', configurationId: 'b' } }])
     invalidateModelCatalog(); await flushPromises()
-    expect(mocks.getSharedAgentConfig).not.toHaveBeenCalled()
     expect(catalog.defaultConfigurationId.value).toBe('b')
     expect(catalog.choices.value).toHaveLength(1)
     expect(catalog.choices.value[0]?.configurationId).toBe('b')

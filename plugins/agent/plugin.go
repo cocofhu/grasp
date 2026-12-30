@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/codexlogin"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
@@ -27,7 +26,6 @@ type Outputs struct {
 	GitHubDevice        deviceapi.GitHubDeviceFlow
 	CodexDevice         deviceapi.CodexDeviceFlow
 	Logins              *codexlogin.Module `cap:"agent.codex-logins"`
-	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
@@ -58,7 +56,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	github := credential.NewGitHubDeviceFlow(s.Credentials, in.Config.GitHubOAuthClientID, "https://github.com", "https://api.github.com")
 	s.Credentials.SetGitHubLoginLookup(github.LookupLogin)
 	return Outputs{
-		Service: s, Credentials: s.Credentials, Catalog: s.Catalog, Shared: s.Shared,
+		Service: s, Credentials: s.Credentials, Catalog: s.Catalog,
 		GitHubDevice: github, CodexDevice: credential.NewCodexDeviceFlow(s.Credentials, cfg.CodexAuthBaseURL()),
 		Logins:           logins,
 		ModelConnections: s.Models.Connections, ModelConfigurations: s.Models.Configurations,

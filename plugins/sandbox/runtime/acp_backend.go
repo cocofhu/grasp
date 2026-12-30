@@ -126,32 +126,9 @@ func AuthConfigFileExists(workDirSrc string, backend clicatalog.Backend) bool {
 	return false
 }
 
-// ResolveAuthWorkDir is ResolveSettingsWorkDir with backend-aware config files.
-func ResolveAuthWorkDir(agentWorkDir, sharedWorkDir string, backend clicatalog.Backend) string {
-	if AuthConfigFileExists(agentWorkDir, backend) {
-		return agentWorkDir
-	}
-	if sharedWorkDir != "" && AuthConfigFileExists(sharedWorkDir, backend) {
-		return sharedWorkDir
-	}
-	if agentWorkDir != "" {
-		return agentWorkDir
-	}
-	return sharedWorkDir
-}
-
 // PrepareAuthEnv merges auth keys from workspace settings.json.env into env
 // (explicit env wins, including empty overrides), then normalizes via mergeAuthEnv.
-// Optional sharedWorkDir is the shared Agent directory (extend layer);
-// when the Agent directory has no settings.json, the shared root is used instead.
-// When settings.json exists in either layer, the auth gate passes without requiring
-// Env keys; content is left to the backend/CLI.
-func PrepareAuthEnv(backend clicatalog.Backend, env map[string]string, workDirSrc string, sharedWorkDir ...string) (map[string]string, error) {
-	base := ""
-	if len(sharedWorkDir) > 0 {
-		base = sharedWorkDir[0]
-	}
-	settingsDir := ResolveAuthWorkDir(workDirSrc, base, backend)
+func PrepareAuthEnv(backend clicatalog.Backend, env map[string]string, settingsDir string) (map[string]string, error) {
 	settingsAuth := ReadSettingsAuthEnv(settingsDir, backend)
 	merged := mergeSettingsAuthIntoEnv(env, settingsAuth)
 	requireAuth := !AuthConfigFileExists(settingsDir, backend)

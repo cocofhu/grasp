@@ -13,7 +13,6 @@ function mountSwitcher() {
     props: {
       label: 'alpha',
       nodes: [{ id: 'alpha', label: 'alpha' }, { id: 'beta', label: 'beta' }],
-      pinned: [{ id: '__installation_defaults__', label: 'Agent 默认配置' }],
       activeKey: 'alpha',
     },
     global: { plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })], stubs: { Icon: true } },

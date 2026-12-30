@@ -17,7 +17,6 @@ export type WizardStepId =
   | 'acp'
   | 'env'
   | 'mcp'
-  | 'rules'
   | 'skills'
   | 'commands'
   | 'review'
@@ -48,8 +47,6 @@ export type WizardDraft = {
   configRoot: string
   env: WizardKV[]
   mcp: WizardMCP[]
-  rulesEdited: boolean
-  rulesContent: string
   skills: WizardSkill[]
   commands: WizardCommand[]
   skipped: WizardSkipped
@@ -86,8 +83,6 @@ export function freshDraft(): WizardDraft {
     configRoot: configRootFor(INITIAL_BACKEND),
     env: [],
     mcp: [],
-    rulesEdited: false,
-    rulesContent: '',
     skills: [],
     commands: [],
     skipped: {},
@@ -108,27 +103,12 @@ export function applyAcpBackend(draft: WizardDraft, id: WizardBackendId): void {
 
 /** True when switching Backend may remapping path-dependent configs. */
 export function hasPathDeps(draft: WizardDraft): boolean {
-  return (
-    draft.mcp.length > 0 ||
-    draft.skills.length > 0 ||
-    draft.commands.length > 0 ||
-    draft.rulesEdited
-  )
+  return draft.mcp.length > 0 || draft.skills.length > 0 || draft.commands.length > 0
 }
 
 const STARTER_TEXT = {
-    identity: 'identity',
-    rule: "Describe this Agent's responsibilities and behavior.",
-    skill: 'Describe what this Skill is for and how to use it.',
-    command: 'Describe what this Command does and when to trigger it.',
-}
-
-/** Default alwaysApply identity rule; description (if any) becomes the preface. */
-export function buildDefaultRule(name: string, description = ''): string {
-  const n = name.trim() || 'agent'
-  const text = STARTER_TEXT
-  const intro = description.trim() ? `${description.trim()}\n\n` : ''
-  return `---\ndescription: ${n} ${text.identity}\nalwaysApply: true\n---\n\n# ${n}\n\n${intro}${text.rule}`
+  skill: 'Describe what this Skill is for and how to use it.',
+  command: 'Describe what this Command does and when to trigger it.',
 }
 
 function defaultSkillTemplate(name: string): string {
@@ -180,12 +160,7 @@ function draftMcpToApi(m: WizardMCP): MCPServer {
 
 function collectFiles(draft: WizardDraft): AgentFile[] {
   const files: AgentFile[] = []
-  const name = draft.name.trim() || 'agent'
-  const ruleContent =
-    draft.rulesEdited && draft.rulesContent.trim()
-      ? draft.rulesContent
-      : buildDefaultRule(name, draft.description)
-  files.push({ path: `rules/${name}.md`, content: ruleContent })
+  if (draft.description.trim()) files.push({ path: 'AGENTS.md', content: draft.description })
 
   for (const s of draft.skills) {
     const slug = s.name.trim()
@@ -267,6 +242,11 @@ export function buildReviewSummary(draft: WizardDraft, names: WizardReviewNames 
 
   const items: ReviewSummaryItem[] = [
     { key: 'name', kind: 'ok', labelKey: 'pages.agentStudio.wizard.review.name', detail: name },
+    {
+      key: 'instructions',
+      kind: draft.description.trim() ? 'ok' : 'empty',
+      labelKey: draft.description.trim() ? 'pages.agentStudio.wizard.review.customInstructions' : 'pages.agentStudio.wizard.review.noInstructions',
+    },
     {
       key: 'icon',
       kind: draft.icon ? 'ok' : 'empty',

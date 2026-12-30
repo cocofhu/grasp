@@ -50,7 +50,6 @@ type projectBackend struct{ *Service }
 
 type conversationAgentCatalog interface {
 	Get(name string) (agentapi.Agent, bool)
-	Effective(agentapi.Agent) agentapi.Agent
 }
 
 // Service runs one Agent and a FIFO of turns per session. A project
@@ -152,7 +151,6 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 	}
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
 	if sbx != nil {
-		s.selection.Effective = sbx.EffectiveAgent
 		s.selection.Live = func(ctx context.Context, sandboxID uint, chatID string) (string, []string, error) {
 			state, err := sbx.ChatModelSettings(gateway.WithChatID(ctx, chatID), sandboxID)
 			if err != nil {

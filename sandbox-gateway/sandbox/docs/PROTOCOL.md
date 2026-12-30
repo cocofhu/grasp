@@ -46,7 +46,7 @@
   },
   "config": {
     "mcp":    { "path": "<configRoot>/mcp.json", "schema": "mcpServers" },
-    "rules":  { "dir": "<configRoot>/rules" },
+    "instructions": { "path": "<configRoot>/AGENTS.md" },
     "skills": { "dir": "<configRoot>/skills" },
     "env":    { "via": "container-env" }
   }

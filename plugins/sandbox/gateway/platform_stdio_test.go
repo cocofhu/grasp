@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -174,7 +175,7 @@ func historyProject(t *testing.T, ctx context.Context, sandbox *gateway.Sandbox,
 	inputs := h.ToolInputs()
 	inputs.Conversation.GetHistory = f.invoke
 	srv := serveHistory(t, h, inputs, caps)
-	home, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{Codex: true, MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
+	home, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{Backends: []clicatalog.Backend{clicatalog.BackendCodex}, MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,8 +365,8 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 	srv := serveHistory(t, h, inputs, caps)
 	spec.PlatformTools = h.PlatformTools(caps)
 	spec.ConfigHome, err = gateway.BuildConfigHome(gateway.ConfigHomeSpec{
-		Codex: agent == "codex", OpenCode: agent == "opencode", DeepSeekHarness: agent == "deepseek_harness",
-		MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()},
+		Backends: []clicatalog.Backend{clicatalog.NormalizeBackend(agent)},
+		MCP:      []gateway.MCPServerSpec{gateway.PlatformMCP()},
 	})
 	if err != nil {
 		t.Fatal(err)

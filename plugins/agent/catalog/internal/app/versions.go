@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"hash/maphash"
 	"os"
 	"sync"
@@ -11,31 +10,27 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-// Open loads the installation's profiles and shared rules into disposable
-// checkouts. Only SQL heads and verified object bytes survive a restart.
-func Open(db *gorm.DB, options Options) (*AgentService, *SharedAgentService, error) {
+// Open loads the installation's profiles into a disposable checkout.
+// Only SQL heads and verified object bytes survive a restart.
+func Open(db *gorm.DB, options Options) (*AgentService, error) {
 	profiles, err := store.New(db, "profiles")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	shared, err := store.New(db, "shared")
-	if err != nil {
-		_ = profiles.Close()
-		return nil, nil, err
-	}
-	options.Shared = &SharedAgentService{versions: shared}
+	profiles.EnableProfileCache(database.TenantID(db), options.RedisURL)
 	s := New("", options)
 	s.versions = profiles
-	return s, options.Shared, nil
+	return s, nil
 }
 
 func (s *AgentService) Close(context.Context) error {
 	if s.versions == nil {
 		return nil
 	}
-	return errors.Join(s.versions.Close(), s.shared.versions.Close())
+	return s.versions.Close()
 }
 
 func (s *AgentService) at(root string) *AgentService {

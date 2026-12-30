@@ -89,7 +89,7 @@ AgentCatalogAgent:
     layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
     capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
     icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
-AgentCatalogSharedInput:
+AgentCatalogSaveInput:
   type: object
   nullable: true
   properties:
@@ -106,33 +106,14 @@ AgentCatalogSharedInput:
       nullable: true
       additionalProperties: {type: string}
     layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
-AgentCatalogSharedSettings:
-  type: object
-  required: [files, mcp, env, layout]
-  properties:
-    files:
-      type: array
-      items: {$ref: '#/components/schemas/AgentCatalogFile'}
-    mcp:
-      type: array
-      items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
-    env:
+    acpBackend: {type: string}
+    modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+    credentialBindings:
       type: object
-      additionalProperties: {type: string}
-    layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
-AgentCatalogSaveInput:
-  allOf:
-    - {$ref: '#/components/schemas/AgentCatalogSharedInput'}
-    - type: object
-      properties:
-        acpBackend: {type: string}
-        modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
-        credentialBindings:
-          type: object
-          additionalProperties: {type: string, nullable: true}
-        capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
-        icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
-        reason: {type: string}
+      additionalProperties: {type: string, nullable: true}
+    capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+    icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
+    reason: {type: string}
 AgentCatalogCreateInput:
   allOf:
     - {$ref: '#/components/schemas/AgentCatalogSaveInput'}

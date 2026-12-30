@@ -48,10 +48,9 @@ function toggleTool(tool: GrantableTool, on: boolean) {
 
 <template>
   <div class="permissions scroll-area min-h-0 flex-1 overflow-y-auto" data-testid="agent-capabilities-panel">
-    <div class="mx-auto w-full max-w-[1104px] px-4 pb-14 pt-2 sm:px-6 sm:pb-7 sm:pt-3">
-      <header class="toolbar-inline-row flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-[18px] font-semibold tracking-tight text-txt">{{ t('pages.agentStudio.capabilities.toolsTitle') }}</h2>
-        <div v-if="caps" class="flex gap-0.5 rounded-lg bg-overlay/65 p-[3px]">
+    <div class="w-full pb-14 pt-2 sm:pb-7 sm:pt-3">
+      <header class="toolbar-inline-row flex flex-wrap items-center justify-between gap-3" v-if="caps">
+        <div class="flex gap-0.5 rounded-lg bg-overlay/65 p-[3px]">
           <button
             v-for="mode in filters"
             :key="mode"
@@ -68,19 +67,18 @@ function toggleTool(tool: GrantableTool, on: boolean) {
             </span>
           </button>
         </div>
+        <p class="text-xs leading-5 text-txt3">{{ t('pages.agentStudio.capabilities.toolsDesc') }}</p>
       </header>
 
       <div v-if="!caps" class="mt-3 rounded-lg border border-line px-4 py-8 text-center">
         <Icon name="lock" :size="22" class="mx-auto mb-3 text-txt2" />
         <h3 class="text-sm font-medium text-txt">{{ t('pages.agentStudio.capabilities.undeclaredTitle') }}</h3>
-        <p class="mt-1 text-xs leading-5 text-txt2">{{ t('pages.agentStudio.capabilities.undeclaredDesc') }}</p>
         <AppButton class="mt-4" size="sm" variant="primary" icon="plus" data-testid="caps-declare" @click="draft.capabilities = {}">
           {{ t('pages.agentStudio.capabilities.declare') }}
         </AppButton>
       </div>
 
       <template v-else>
-        <p class="text-[13px] leading-5 text-txt2/85">{{ t('pages.agentStudio.capabilities.toolsDesc') }}</p>
         <div
           v-if="issue"
           class="mt-3 break-words rounded-md border border-err/30 bg-err/10 px-3 py-2 text-xs text-err"
@@ -90,7 +88,7 @@ function toggleTool(tool: GrantableTool, on: boolean) {
           {{ t(capabilityIssueKey(issue), { value: issue.value }) }}
         </div>
 
-        <div class="permission-groups mt-5 grid items-start gap-5">
+        <div class="permission-groups mt-2 grid items-start gap-5">
           <section v-for="group in groups" :key="group.key" :aria-labelledby="id + group.key">
             <h3 :id="id + group.key" class="mb-2.5 flex items-center gap-2 text-sm font-semibold text-txt">
               <Icon :name="icons[group.key]" :size="17" class="text-accent-2" :interactive="false" />

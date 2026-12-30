@@ -44,7 +44,7 @@ type MCPServer struct {
 }
 
 // AgentFile is one file in the agent's working directory (relative path +
-// content). Paths use forward slashes and may be nested (e.g. rules/identity.md,
+// content). Paths use forward slashes and may be nested (e.g. AGENTS.md,
 // skills/gitlab/SKILL.md).
 type AgentFile struct {
 	Path    string `json:"path"`
@@ -64,10 +64,10 @@ func FilePaths(files []AgentFile) []string {
 // sandbox container, the platform mounts this Agent's config and clones the
 // repo. Persisted per-agent (agent.json) and consumed at sandbox creation —
 // the executor drives the bind-mount target and WORKSPACE_DIR from these,
-// instead of a hardcoded path. mcp.json / rules/ / skills/ live under
+// instead of a hardcoded path. mcp.json / AGENTS.md / skills/ live under
 // ConfigRoot as protocol-fixed sub-paths (derived, not stored).
 type AgentLayout struct {
-	// ConfigRoot is the container path the Agent's working dir (rules/, skills/,
+	// ConfigRoot is the container path the Agent's working dir (AGENTS.md, skills/,
 	// mcp.json) is RW-mounted at. Empty → DefaultConfigRoot.
 	ConfigRoot string `json:"configRoot,omitempty"`
 	// WorkspaceDir is the container path the repo is cloned into / code runs in
@@ -80,16 +80,6 @@ type AgentLayout struct {
 type AgentIcon struct {
 	IconID string `json:"iconId"`
 	Color  string `json:"color"`
-}
-
-// SharedAgentConfig is the installation-wide Agent baseline used as the extend layer
-// at chat startup. Coding tools and models belong to individual Agents.
-// Empty config is valid.
-type SharedAgentConfig struct {
-	Files  []AgentFile       `json:"files"`
-	MCP    []MCPServer       `json:"mcp"`
-	Env    map[string]string `json:"env"`
-	Layout AgentLayout       `json:"layout"`
 }
 
 // MCPPreset is one built-in MCP server template.

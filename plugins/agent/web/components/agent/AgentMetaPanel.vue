@@ -5,9 +5,7 @@ defineProps<{ draft: AgentStudioDraft; agentName: string }>()
 </script>
 
 <template>
-  <div class="scroll-area min-h-0 flex-1 overflow-auto p-4">
-    <div class="max-w-3xl space-y-4">
-      <AgentRuntimeBindings :key="agentName" :draft="draft" />
-    </div>
+  <div class="scroll-area min-h-0 flex-1 overflow-auto pb-4 pt-4 sm:pt-6">
+    <AgentRuntimeBindings :key="agentName" :draft="draft" />
   </div>
 </template>

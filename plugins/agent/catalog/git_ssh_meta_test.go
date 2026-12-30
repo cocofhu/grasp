@@ -34,13 +34,3 @@ func TestAgentSaveRejectsSecretEnvKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func TestSharedAgentSaveRejectsSecretEnvKeys(t *testing.T) {
-	svc := agentcatalogtest.NewShared(t.TempDir())
-	for _, k := range []string{envauth.EnvGitSSHKnownHosts, "GITLAB_TOKEN", "GRASP_CLAUDE_API_KEY", "ACP_DEEPSEEK_API_KEY", "ACP_DEEPSEEK_HARNESS_API_KEY"} {
-		err := svc.Save(agentapi.SharedAgentConfig{Env: map[string]string{k: "h"}})
-		if !hasCode(err, agentcodes.SecretEnvKey) {
-			t.Fatalf("%s: err=%v", k, err)
-		}
-	}
-}

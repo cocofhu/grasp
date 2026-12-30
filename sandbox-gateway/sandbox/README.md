@@ -96,12 +96,12 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 
 沙箱内 headed Chromium 经 CDP 暴露成 **MCP 工具**（导航 / 点击 / 输入 / 截图 / 读 DOM / 看 console 等），只经 MCP 配置启用，没有环境变量开关：
 
-- 新工作区的共享 Agent 默认带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`），所有 Agent 继承；单个 Agent 可同名覆盖或在 MCP 页签删除。
-- 平台把合并后的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
+- 首次安装时创建的 Assistant 自带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`）。其他智能体可在各自的 MCP 页中添加浏览器。
+- 平台把当前智能体的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
 - 镜像预装 **`chrome-devtools-mcp@1.14.0`**，通过 `--browser-url` 接入预览栈中的 Chromium。用户可在 noVNC 中看到 Agent 操作的浏览器。
 - 平台为内置浏览器和本机 Blender MCP 接入 `grasp-desktop browser-mcp` 标准输入输出代理。项目会话默认在各自的后台标签页工作，共享登录状态。主动切到前台时，与桌面键鼠共用操作权。此时其他会话仍能查看各自的页面，可能弹出窗口的操作会收到占用提示。Blender 同一实例按调用互斥。用户接管和交还规则见[桌面控制协议](docs/PROTOCOL.md)。
 - 网页上传时，Agent 在当前标签页用 `take_snapshot` 定位文件输入框或打开文件选择器的按钮，用 `upload_file` 选择沙箱内可读的聊天附件或工作区文件，再按页面流程提交并确认结果。操作用户的直连预览页时，由用户选文件，Agent 读取最新页面状态后继续。
-- 存量工作区升级后不会自动获得该条目：在共享 Agent 的 MCP 页签点「快捷添加 → 浏览器」。
+- 如需添加此服务，请在目标智能体的 MCP 页点「添加 MCP 服务 → 快捷添加 → 浏览器」，再点「保存」。
 
 ## 桌面镜像（可选）
 
@@ -213,7 +213,7 @@ Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 
 
 DeepSeek Harness 默认使用 `deepseek-flash`，`ACP_BRIDGE_MODEL` 可选 `deepseek-v4-pro`。模型从 ACP 返回的选项中匹配并通过 `session/set_config_option` 应用；未知模型在开始对话前报错。stdio MCP 命令在沙箱内解析成绝对路径，HTTP MCP 保留 URL 与鉴权 Header。
 
-dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次注入的环境凭据生效。平台配置生成器把角色与 alwaysApply 规则合成全局 `AGENTS.md`，skills 由 `$DSH_HOME/skills` 原生发现。ACP 本身只回 `stopReason`，计费用量由 bridge 读取 dsh 的 `storages/session_projcache` 投影并按轮差分，缓存缺失或回退时省略；子代理会话暂不汇总。bridge 重启后的自动恢复沿用现有 ACP 限制。镜像能力版本 2 增加 dsh；发布顺序为 server → 新沙箱镜像。
+dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次注入的环境凭据生效。dsh 从 `$DSH_HOME/AGENTS.md` 读取角色指令，从 `$DSH_HOME/skills` 加载技能。ACP 本身只回 `stopReason`，计费用量由 bridge 读取 dsh 的 `storages/session_projcache` 投影并按轮差分，缓存缺失或回退时省略；子代理会话暂不汇总。bridge 重启后的自动恢复沿用现有 ACP 限制。镜像能力版本 2 增加 dsh；发布顺序为 server → 新沙箱镜像。
 
 ### 7. Claude Code 环境（`claude_code` 后端 / `ai-code` 便捷命令）
 

@@ -528,6 +528,12 @@ func TestRejectsInvalidConnectionWithoutFallback(t *testing.T) {
 
 func TestIsolatedConfigPreservesAssetsWithoutLogin(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "rules"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("review"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(filepath.Join(root, "skills"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -541,6 +547,12 @@ func TestIsolatedConfigPreservesAssetsWithoutLogin(t *testing.T) {
 	defer cleanup()
 	if _, err := os.Stat(filepath.Join(dir, "skills")); err != nil {
 		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "AGENTS.md")); err != nil || string(got) != "review" {
+		t.Fatalf("agent instructions: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "rules")); err != nil {
+		t.Fatal("custom rules directory missing from isolated config")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "auth.json")); !os.IsNotExist(err) {
 		t.Fatal("login file copied into connection config")

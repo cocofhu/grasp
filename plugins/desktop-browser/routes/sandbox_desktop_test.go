@@ -14,7 +14,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	httpapi "github.com/cocofhu/grasp/plugins/http/handlers"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
@@ -45,8 +44,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	}
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	agents := agentcatalogtest.New(t.TempDir())
-	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, agents, mcptest.NewHost(), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, mcptest.NewHost(), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{fg: fg, db: db, clipboard: make(chan string, 1)}
 	host := &httpapi.Handlers{Sbx: sbx}
 	f.h = newHandlers(host, nil)

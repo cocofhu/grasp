@@ -76,7 +76,6 @@
     "secret_env_key": "Configure secrets as installation credentials; environment variables cannot hold {keys}.",
     "secrets_key_missing": "The server has no encryption key set, so credentials cannot be saved yet. Ask your admin to restart it with the startup script.",
     "service_tier_unavailable": "The selected model does not support this speed tier.",
-    "shared_agent_unavailable": "Shared Agent settings are unavailable.",
     "vcs_failed": "Recording the workspace version failed.",
     "vcs_revision_not_found": "The target revision does not exist.",
     "workspace_file_too_large": "Workspace file {file} exceeds the 1 MiB limit.",
@@ -112,7 +111,7 @@
       "success": {
         "title": "Setup ready",
         "desc": "Assistant is ready.",
-        "preview": "Browser tools are enabled. Manage them in the MCP tab of shared settings.",
+        "preview": "Manage browser tools in the MCP tab for Assistant.",
         "created": "Agent",
         "written": "Tools",
         "startChat": "Start a chat",
@@ -157,12 +156,66 @@
       "emptyCatalogDesc": "Create an Agent or import one from a file.",
       "unsaved": "Unsaved",
       "saved": "Saved",
+      "library": {
+        "add": "New skill",
+        "name": "Skill name",
+        "invalid": "Enter one folder name without whitespace, path separators or consecutive dots.",
+        "exists": "That name is already in use. Choose another name.",
+        "delete": "Delete skill",
+        "confirm": "Remove every file under skills/{name}/, including scripts and references? Changes take effect when saved.",
+        "folderName": "Folder name",
+        "description": "Description",
+        "exampleDescription": "Describe when and how to use this skill.",
+        "source": "Edit source",
+        "form": "Back to editor",
+        "createEdit": "Create and edit",
+        "edit": "Edit skill {name}",
+        "copy": "Copy /skill {name}",
+        "noDescription": "No description yet",
+        "files": "Files",
+        "fileCount": "{count} file | {count} files",
+        "entry": "Entry",
+        "addIn": "New file in {dir}",
+        "moveFile": "Rename or move file",
+        "deleteFile": "Delete file",
+        "confirmFile": "Delete “{path}” when you save? Other skill files will be kept.",
+        "invalidPath": "Use a relative path with no empty segments, backslashes or consecutive dots.",
+        "pathConflict": "This path conflicts with an existing file or folder. Choose another name.",
+        "scripts": "Scripts",
+        "references": "References",
+        "assets": "Assets",
+        "back": "Back to skills",
+        "addFiles": "Add files or folders",
+        "uploadFiles": "Upload files",
+        "uploadFolder": "Upload folder",
+        "dropSkill": "Drop to import skill folders",
+        "dropInto": "Drop into {path}",
+        "reading": "Reading files…",
+        "uploaded": "Added {count} file to the draft | Added {count} files to the draft",
+        "emptyUpload": "The folder is empty. No files were added.",
+        "needSkillFolder": "Upload a skill folder with SKILL.md at its root.",
+        "uploadConflict": "“{path}” conflicts with another file or folder. No files were added.",
+        "badUploadPath": "“{path}” is an invalid path. No files were added.",
+        "readFailed": "Could not read the folder. Check file permissions and try again.",
+        "invalidUpload": "Could not read “{path}”. Use UTF-8 text up to 512 KB per file. No files were added.",
+        "uploadLimit": "Upload up to 4096 files and 64 MB per batch.",
+        "importFile": "Import text file",
+        "textOnly": "UTF-8, up to 512 KB",
+        "importFailed": "Choose a readable UTF-8 text file up to 512 KB.",
+        "metadata": "Skill details",
+        "unknownFile": "No file named {path} in this skill.",
+        "quickAdd": "Quick add",
+        "clearImport": "Clear imported content"
+      },
+      "scrollLeft": "Scroll settings tabs left",
+      "scrollRight": "Scroll settings tabs right",
       "tabs": {
-        "files": "Workspace",
+        "instructions": "Instructions",
+        "skills": "Skills",
         "mcp": "MCP",
         "env": "Env vars",
-        "meta": "Metadata",
-        "capabilities": "Capabilities"
+        "meta": "Model groups",
+        "capabilities": "Tool permissions"
       },
       "switcher": {
         "trigger": "Switch agent",
@@ -178,39 +231,21 @@
         "noSelection": "No agent selected."
       },
       "explorer": {
-        "title": "Explorer",
-        "collapse": "Collapse explorer",
-        "expand": "Expand explorer",
-        "empty": "Empty folder. Create files/folders or upload via folder context menu.",
-        "copyPath": "Copy path",
         "newFile": "New file",
-        "newFolder": "New folder",
-        "folderPlaceholder": "Folder name (path allowed)",
         "filePlaceholder": "File name (path allowed)",
-        "folderName": "Folder name",
         "fileName": "File name",
-        "rename": "Rename",
         "delete": "Delete",
-        "close": "Close",
-        "selectOrCreate": "Select or create a file on the left to edit",
-        "markdownBadge": "Split + sync + minimap",
-        "newFileInFolder": "New file here",
-        "newFolderInFolder": "New folder here",
-        "more": "More"
+        "newFileInFolder": "New file here"
       },
       "workspaceHistory": {
         "title": "Version history",
-        "emptyNoFile": "Open a file to see version history for that file only.",
-        "emptyNoRevisions": "No revisions for this file yet. They appear after a Studio save or MCP write.",
-        "noFileOpen": "No file open",
+        "emptyNoRevisions": "No versions yet.",
         "clickToViewDiff": "click to view vs parent",
         "modalDiffTitle": "vs parent · {sha}",
-        "collapse": "Collapse",
-        "expand": "Expand history",
         "noDiff": "(no file diff)",
         "restore": "Restore this version",
         "restoreConfirmTitle": "Restore this version?",
-        "restoreConfirmBody": "The workspace tree will match that snapshot. Files added later will be removed. Old history stays; a new restore entry is appended.",
+        "restoreConfirmBody": "All configuration files will be restored to this version. Files added later will be removed. The existing history and a new restore entry will be kept.",
         "restoreReason": "Restore reason",
         "restoreConfirm": "Confirm restore",
         "restoreDefault": "Restore to {sha}: undo mistaken edit",
@@ -218,7 +253,10 @@
           "system": "baseline",
           "studio": "Studio",
           "restore": "restore"
-        }
+        },
+        "allFiles": "All configuration files",
+        "filter": "Filter by file",
+        "unsaved": "Save or discard the draft before restoring a version."
       },
       "mcp": {
         "hint": "Full mcp.json written to {configRoot}/mcp.json and injected in ACP. New agents include grasp-tool by default.",
@@ -228,32 +266,63 @@
         "artifactUrl": "Session artifact MCP endpoint",
         "artifactToken": "Session access token",
         "globalVar": "Use installation variables, e.g. {'${vars.feature}'}",
-        "addGraspTool": "+ Add Grasp Tool",
-        "addBrowser": "+ Browser",
-        "addDesktop": "+ Desktop control",
-        "addBlender": "+ Blender",
-        "requiresDesktop": "Requires the desktop image",
+        "addGraspTool": "Grasp Tool",
+        "addBrowser": "Browser",
+        "addDesktop": "Desktop control",
+        "addBlender": "Blender",
+        "requiresDesktop": "Desktop image required",
+        "custom": "Custom",
+        "added": "Added",
+        "alreadyAdded": "{name} already added",
         "quickAddLabel": "Quick add",
         "displayName": {
           "artifact": "Grasp Tool"
         },
         "scopeNote": {
           "artifact": "Private artifact service for the current session.",
-          "desktopImage": "Works only in desktop-image sandboxes; on the default image the tools return a clear notice."
+          "desktopImage": "This server needs a sandbox with the desktop image."
         },
-        "serviceName": "Service name e.g. context7",
         "transportCommand": "Command (stdio)",
         "urlLabel": "Server URL",
         "commandLabel": "Command",
         "remove": "Remove",
         "headers": "Headers",
-        "addHeader": "+ Add header",
-        "args": "Args (one per line)",
+        "addHeader": "Add header",
+        "args": "Arguments (one per line)",
         "env": "Environment",
-        "addEnv": "+ Add variable",
+        "addEnv": "Add variable",
         "addService": "Add MCP server",
         "parseError": "Invalid MCP JSON:",
-        "sessionScopeTag": "session"
+        "sessionScopeTag": "session",
+        "cards": "Back to cards",
+        "quickAdd": "Add {name}",
+        "localCommand": "Local command",
+        "httpService": "Remote server",
+        "headerCount": "{count} headers | {count} header | {count} headers",
+        "argCount": "{count} arguments | {count} argument | {count} arguments",
+        "envCount": "{count} variables | {count} variable | {count} variables",
+        "edit": "Edit {name}",
+        "editTitle": "Edit MCP server",
+        "name": "Server name",
+        "transport": "Transport",
+        "key": "Key {n}",
+        "value": "Value {n}",
+        "hide": "Hide value {n}",
+        "reveal": "Show value {n}",
+        "removeRow": "Remove row {n}",
+        "apply": "Apply changes",
+        "add": "Add server",
+        "duplicate": "A server with this name already exists here.",
+        "duplicateKey": "Choose a distinct name for each entry.",
+        "removeTitle": "Remove MCP server",
+        "confirmRemove": "Remove “{name}” from this configuration? The change takes effect when you save.",
+        "invalidService": "Check the server name, URL and command.",
+        "presetHint": {
+          "grasp-tool": "Manage session artifacts and files",
+          "browser": "Browse, inspect and capture pages",
+          "desktop": "Control desktop apps and windows",
+          "blender": "Create and render 3D scenes"
+        }
       },
       "env": {
         "hint": "Ordinary environment variables are injected into the Agent sandbox. Secrets (ACP keys, Git tokens, SSH) can only be configured in Installation credentials. Values support session-scoped and {'${vars.NAME}'} globals.",
@@ -314,27 +383,20 @@
         "envHint": "GitHub / GitLab tokens and SSH can only be configured in Installation credentials; env vars must not contain GITHUB_TOKEN / GITLAB_TOKEN. Configure concrete repo URLs in Studio."
       },
       "mobile": {
-        "back": "Back",
-        "switch": "Switch",
         "switchTitle": "Switch agent",
         "switchAria": "Open the agent list",
         "sheetTitle": "Installation agents",
         "desktopOnlyTitle": "Use on desktop",
-        "desktopOnlyDesc": "\"{tab}\" needs a multi-pane workspace. Mobile only shows this guide and does not provide an editing UI.",
-        "backToFiles": "Back to Files",
+        "desktopOnlyDesc": "Open {tab} on a computer to edit these settings.",
         "fullNameLabel": "Full name",
-        "fullNameAria": "View full agent name"
+        "fullNameAria": "View full agent name",
+        "backToInstructions": "Back to instructions"
       },
       "dialogs": {
         "leaveUnsavedTitle": "Unsaved changes",
-        "leaveUnsavedBackMessage": "Choose how to handle your changes before returning to the list.",
-        "leaveUnsavedTabMessage": "Choose how to handle your changes before switching tabs.",
         "leaveUnsavedSwitchMessage": "\"{name}\" has unsaved changes. Choose how to handle them before switching agents.",
-        "saveAndBack": "Save and go back",
-        "saveAndContinue": "Save and continue",
         "saveAndSwitch": "Save and switch",
         "discardAndSwitch": "Discard and switch",
-        "discardChanges": "Discard changes",
         "discardTitle": "Discard unsaved changes?",
         "discardMessage": "\"{name}\" has unsaved changes; switching agents will discard them.",
         "discardConfirm": "Discard and switch",
@@ -346,10 +408,6 @@
         "renameSuccess": "Renamed successfully",
         "deleteAgentTitle": "Delete agent",
         "deleteAgentMessage": "Delete \"{name}\"? This permanently destroys the agent entity and cannot be undone.",
-        "deleteFolderTitle": "Delete folder",
-        "deleteFolderMessage": "Delete folder \"{path}/\" and all contents?",
-        "deleteFileTitle": "Delete file",
-        "deleteFileMessage": "Delete file \"{path}\"?",
         "confirm": "OK",
         "delete": "Delete",
         "cancel": "Cancel",
@@ -357,10 +415,10 @@
         "nameInvalid": "Only Unicode letters/digits (including Chinese) plus _ and -, max 64",
         "nameValid": "Valid · can be saved as identity key",
         "nameExists": "Name already exists",
-        "pathExists": "\"{path}\" already exists",
-        "importNoText": "No readable text files (binary or >512KB skipped)",
         "jsonArray": "Expected an array",
-        "jsonObject": "Expected an object"
+        "jsonObject": "Expected an object",
+        "resetDraft": "Discard unsaved changes across all tabs for {name}?",
+        "discard": "Discard"
       },
       "exportImport": {
         "export": "Export",
@@ -431,36 +489,29 @@
         "create": "Create & open Studio",
         "creating": "Creating",
         "createdToast": "Created \"{name}\"; opening Studio",
-        "head": {
-          "basics": "Choose a name, language and purpose",
-          "optional": "You can keep editing later in Studio",
-          "review": "Confirm once to create and open Studio"
-        },
         "steps": {
           "basics": "Basics",
           "acp": "Tool & model",
-          "apiKey": "Model",
           "review": "Confirm"
         },
         "basics": {
-          "meta": "Name the Agent and optionally describe its purpose.",
-          "descLabel": "Role / purpose",
-          "descPlaceholder": "e.g. Reviews PRs and checks style…",
-          "descHint": "Optional. When set, it is prepended to the default alwaysApply rule."
+          "descLabel": "Instructions (optional)",
+          "descPlaceholder": "Review code changes and check data consistency first."
         },
         "acp": {
           "remapTitle": "Switch Backend?",
-          "remapBody": "MCP / Skills / Commands / Rules may depend on the current paths. Switching remaps to the new configRoot; cancel keeps the current Backend."
+          "remapBody": "MCP, skills and commands may depend on the current paths. Switching uses the new tool’s configuration directory."
         },
         "review": {
-          "meta": "Review the summary, then create once. Cancel/close does not persist. Configure MCP / Rules and other capabilities later in Studio.",
+          "customInstructions": "Custom instructions",
           "name": "Name",
           "authReminder": "Auth reminder",
           "authReminderDetail": "Auth is required before runs; you can complete it in Studio Env. This reminder does not block create.",
           "acp": "Coding tool",
           "modelSource_configuration": "Model configuration",
           "icon": "Icon selected",
-          "iconNone": "No icon, use the initial"
+          "iconNone": "No icon, use the initial",
+          "noInstructions": "No instructions yet"
         }
       },
       "identityIcon": {
@@ -482,11 +533,9 @@
       },
       "capabilities": {
         "undeclaredTitle": "No tools granted",
-        "undeclaredDesc": "An empty selection grants no platform tools.",
         "declare": "Select tools",
         "invalid": "Invalid capabilities: {reason}",
-        "toolsTitle": "Tool permissions",
-        "toolsDesc": "Enabled tools can run without confirmation. Chat collaboration is limited to the main chat and its side chats.",
+        "toolsDesc": "Enabled tools can run without confirmation.",
         "all": "All",
         "enabled": "Enabled",
         "empty": "No tools enabled",
@@ -540,7 +589,7 @@
           "pick": "Pick",
           "close": "Close"
         },
-        "managedBy": "Managed by the model in Metadata",
+        "managedBy": "Managed by the selected model group",
         "pickOne": "Choose a model",
         "specifySub": "Only this Agent"
       }
@@ -718,10 +767,6 @@
             "unknown": "Codex sign-in did not finish. Try again."
           }
         }
-      },
-      "sharedAgent": {
-        "extendHint": "Files, MCP servers and environment variables are shared. Each Agent can override matching entries and selects its own model groups.",
-        "discard": "Discard"
       }
     },
     "settingsOverview": {
@@ -741,7 +786,6 @@
   },
   "nav": {
     "agents": "Agent studio",
-    "sharedAgent": "Agent defaults",
     "credentials": "Credentials"
   },
   "route": {
@@ -758,9 +802,7 @@
       "allConfigurations": "Use all active configurations",
       "allConfigurationsHint": "Includes every active model configuration in the system, across coding tools. Newly added configurations are included automatically.",
       "startupDefault": "Default model configuration",
-      "startupDefaultHint": "New chats use the tool and model from this configuration by default.",
       "availableGroups": "Configurations allowed for switching",
-      "availableGroupsHint": "Model configurations a session can switch to, including other coding tools.",
       "scopeLabel": "Configuration switching scope",
       "scopeAll": "All active configurations",
       "scopeSelected": "Selected configurations",

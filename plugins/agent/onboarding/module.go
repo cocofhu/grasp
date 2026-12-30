@@ -20,8 +20,8 @@ func NewModelSelection(configurations modelconfigapi.ConfigurationReader, resolv
 	return app.NewModelSelection(configurations, resolve)
 }
 
-func New(agents agentapi.Provisioning, shared agentapi.SharedSettings, models *ModelSelection) *Service {
-	return app.NewService(agents, shared, models)
+func New(agents agentapi.Provisioning, models *ModelSelection) *Service {
+	return app.NewService(agents, models)
 }
 
 var _ api.Onboarding = (*Service)(nil)

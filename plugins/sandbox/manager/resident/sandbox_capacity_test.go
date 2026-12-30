@@ -56,7 +56,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = database.Close(db) })
-		services = append(services, NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db)))
+		services = append(services, NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db)))
 	}
 	results := make(chan error, 20)
 	var wg sync.WaitGroup
@@ -112,7 +112,7 @@ func checkLivePolicy(t *testing.T, a, b *SandboxService) {
 
 func TestSharedCapacityConcurrentProjects(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 	var wg sync.WaitGroup
 	results := make(chan error, 30)
 	for i := range 30 {
@@ -146,7 +146,7 @@ func TestSharedCapacityConcurrentProjects(t *testing.T) {
 
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := sandboxschema.Sandbox{Name: "restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -185,8 +185,8 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 
 func TestSharedCapacityLateRollbackAfterTakeover(t *testing.T) {
 	db := newTestDB(t)
-	a := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
-	b := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	a := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	b := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := sandboxschema.Sandbox{Name: "takeover", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestSharedCapacityLateRollbackAfterTakeover(t *testing.T) {
 
 func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
 	if err := db.Migrator().DropTable(&sandboxschema.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := sandboxschema.Sandbox{Name: "incomplete-restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestInjectedCapacityPolicyBlocksCreationAndRestoration(t *testing.T) {
 	stores := sandboxtest.ResidentStores(db)
 	failure := errors.New("installation policy unavailable")
 	stores.Capacity = &admissionPolicy{CapacityPolicy: stores.Capacity, db: database.NewHandle(db), limitFailure: failure}
-	svc := NewSandboxService(stores, nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
+	svc := NewSandboxService(stores, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
 	if err := svc.createSandboxRow(&sandboxrecord.Resident{Name: "new", ProjectID: "new", ProjectOwner: "alice", Status: "creating"}); !errors.Is(err, failure) {
 		t.Fatalf("creation ignored policy failure: %v", err)
 	}

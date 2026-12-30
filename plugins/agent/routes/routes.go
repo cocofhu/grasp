@@ -28,9 +28,7 @@ type CredentialHandlers interface {
 type InstallationHandlers interface {
 	BootstrapOnboarding(*gin.Context)
 	ExportInstallationAgents(*gin.Context)
-	GetSharedAgent(*gin.Context)
 	ImportInstallationAgents(*gin.Context)
-	PutSharedAgent(*gin.Context)
 }
 
 type ModelHandlers interface {
@@ -77,8 +75,6 @@ func Mount(g Groups, h Handlers, in Inputs) {
 	api.GET("/installation/agents/export", h.ExportInstallationAgents)
 	api.POST("/installation/agents/import", h.ImportInstallationAgents)
 	api.GET("/mcp-presets", h.ListMCPPresets)
-	api.GET("/installation/shared-agent-config", h.GetSharedAgent)
-	api.PUT("/installation/shared-agent-config", h.PutSharedAgent)
 
 	api.GET("/agents", catalog.ListAgents)
 	api.POST("/agents", catalog.CreateAgent)

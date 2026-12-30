@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -25,7 +24,6 @@ type conversationResidentLookup interface {
 	WorkspaceDir() string
 	Get(uint) (*sandboxrecord.Resident, error)
 	GetView(context.Context, uint) (*sandboxops.ResidentView, error)
-	EffectiveAgent(agentapi.Agent) agentapi.Agent
 	RecoveryKindForView(*sandboxrecord.Resident) sandboxstate.SandboxRecoveryKind
 	ExternalSessions(uint) int
 	WaitReady(context.Context, uint, func(string)) error

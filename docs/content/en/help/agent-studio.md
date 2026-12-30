@@ -1,31 +1,71 @@
 ---
 title: Edit agents in Agent Studio
 navTitle: Agent Studio
-description: Manage an agent's working directory, rules and skills, MCP, environment, and capabilities, and import or export agents and teams.
+description: Manage instructions, skills, MCP, environment variables, tool permissions, model groups and configuration versions.
 section: use
 order: 35
 keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, environment variables, capabilities, import, export, ZIP, team]
 ---
 
-Open Settings → Agent Studio to manage agents. The shared settings at the top of the list cover files, MCP servers and environment variables. Each agent has its own model groups. See [Model groups and agents](/en/help/agents-models/).
+Open Settings → Agent Studio and select the name at the top left to switch agents. Each agent has its own instructions, skills, MCP servers, environment variables, tool permissions and model groups. See [Model groups and agents](/en/help/agents-models/).
 
 ## Create an agent or a team {#create}
 
 - **New agent** lets you configure a role, models, services and tool grants.
 
-## Working directory: rules and skills {#files}
+## Instructions and skills {#files}
 
 Each chat has its own tool configuration directory in the sandbox. Studio manages agent configuration files. Project files stay in the workspace selected for the chat. Typical configuration files include the following.
 
-- rule files such as `AGENTS.md` describing the role, constraints, and delivery standards;
-- `skills/<name>/SKILL.md`, one folder per skill, invoked in chat with `/skill <name>`; see [Chat commands](/en/guide/conversations/#commands);
-- templates, scripts, or reference material required by the role, created or edited inline or uploaded via folder context menu.
+- `AGENTS.md` at the root of the configuration directory describes the role, constraints, and delivery standards.
+- Store each skill in `skills/<name>/SKILL.md` and invoke it with `/skill <name>`. See [Chat commands](/en/guide/conversations/#commands).
+- Open a skill card to create, edit or import templates, scripts and reference material.
 
-Every Studio save or MCP write records a revision. History on the right displays file revisions and diffs. Restoring reverts the entire working directory to that revision and removes files created afterwards while preserving previous history with a new restore entry.
+Studio saves the instructions you enter verbatim in `AGENTS.md`. You can leave the field blank and fill it in later under **Instructions**. You can switch coding tools without copying these instructions.
+
+Use **Instructions** to edit and preview the current agent’s instructions, then choose **Save**.
+
+### Create a skill {#new-skill}
+
+1. Open the agent’s **Skills** tab and choose **New skill**. If you already have skills, the button is at the top right.
+2. Enter a folder name such as `code-review`. The folder name determines the command `/skill code-review`. Avoid spaces and slashes.
+3. Press Enter or choose **Create and edit** to open `skills/code-review/SKILL.md`. Enter a description in **Skill details** and write instructions in the Markdown body. Choose **Edit source** to edit the entire file including the YAML header.
+4. To add a file, select **+** above the file tree, choose **New file** and enter a relative path such as `scripts/check.py`. You can also use **Quick add** to pick a folder for scripts, references or assets before entering the filename. **Import text file** accepts one UTF-8 text file up to 512 KB.
+5. Choose **Save** in the top right to save all changes together.
+
+To import an existing skill, select **Upload folder** in the **Skills** list or drop the folder onto the list. Choose the folder that directly contains `SKILL.md`, such as `code-review/`. Importing a single skill opens it in the editor.
+
+### Manage skill files {#skill-files}
+
+The count on a card includes the entry file and files in subfolders. On desktop, select files in the left panel. On mobile, tap the filename above the editor to switch files. Use `/` in the path to create nested folders. Folders persist with their files and disappear when you move or delete their last file.
+
+Select **+** above the file tree, then choose **Upload files** to select one or more files or **Upload folder** to import a directory. Drop items onto a highlighted folder to add them there. The editor and empty space in the file tree target the skill root. Uploading `assets/` preserves paths such as `assets/samples/request.json`.
+
+Use UTF-8 text files up to 512 KB each, with at most 4096 files and 64 MB per batch. A conflict, invalid path or unreadable file cancels the batch and leaves existing files intact. **Back to skills** at the bottom keeps your draft. Choose **Save** at the top right to apply the changes.
+
+Add `[Checklist](references/checklist.md)` in `SKILL.md` to open that file from the preview. Update links when you move or rename a file. You can edit the entry file. The skill editor keeps its name and prevents individual deletion. **Delete skill** removes the entire folder when you save.
+
+Select a skill card to edit its files. Select the `/skill` command at the bottom of the card to copy it. The agent ZIP includes the skill folders and their contents.
+
+Switching tabs keeps your draft. Choose **Save** to apply changes the next time the configuration loads. Saving preserves existing custom files. To edit other files outside skill folders, export the agent, edit its files and import it again. Grasp copies custom `rules/` files unchanged. Each coding tool decides whether to load them.
+
+### View and restore versions {#history}
+
+On desktop, select **Version history** at the top of the agent editor. Browse all revisions or filter them by filename. Select a revision to view its full diff.
+
+Save or discard pending changes before restoring. Even with a file filter, restoring a revision replaces **all configuration files** and removes files created afterwards. A restore entry is added to the existing history.
 
 ## MCP {#mcp}
 
-Manage the agent's servers in `mcp.json`. OpenCode and Codex use `opencode.json` and `config.toml` respectively. Quick add includes presets such as `grasp-tool`. Check inherited settings and local overrides.
+The **MCP** tab lists the current agent’s servers. Adding, editing or removing a server affects only this agent.
+
+- Select **Add MCP server**, then choose a preset under **Quick add** to add it to your draft. Configured presets show **Added**. Cards indicate when a preset requires the desktop image.
+- Select **Custom** to enter a connection manually. Switching tabs keeps your input. If no presets are available to add, the dialog opens on **Custom**.
+- Select a card to edit it. For HTTP, enter a URL and headers. For stdio, enter a command, arguments and environment variables. Switching transports keeps both sets of inputs in the dialog. Saving submits only the selected transport.
+- Choose **Add server** or **Apply changes** to update your draft, then **Save** at the top right. To remove a server, confirm removal in its dialog and save.
+- Cards show a summary such as the host or executable name. **Raw JSON** shows the full list for the current configuration and may reveal sensitive values.
+
+Most tools use `mcp.json`. OpenCode and Codex use `opencode.json` and `config.toml` respectively.
 
 For the tools `grasp-tool` provides and when they are available, see the [built-in MCP tool catalog](/en/help/grasp-tool/).
 
@@ -43,6 +83,6 @@ After adding `grasp-tool`, select only the tools the agent needs. An empty grant
 
 ## Import and export {#import-export}
 
-- **A single agent** exports as a ZIP with `agent.json` and the working directory at its root. Only the saved revision is exported; unsaved changes trigger a prompt first.
+- **A single agent** exports as a ZIP containing `agent.json` and the configuration files. Only the saved revision is exported. Unsaved changes trigger a prompt first.
 - **The installation agent bundle** exports every agent at once. Because it includes environment variables, a confirmation dialog appears before download; share it only with trusted recipients.
 - **On import**, name collisions offer overwrite, rename (following the `name_v2` convention), or cancel. Any failure rolls back the entire import.

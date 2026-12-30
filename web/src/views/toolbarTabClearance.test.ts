@@ -13,7 +13,6 @@ const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
 
 const globalCss = read('../../../web/src/styles/global.css')
 const studioSrc = read('views/AgentStudioView.vue')
-const sharedSrc = read('components/installation/InstallationSharedAgentPanel.vue')
 const mcpSrc = read('components/agent/AgentMcpPanel.vue')
 const envSrc = read('components/agent/AgentEnvPanel.vue')
 const capsSrc = read('components/agent/AgentCapabilitiesPanel.vue')
@@ -29,9 +28,9 @@ describe('Agent Studio action / name bars (g1.2 / g1.3)', () => {
     expect(studioSrc).not.toMatch(/data-testid="agent-studio-action-row"/)
   })
 
-  it('desktop and mobile name bars use toolbar-inline-row', () => {
+  it('the agent toolbar uses the same spacing across breakpoints', () => {
     const bars = studioSrc.match(/data-test="studio-name-bar"[\s\S]*?class="([^"]+)"/g) ?? []
-    expect(bars.length).toBeGreaterThanOrEqual(2)
+    expect(bars.length).toBe(1)
     for (const bar of bars) {
       expect(bar).toMatch(/toolbar-inline-row/)
       expect(bar).not.toMatch(/\bpy-1\b/)
@@ -41,15 +40,8 @@ describe('Agent Studio action / name bars (g1.2 / g1.3)', () => {
 })
 
 describe('same-row toolbars leave the border-b (g1.3)', () => {
-  it('shared Agent save row uses toolbar-inline-row instead of py-1', () => {
-    expect(sharedSrc).toMatch(
-      /class="toolbar-inline-row flex shrink-0 items-center gap-2 border-b border-line\/60"/,
-    )
-    expect(sharedSrc).not.toMatch(/border-b border-line px-2 py-1/)
-  })
-
   it('MCP / Env / capabilities headers use toolbar-inline-row', () => {
-    expect(mcpSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
+    expect(mcpSrc).toMatch(/<header class="toolbar-inline-row flex flex-wrap items-center gap-2/)
     expect(envSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(capsSrc).toMatch(
       /<header class="toolbar-inline-row flex flex-wrap items-center justify-between gap-3"/,

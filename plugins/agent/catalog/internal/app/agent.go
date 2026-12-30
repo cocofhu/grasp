@@ -34,11 +34,10 @@ type AgentService struct {
 	validateCapabilities      func(string, *grants.AgentCapabilities) error
 	validateModelBinding      func(string, *modelrouting.AgentBinding) error
 	resolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
-	shared                    *SharedAgentService
 }
 
 type Options struct {
-	Shared                    *SharedAgentService
+	RedisURL                  string
 	ValidateCapabilities      func(string, *grants.AgentCapabilities) error
 	ValidateModelBinding      func(string, *modelrouting.AgentBinding) error
 	ResolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
@@ -47,7 +46,7 @@ type Options struct {
 // New operates on a private checkout, including its Git sidecars.
 func New(root string, options Options) *AgentService {
 	return &AgentService{
-		root: root, vcs: NewWorkspaceVcsService(root), shared: options.Shared,
+		root: root, vcs: NewWorkspaceVcsService(root),
 		validateCapabilities: options.ValidateCapabilities, validateModelBinding: options.ValidateModelBinding,
 		resolveModelConfiguration: options.ResolveModelConfiguration,
 	}
@@ -114,6 +113,9 @@ func (s *AgentService) List() ([]Agent, error) {
 		if !ok {
 			return nil, ErrWorkspaceAgentMissing
 		}
+		if err := profileCompatibility.Run(&a, a.AcpBackend); err != nil {
+			return nil, err
+		}
 		out = append(out, a)
 	}
 	return out, nil
@@ -130,10 +132,26 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 
 // Lookup distinguishes an absent profile from an unavailable catalog.
 func (s *AgentService) Lookup(name string) (Agent, bool, error) {
-	s, err := s.view()
-	if err != nil {
+	var a Agent
+	var ok bool
+	var err error
+	if s.versions == nil {
+		a, ok, err = s.readProfile(name)
+	} else {
+		a, ok, err = s.versions.ReadProfile(name, func(root string) (Agent, bool, error) {
+			return s.at(root).readProfile(name)
+		})
+	}
+	if err != nil || !ok {
 		return Agent{}, false, err
 	}
+	if err := profileCompatibility.Run(&a, a.AcpBackend); err != nil {
+		return Agent{}, false, err
+	}
+	return a, true, nil
+}
+
+func (s *AgentService) readProfile(name string) (Agent, bool, error) {
 	unlock, err := lockCheckout(s.root)
 	if err != nil {
 		return Agent{}, false, err
