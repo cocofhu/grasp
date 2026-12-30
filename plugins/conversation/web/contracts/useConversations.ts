@@ -42,11 +42,6 @@ export function isConversationComputing(s: Pick<Conversation, 'status' | 'sandbo
   return !s.sandbox?.paused && isConversationActive(s)
 }
 
-/** Closed or failed sessions shown in sidebar search before a query is entered. */
-function isConversationEnded(s: Pick<Conversation, 'status'>): boolean {
-  return s.status === 'closed' || s.status === 'error'
-}
-
 // Keep a closed main chat reachable while its shared siblings are active.
 const mainChats = computed(() => workspaceChats(sessions.value)
   .filter(({ main, sides }) => isConversationActive(main) || sides.some(isConversationActive))
@@ -142,7 +137,6 @@ export function useConversations() {
 
   const active = computed(() => sessions.value.filter(isConversationActive))
   const computing = computed(() => sessions.value.filter(isConversationComputing))
-  const ended = computed(() => sessions.value.filter(isConversationEnded))
 
-  return { sessions, mainChats, avatarTarget, deleteTarget, requestDelete, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
+  return { sessions, mainChats, avatarTarget, deleteTarget, requestDelete, updatePresentation, active, computing, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
 }

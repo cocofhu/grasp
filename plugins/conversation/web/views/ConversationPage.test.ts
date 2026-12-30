@@ -22,7 +22,6 @@ const store = await vi.hoisted(async () => {
   ]
   return {
     loaded: ref(true),
-    ended: ref(sessions.slice(1, 3)),
     sessions: ref([
       ...sessions.map(session => ({ ...session, projectId: 'project-a' })),
       { id: 'other', projectId: 'project-b', title: 'Other project', agentName: 'Builder', status: 'running', busy: true },
