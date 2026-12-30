@@ -75,7 +75,7 @@ func (c *conversationChat) compactTurn(ctx context.Context, q *conversationTurn,
 		}
 		return ctx.Err() != nil, c.commitResult(ctx, q, started, conversationturn.TurnResult{Compaction: &result, ContextID: row.ContextID})
 	}
-	ctx = c.turnStream(ctx, q.ID, 0, nil)
+	ctx = c.turnStream(ctx, q, 0, nil)
 	out := c.runAgent(ctx, prep, conversationops.TurnInput{})
 	if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) || errors.Is(out.Err, turnqueue.ErrQueueReplaced) {
 		return false, turnqueue.ErrQueueReplaced

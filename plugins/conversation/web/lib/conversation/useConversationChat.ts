@@ -130,7 +130,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     return [...ranked, ...server.filter((item) => !rank.has(item.id)), ...visible.filter((item) => item.local)]
   })
   const busy = ref(false)
-  const steerable = ref(false)
+  // HTTP details have no turn cursor and can arrive after a newer socket frame.
+  const supportsSteer = ref(false)
+  let phaseThrough = -1
   const sessionStateCursor = createSessionStateCursor()
   const phase = ref<ConversationPhase>('')
   const link = ref<ConversationLink>('idle')
@@ -158,6 +160,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   let held: any[] | null = null
   const activeId = ref('')
   const confirmedActiveId = ref('')
+  const steerable = computed(() => !!confirmedActiveId.value && phase.value === 'running' && supportsSteer.value)
   const stops = createTurnCancellation(
     () => transport.conversationChatProtocols ? null : ws,
     (id, input) => transport.cancelConversationTurn(id, input),
@@ -245,7 +248,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       endActive()
       busy.value = false
     }
-    steerable.value = next.steerable === true
     if (!preserveSelection) confirmedSettings = modelSettings(v)
     sessions.upsert(next)
     schedulePoll()
@@ -303,7 +305,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const next = { ...cur, ...patch }
     if (patch.sandboxId !== undefined && cur.sandbox?.id !== patch.sandboxId) next.sandbox = undefined
     session.value = next
-    if (typeof patch.steerable === 'boolean') steerable.value = patch.steerable
     sessions.upsert(next)
   }
 
@@ -724,6 +725,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       if (interrupted) turn.status = 'stopped'
     }
     confirmedActiveId.value = ''
+    supportsSteer.value = false
     executions.delete(activeId.value)
     activeId.value = ''
     phase.value = ''
@@ -768,7 +770,12 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (reply?.finalized && reply.turnId === id && !existing) return
     // Numbered output belongs to the worker operation, across lease changes.
     // An in-process execution has no such cursor and starts a fresh replay.
-    const takeover = !existing?.turnSeq && epoch !== undefined && existing?.executionEpoch !== undefined && existing.executionEpoch !== epoch
+    const changedOwner = epoch !== undefined && existing?.executionEpoch !== undefined && existing.executionEpoch !== epoch
+    const takeover = !existing?.turnSeq && changedOwner
+    if (changedOwner || activeId.value !== id) {
+      phase.value = 'preparing'
+      supportsSteer.value = false
+    }
     if (existing && !takeover) {
       if (epoch !== undefined) existing.executionEpoch = epoch
       activeId.value = id
@@ -806,7 +813,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     }
     const started = existing?.startedAt || new Date().toISOString()
     activeId.value = id
-    if (takeover) phase.value = 'preparing'
     // A file delivered mid-turn persists the reply row early. Reopened during
     // that turn, history already holds it; the live turn takes its place.
     const saved = existing ?? savedReplyFor(turns.value, id)
@@ -1039,7 +1045,12 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         applyQueue(frame, serverActiveId, subscriptionSnapshot)
         confirmedActiveId.value = frame.busy && activeId.value === serverActiveId ? serverActiveId : ''
         busy.value = !!frame.busy
-        if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
+        if (subscriptionSnapshot) {
+          // The snapshot includes the latest phase even if the text replay
+          // starts earlier, possibly in a previous ownership epoch.
+          phaseThrough = frame.phase && typeof seq === 'number' ? seq : -1
+        }
+        if (typeof frame.steerable === 'boolean') supportsSteer.value = frame.steerable
         patchSession({ busy: busy.value, waiting: queued.value.length })
         if (subscriptionSnapshot) applyResumeSnapshot(frame)
         if (frame.sessionChanged || (subscriptionSnapshot && typeof frame.title === 'string' && frame.title !== session.value?.title)) {
@@ -1061,8 +1072,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         patchSession({ busy: true, waiting: queued.value.length })
         break
       case 'phase':
+        if (frame.userMsgId && frame.userMsgId !== activeId.value) break
+        if (typeof seq === 'number' && seq >= 0 && seq <= phaseThrough) break
         phase.value = frame.phase || ''
-        if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
+        supportsSteer.value = frame.steerable === true
         break
       case 'context_compaction':
         void refetchMessages()
@@ -1268,6 +1281,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     receiptCheck?.abort()
     receiptCheck = undefined
     confirmedActiveId.value = ''
+    supportsSteer.value = false
+    phaseThrough = -1
+    if (busy.value) phase.value = 'preparing'
     ws = null
     held = null
   }

@@ -73,7 +73,7 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 		return false
 	}
 	// A remote delivery can commit between two local publications.
-	if ev.Continued || keep == KeepAppend && ev.Seq > s.LastSeq()+1 {
+	if ev.Continued || (keep == KeepAppend || keep == KeepPhase) && ev.Seq > s.LastSeq()+1 {
 		if err := s.catchUpLocked(ctx, nil); err != nil {
 			// The writer will retry this position. Reconcile the committed
 			// cursor before appending, just as for a lost commit reply.

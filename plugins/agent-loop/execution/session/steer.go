@@ -34,7 +34,7 @@ func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uin
 
 func (s projectBackend) Steer(ctx context.Context, sessionID string, _ uint, text string, images []blob.PromptImage, claim func() bool) turnqueue.SteerResult {
 	client := s.env.SessionClient(sessionID)
-	if client == nil {
+	if client == nil || !client.IsConnected() || client.InFlightOpID() == "" {
 		return turnqueue.SteerDeferred
 	}
 	if claim != nil && !claim() {

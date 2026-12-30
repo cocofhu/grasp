@@ -21,6 +21,14 @@ func WithDispatchCheck(ctx context.Context, check func() error) context.Context 
 	return context.WithValue(ctx, dispatchCheckKey{}, check)
 }
 
+type turnReadyKey struct{}
+
+// WithTurnReady reports capability only after a live operation has been
+// accepted and its controls installed. Completed replays never become ready.
+func WithTurnReady(ctx context.Context, ready func(bool)) context.Context {
+	return context.WithValue(ctx, turnReadyKey{}, ready)
+}
+
 type cancelOnResumeKey struct{}
 
 // WithCancelOnResume retries a saved cancellation only after the gateway
@@ -144,6 +152,9 @@ func (c *ACPClient) followTurn(ctx context.Context, opID string, observer bool, 
 			return nil, ErrResumePending
 		}
 		return result, context.Canceled
+	}
+	if ready, ok := ctx.Value(turnReadyKey{}).(func(bool)); ok && ctx.Err() == nil {
+		ready(c.SupportsSteer())
 	}
 	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, order)
 	if c.BridgeState().Desynced || errors.Is(err, ErrConnClosed) || ctx.Err() == nil && result != nil && result.Interrupted && result.StopReason == ACPStopUnset {
