@@ -44,7 +44,7 @@ func (s *Records) CountActiveForPlatform(ctx context.Context, startedSessionIDs 
 // SubscriptionVersion reads only the change markers for an already authorized viewer.
 func (s *Records) SubscriptionVersion(ctx context.Context, id string) (*api.Session, error) {
 	var row conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Select("history_revision", "chat_version", "status", "sandbox_id", "workspace_deleted",
+	err := s.db.For(ctx).WithContext(ctx).Select("title", "history_revision", "chat_version", "status", "sandbox_id", "workspace_deleted",
 		"current_configuration_id", "current_model_id", "current_reasoning_effort", "current_service_tier").
 		Take(&row, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -245,7 +245,7 @@ func (s *Records) attachSenders(id string, rows []conversationschema.Conversatio
 	index := make(map[string]int)
 	ids := make([]string, 0, len(rows))
 	for i := range rows {
-		if rows[i].Role == messageapi.ConversationMessageRoleUser {
+		if rows[i].Role == messageapi.ConversationMessageRoleUser || rows[i].Status == messageapi.ConversationMessageStatusContextCompact {
 			index[rows[i].ID] = i
 			ids = append(ids, rows[i].ID)
 		}

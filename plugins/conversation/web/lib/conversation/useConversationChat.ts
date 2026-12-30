@@ -1042,7 +1042,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
         patchSession({ busy: busy.value, waiting: queued.value.length })
         if (subscriptionSnapshot) applyResumeSnapshot(frame)
-        if (frame.sessionChanged) syncSessionDetails()
+        if (frame.sessionChanged || (subscriptionSnapshot && typeof frame.title === 'string' && frame.title !== session.value?.title)) {
+          syncSessionDetails()
+        }
         applyExecution(frame)
         if (frame.busy && frame.phase) phase.value = frame.phase
         if (!frame.busy && (activeId.value || openSends.length)) {
@@ -1061,6 +1063,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       case 'phase':
         phase.value = frame.phase || ''
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
+        break
+      case 'context_compaction':
+        void refetchMessages()
         break
       case 'workspace_changed':
         if (!transport.conversationChatProtocols) {

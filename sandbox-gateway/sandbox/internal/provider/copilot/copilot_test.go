@@ -122,3 +122,18 @@ func TestCopilotArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionTitleScope(t *testing.T) {
+	p := &turn{}
+	title := []byte(`{"type":"session.title_changed","data":{"title":"Build review"}}`)
+	if p.ParseLine(title).SessionTitle != "" {
+		t.Fatal("unbound title")
+	}
+	p.ParseLine([]byte(`{"type":"session.start","data":{"sessionId":"root"}}`))
+	if got := p.ParseLine(title); got.SessionTitle != "Build review" || got.SessionID != "root" {
+		t.Fatalf("title: %+v", got)
+	}
+	if p.ParseLine([]byte(`{"type":"session.title_changed","data":{"sessionId":"child","title":"Other"}}`)).SessionTitle != "" {
+		t.Fatal("foreign title")
+	}
+}

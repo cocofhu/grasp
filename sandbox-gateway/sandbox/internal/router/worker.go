@@ -67,6 +67,10 @@ func workerRouter(chats *service.ChatManager, token []byte, generation string) *
 		c.Next()
 	})
 	r.GET(projectchat.ActivityPath, func(c *gin.Context) {
+		if c.Query("idle") == "1" {
+			c.JSON(http.StatusOK, gin.H{"releasable": chats.WorkerReleasable()})
+			return
+		}
 		busy, _ := chats.RuntimeActivity()
 		c.JSON(http.StatusOK, gin.H{"busy": busy})
 	})

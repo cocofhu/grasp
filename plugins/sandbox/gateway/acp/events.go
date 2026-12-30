@@ -40,11 +40,12 @@ type Liveness struct {
 //   - ToolCalls: aggregated tool calls (merged by toolCallId)
 //   - Commands:  latest available_commands_update list
 type ChatResult struct {
-	Narration string        `json:"narration,omitempty"`
-	Thought   string        `json:"thought,omitempty"`
-	Plan      *ACPPlan      `json:"plan,omitempty"`
-	ToolCalls []ACPToolCall `json:"tool_calls,omitempty"`
-	Commands  []ACPCommand  `json:"commands,omitempty"`
+	sessionTitles []string
+	Narration     string        `json:"narration,omitempty"`
+	Thought       string        `json:"thought,omitempty"`
+	Plan          *ACPPlan      `json:"plan,omitempty"`
+	ToolCalls     []ACPToolCall `json:"tool_calls,omitempty"`
+	Commands      []ACPCommand  `json:"commands,omitempty"`
 
 	// Usage is the turn's token accounting from prompt_done.usage (components
 	// summed across model buckets). nil = capabilities omitted usage / not
@@ -309,7 +310,14 @@ func dispatchSessionUpdate(kind ACPSessionUpdate, flat map[string]any, result *C
 		// The parent journal keeps this observation for child replay. Never
 		// advance the parent's text boundary or count a child tool as its own.
 		return
-	case kind == acpUpdateMode, kind == acpUpdateSessionInfo:
+	case kind == acpUpdateSessionInfo:
+		title, _ := flat["title"].(string)
+		title = strings.TrimSpace(title)
+		names := result.sessionTitles
+		if title != "" && (len(names) == 0 || names[len(names)-1] != title) {
+			result.sessionTitles = append(names, title)
+		}
+	case kind == acpUpdateMode:
 		// silent meta
 	case isToolKind(kind):
 		applyToolCall(flat, result)

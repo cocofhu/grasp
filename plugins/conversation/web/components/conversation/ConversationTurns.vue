@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ReferenceChipHost from './ReferenceChipHost.vue'
-import type { ConversationTurn } from '../../lib/conversation/acpTurn'
+import { compactStates, type ConversationTurn } from '../../lib/conversation/acpTurn'
 import { inlineReferences, referenceLabel } from '../../contracts/referenceTokens'
 import { getFeatures } from '@/plugins/api/features'
 import AgentTimeline from './AgentTimeline.vue'
@@ -31,11 +32,37 @@ function turnInterrupted(turn: { status?: string; error?: string; streaming: boo
   return !turn.streaming && (turn.status === 'stopped' || turn.status === 'failed' || !!turn.error)
 }
 const featurePlugins = getFeatures()
+const states = computed(() => compactStates(props.turns))
+// Keep the live cursor for replay, but render only the persisted command.
+// Before it arrives, collapse the optimistic user and reply into one notice.
+const displayed = computed(() => {
+  const markers = new Set<string>()
+  const commands = new Set<string>()
+  const live = new Set(props.turns.filter(turn => turn.id.startsWith('live:')).map(turn => turn.id.slice(5)))
+  for (const turn of props.turns) {
+    if (turn.role === 'system' && turn.contextCommand === 'compact') markers.add(turn.id.slice(2))
+    if (turn.role === 'user' && live.has(turn.id.slice(2)) && turn.text.trim() === '/compact') commands.add(turn.id.slice(2))
+  }
+  if (!markers.size && !commands.size) return props.turns
+  const rows: ConversationTurn[] = []
+  for (const turn of props.turns) {
+    if (turn.role === 'user' && commands.has(turn.id.slice(2))) {
+      if (markers.has(turn.id.slice(2))) continue
+      if (!turn.status) {
+        rows.push({ ...turn, role: 'system', contextCommand: 'compact', compaction: { state: 'running' } })
+        continue
+      }
+    }
+    if (turn.id.startsWith('live:') && (markers.has(turn.id.slice(5)) || commands.has(turn.id.slice(5)))) continue
+    rows.push(turn)
+  }
+  return rows
+})
 </script>
 
 <template>
-  <template v-for="turn in turns" :key="turn.id">
-    <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" />
+  <template v-for="turn in displayed" :key="turn.id">
+    <ContextCommandNotice v-if="turn.contextCommand" :command="turn.contextCommand" :actor="turn.sender" :compact-state="states.get(turn.id)" :compaction="turn.compaction" :usage="turn.usage" />
     <div v-else-if="turn.role === 'system'" class="conversation-system">
       <span>{{ turn.text }}</span>
     </div>

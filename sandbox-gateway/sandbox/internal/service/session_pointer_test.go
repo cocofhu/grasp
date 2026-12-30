@@ -68,6 +68,46 @@ func TestRestartedBackendContinuesThePersistedSession(t *testing.T) {
 	}
 }
 
+func TestWorkerReleaseRequiresMatchingNativeHistory(t *testing.T) {
+	m := NewSessionManager("managed")
+	b := m.Default()
+	b.agentProvider = &lifeAgent{}
+	s := &lifeSess{stubSess: stubSess{id: "native"}, cwd: t.TempDir(), resume: true}
+	b.sess = s
+	if !m.WorkerReleasable() {
+		t.Fatal("an unused session needs no pointer")
+	}
+	b.sessHistory = true
+	if m.WorkerReleasable() {
+		t.Fatal("released a session with no persistence")
+	}
+	path := filepath.Join(t.TempDir(), "agent-session.json")
+	b.PersistSession(path)
+	b.rememberSession(s)
+	if !m.WorkerReleasable() {
+		t.Fatal("a durable native session can be resumed")
+	}
+	s.resume = false
+	if m.WorkerReleasable() {
+		t.Fatal("released a provider that cannot resume")
+	}
+	s.resume = true
+	for _, stale := range []sessionPointer{
+		{Agent: "life", CWD: s.cwd, Session: s.id},
+		{Agent: "life", CWD: s.cwd, Session: "other", History: true},
+		{Agent: "life", CWD: "/other", Session: s.id, History: true},
+		{Agent: "other", CWD: s.cwd, Session: s.id, History: true},
+		{},
+	} {
+		if err := b.pointer.write(stale); err != nil {
+			t.Fatal(err)
+		}
+		if m.WorkerReleasable() {
+			t.Fatalf("relied on a stale or missing pointer: %+v", stale)
+		}
+	}
+}
+
 func TestAFailedFirstOpenStillLeavesThePersistedSessionToResume(t *testing.T) {
 	agent := &lifeAgent{transport: provider.LongLived}
 	path, cwd := filepath.Join(t.TempDir(), "agent-session.json"), t.TempDir()

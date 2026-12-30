@@ -15,6 +15,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
+// Keep a stable Agent name throughout automatic naming, including before
+// the first prompt is published. Read the marker and title together so a
+// concurrent rename cannot expose the previous first sentence.
+const discoveryTitle = `CASE WHEN EXISTS (
+	SELECT 1 FROM conversation_auto_titles a
+	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id
+) THEN agent_name ELSE title END AS title`
+
 // ChatGroup returns a main chat followed by its side chats. Use the same
 // root rule as workspaceChats in the web client. A closed main stays the
 // parent. A separate checkout under the same task always has its own root.
@@ -25,7 +33,7 @@ func (s *Records) ChatGroup(ctx context.Context, id string) ([]api.Session, erro
 	if err != nil || source.UserID == "" || source.ProjectID == "" || source.SpaceID == "" || source.WorkspaceDeleted {
 		return nil, err
 	}
-	q := db.Select("id", "source_session_id", "title", "agent_name", "status", "created_at", "sandbox_id", "chat_id")
+	q := db.Select("id", "source_session_id", discoveryTitle, "agent_name", "status", "created_at", "sandbox_id", "chat_id")
 	return workspaceChatGroup(q, (*api.Session)(&source), false)
 }
 

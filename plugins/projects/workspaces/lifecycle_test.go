@@ -24,6 +24,8 @@ import (
 )
 
 type sessionRemoval struct {
+	closed           []string
+	closeErr         error
 	foreign          int
 	user, project    string
 	checked, retired []string
@@ -42,6 +44,28 @@ func (r *sessionRemoval) PreviewWorkspaceSessions(_ context.Context, user, proje
 		}
 	}
 	return rows, nil
+}
+
+func (r *sessionRemoval) CloseWorkspaceSessions(ctx context.Context, user, project string, spaces, expected []string) error {
+	if database.InTransaction(ctx) || expected == nil {
+		return errors.New("missing confirmation or closing in transaction")
+	}
+	rows, _ := r.PreviewWorkspaceSessions(ctx, user, project, spaces)
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(ids)), slices.Sorted(slices.Values(expected))) {
+		return errors.New("unexpected selection")
+	}
+	if r.closeErr != nil {
+		return r.closeErr
+	}
+	r.closed = ids
+	if slices.Contains(spaces, r.busy) {
+		r.busy = ""
+	}
+	return r.CheckWorkspaceSessions(ctx, user, project, spaces)
 }
 
 func (r *sessionRemoval) CheckWorkspaceSessions(_ context.Context, user, project string, ids []string) error {

@@ -25,6 +25,15 @@ type ConversationCreationKey struct {
 	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
+// ConversationAutoTitle exists only while a new, unnamed session accepts a
+// native title. HasText prevents later prompts from replacing the first one.
+// Sessions created before this feature and explicitly named sessions have no row.
+type ConversationAutoTitle struct {
+	SessionID string `gorm:"primaryKey;size:64"`
+	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	HasText   bool   `gorm:"not null;default:false"`
+}
+
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the
 // shared idle-recovery policy; saved environments wake before the next turn.
 type Conversation struct {
@@ -47,6 +56,7 @@ type Conversation struct {
 	ID              string               `gorm:"primaryKey" json:"id"`
 	UserID          string               `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
 	Title           string               `json:"title"`
+	AutoTitle       bool                 `gorm:"-" json:"-"` // Creation only.
 	AvatarShape     string               `gorm:"size:16;not null;default:circle" json:"-"`
 	AvatarColor     string               `gorm:"size:16;not null;default:blue" json:"-"`
 	AgentName       string               `gorm:"index" json:"agentName"`
@@ -152,5 +162,5 @@ type ConversationSender struct {
 }
 
 func Tables() []any {
-	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}, &ConversationAttachment{}, &ConversationSender{}}
+	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationAutoTitle{}, &ConversationMessage{}, &ConversationAttachment{}, &ConversationSender{}}
 }

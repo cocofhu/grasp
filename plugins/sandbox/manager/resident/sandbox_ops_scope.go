@@ -36,10 +36,6 @@ func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi
 	s.startup = sandboxops.StartupReconciler{
 		Records: sandboxRows, Gateway: s.Manager, Ready: s.waitProjectBridge, Settled: s.invokeConversationRecoveredHook,
 	}
-	s.removeResident = (sandboxops.Remover{
-		LockResident: s.lockRemoval, Load: s.loadRemoval,
-		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
-	}).Remove
 	reclaimer := sandboxops.Reclaimer{Gateway: s.Manager, Keep: s.keepRecoveryPoints}
 	s.reclaimWithGuest = reclaimer.ReclaimLocked
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked

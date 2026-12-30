@@ -119,7 +119,11 @@
 | `-model`      | *(空，即 auto)*   | 默认 Agent 模型。也可通过环境变量 `ACP_BRIDGE_MODEL` 设置（优先级低于本参数）。各 Tab 可另选。 |
 | `-password`   | *(空)*            | 登录口令，也可通过环境变量 `ACP_BRIDGE_PASSWORD` 设置。设置后须先 `POST /api/login`，凭 `agentchat_session` cookie 访问 `/ws` 与 `/api/*`。Grasp 创建的沙箱总会设置。 |
 
-环境变量 `SANDBOX_MAX_CHATS`（默认 `8`，含 `default`）限制同时存在的会话数，超出时 `POST /api/chats` 返回 409。
+独立控制台使用 `SANDBOX_MAX_CHATS`（默认 `8`，含 `default`）限制同时存在的 Tab 数，超出时 `POST /api/chats` 返回 409。
+
+项目模式（`GRASP_PROJECT_RUNTIME=1`）按 Chat 独立管理 Worker，不设数量上限。发送前复用同一配置的 Worker，已经退出的 Worker 则按原 Chat ID 和独立目录重新启动。每个 Worker 默认每 30 秒检查一次，确认连续空闲达到 `SANDBOX_CHAT_IDLE_TIMEOUT`（默认 `10m`）后退出。新一轮绑定或消息会重置计时。保持控制连接或查看记录不会持续续期。需要调整时，可以在 Grasp 服务端设置 `GRASP_SANDBOX_ENV=SANDBOX_CHAT_IDLE_TIMEOUT=15m`。已有环境变量时用逗号追加。
+
+有进行中或排队的请求、待审批操作、待确认的结果或关联后台作业时暂停回收。已有原生历史的会话必须支持恢复，且磁盘上的会话标识与当前 Agent 和工作目录匹配。无法确认状态时保留进程，包括无法读取 Linux 进程树或发现未知的常驻子进程。
 
 ## 模型选择
 

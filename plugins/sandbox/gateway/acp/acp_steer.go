@@ -278,15 +278,21 @@ func (c *ACPClient) recordSteerAttachments(raw []byte) []byte {
 // announces. A bridge that announces none cannot steer.
 func (c *ACPClient) observeConnected(raw []byte) {
 	var m struct {
-		Op           bridgeOp `json:"op"`
-		Capabilities struct {
-			Steer bool `json:"steer"`
+		Op                bridgeOp `json:"op"`
+		CompactGeneration uint64   `json:"compactGeneration"`
+		Capabilities      struct {
+			Compact bool `json:"compact"`
+			Steer   bool `json:"steer"`
 		} `json:"capabilities"`
 	}
 	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpConnected && m.Op != bridgeOpTurnAccepted {
 		return
 	}
 	c.steerable.Store(m.Capabilities.Steer)
+	if !m.Capabilities.Compact {
+		m.CompactGeneration = 0
+	}
+	c.compactGeneration.Store(m.CompactGeneration)
 }
 
 // observeBridgeFrame keeps client state that does not belong to any one

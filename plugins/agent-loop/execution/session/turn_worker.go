@@ -12,6 +12,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
@@ -163,6 +164,11 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 	// can still be inspecting the original admission while the worker binds.
 	working := *q
 	q = &working
+	// A predecessor can only recover the local context command. Keep using
+	// the excerpt path until every worker understands native checkpoints.
+	if q.Command.Name == chatcmd.Compact && !c.svc.legacyConversationWriters {
+		return c.compactTurn(ctx, q, time.Now())
+	}
 	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
@@ -175,6 +181,9 @@ func (c *conversationChat) executeReadyTurn(ctx context.Context, q *conversation
 				row, err = c.svc.SaveUserMessage(c.id, userInput(q), started, c.svc.References.Pin)
 				return err
 			})
+			if err == nil && row.TitleSourceID != "" {
+				c.svc.workspaceChanged(row.TitleSourceID)
+			}
 			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err
 		},
 		PreparationFailed: func(ctx context.Context, user conversationops.SavedTurn, started time.Time, err error) {
@@ -219,7 +228,25 @@ func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, 
 		Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
 	}
-	return c.commitResult(ctx, q, started, result)
+	if q.Command.Name == chatcmd.Compact {
+		result.Compaction, result.Events = compactOutcome(q.ID, out.Events)
+		result.Text, result.ErrorText = "", ""
+		return c.commitResult(ctx, q, started, result)
+	}
+	// Check both the user text and the expanded prompt. Only the selected
+	// title needs to survive a failed commit in the turn checkpoint.
+	c.mu.Lock()
+	titles := c.reply.SessionTitles()
+	c.mu.Unlock()
+	names := conversationturn.TitleContext{Current: prep.row.Title, Text: userInput(q).TitleText(), Prompt: in.Prompt}
+	if title := names.NativeTitle(titles); title != "" {
+		result.SessionTitle, result.ChatID, result.ChatVersion = title, prep.row.ChatID, prep.row.ChatVersion
+	}
+	err := c.commitResult(ctx, q, started, result)
+	if err == nil && result.SessionTitle != "" && prep.row.SourceSessionID != "" {
+		c.svc.workspaceChanged(prep.row.SourceSessionID)
+	}
+	return err
 }
 
 // On the first unsuccessful write, keep the generated output in the active
@@ -418,7 +445,9 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		}
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
-	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
+	if q.Command.Name != chatcmd.Compact {
+		s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
+	}
 	if errors.Is(out.Err, gateway.ErrWorkerLost) {
 		out.Status = messageapi.ConversationMessageStatusStopped
 		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusWorkerLost, nil)

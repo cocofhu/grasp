@@ -46,13 +46,13 @@ func (b *Bridge) agent() provider.Provider {
 // has served longer than maxAgentAge, or no longer matches the files or MCP
 // tools it read at start. Only Agents that resume their native session are
 // recycled: for the others a new process would lose the conversation.
-func (b *Bridge) recycleStaleAgent() {
+func (b *Bridge) recycleStaleAgent(compact bool) {
 	b.mu.Lock()
 	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig,
 		usedPlatform: b.platformGeneration != 0 && b.platformGeneration == b.agentGeneration}
 	b.mu.Unlock()
 	sess := open.sess
-	why := b.staleReason(open)
+	why := b.staleReason(open, compact)
 	if why == "" {
 		return
 	}
@@ -128,7 +128,7 @@ type openedSession struct {
 }
 
 // staleReason says why the session should be replaced, or "" to keep it.
-func (b *Bridge) staleReason(o openedSession) string {
+func (b *Bridge) staleReason(o openedSession, compact bool) string {
 	if !sessionUsable(o.sess) || b.agent().Transport() == provider.OneShot || resumePointer(o.sess) == "" {
 		return ""
 	}
@@ -146,7 +146,9 @@ func (b *Bridge) staleReason(o openedSession) string {
 	if !b.hasQueuedPrompt() {
 		return ""
 	}
-	if o.usedPlatform {
+	// A summary has no platform calls. Refresh the expired binding when
+	// the next prompt needs it, not between negotiation and compaction.
+	if o.usedPlatform && !compact {
 		return "the previous prompt's platform stdio binding expired"
 	}
 	if p, ok := o.sess.(provider.SessionProber); ok {

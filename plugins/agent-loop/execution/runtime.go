@@ -668,7 +668,7 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		// The new worker will check for cancellation or a terminal write.
 		return false, nil
 	}
-	if r.ports.ResumeStart != nil && !q.Command.ChangesContext() {
+	if r.ports.ResumeStart != nil && !q.localContextCommand() {
 		started, err := r.ports.ResumeStart(id, q.ID)
 		if err != nil {
 			return false, err

@@ -660,3 +660,58 @@ for (const choice of ['continue', 'cancel']) {
     expect(decisions).toEqual([{ turnId, choice }])
   })
 }
+
+test('Conversation keeps one compaction marker through replay, completion and reload', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'summary', title: 'Reports', agentName: 'Demo', status: 'running' }
+  const item = { id: 'cmd', text: '/compact', images: [], sender: 'alice' }
+  let completed = false
+  let beforeOnly = false
+  let chat: WebSocketRoute
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) {
+      const marker = {
+        id: item.id, turnId: item.id, role: 'system', sender: item.sender, content: item.text, status: 'context_compact',
+        events: [{ type: 'context_compaction', opId: item.id, mode: 'native', state: completed ? 'completed' : 'running',
+          trimmed: !beforeOnly, beforeTokens: 7200, afterTokens: beforeOnly ? undefined : 400, revision: completed ? 2 : 1 }],
+        usage: completed ? { inputTokens: 14, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 0 } : undefined,
+      }
+      return route.fulfill({ json: { messages: [marker], hasMore: false } })
+    }
+    await route.fulfill({ json: session })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+    chat = ws
+    ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1,
+      revision: 1, busy: !completed, activeItem: completed ? undefined : item, items: [] }))
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  const notice = page.getByTestId('chat-context-notice')
+  await expect(notice).toContainText('正在压缩上下文', { timeout: 20000 })
+  await expect(notice).toContainText('alice')
+  await expect(page.getByTestId('conversation-transcript').getByText('/compact', { exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('conversation-agent-activity')).toHaveCount(0)
+  completed = true
+  chat!.send(JSON.stringify({ type: 'session', event: 'turn_done', userMsgId: item.id, sessionGeneration: 1,
+    revision: 2, seq: 1, busy: false, items: [] }))
+  await expect(notice).toContainText('上下文已压缩')
+  await page.reload()
+  await expect(notice).toHaveCount(1, { timeout: 20000 })
+  const button = notice.getByRole('button')
+  await button.click()
+  await expect(notice).toContainText('裁剪历史')
+  await expect(notice).toContainText('7,200 → 400')
+  await expect(notice).toContainText('输入 14')
+  await expect(notice).toContainText('输出 5')
+  await button.press('Escape')
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  expect(await notice.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  beforeOnly = true
+  await page.reload()
+  await button.click()
+  await expect(notice).toContainText('压缩前上下文大小 7,200 tokens')
+  await expect(notice).not.toContainText('→')
+})

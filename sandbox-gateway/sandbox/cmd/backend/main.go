@@ -95,7 +95,7 @@ func main() {
 		if deps.Auth == nil {
 			zlog.Fatal().Msg("project runtime requires authentication")
 		}
-		deps.Project, err = projectchat.New(os.Getenv("WORKSPACE_DIR"), authPassword, service.MaxChatsFromEnv())
+		deps.Project, err = projectchat.New(os.Getenv("WORKSPACE_DIR"), authPassword)
 		if err != nil {
 			zlog.Fatal().Err(err).Msg("invalid project runtime configuration")
 		}

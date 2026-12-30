@@ -82,6 +82,7 @@ func applyConversationResumeSnapshot(qs map[string]any, row *conversationapi.Ses
 	if qs == nil || row == nil {
 		return
 	}
+	qs["title"] = row.Title
 	qs["status"] = string(row.Status)
 	qs["error"] = row.Error
 	qs["sandboxId"] = row.SandboxID

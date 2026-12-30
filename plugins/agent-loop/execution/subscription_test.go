@@ -179,6 +179,7 @@ func TestLiveHistoryAndSettingNotifications(t *testing.T) {
 		{conversationapi.Session{HistoryRevision: 1, CurrentModelID: "aux"}, true, true},
 		{conversationapi.Session{HistoryRevision: 1, CurrentModelID: "aux", CurrentReasoningEffort: "high"}, false, true},
 		{conversationapi.Session{HistoryRevision: 2, CurrentModelID: "aux", CurrentReasoningEffort: "high"}, true, false},
+		{conversationapi.Session{HistoryRevision: 2, CurrentModelID: "aux", CurrentReasoningEffort: "high", Title: "Review"}, false, true},
 	} {
 		observer.ReadVersion = func(context.Context, string) (*conversationapi.Session, error) { return &tc.change, nil }
 		observer.notifyLiveChanges(t.Context(), watch)

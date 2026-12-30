@@ -34,7 +34,12 @@ func (s *Service) Archives(ctx context.Context, user string) ([]projectstate.Lif
 }
 
 func lifecycleView(row store.ProjectLifecycle) projectstate.LifecycleView {
-	return projectstate.LifecycleView{ID: row.ProjectID, Name: row.Name, Action: row.Action, Operation: row.Operation, Pending: row.Pending, Failed: row.Failed, Complete: !row.Pending, Blockers: []string{}}
+	v := projectstate.LifecycleView{ID: row.ProjectID, Name: row.Name, Action: row.Action, Operation: row.Operation,
+		Pending: row.Pending, Failed: row.Failed, Complete: !row.Pending, Blockers: []string{}}
+	if row.Action == projectstate.DiscardProject {
+		v.Action, v.Direct = projectstate.DeleteProject, true
+	}
+	return v
 }
 
 func validAction(row store.ProjectLifecycle, in projectstate.LifecycleRequest) bool {
@@ -42,7 +47,7 @@ func validAction(row store.ProjectLifecycle, in projectstate.LifecycleRequest) b
 		return false
 	}
 	if row.Pending {
-		return in.Resume == row.Operation && in.Action == row.Action
+		return in.Resume == row.Operation && in.Action == lifecycleView(row).Action && in.Direct == (row.Action == projectstate.DiscardProject)
 	}
 	if in.Resume != "" {
 		return false
@@ -52,8 +57,9 @@ func validAction(row store.ProjectLifecycle, in projectstate.LifecycleRequest) b
 		return row.Blocked
 	case projectstate.ArchiveProject, projectstate.DeleteProject:
 		return !row.Blocked
+	default:
+		return false
 	}
-	return false
 }
 
 type lifecyclePlan struct {
@@ -62,6 +68,7 @@ type lifecyclePlan struct {
 	spaces    []string
 	sessions  []string
 	scope     string
+	cascade   bool
 	resources projectstate.ResourceImpact
 }
 
@@ -77,7 +84,7 @@ func busyTree(sp store.TaskSpace, now time.Time) bool {
 	return false
 }
 
-func (s *Service) projectPlan(ctx context.Context, p store.Project, action projectstate.LifecycleAction, now time.Time) (lifecyclePlan, error) {
+func (s *Service) projectPlan(ctx context.Context, p store.Project, action projectstate.LifecycleAction, cascade bool, now time.Time) (lifecyclePlan, error) {
 	var plan lifecyclePlan
 	if s.sessions == nil {
 		return plan, unavailable()
@@ -90,6 +97,7 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 		return plan, conflict("missing project workspace")
 	}
 	plan.project = p
+	plan.cascade = cascade
 	v := projectstate.LifecycleView{ID: p.ID, Name: p.Name, Action: action, Repositories: len(p.Repos), Blockers: []string{}}
 	v.Members, err = s.store.MemberCount(ctx, p.ID)
 	if err != nil {
@@ -133,8 +141,12 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 	for _, session := range sessions {
 		plan.sessions = append(plan.sessions, session.ID)
 	}
-	if err = s.sessions.CheckWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces); err != nil {
-		v.Blockers = append(v.Blockers, "sessions")
+	// A cascade drains the exact preview after confirmation and admission
+	// fencing. Normal lifecycle operations still require idle sessions.
+	if !cascade || len(plan.sessions) == 0 {
+		if err = s.sessions.CheckWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces); err != nil {
+			v.Blockers = append(v.Blockers, "sessions")
+		}
 	}
 	plan.scope = digest([]any{rows, sessions, v.Members})
 	plan.view = v
@@ -142,7 +154,9 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 }
 
 func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in projectstate.LifecycleRequest, now time.Time) (lifecyclePlan, error) {
-	plan, err := s.projectPlan(ctx, p, in.Action, now)
+	// A resumed cleanup has already closed its confirmed sessions. Require
+	// them to be idle, even if a retry newly requests a cascade.
+	plan, err := s.projectPlan(ctx, p, in.Action, in.Cascade && in.Resume == "", now)
 	if err != nil {
 		return plan, err
 	}
@@ -167,13 +181,18 @@ func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in proj
 	v.Services = resources.Services
 	v.Points = resources.Points
 	v.Running = resources.Running
-	if resources.Busy {
+	if resources.Busy && !(plan.cascade && len(plan.sessions) > 0 && resources.ChatsOnly) {
 		v.Blockers = append(v.Blockers, "runtime")
 	}
+	// Only restoration and checkout checks can be waived. Missing ownership,
+	// foreign chats, busy workspaces and external activity always block.
+	canDiscard := in.Action == projectstate.DeleteProject && in.Cascade && len(v.Blockers) == 0 &&
+		resources.CanDiscard && resources.Allocated && !resources.Running
+	needsCheckout := in.Action == projectstate.DeleteProject && len(p.Repos) > 0 && resources.Allocated && !resources.Running
 	if resources.Unverified {
 		v.Blockers = append(v.Blockers, "unknown")
 	}
-	if in.Action == projectstate.DeleteProject && len(p.Repos) > 0 && resources.Allocated && !resources.Running && in.Resume == "" {
+	if needsCheckout && in.Resume == "" {
 		v.Blockers = append(v.Blockers, "checkout")
 	}
 	v.Expires = now.Add(5 * time.Minute).UnixMilli()
@@ -184,7 +203,61 @@ func (s *Service) inspectLifecycle(ctx context.Context, p store.Project, in proj
 		v.Expires = in.Expires
 	}
 	v.Confirmation = digest([]any{p.ID, p.Owner, p.Revision, plan.scope, resources.Stamp, *v})
-	return plan, nil
+	if plan.cascade {
+		v.Confirmation = digest([]any{v.Confirmation, in.Cascade})
+	}
+	if canDiscard && (resources.Unverified || needsCheckout) {
+		v.DirectConfirmation = digest([]any{projectstate.DiscardProject, v.Confirmation, resources})
+	}
+	if in.Direct {
+		err = plan.authorizeDirectDeletion(in, canDiscard)
+	}
+	return plan, err
+}
+
+// A retry must still be eligible to discard any remaining allocation. The
+// original, separate confirmation was recorded before cleanup began.
+func (plan *lifecyclePlan) authorizeDirectDeletion(in projectstate.LifecycleRequest, canDiscard bool) error {
+	v := &plan.view
+	if in.Resume == "" {
+		if v.DirectConfirmation == "" || in.Confirmation != v.DirectConfirmation {
+			return conflict("direct deletion requires a current confirmation")
+		}
+		v.Confirmation = v.DirectConfirmation
+	} else if plan.resources.Allocated && !canDiscard {
+		return conflict("sandbox no longer eligible for direct deletion")
+	}
+	if canDiscard {
+		v.Blockers = []string{}
+	}
+	v.Direct = true
+	return nil
+}
+
+func (s *Service) previousLifecycle(ctx context.Context, user, id string) (store.ProjectLifecycle, error) {
+	if user == "" || s.activeAccount != nil && s.activeAccount(ctx, user) != nil {
+		return store.ProjectLifecycle{}, lookupError(gorm.ErrRecordNotFound)
+	}
+	previous, err := s.store.Lifecycle(ctx, user, id)
+	if err != nil {
+		return store.ProjectLifecycle{}, err
+	}
+	if previous.Operation != "" && (previous.Owner != user || previous.ProjectID != id) {
+		return store.ProjectLifecycle{}, lookupError(gorm.ErrRecordNotFound)
+	}
+	return previous, nil
+}
+
+func (s *Service) checkLifecycleAction(previous store.ProjectLifecycle, in projectstate.LifecycleRequest) error {
+	if !validAction(previous, in) {
+		return conflict("invalid project transition")
+	}
+	// A legacy writer does not honor the project fence or deletion tombstone.
+	// Do not start a transition. A preview, retry or resume is still safe.
+	if s.legacyProjectWriters && !previous.Pending && in.Confirmation != "" {
+		return unavailable()
+	}
+	return nil
 }
 
 func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projectstate.LifecycleRequest) (result projectstate.LifecycleView, err error) {
@@ -196,22 +269,20 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 		}
 	}()
 	var empty projectstate.LifecycleView
-	if user == "" || s.activeAccount != nil && s.activeAccount(ctx, user) != nil {
-		return empty, lookupError(gorm.ErrRecordNotFound)
-	}
-	previous, err := s.store.Lifecycle(ctx, user, id)
+	previous, err := s.previousLifecycle(ctx, user, id)
 	if err != nil {
 		return empty, err
 	}
-	if previous.Operation != "" && (previous.Owner != user || previous.ProjectID != id) {
-		return empty, lookupError(gorm.ErrRecordNotFound)
+	if in.Action == projectstate.DiscardProject || in.Cascade && in.Action != projectstate.DeleteProject || in.Direct && !in.Cascade {
+		return empty, conflict("invalid deletion options")
 	}
-	if previous.Operation != "" && !previous.Pending && previous.Action == in.Action &&
+	last := lifecycleView(previous)
+	if previous.Operation != "" && !previous.Pending && last.Action == in.Action && last.Direct == in.Direct &&
 		(in.Confirmation == previous.Confirmation || in.Resume == previous.Operation) {
-		return lifecycleView(previous), nil
+		return last, nil
 	}
-	if !validAction(previous, in) {
-		return empty, conflict("invalid project transition")
+	if err := s.checkLifecycleAction(previous, in); err != nil {
+		return empty, err
 	}
 	p, err := s.store.Owned(ctx, user, id)
 	if err != nil {
@@ -255,6 +326,9 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	r := previous
 	if !previous.Pending {
 		r = store.ProjectLifecycle{ProjectID: p.ID, Owner: p.Owner, Name: p.Name, RequestID: p.RequestID, Operation: operation, Action: plan.view.Action, Confirmation: plan.view.Confirmation}
+		if plan.view.Direct {
+			r.Action = projectstate.DiscardProject
+		}
 	}
 	r.HadGuest = r.HadGuest || plan.resources.Allocated
 	r.Lease = uuid.NewString()
@@ -266,7 +340,7 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 		if err != nil {
 			return err
 		}
-		current, err := s.projectPlan(tx, p, r.Action, now)
+		current, err := s.projectPlan(tx, p, r.Action, plan.cascade, now)
 		if err != nil {
 			return err
 		}
@@ -286,17 +360,13 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	defer cancel()
 	// The first probe was outside the SQL transaction. Check its result again
 	// once admission is fenced, before releasing any guest or deleting data.
-	current, probeErr := s.lifecycleProbe(work, p.Owner, p.ID, r.Action)
-	if probeErr != nil || current != plan.resources {
+	if probeErr := s.prepareRelease(work, plan); probeErr != nil {
 		rollback, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer done()
 		if err := s.store.CancelLifecycle(rollback, r, previous); err != nil {
 			return projectstate.LifecycleView{}, err
 		}
-		if probeErr != nil {
-			return projectstate.LifecycleView{}, unavailable()
-		}
-		return projectstate.LifecycleView{}, conflict("project resources changed")
+		return projectstate.LifecycleView{}, probeErr
 	}
 	err = s.executeLifecycle(work, plan)
 	finish, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -308,22 +378,52 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	}
 	r.Pending = err != nil
 	r.Failed = err != nil
-	if r.Action == projectstate.DeleteProject && !r.Pending {
+	if r.Action.IsDeletion() && !r.Pending {
 		r.Name = ""
 	}
 	return lifecycleView(r), nil
 }
 
+// prepareRelease runs outside SQL locks, while new project admissions are
+// fenced. Cancel the reservation on failure, leaving all history available.
+func (s *Service) prepareRelease(ctx context.Context, plan lifecyclePlan) error {
+	p := plan.project
+	verify := func(expected projectstate.ResourceImpact) error {
+		current, err := s.lifecycleProbe(ctx, p.Owner, p.ID, plan.view.Action)
+		if err != nil {
+			return unavailable()
+		}
+		if current != expected {
+			return conflict("project resources changed")
+		}
+		return nil
+	}
+	if err := verify(plan.resources); err != nil || !plan.cascade || len(plan.sessions) == 0 {
+		return err
+	}
+	if err := s.sessions.CloseWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces, plan.sessions); err != nil {
+		return err
+	}
+	// A last turn can change the checkout or mask other guest activity.
+	// Only the disappearance of chat activity is expected.
+	idle := plan.resources
+	idle.Busy, idle.ChatsOnly = false, false
+	return verify(idle)
+}
+
 func (s *Service) executeLifecycle(ctx context.Context, plan lifecyclePlan) error {
 	p := plan.project
 	action := plan.view.Action
+	if plan.view.Direct {
+		action = projectstate.DiscardProject
+	}
 	if err := s.lifecycleApply(ctx, p.Owner, p.ID, action); err != nil {
 		return err
 	}
 	if action == projectstate.ArchiveProject {
 		return s.clearPreviews(ctx, p.ID, plan.sessions, false)
 	}
-	if action != projectstate.DeleteProject {
+	if !action.IsDeletion() {
 		return nil
 	}
 	if err := s.clearPreviews(ctx, p.ID, plan.sessions, true); err != nil {

@@ -35,12 +35,14 @@ func (e *errorInfo) text() string {
 }
 
 type messageInfo struct {
-	SessionID string     `json:"sessionID"`
-	Finish    string     `json:"finish"`
-	ID        string     `json:"id"`
-	Role      string     `json:"role"`
-	ParentID  string     `json:"parentID"`
-	Error     *errorInfo `json:"error"`
+	Summary   json.RawMessage `json:"summary"` // object on user messages, boolean on assistant messages
+	Tokens    *tokens         `json:"tokens"`
+	SessionID string          `json:"sessionID"`
+	Finish    string          `json:"finish"`
+	ID        string          `json:"id"`
+	Role      string          `json:"role"`
+	ParentID  string          `json:"parentID"`
+	Error     *errorInfo      `json:"error"`
 	Time      struct {
 		Created   int64 `json:"created"`
 		Completed int64 `json:"completed"`
@@ -107,6 +109,25 @@ func (s *session) onEvent(raw json.RawMessage) {
 	switch ev.Type {
 	case "message.updated", "message.part.updated", "message.part.delta":
 		s.onMessageEvent(ev)
+	case "session.updated":
+		var p struct {
+			Info struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+			} `json:"info"`
+		}
+		if json.Unmarshal(ev.Properties, &p) != nil || p.Info.ID == "" || p.Info.Title == "" || p.Info.Title == "Grasp" {
+			return
+		}
+		s.mu.Lock()
+		active := p.Info.ID == s.id && s.turn != nil
+		if p.Info.ID == s.id && !active {
+			s.pendingTitles.Add(p.Info.Title)
+		}
+		s.mu.Unlock()
+		if active {
+			s.emitUpdate(provider.TitleUpdate(p.Info.Title))
+		}
 	case "session.created":
 		var p struct {
 			Info struct {
@@ -157,6 +178,17 @@ func (s *session) onEvent(raw json.RawMessage) {
 		case "idle":
 			s.idle()
 		}
+	case "session.compacted":
+		var p struct {
+			SessionID string `json:"sessionID"`
+		}
+		if json.Unmarshal(ev.Properties, &p) == nil && p.SessionID == s.id {
+			s.mu.Lock()
+			if r := s.compact; r != nil {
+				r.observed = true
+			}
+			s.mu.Unlock()
+		}
 	case "session.idle":
 		var p struct {
 			SessionID string `json:"sessionID"`
@@ -178,6 +210,16 @@ func (s *session) onEvent(raw json.RawMessage) {
 			return
 		}
 		if p.SessionID == s.id || p.SessionID == "" {
+			if p.SessionID == s.id && p.Error != nil {
+				s.mu.Lock()
+				if r := s.compact; r != nil {
+					r.state = provider.CompactFailed
+					if p.Error.Name == abortedError {
+						r.state = provider.CompactCancelled
+					}
+				}
+				s.mu.Unlock()
+			}
 			s.turnError(p.Error)
 		} else {
 			s.childEvent(p.SessionID, func(c *childSession) provider.SubagentEvent { return c.failed(p.Error) })
@@ -256,6 +298,12 @@ func (s *session) messageUpdated(info messageInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.roles[info.ID] = info.Role
+	if r := s.compact; r != nil && info.Role == "assistant" && string(info.Summary) == "true" && !r.old[info.ID] {
+		r.measure(info)
+		if info.Error != nil {
+			r.state = provider.CompactFailed
+		}
+	}
 	t := s.turn
 	if t == nil {
 		return
@@ -407,6 +455,12 @@ func (s *session) turnError(e *errorInfo) {
 func (s *session) idle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if r := s.compact; r != nil && (r.observed || r.state != "") {
+		select {
+		case r.idle <- struct{}{}:
+		default:
+		}
+	}
 	if t := s.turn; t != nil {
 		t.idleSeen = true
 		s.settleLocked(t)

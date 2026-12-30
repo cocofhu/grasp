@@ -37,7 +37,10 @@ func (s *session) stepKey() string { return "opencode/" + s.id }
 // observeStep runs under s.mu. A later update can supply missing counters,
 // so incomplete steps must not reserve an ID.
 func (s *session) observeStep(key partKey, v *tokens) {
-	t := s.turn
+	s.observeUsage(s.turn, key, v)
+}
+
+func (s *session) observeUsage(t *activeTurn, key partKey, v *tokens) {
 	if s.id == "" || key.messageID == "" || key.partID == "" || v == nil ||
 		v.Input == nil || v.Output == nil || *v.Input < 0 || *v.Output < 0 ||
 		v.Reasoning < 0 || v.Cache.Read < 0 || v.Cache.Write < 0 {

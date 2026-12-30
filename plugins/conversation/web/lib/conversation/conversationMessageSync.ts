@@ -288,7 +288,7 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
   const commands = new Set<string>()
   for (let i = 0; i < saved.length; i++) {
     const row = saved[i]!
-    if (row.contextCommand) commands.add(row.id.slice(2))
+    if (row.contextCommand && row.compaction?.state !== 'running') commands.add(row.id.slice(2))
     const owner = replyOwner(row, saved[i - 1])
     if (owner) replies.set(owner, row)
   }

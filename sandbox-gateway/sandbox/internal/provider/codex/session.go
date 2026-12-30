@@ -47,10 +47,11 @@ type session struct {
 	// turnMu serializes Prompt; one turn runs on the thread at a time.
 	turnMu sync.Mutex
 
-	mu       sync.Mutex
-	turn     *activeTurn
-	cumUsage map[string]provider.TokenUsage
-	ledger   *provider.UsageLedger[threadUsage]
+	mu            sync.Mutex
+	turn          *activeTurn
+	cumUsage      map[string]provider.TokenUsage
+	ledger        *provider.UsageLedger[threadUsage]
+	pendingTitles provider.PendingTitles
 	// subagents are the threads this thread spawned that may still run.
 	subagents map[string]bool
 
@@ -59,8 +60,9 @@ type session struct {
 
 // activeTurn is the running turn as seen through notifications.
 type activeTurn struct {
-	id   string
-	done chan turnEnd
+	compact, compacted bool
+	id                 string
+	done               chan turnEnd
 	// Non-nil until the turn/start reply identifies this turn and
 	// notifications received before the reply have been drained.
 	pending []notification
@@ -190,14 +192,18 @@ func (s *session) openThread(ctx context.Context, method string, params map[stri
 	}
 	var res struct {
 		Thread struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		} `json:"thread"`
 		Model string `json:"model"`
 	}
 	if err := json.Unmarshal(raw, &res); err != nil || res.Thread.ID == "" {
 		return fmt.Errorf("codex %s: no thread in response", method)
 	}
+	s.mu.Lock()
 	s.threadID = res.Thread.ID
+	s.pendingTitles.Add(res.Thread.Name)
+	s.mu.Unlock()
 	s.conn.SetLogSID(s.threadID)
 	if s.model == "" {
 		s.model = res.Model
@@ -240,7 +246,7 @@ func (s *session) AgentPIDs() []int {
 // Capabilities: turn/steer joins the running turn; thread/resume reopens the
 // thread in a new app-server.
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: true}
 }
 
 // Steer appends input to the running turn (turn/steer).
@@ -248,7 +254,7 @@ func (s *session) Steer(text string) error {
 	s.mu.Lock()
 	t := s.turn
 	var id string
-	if t != nil {
+	if t != nil && !t.compact {
 		id = t.id
 	}
 	s.mu.Unlock()
@@ -402,7 +408,11 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	t := &activeTurn{done: make(chan turnEnd, 1), streamed: map[string]bool{}, pending: []notification{}}
 	s.mu.Lock()
 	s.turn = t
+	titles := s.pendingTitles.Take()
 	s.mu.Unlock()
+	for _, title := range titles {
+		s.emitUpdate(provider.TitleUpdate(title))
+	}
 	defer func() {
 		s.mu.Lock()
 		if s.turn == t {
