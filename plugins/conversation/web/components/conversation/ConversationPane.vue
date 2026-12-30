@@ -723,6 +723,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           :sandbox-log-id="sandboxId"
           class="min-h-0 flex-1"
           @resume="doWake"
+          @pick="addPick"
         />
       </template>
 
@@ -801,6 +802,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 
           <ConversationTurns
             :turns="turns"
+            :shared-chat-links-only="session.shared && session.userId !== user?.username"
             :default-repo="defaultRepo"
             :online="link === 'open'"
             :preparing="phase === 'preparing'"

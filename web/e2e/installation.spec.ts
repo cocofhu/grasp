@@ -58,7 +58,10 @@ test('one idle timeout and global sandbox limit share saved capacity across poll
 test('general settings saves editable rows and keeps environment values locked', async ({ page }) => {
   await page.goto('/installation.html?view=/settings')
   await expect(page.getByRole('heading', { name: '常规', exact: true })).toBeVisible()
-  await expect(page.locator('#setting-sandbox_memory_mb')).toBeDisabled()
+  const memory = page.getByRole('spinbutton', { name: '单个沙箱内存' })
+  await expect(memory).toBeDisabled()
+  await expect(memory).toHaveValue('4096')
+  await expect(memory).toHaveAccessibleDescription('MiB 环境变量锁定')
   const help = page.getByTestId('sandbox-settings-group').locator('details')
   const memoryRule = help.getByText(/1024 MiB/)
   await expect(memoryRule).toBeHidden()
@@ -73,21 +76,37 @@ test('general settings saves editable rows and keeps environment values locked',
   const saved = await page.evaluate(() => (window as any).__installationFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT'))
   expect(saved.body.brand_product_name).toBe('Grasp Studio')
   expect(saved.body).not.toHaveProperty('sandbox_memory_mb')
+  await expect(memory).toBeDisabled()
+  await expect(memory).toHaveValue('4096')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
 })
 
-test('template-managed sandbox memory stays disabled when saving other settings', async ({ page }) => {
-  await page.goto('/installation.html?view=/settings&memory=template')
-  const memory = page.getByLabel('单个沙箱内存', { exact: true })
-  await expect(memory).toBeDisabled()
-  await expect(memory).toHaveValue('由模板决定')
-  await expect(page.locator('#unit-sandbox_memory_mb')).toHaveCount(0)
-  await page.getByLabel('沙箱数量上限', { exact: true }).fill('18')
-  await page.getByTestId('settings-save-actions').getByRole('button', { name: '保存', exact: true }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__installationFixture.calls.findLast((call: any) => call.path === '/api/settings' && call.method === 'PUT')?.body)).toEqual({ max_sandboxes: 18 })
-  await expect(memory).toBeDisabled()
-  await expect(memory).toHaveValue('由模板决定')
+test('editable memory keeps a rejected draft and saves the minimum or the gateway default', async ({ page }) => {
+  await page.goto('/installation.html?view=/settings&memory=db')
+  const memory = page.getByRole('spinbutton', { name: '单个沙箱内存' })
+  const actions = page.getByTestId('settings-save-actions')
+  const save = actions.getByRole('button', { name: '保存', exact: true })
+  const savedMemory = () => page.evaluate(() =>
+    (window as any).__installationFixture.settingsItems.find((item: any) => item.key === 'sandbox_memory_mb').value,
+  )
+  await expect(memory).toBeEnabled()
+  await expect(memory).toHaveAccessibleDescription('MiB 0 使用默认值')
+
+  await memory.fill('1023')
+  await save.click()
+  await expect(actions.getByRole('alert')).toContainText('至少 1024 MiB')
+  await expect(memory).toHaveValue('1023')
+  expect(await savedMemory()).toBe(4096)
+
+  for (const value of [1024, 0]) {
+    await memory.fill(String(value))
+    await save.click()
+    await expect.poll(savedMemory).toBe(value)
+    await expect(actions.getByRole('alert')).toHaveCount(0)
+    await expect(save).toBeDisabled()
+    await expect(memory).toHaveValue(String(value))
+  }
 })
 
 for (const theme of ['light', 'dark']) test(`long settings pages scroll by wheel and retain a visible scrollbar (${theme})`, async ({ page }) => {

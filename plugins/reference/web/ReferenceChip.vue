@@ -12,6 +12,7 @@ const props = defineProps<{
   removable?: boolean
   /** History chips open their target; composer chips do not. */
   link?: boolean
+  sharedChatLinksOnly?: boolean
 }>()
 const emit = defineEmits<{ (e: 'remove'): void }>()
 const { t, te } = useI18n()
@@ -22,8 +23,11 @@ const icon = computed(() => referenceIcon(props.reference))
 const tone = computed(() => referenceTone(props.reference))
 const invalidPin = computed(() => props.reference.kind === 'artifact' && referenceRevision(props.reference) === null)
 const warn = computed(() => props.reference.access === 'denied' || !!props.reference.error || invalidPin.value)
+// Matches message.ProjectIDPrefix. A shared chat can be absent from the paged sidebar.
+const privateChat = computed(() => props.sharedChatLinksOnly && props.reference.kind === 'conversation'
+  && !props.reference.target.startsWith('conversation-team-'))
 const href = computed(() => {
-  if (!props.link || (props.reference.kind === 'artifact' && warn.value)) return ''
+  if (!props.link || privateChat.value || (props.reference.kind === 'artifact' && warn.value)) return ''
   return referenceHref(props.reference)
 })
 const external = computed(() => props.reference.kind !== 'conversation')
@@ -56,6 +60,7 @@ const tip = computed(() => {
   if (r.access === 'unchecked') return t('pages.conversation.reference.unchecked')
   const parts = [r.title || label.value]
   if (r.kind === 'conversation' && typeof r.messages === 'number') parts.push(t('pages.conversation.reference.pinned', { n: r.messages }))
+  if (privateChat.value) parts.push(t('pages.conversation.reference.privateChat'))
   if (r.kind === 'artifact' && (r.anchor || r.revision)) parts.push(t('pages.conversation.reference.artifactRevision', { n: r.anchor || r.revision }))
   return parts.join(' · ')
 })

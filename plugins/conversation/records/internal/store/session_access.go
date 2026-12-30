@@ -20,7 +20,7 @@ func ownedSessions(db *gorm.DB, owner string) *gorm.DB {
 func referenceSessions(ctx context.Context, db *gorm.DB, owner string) *gorm.DB {
 	q := ownedSessions(db, owner)
 	if project := chatref.SharedProject(ctx); project != "" {
-		q = q.Where("project_id = ? AND id LIKE ?", project, messageapi.ProjectIDPrefix+"%")
+		q = q.Where("project_id = ?", project)
 	}
 	return q
 }
@@ -38,6 +38,10 @@ func (s *Records) SharedSessionIDs(ctx context.Context, owner, project string) c
 func (s *Records) ArtifactSessions(ctx context.Context, user string) clause.Expression {
 	query := referenceSessions(ctx, s.db.For(ctx).WithContext(ctx), user).
 		Select("id", "title").Where("user_id <> ''")
+	// Mentioning an earlier chat does not grant access to its artifact files.
+	if chatref.SharedProject(ctx) != "" {
+		query = query.Where("id LIKE ?", messageapi.ProjectIDPrefix+"%")
+	}
 	return gorm.Expr("(?)", query)
 }
 

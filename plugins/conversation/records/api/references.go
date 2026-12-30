@@ -26,8 +26,8 @@ type ReferenceCandidate struct {
 // snapshots. Another user's session answers like a missing one.
 type ReferenceIndex interface {
 	// ReferenceCandidates returns up to ReferencePageSize+1 sessions matched by
-	// title, so callers can tell whether another page exists.
-	ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int) ([]ReferenceCandidate, error)
+	// title and optionally restricted to the supplied session IDs.
+	ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int, targets ...string) ([]ReferenceCandidate, error)
 	ReferenceTarget(ctx context.Context, userID, id string) (ReferenceTarget, error)
 	// PinnedReferenceAnchor is the last saved message and the message count of a session.
 	PinnedReferenceAnchor(ctx context.Context, sessionID string) (anchor string, messages int, err error)

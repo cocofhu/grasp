@@ -24,6 +24,7 @@ const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePre
 const launcher = useConversationLauncher({ rememberAgent: false })
 const { agents, agentName, initialModelId, modelChoices, serviceTier, reasoningEffort, error, loading, limitOpen } = launcher
 const scope = computed(() => ({
+  projectId: props.parent.shared ? props.parent.projectId : undefined,
   agent: agentName.value,
   repositories: props.parent.repos?.map((repo) => repo.repositoryId) ?? [],
 }))

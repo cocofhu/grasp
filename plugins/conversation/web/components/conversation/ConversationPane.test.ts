@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { catalogText } from '@/test/catalogText'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { getFeatures } from '@/plugins/api/features'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, defineComponent, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardDrafts } from '../../contracts/sessionDrafts'
@@ -202,6 +203,47 @@ describe('ConversationPane', () => {
       sessionState.value = previous
     }
   })
+
+  it.runIf(getFeatures().reference?.sources.some(source => source.kind === 'conversation'))(
+    'links shared chats for everyone and keeps private mentions reusable without a broken link for members',
+    async () => {
+      const auth = useAuth()
+      const previousUser = auth.user.value
+      const previous = sessionState.value
+      const originalTurns = turns.value
+      auth.setUser({ username: 'bob', expiresAt: '' })
+      sessionState.value = { ...previous, shared: true, userId: 'alice' }
+      turns.value = turnsFromMessages([{
+        id: 'sent', sessionId: 's1', role: 'user', content: 'Read @Design', sender: 'alice', createdAt: '',
+        references: [
+          { kind: 'conversation', target: 'conversation-old', title: 'Design', messages: 2 },
+          { kind: 'conversation', target: 'conversation-notes', title: 'Notes' },
+          { kind: 'conversation', target: 'conversation-team-review', title: 'Review' },
+        ],
+      }], () => '', 'Tool')
+      const wrapper = mountPane(pages)
+      const chips = () => wrapper.findAll('[data-testid="conversation-reference-chip"]')
+      const links = () => chips().map(chip => chip.attributes('href')).filter(Boolean).sort()
+      try {
+        await flushPromises()
+        expect(links()).toEqual(['/conversations/conversation-team-review'])
+        const personal = chips().filter(chip => !chip.attributes('href'))
+        expect(personal.map(chip => chip.text()).sort()).toEqual(['Design', 'Notes'])
+        for (const chip of personal) {
+          expect(chip.attributes('draggable')).toBe('true')
+          expect(chip.attributes('title')).toContain(catalogText(pages, 'pages.conversation.reference.privateChat'))
+        }
+        auth.setUser({ username: 'alice', expiresAt: '' })
+        await flushPromises()
+        expect(links()).toEqual(['/conversations/conversation-notes', '/conversations/conversation-old', '/conversations/conversation-team-review'])
+      } finally {
+        wrapper.unmount()
+        turns.value = originalTurns
+        sessionState.value = previous
+        auth.setUser(previousUser)
+      }
+    },
+  )
 
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
@@ -541,6 +583,45 @@ describe('ConversationPane', () => {
       box.getResources.mockReset()
     }
   })
+
+  it.runIf(getFeatures().desktop)('sends a confirmed app preview selection once through the active stage', async () => {
+    await prepareComposerModel()
+    const previous = sessionState.value
+    sessionState.value = { ...previous, shared: false, sandboxId: 7 }
+    const preview = { sessionId: 's1', kind: 'port', port: 5173, proxyUrl: '/preview/s1/5173/', healthy: true }
+    box.getResources.mockResolvedValue({ sessionId: 's1', artifacts: [], previewArtifact: null, preview })
+    box.send.mockClear()
+    const status = vi.spyOn(getFeatures().desktop!, 'status').mockResolvedValue({ mode: 'browser' })
+    const desktop = defineComponent({ emits: ['pick', 'staged-pick'], template: '<div />' })
+    const wrapper = mountPane(pages, { ConversationStage: false, NovncPreviewPanel: desktop })
+    try {
+      const card = artifactPanel ? 'react-artifact-card-app' : 'resource-card-app'
+      const button = await vi.waitFor(() => wrapper.get(`[data-testid="${card}"]`), { timeout: 10000 })
+      await button.trigger('click')
+      const panel = await vi.waitFor(() => wrapper.getComponent(desktop))
+      const pick = { selector: '#save', tagName: 'button', outerHTML: '<button>Save</button>' }
+      const chips = () => wrapper.findAll('[data-testid="conversation-preview-pick"]')
+      panel.vm.$emit('staged-pick', pick)
+      await flushPromises()
+      expect(chips()).toHaveLength(0)
+      panel.vm.$emit('pick', pick)
+      panel.vm.$emit('pick', pick)
+      await flushPromises()
+      expect(chips()).toHaveLength(1)
+      const input = wrapper.get('[data-testid="conversation-input"]')
+      await input.setValue('Update this button')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(box.send).toHaveBeenCalledWith('Update this button', [], [], [expect.objectContaining(pick)], expect.any(Object))
+      expect(chips()).toHaveLength(0)
+    } finally {
+      wrapper.unmount()
+      status.mockRestore()
+      box.getResources.mockReset()
+      sessionState.value = previous
+      currentModelId.value = ''
+      resetCliCatalog()
+    }
+  }, 15000)
 
   it('leaves a running empty transcript blank with the composer available', async () => {
     turns.value = []

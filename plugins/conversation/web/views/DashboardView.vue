@@ -88,14 +88,15 @@ async function chooseWorkspace() {
   await router.push('/dashboard')
   newRequestPending.value = true
 }
+const audience = computed(() => !!(targetId.value ? target.value : home.value)?.collaborative)
 const scope = computed(() => ({
+  projectId: audience.value ? space.value?.projectId : undefined,
   agent: agentName.value,
   repositories: space.value?.repos?.map((repo) => repo.repositoryId) || [],
 }))
 const draft = useChatComposerDraft()
 // A new request and a chat in the primary workspace have different destinations.
 const draftKey = computed(() => (space.value ? 'home:' + space.value.projectId + ':' + targetId.value : ''))
-const audience = computed(() => !!(targetId.value ? target.value : home.value)?.collaborative)
 const { capture, restore, restored, current, draftShared } = useSessionDraft(draftKey, draft, undefined, audience)
 const audienceChanged = computed(() => draftShared.value !== undefined && draftShared.value !== audience.value)
 function confirmAudience() {

@@ -37,7 +37,7 @@ class StartupContracts(unittest.TestCase):
 
     def test_expanded_compose(self):
         env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "HOST_REPO_DIR": str(ROOT),
-               "GRASP_GATEWAY_SECRET": secrets.token_hex(32)}
+               "GRASP_GATEWAY_SECRET": secrets.token_hex(32), "GRASP_GITHUB_OAUTH_CLIENT_ID": "test-client"}
         for file, server in [("compose.release.yaml", "grasp"), ("docker-compose.yml", "server")]:
             with self.subTest(file=file):
                 data = subprocess.check_output(
@@ -50,6 +50,7 @@ class StartupContracts(unittest.TestCase):
                 self.assertEqual(services[server]["depends_on"]["gateway"]["condition"], "service_healthy")
                 self.assertEqual(services[server]["depends_on"]["server-redis"]["condition"], "service_healthy")
                 self.assertEqual(app["GRASP_REDIS_URL"], "unix:///run/server-redis/redis.sock")
+                self.assertEqual(app["GRASP_GITHUB_OAUTH_CLIENT_ID"], env["GRASP_GITHUB_OAUTH_CLIENT_ID"])
                 self.assertIn("/run/server-redis", [v["target"] for v in services[server]["volumes"]])
                 self.assertNotIn("ports", services["server-redis"])
                 self.assertFalse(LEGACY.intersection(pool.keys() | app.keys()))
@@ -77,6 +78,7 @@ class StartupContracts(unittest.TestCase):
 
         stack = expand()
         build = expand("-f", "compose.build.yaml", "--profile", "build")
+        self.assertEqual(stack["grasp"]["environment"]["GRASP_GITHUB_OAUTH_CLIENT_ID"], "")
         self.assertNotIn("sandbox", stack)
         for name, context in [("grasp", "."), ("gateway", "sandbox-gateway"), ("sandbox", "sandbox-gateway/sandbox")]:
             self.assertEqual(Path(build[name]["build"]["context"]), ROOT / context)

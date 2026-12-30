@@ -191,7 +191,7 @@
       "enable": "Enable collaboration",
       "disable": "Disable collaboration",
       "enabled": "Collaboration enabled",
-      "risk": "Enable only for people you trust. Members can read and continue shared chats, open a shell, change files and run services in the same sandbox. They share the project's configured authorization and quota. Check files, environment variables and saved credentials before enabling access. Existing private chats retain their permissions.",
+      "risk": "Enable only for people you trust. Members can read and continue shared chats, open a shell, change files and run services in the same sandbox. They share the project's configured authorization and quota. Check files, environment variables and saved credentials before enabling access. Members can also use {'@'} to reference your earlier private chats in this project and let the assistant read their history.",
       "sharedNote": "New conversations, workspaces, the sandbox and usage quota are shared with members who have collaboration access.",
       "revoke": "This member will lose access to shared conversations and sandbox execution. Project files and shared conversations will remain.",
       "confirm": "Remove {name} from this project?",

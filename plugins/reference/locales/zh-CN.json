@@ -78,6 +78,7 @@
         },
         "unchecked": "发送时未能确认访问权限，Agent 会自行读取",
         "pinned": "截至发送时 {n} 条消息",
+        "privateChat": "助手可读取引用的历史，只有所有者能打开原私聊。",
         "menu": {
           "session": "引用会话",
           "github": "引用 Issue / PR",

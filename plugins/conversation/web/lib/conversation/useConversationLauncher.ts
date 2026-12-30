@@ -12,11 +12,13 @@ import type {
   ModelConnection,
   Conversation,
   ConversationCreateBody,
+  ConversationReferenceCandidate,
 } from '@/plugins/api/transport/apiTypes'
 import type { Space } from '@plugins/projects/web/contracts/client'
 import { newClientMessageId } from '../../contracts/clientMessageId'
 import { recordDelivery, type Draft, type HomeSubmission } from '../../contracts/sessionDrafts'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { getFeatures } from '@/plugins/api/features'
 import { boundModelChoices, configurationCatalog, defaultReasoningEffort, listedEfforts } from './configuredModels'
 import { parseModelRoute, boundConfigurationIds } from '@plugins/agent/web/contracts/modelBindings'
 import { ensureModelCatalogEvents, modelCatalogRevision } from '@/plugins/api/transport/modelCatalogEvents'
@@ -272,7 +274,23 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     const modelRoute = initialModelId.value
     creating.value = true
     try {
-      const references = draft?.tokens.map(token => token.ref).filter(hasReferenceSource).map(toReferenceInput) ?? []
+      const selected = draft?.tokens.map(token => token.ref).filter(hasReferenceSource) ?? []
+      const references = selected.map(toReferenceInput)
+      // Pasted references and restored private drafts can bypass the project picker.
+      // Check the complete selection before allocating a workspace or a side chat.
+      const chats = selected.filter(ref => ref.kind === 'conversation')
+      if (expectedShared && chats.length) {
+        const result = await getFeatures().reference!.client.launch<ConversationReferenceCandidate>({
+          lane: 'conversation', q: '', agent: settings.agentName, repositories: [],
+          projectId: space.projectId, targets: chats.map(ref => ref.target),
+        })
+        if (user.value?.username !== owner) return null
+        const invalid = chats.find(ref => !result.items.some(row => row.target === ref.target))
+        if (invalid) {
+          error.value = t('pages.conversation.home.invalidReference', { title: invalid.title || invalid.target })
+          return null
+        }
+      }
       if (workspace) {
         // Retries never allocate another worktree after the chat POST has started.
         if (previous) placement.spaceId = previous.body.spaceId

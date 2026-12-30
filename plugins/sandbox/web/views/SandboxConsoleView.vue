@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch, computed } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -20,6 +20,8 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { isMobile } = useBreakpoint()
+// Once opened, keep xterm's host and the IDE iframe attached across resizes.
+const desktopMounted = computed<boolean>(mounted => mounted || !isMobile.value)
 const showSandboxPeek = ref(false)
 const metaLoading = ref(true)
 const id = Number(route.params.id)
@@ -54,6 +56,7 @@ function leaveComputerTab() {
 }
 /** Desktop image: a 电脑 tab replaces the browser tab and shows the whole desktop. */
 const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => id, {
+  enabled: () => desktopMounted.value,
   refreshKey: () => sandbox.value?.status === 'running' && !!sandbox.value?.connected,
   onBrowser: leaveComputerTab,
   onUnavailable: leaveComputerTab,
@@ -115,10 +118,14 @@ async function loadMeta() {
   }
 }
 
-// While the console is open the server counts each fetch as activity, keeping a
-// project sandbox alive and its countdown current.
+// Keep status and countdown current while the desktop console is visible.
 const META_REFRESH_MS = 60_000
 let metaPoll: number | undefined
+function stopMetaPoll() {
+  window.clearInterval(metaPoll)
+  metaPoll = undefined
+}
+
 async function refreshMeta() {
   try {
     sandbox.value = await api.getSandbox(id)
@@ -150,6 +157,11 @@ function initTerminal() {
   term.loadAddon(fit)
   term.open(termHost.value)
   doFit()
+  ro = new ResizeObserver(() => {
+    doFit()
+    sendResize()
+  })
+  ro.observe(termHost.value)
 
   const sock = new WebSocket(api.sandboxTerminalWsUrl(id))
   ws = sock
@@ -220,46 +232,40 @@ function retryIde() {
   ideLoaded.value = false
   ideFrameKey.value += 1
 }
-watch(tab, (t) => {
-  if (t === 'terminal') nextTick(() => { initTerminal(); doFit() })
-  if (t === 'ide') ideMounted.value = true
-  if (t === 'novnc') novncMounted.value = true
-  if (t === 'computer') computerMounted.value = true
-  if (t === 'log') fetchLog()
+// Only a terminal needs to wait for the initial metadata request. In particular,
+// archived logs can load immediately without opening a PTY or waking the guest.
+const activeTab = computed(() => {
+  if (isMobile.value || (tab.value === 'terminal' && metaLoading.value)) return null
+  return tab.value
 })
-
 const pageActive = useTerminalPage(disposeConsole, startConsole)
 
-onMounted(async () => {
-  tab.value = initialConsoleTab()
-  if (isMobile.value) {
-    await loadMeta()
-    return
-  }
-  if (tab.value === 'ide') ideMounted.value = true
-  if (tab.value === 'novnc') novncMounted.value = true
-  if (tab.value === 'computer') computerMounted.value = true
-  await loadMeta()
+onMounted(() => {
+  void loadMeta()
   startConsole()
 })
+watch(activeTab, startConsole, { flush: 'post' })
 
 function startConsole() {
-  if (!pageActive() || isMobile.value || metaLoading.value || metaPoll !== undefined) return
-  metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
-  nextTick(() => {
-    if (!pageActive() || ro) return
-    initTerminal()
-    ro = new ResizeObserver(() => {
-      doFit()
-      sendResize()
-    })
-    if (termHost.value) ro.observe(termHost.value)
-  })
+  if (!pageActive()) return
+  const current = activeTab.value
+  if (!current) {
+    stopMetaPoll()
+    return
+  }
+  if (metaPoll === undefined) metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
+  if (current === 'terminal') {
+    if (term) doFit()
+    else initTerminal()
+  }
+  if (current === 'ide') ideMounted.value = true
+  if (current === 'novnc') novncMounted.value = true
+  if (current === 'computer') computerMounted.value = true
+  if (current === 'log') void fetchLog()
 }
 
 function disposeConsole() {
-  window.clearInterval(metaPoll)
-  metaPoll = undefined
+  stopMetaPoll()
   ro?.disconnect()
   ro = null
   const sock = ws
@@ -321,7 +327,7 @@ function disposeConsole() {
 {{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desktopHint' : 'pages.sandboxConsole.mobile.editorHint') }}</pre>
     </div>
   </div>
-  <div v-else class="flex h-full flex-col">
+  <div v-if="desktopMounted" v-show="!isMobile" class="flex h-full flex-col">
     <div class="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
       <button class="flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] text-txt3 hover:text-txt" @click="router.push('/sandboxes')">
         <Icon name="arrow-left" :size="15" />{{ t('pages.sandboxConsole.back') }}
@@ -381,10 +387,10 @@ function disposeConsole() {
         />
       </div>
 
-      <!-- noVNC browser: sandbox-scoped desktop; lazy mount + keep-alive -->
+      <!-- Release remote control while the mobile summary replaces the desktop. -->
       <div v-show="tab === 'novnc'" class="h-full">
         <NovncPreviewPanel
-          v-if="NovncPreviewPanel && novncMounted"
+          v-if="!isMobile && NovncPreviewPanel && novncMounted"
           :sandbox-id="id"
           console
           fill
@@ -394,7 +400,7 @@ function disposeConsole() {
       <!-- Desktop image: the whole computer, framed screen with a control dock -->
       <div v-show="tab === 'computer'" class="h-full">
         <NovncPreviewPanel
-          v-if="NovncPreviewPanel && computerMounted"
+          v-if="!isMobile && NovncPreviewPanel && computerMounted"
           :sandbox-id="id"
           console
           computer

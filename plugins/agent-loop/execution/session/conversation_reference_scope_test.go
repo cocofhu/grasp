@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/codehostingtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -134,4 +139,100 @@ func prepareFixtureReferences(s *Service, ctx context.Context, scope chatref.Ref
 		refs[i].UserID = scope.UserID
 	}
 	return refs, nil
+}
+
+func requireMentionTargets(t *testing.T, actor string, result chatref.SearchResult, err error, want ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("%s mention search: %v", actor, err)
+	}
+	items, ok := result.Items.([]chatref.ConversationCandidate)
+	if !ok || result.Error != nil {
+		t.Fatalf("%s unexpected mention result: %+v", actor, result)
+	}
+	got := make([]string, len(items))
+	for i, item := range items {
+		got[i] = item.Target
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s mention targets: got %v, want %v", actor, got, want)
+	}
+}
+
+func TestProjectMentionsBeforeAndAfterFirstMessage(t *testing.T) {
+	plugintest.Requires(t, "reference/conversation")
+	s, db, _, id, plugins := referenceFixture(t)
+	ctx := t.Context()
+	old, err := s.Require(id, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&conversationschema.Conversation{ID: "outside", UserID: "alice", ProjectID: "other", Status: sessionstate.Closed}).Error; err != nil {
+		t.Fatal(err)
+	}
+	seedConversationMessages(t, db, id, time.Now(), conversationschema.ConversationMessage{ID: "anchor", Role: "user", Content: "Keep the design"})
+	q := chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation, ProjectID: old.ProjectID}
+	launch := func(actor string) (chatref.SearchResult, error) {
+		return plugins.Searcher().SearchLaunchReferences(ctx, actor, "agentA", nil, q)
+	}
+	personal, err := plugins.Searcher().SearchLaunchReferences(ctx, "alice", "agentA", nil, chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation})
+	requireMentionTargets(t, "alice", personal, err, id, "outside")
+	row := grantSharedChat(t, s, old)
+	if _, err := launch("other"); err == nil {
+		t.Fatal("non-member searched a shared project")
+	}
+	draft := q
+	draft.Targets = []string{id, "outside", "missing"}
+	for _, actor := range []string{"alice", "bob"} {
+		res, err := launch(actor)
+		requireMentionTargets(t, actor, res, err, id, row.ID)
+
+		res, err = plugins.Searcher().SearchLaunchReferences(ctx, actor, "agentA", nil, draft)
+		requireMentionTargets(t, actor, res, err, id)
+
+		res, err = plugins.Searcher().SearchReferences(ctx, row.ID, actor, chatref.ReferenceSearchQuery{Lane: chatref.SearchLaneConversation, ProjectID: "other"})
+		requireMentionTargets(t, actor, res, err, id)
+	}
+	gate := newGateChat(true)
+	defer gate.release()
+	s.SetChatterForTest(projectReplyChat{gate})
+	send := func(target string) error {
+		_, err := s.QueueTurn(row.ID, "bob", conversationopsapi.TurnInput{
+			ClientMessageID: uuid.NewString(), Text: "use this",
+			References: []chatref.ReferenceInput{{Kind: "conversation", Target: target}},
+		})
+		return err
+	}
+	requireReferenceError(t, send("outside"), "reference_session_not_found")
+	requireReferenceError(t, send(row.ID), "self_reference")
+	if err := send(id); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "member first message", gate.started)
+	page, err := s.MessagePage(row.ID, "bob", "", 30)
+	msgs := page.Messages
+	if err != nil || len(msgs) == 0 || len(msgs[0].References) != 1 {
+		t.Fatalf("saved first message: %v %+v", err, msgs)
+	}
+	ref := msgs[0].References[0]
+	if ref.Target != id || ref.Anchor != "anchor" || ref.Error != "" {
+		t.Fatalf("pinned reference: %+v", ref)
+	}
+	gate.mu.Lock()
+	prompt := gate.prompts[0]
+	gate.mu.Unlock()
+	if !strings.Contains(prompt, "Keep the design") || !strings.Contains(prompt, `read_reference(ref="`+ref.ID) {
+		t.Fatalf("missing pinned history in prompt: %q", prompt)
+	}
+	grantProjectChat(t, s, old.ProjectID, false)
+	owner, err := launch("alice")
+	requireMentionTargets(t, "alice", owner, err, id, row.ID)
+	if _, err := launch("bob"); err == nil {
+		t.Fatal("revoked member searched the project")
+	}
+	if _, err := plugins.Searcher().SearchReferences(ctx, row.ID, "bob", q); err == nil {
+		t.Fatal("revoked member searched the chat")
+	}
 }

@@ -8,11 +8,16 @@ import { api as agentApi } from '@plugins/agent/web/contracts/client'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as projectsApi } from '@plugins/projects/web/contracts/client'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { getFeatures } from '@/plugins/api/features'
+import { referenceSource } from '../contracts/referenceSources'
+import { referenceLabel, rememberReferenceCopy, restoreTokens } from '../contracts/referenceTokens'
 import { discardDrafts } from '../contracts/sessionDrafts'
 import { resetProjects, useProjects } from '@plugins/projects/web/contracts/useProjects'
 import type { Project, Space } from '@plugins/projects/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import ConversationModelSelect from '../components/conversation/ConversationModelSelect.vue'
+import ChatComposer from '../components/chat/ChatComposer.vue'
+import SideChatDraft from '../components/conversation/SideChatDraft.vue'
 import DashboardView from './DashboardView.vue'
 import ProjectTree from '@plugins/projects/web/contracts/ProjectTree.vue'
 import ProjectManager from '@plugins/projects/web/contracts/ProjectManager.vue'
@@ -96,12 +101,14 @@ afterEach(() => {
 describe('project dashboard', () => {
   it('waits for confirmation after sharing changes while editing, including after navigation', async () => {
     const first = await render()
+    expect(first.wrapper.getComponent(ChatComposer).props('scope')).not.toHaveProperty('projectId', 'notes')
     await first.wrapper.get('[data-testid="home-input"]').setValue('Private draft')
     first.wrapper.unmount()
     const updated = structuredClone(projects)
     updated[0]!.collaborative = true
     vi.mocked(projectsApi.listProjects).mockResolvedValue({ projects: updated })
     const { wrapper } = await render()
+    expect(wrapper.getComponent(ChatComposer).props('scope')).toMatchObject({ projectId: 'notes' })
     expect(wrapper.get('[data-testid="home-send"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-testid="home-input"]').trigger('keydown', { key: 'Enter' })
     expect(projectsApi.createSpace).not.toHaveBeenCalled()
@@ -119,6 +126,68 @@ describe('project dashboard', () => {
     expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('chat', expect.objectContaining({ text: 'Private draft' }))
     wrapper.unmount()
   })
+
+  it.skipIf(!referenceSource('conversation')).each(['restored draft', 'home paste', 'side-chat paste'])(
+    'keeps an out-of-project mention editable before creating a shared chat (%s)',
+    async (source) => {
+      const text = 'Review @Audit'
+      async function paste(input: HTMLTextAreaElement, target: string) {
+        const clipboardData = new DataTransfer()
+        const { tokens } = restoreTokens(text, [{ kind: 'conversation', target, title: 'Audit' }], referenceLabel)
+        rememberReferenceCopy(text, tokens, clipboardData)
+        rememberReferenceCopy('', [])
+        input.select()
+        input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+        await flushPromises()
+      }
+
+      if (source === 'restored draft') {
+        const first = await render()
+        await paste(first.wrapper.get<HTMLTextAreaElement>('[data-testid="home-input"]').element, chat.id)
+        first.wrapper.unmount()
+      }
+      const updated = structuredClone(projects)
+      updated[0]!.collaborative = true
+      vi.mocked(projectsApi.listProjects).mockResolvedValue({ projects: updated })
+      const parent = { ...chat, id: 'conversation-team-parent', projectId: 'notes', spaceId: notes.id, shared: true }
+      vi.mocked(conversationApi.createConversation).mockResolvedValue({ ...parent, id: 'new' })
+      const lookup = vi.spyOn(getFeatures().reference!.client, 'launch')
+        .mockResolvedValueOnce({ lane: 'conversation', items: [] })
+        .mockResolvedValueOnce({ lane: 'conversation', items: [{ kind: 'conversation', target: 'conversation-old', title: 'Audit', status: 'closed' }] })
+      const side = source === 'side-chat paste'
+      const wrapper = side
+        ? mount(SideChatDraft, { props: { parent }, global: { plugins: [i18n], stubs: { RouterLink: true } } })
+        : (await render()).wrapper
+      await flushPromises()
+      const prefix = side ? 'side-chat' : 'home'
+      const input = wrapper.get<HTMLTextAreaElement>(`[data-testid="${prefix}-input"]`).element
+      const submit = wrapper.get(`[data-testid="${prefix}-send"]`)
+      if (source === 'restored draft') await wrapper.get('[data-testid="confirm-chat-audience"]').trigger('click')
+      else await paste(input, chat.id)
+      await submit.trigger('click')
+      await flushPromises()
+      expect(lookup.mock.calls[0]?.[0]).toMatchObject({ lane: 'conversation', projectId: 'notes', targets: [chat.id] })
+      expect(projectsApi.createSpace).not.toHaveBeenCalled()
+      expect(conversationApi.createConversation).not.toHaveBeenCalled()
+      expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+      expect(wrapper.get('[role=alert]').text()).toContain(i18n.global.t('pages.conversation.home.invalidReference', { title: 'Audit' }))
+      expect(input).toMatchObject({ value: text, disabled: false, readOnly: false })
+      expect(wrapper.get('[data-testid="conversation-reference-chip"]').text()).toContain('Audit')
+
+      // The owner's older personal chat has the same title but a different ID.
+      await paste(input, 'conversation-old')
+      await submit.trigger('click')
+      await flushPromises()
+      expect(lookup.mock.calls[1]?.[0]).toMatchObject({ projectId: 'notes', targets: ['conversation-old'] })
+      expect(projectsApi.createSpace).toHaveBeenCalledTimes(side ? 0 : 1)
+      expect(conversationApi.createConversation).toHaveBeenCalledTimes(1)
+      expect(conversationApi.sendConversationTurn).toHaveBeenCalledTimes(1)
+      expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({
+        text, references: [{ kind: 'conversation', target: 'conversation-old' }],
+      }))
+      wrapper.unmount()
+    },
+  )
 
   it.each(['space', 'chat', 'response'])('preserves a stale private draft on a %s audience mismatch', async (phase) => {
     const { wrapper } = await render()

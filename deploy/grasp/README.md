@@ -174,13 +174,14 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | 下发给沙箱的运行时包，服务端镜像已内置；直接运行二进制时提供实际构建路径 |
 | `GRASP_MCP_LISTEN` | `:8094` | 独立的 Runner HTTP 监听，修改后重启 |
 | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Runner 可达的受限 HTTP(S) 源地址。留空使用独立监听端口。启动包由本池 Gateway 交付 |
+| `GRASP_GITHUB_OAUTH_CLIENT_ID` | 空 | 填入已启用 Device Flow 的 GitHub OAuth App 的 Client ID，允许在凭据页使用 GitHub 登录。发布版和开发版 Compose 均从 `.env` 读取，留空时可手动粘贴 Token |
 | `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有业务文件共享的 S3 兼容桶 |
 
 > 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由平台凭据页面管理。
 
 ## 配置与存储
 
-产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
+产物与消息负载的正文保存在 S3 兼容存储中，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
 
 容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Gateway 创建独立的数据库和账号。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
@@ -191,19 +192,11 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
   数据库连接设置等需要重启的项变更时打 WARN)。
 - Kubernetes 部署时通常把 YAML 写入 ConfigMap,以只读卷挂到
   `/etc/config/config.yaml`;主容器读它。配置示例见 `config.example.yaml`。
-- 优先级 **显式环境变量 > 配置文件 > 代码默认值**。文件缺失时以 env/默认值启动,
-  零外部依赖(本地开发可不写文件;单测不触网)。
+- 优先级 **显式环境变量 > 配置文件 > 代码默认值**。可以只用环境变量提供配置。单机和集群均需数据库、Redis 和 S3 兼容存储，详见[初始化与启动](../README.md#初始化与启动)。
 - 设置页管理的参数另有持久化覆盖：**环境变量 > 设置页保存值 > 配置文件 > 默认值**。
-  环境变量锁定相应控件，设置页不能覆盖环境变量；例如 E2B Compose 注入的内存 `3072`。
+  例如，在 E2B Compose 中显式指定 `GRASP_SANDBOX_MEMORY_MB` 后，设置页的内存控件只读。
 
-配置结构(YAML 键):
-
-```yaml
-server: { port, mcp_listen, mcp_advertise }
-database: { driver, path, dsn }
-storage: { s3, max_file_bytes }
-sandbox: { runners, default_pool, env, chat_idle_timeout_seconds, ... }
-```
+配置文件会严格校验字段名，建议从 [config.example.yaml](config.example.yaml) 开始。使用 `database.driver` 和 `database.dsn` 配置数据库连接，通过 `storage.s3` 配置对象存储。在 `sandbox.pools` 中登记各网关的 `id`、`control_url` 和 `api_key_env`，多池部署还需设置 `sandbox.default_pool`。
 
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走
 > 平台凭据 UI，不是平台级配置。
@@ -219,9 +212,7 @@ sandbox: { runners, default_pool, env, chat_idle_timeout_seconds, ... }
 
 ### VNC 预览（沙箱内置）
 
-应用预览 Tab 与沙箱控台 noVNC 走沙箱内置 VNC 栈（每个沙箱始终启动
-Xvfb+Chromium+x11vnc+websockify；浏览器 MCP 只经 MCP 配置启用）。VNC 栈由 sandbox-gateway 的 `universal-sandbox`
-镜像提供；本仓不构建沙箱镜像。
+应用预览和沙箱控制台的 noVNC 使用 `universal-sandbox` 镜像内置的 VNC 栈。浏览器 MCP 通过 MCP 配置启用。发布版默认使用配套镜像。开发时在仓库根目录运行 `./start.sh sandbox`，即可使用[沙箱 Dockerfile](../../sandbox-gateway/sandbox/Dockerfile) 构建本地镜像。
 
 CDP `:9222` / noVNC `:6080` **不是**对外 data-plane（无应用层鉴权，不 publish
 到宿主/LB）。用户只经本服务 WebSocket：
@@ -242,11 +233,10 @@ CDP `:9222` / noVNC `:6080` **不是**对外 data-plane（无应用层鉴权，�
 
 ## 运行(真实沙箱)
 
-需要本机有 Docker 守护进程与可联网拉取镜像，以及一个运行中的 sandbox-gateway；沙箱镜像在网关配置
-（如 `SBGW_DOCKER_IMAGE=universal-sandbox:local`）。
+本地开发可在仓库根目录运行 `./start.sh dev -d` 启动整套服务。若单独运行 Server，请先按[部署说明](../README.md)准备依赖和环境变量，并确保 Docker Gateway 已运行且可用。示例配置中 Gateway 的控制地址为 `http://127.0.0.1:8090`，由 Gateway 选择沙箱镜像（如 `SBGW_DOCKER_IMAGE=universal-sandbox:local`）。单独启动的 Server 使用空闲的 `8080` 端口。
 
 ```bash
-GRASP_PORT=8090 \
+GRASP_PORT=8080 \
 go run ./cmd/grasp deploy/grasp/config.yaml
 ```
 

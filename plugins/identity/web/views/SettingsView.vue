@@ -39,12 +39,6 @@ function settingUnit(key: string): string {
   return unitKey ? t(unitKey) : ''
 }
 
-function memoryLockLabel(item: SettingItem): string {
-  return item.key === 'sandbox_memory_mb' && item.locked && item.lockReason
-    ? t(`pages.settings.memoryStatus.${item.lockReason}`)
-    : ''
-}
-
 function resourceDescriptionIds(item: SettingItem): string | undefined {
   const ids: string[] = []
   if (SETTING_UNITS[item.key]) ids.push(`unit-${item.key}`)
@@ -483,22 +477,12 @@ onBeforeUnmount(() => {
             <div v-for="item in resourceItems" :key="item.key">
               <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
                 <label class="label mb-0" :for="`setting-${item.key}`">{{ settingLabel(item.key) }}</label>
-                <span v-if="item.locked && !memoryLockLabel(item)" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
+                <span v-if="item.locked" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
                   <Icon name="lock" :size="12" />{{ t('pages.settings.envLocked') }}
                 </span>
                 <span v-if="item.key === 'sandbox_memory_mb' && !item.locked" :id="`hint-${item.key}`" class="text-xs text-txt3">{{ t('pages.settings.memoryHint') }}</span>
               </div>
-              <div v-if="memoryLockLabel(item)" class="settings-managed-control">
-                <input
-                  :id="`setting-${item.key}`"
-                  class="input settings-managed-input"
-                  type="text"
-                  :value="memoryLockLabel(item)"
-                  disabled
-                />
-                <span class="settings-unit" aria-hidden="true"><Icon name="lock" :size="14" /></span>
-              </div>
-              <div v-else class="settings-number-control">
+              <div class="settings-number-control">
                 <input
                   :id="`setting-${item.key}`"
                   v-model.number="form[item.key]"
@@ -525,7 +509,7 @@ onBeforeUnmount(() => {
                 <div v-for="item in resourceItems" :key="item.key">
                   <dt class="flex flex-wrap items-baseline gap-x-2 font-medium text-txt">
                     {{ settingLabel(item.key) }}
-                    <span class="font-normal text-txt3">{{ memoryLockLabel(item) || t(`pages.settings.sourceLabels.${item.source}`) }}</span>
+                    <span class="font-normal text-txt3">{{ t(`pages.settings.sourceLabels.${item.source}`) }}</span>
                   </dt>
                   <dd class="mt-0.5">{{ t(`pages.settings.settings.${item.key}`) }}</dd>
                 </div>
@@ -564,13 +548,6 @@ onBeforeUnmount(() => {
 .settings-clear:hover { color: rgb(var(--c-txt)); }
 .settings-clear:focus-visible, .resource-help summary:focus-visible { outline: 2px solid rgb(var(--c-accent-2)); outline-offset: -2px; }
 .settings-number-control { position: relative; width: min(100%, 10rem); }
-.settings-managed-control { position: relative; width: min(100%, 13rem); }
-.settings-fields .settings-managed-input:disabled {
-  padding-right: 36px;
-  background: rgb(var(--c-elevated));
-  color: rgb(var(--c-txt3));
-  opacity: 1;
-}
 .settings-number-input { font-variant-numeric: tabular-nums; appearance: textfield; }
 .settings-number-input::-webkit-outer-spin-button,
 .settings-number-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

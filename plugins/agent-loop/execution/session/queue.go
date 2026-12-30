@@ -292,9 +292,6 @@ func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conve
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
 		PrepareReferences: func(ctx context.Context, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
-			if err := s.checkProjectReferences(ctx, row, inputs); err != nil {
-				return nil, err
-			}
 			return s.References.Prepare(ctx, row, inputs)
 		},
 		Enqueue: s.runtime.Enqueue,

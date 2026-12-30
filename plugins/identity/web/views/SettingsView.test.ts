@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { components } from '@/plugins/api/schemas'
 import { catalogText } from '@/test/catalogText'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -70,10 +71,10 @@ import SettingsView from './SettingsView.vue'
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'SettingsView.vue'), 'utf8')
 
-const SETTINGS = {
+const SETTINGS: components['schemas']['InstallationSettingsResponse'] = {
   brand: { product_name: 'Acme Flow', home_subtitle: 'Clarify together' },
   items: [
-    { key: 'sandbox_idle_ttl_minutes', value: 60, min: 1, source: 'db', locked: false },
+    { key: 'sandbox_idle_ttl_minutes', value: 60, min: 1, max: 153722867, source: 'db', locked: false },
     { key: 'max_sandboxes', value: 3, min: 1, source: 'db', locked: false },
     { key: 'sandbox_memory_mb', value: 8192, min: 0, source: 'config', locked: false },
     { key: 'agent_idle_timeout_minutes', value: 20, min: 2, max: 120, source: 'config', locked: false },
@@ -98,6 +99,10 @@ function mountSettings(locale: 'zh-CN' | 'en' = 'zh-CN') {
       },
     },
   })
+}
+
+function saveButton(w: ReturnType<typeof mountSettings>) {
+  return w.findAll('button').find((button) => button.text() === '保存')!
 }
 
 beforeEach(() => {
@@ -169,71 +174,33 @@ describe('SettingsView sandbox memory', () => {
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   })
 
-  it.each([undefined, 'template'])('saves editable memory in MiB even with an optional reason of %s', async (lockReason) => {
-    apiMocks.getSettings.mockResolvedValue({
+  it.each([0, 1024, 12288])('saves %i MiB and displays the value returned by the server', async (value) => {
+    apiMocks.getSettings.mockResolvedValue(SETTINGS)
+    const updated: typeof SETTINGS = {
       ...SETTINGS,
-      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, lockReason } : item),
-    })
-    apiMocks.updateSettings.mockResolvedValue(SETTINGS)
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, source: 'db', value } : item),
+    }
+    apiMocks.updateSettings.mockResolvedValue(updated)
     const w = mountSettings()
     await flushPromises()
 
     expect(w.text()).toContain('沙箱资源')
-    const input = w.find('#setting-sandbox_memory_mb')
-    expect(input.exists()).toBe(true)
+    const input = w.get('#setting-sandbox_memory_mb')
+    expect(input.attributes('type')).toBe('number')
     expect(input.attributes('disabled')).toBeUndefined()
     expect(input.element).toHaveProperty('value', '8192')
     expect(input.attributes('min')).toBe('0')
+    expect(input.attributes('aria-describedby')).toBe('unit-sandbox_memory_mb hint-sandbox_memory_mb')
     expect(w.get('#unit-sandbox_memory_mb').text()).toBe('MiB')
-    expect(w.find('label[for="setting-sandbox_memory_mb"]').text()).toContain('单个沙箱内存')
-
-    await input.setValue('12288')
-    const saveButton = w.findAll('button').find((button) => button.text().includes('保存'))
-    await saveButton!.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({
-      sandbox_memory_mb: 12288,
-    }))
-    w.unmount()
-  })
-
-  it('clears memory overrides and displays the gateway default', async () => {
-    const following = { ...SETTINGS, items: SETTINGS.items.map((item) => item.key === 'sandbox_memory_mb' ? { ...item, value: 0 } : item) }
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    apiMocks.updateSettings.mockResolvedValue(following)
-    const w = mountSettings()
-    await flushPromises()
-    await w.get('#setting-sandbox_memory_mb').setValue('0')
-    await w.findAll('button').find((button) => button.text().includes('保存'))!.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ sandbox_memory_mb: 0 }))
-    expect(w.get('#setting-sandbox_memory_mb').element).toHaveProperty('value', '0')
     expect(w.get('#hint-sandbox_memory_mb').text()).toBe('0 使用默认值')
-    w.unmount()
-  })
+    expect(w.get('label[for="setting-sandbox_memory_mb"]').text()).toContain('单个沙箱内存')
 
-  it.each([
-    ['template', '由模板决定'],
-    ['unavailable', '网关类型未知'],
-  ])('shows the supplied reason %s on a disabled memory field', async (lockReason, label) => {
-    const locked = {
-      ...SETTINGS,
-      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, locked: true, lockReason } : item),
-    }
-    apiMocks.getSettings.mockResolvedValue(locked)
-    apiMocks.updateSettings.mockResolvedValue(locked)
-    const w = mountSettings()
+    await input.setValue(String(value))
+    await saveButton(w).trigger('click')
     await flushPromises()
-    const input = w.get('#setting-sandbox_memory_mb')
-    expect(input.element).toHaveProperty('disabled', true)
-    expect(input.element).toHaveProperty('value', label)
-    expect(w.find('#unit-sandbox_memory_mb').exists()).toBe(false)
-    expect(w.find('#lock-sandbox_memory_mb').exists()).toBe(false)
-    await w.get('#setting-max_sandboxes').setValue('5')
-    await w.findAll('button').find(button => button.text() === '保存')!.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 5 })
-    expect(w.get('#setting-sandbox_memory_mb').element).toHaveProperty('disabled', true)
+    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ sandbox_memory_mb: value })
+    expect(input.element).toHaveProperty('value', String(value))
+    expect(saveButton(w).element).toHaveProperty('disabled', true)
     w.unmount()
   })
 
@@ -317,22 +284,32 @@ describe('SettingsView grouped form behavior', () => {
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   })
 
-  it('keeps environment-locked values read-only and omits them from saves', async () => {
-    const locked = {
+  it('keeps environment-locked memory numeric and read-only when saving other settings', async () => {
+    const locked: typeof SETTINGS = {
       ...SETTINGS,
-      items: SETTINGS.items.map((item) => item.key === 'max_sandboxes' ? { ...item, source: 'env', locked: true } : item),
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, source: 'env', locked: true } : item),
     }
     apiMocks.getSettings.mockResolvedValue(locked)
     apiMocks.updateSettings.mockResolvedValue(locked)
     const w = mountSettings()
     await flushPromises()
-    expect(w.get('#setting-max_sandboxes').attributes('disabled')).toBeDefined()
-    expect(w.text()).toContain('环境变量锁定')
+    const input = w.get('#setting-sandbox_memory_mb')
+    expect(input.element).toHaveProperty('disabled', true)
+    expect(input.attributes('type')).toBe('number')
+    expect(input.element).toHaveProperty('value', '8192')
+    expect(input.attributes('aria-describedby')).toBe('unit-sandbox_memory_mb lock-sandbox_memory_mb')
+    expect(w.get('#unit-sandbox_memory_mb').text()).toBe('MiB')
+    expect(w.get('#lock-sandbox_memory_mb').text()).toContain('环境变量锁定')
+    expect(w.find('#hint-sandbox_memory_mb').exists()).toBe(false)
+    await input.setValue('2048')
+    expect(saveButton(w).element).toHaveProperty('disabled', true)
     await w.get('[data-testid="brand-product-name"]').setValue('Renamed')
-    await w.findAll('button').find((button) => button.text() === '保存')!.trigger('click')
+    await saveButton(w).trigger('click')
     await flushPromises()
     expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ brand_product_name: 'Renamed' }))
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('max_sandboxes')
+    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('sandbox_memory_mb')
+    expect(input.element).toHaveProperty('disabled', true)
+    expect(input.element).toHaveProperty('value', '8192')
     w.unmount()
   })
 
@@ -462,10 +439,6 @@ describe('SettingsView grouped form behavior', () => {
 })
 
 describe('SettingsView installation information on the general page', () => {
-  function saveButton(w: ReturnType<typeof mountSettings>) {
-    return w.findAll('button').find((button) => button.text() === '保存')!
-  }
-
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
@@ -516,7 +489,7 @@ describe('SettingsView installation information on the general page', () => {
 
   it('submits both sides from one click and omits locked values and brand for non-admins', async () => {
     authMocks.isAdmin = false
-    const locked = {
+    const locked: typeof SETTINGS = {
       ...SETTINGS,
       items: SETTINGS.items.map((item) => item.key === 'sandbox_memory_mb' ? { ...item, locked: true, source: 'env' } : item),
     }

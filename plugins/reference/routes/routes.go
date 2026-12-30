@@ -93,6 +93,8 @@ func search(h Handlers, reader chatref.ReferenceSearcher, launch bool) gin.Handl
 		var result chatref.SearchResult
 		var err error
 		if launch {
+			query.ProjectID = c.Query("projectId")
+			query.Targets = c.QueryArray("targets")
 			var repos []string
 			if raw := c.Query("repositories"); raw != "" {
 				repos = strings.Split(raw, ",")

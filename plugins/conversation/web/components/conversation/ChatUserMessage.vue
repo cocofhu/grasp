@@ -21,6 +21,7 @@ const props = withDefaults(defineProps<{
   createdAt?: string
   /** `@label` spans of these references render as chips in place. */
   references?: MessageReference[]
+  sharedChatLinksOnly?: boolean
   defaultRepo?: string
   annotations?: ReactAnnotation[]
   /** Platform command echoes have nothing worth copying. */
@@ -59,14 +60,16 @@ const html = computed(() => {
 
 let mounted = new Set<HTMLElement>()
 watch(
-  [html, inline, () => props.defaultRepo, prose],
+  [html, inline, () => props.defaultRepo, () => props.sharedChatLinksOnly, prose],
   () => {
     // History refreshes replace reference objects. Patch surviving slots so an open preview stays open.
     const next = new Set<HTMLElement>()
     prose.value?.querySelectorAll<HTMLElement>('[data-ref-slot]').forEach((el) => {
       const token = inline.value[Number(el.dataset.refSlot)]
       if (!token) return
-      const vnode = h(ReferenceChipHost, { reference: token.ref, defaultRepo: props.defaultRepo, link: true })
+      const vnode = h(ReferenceChipHost, {
+        reference: token.ref, defaultRepo: props.defaultRepo, link: true, sharedChatLinksOnly: props.sharedChatLinksOnly,
+      })
       vnode.appContext = appContext
       render(vnode, el)
       next.add(el)
