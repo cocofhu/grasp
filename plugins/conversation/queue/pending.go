@@ -529,8 +529,9 @@ func (p *PendingStore) HasPending(key string) (bool, error) {
 
 // Depth is the queue summary shown in conversation lists and details.
 type Depth struct {
-	Busy    bool
-	Waiting int
+	Steerable bool
+	Busy      bool
+	Waiting   int
 }
 
 // StartedSessionIDs supplies a parenthesized subquery for sessions with a
@@ -550,21 +551,69 @@ func (p *PendingStore) Depths(ctx context.Context, keys []string) (map[string]De
 		return nil, nil
 	}
 	var rows []turnqueueschema.ChatPendingTurn
-	if err := database.NewHandle(p.db).For(ctx).WithContext(ctx).Select("session_id", "started").
+	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
+	if err := db.Select("session_id", "id", "started").
 		Where("session_id IN ?", keys).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	depths := make(map[string]Depth)
+	active := make(map[string]string)
 	for _, row := range rows {
 		d := depths[row.SessionID]
 		if row.Started {
 			d.Busy = true
+			active[row.SessionID] = row.ID
 		} else {
 			d.Waiting++
 		}
 		depths[row.SessionID] = d
 	}
+	if len(active) > 0 {
+		if err := readTurnControls(db, active, depths); err != nil {
+			return nil, err
+		}
+	}
 	return depths, nil
+}
+
+// Batch the small phase frames only. A peer must not infer readiness from
+// its local connections or read the output of every running conversation.
+func readTurnControls(db *gorm.DB, active map[string]string, depths map[string]Depth) error {
+	keys := make([]string, 0, len(active))
+	for key := range active {
+		keys = append(keys, key)
+	}
+	var frames []turnqueueschema.ChatStreamFrame
+	if err := db.Select("session_id", "body").Where("session_id IN ? AND kind = ?", keys, KeepPhase).
+		Order(clause.OrderByColumn{Column: clause.Column{Name: "cursor"}}).Find(&frames).Error; err != nil {
+		return err
+	}
+	latest := make(map[string]Event)
+	for _, f := range frames {
+		var ev Event
+		if err := json.Unmarshal(f.Body, &ev); err != nil {
+			return err
+		}
+		latest[f.SessionID] = ev
+	}
+	if len(latest) == 0 {
+		return nil
+	}
+	var owners []turnqueueschema.ChatExecution
+	if err := db.Select("session_id", "turn_id", "epoch").
+		Where("session_id IN ? AND claim IS NOT NULL AND expires_at > "+clockMillis(db), keys).Find(&owners).Error; err != nil {
+		return err
+	}
+	for _, owner := range owners {
+		key := owner.SessionID
+		ev := latest[key]
+		if active[key] == owner.TurnID && ev.TurnID == owner.TurnID && ev.Epoch == owner.Epoch {
+			d := depths[key]
+			d.Steerable, _ = ev.Payload["steerable"].(bool)
+			depths[key] = d
+		}
+	}
+	return nil
 }
 
 // StartedByID reads only the requested FIFO entries, including those driven

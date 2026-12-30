@@ -99,6 +99,7 @@ type conversationChat struct {
 	// and read by Subscribe and the preview readers.
 	mu        sync.Mutex
 	phase     ConversationPhase
+	steerable bool
 	sandboxID uint
 	turnID    string
 	reply     gateway.Reply

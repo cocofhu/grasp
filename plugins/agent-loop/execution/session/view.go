@@ -134,7 +134,7 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 	v.WorkDir = workspaceapi.GuestDir(s.sbx.WorkspaceDir(), row.WorkDir)
 	var record *sandboxrecord.Resident
 	if row.SandboxID != 0 {
-		v.Steerable = s.steerable(row.ID)
+		v.Steerable = depth.Steerable
 		var err error
 		record, err = s.sbx.Get(row.SandboxID)
 		if err != nil {
