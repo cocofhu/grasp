@@ -278,7 +278,7 @@ test('settings and workspace retain the same app rail while changing directory',
   await expect(rail.locator('a[href="/dashboard"] [data-icon="home-start"]')).toBeVisible()
   await expect(page.getByTestId('app-desktop-sidebar').locator('a[href="/dashboard"]')).toHaveCount(1)
   const projects = page.getByTestId('nav-workspace-chrome')
-  await expect(projects.getByTestId('search-chats')).toHaveCount(0)
+  await expect(projects.getByRole('button', { name: '搜索会话', exact: true })).toHaveCount(0)
   const action = projects.getByRole('button', { name: '新需求', exact: true })
   await expect(action.locator('[data-icon="new-request"]')).toBeVisible()
   await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

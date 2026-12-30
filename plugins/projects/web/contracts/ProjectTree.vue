@@ -8,7 +8,6 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useProjects } from './useProjects'
 import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 
-import Icon from '@/components/ui/Icon.vue'
 import TaskRow from '../components/projects/TaskRow.vue'
 import { projectColor } from './ProjectIcon.vue'
 import SidebarChatSearch from '@plugins/conversation/web/contracts/SidebarChatSearch.vue'
@@ -21,9 +20,6 @@ const { home, refresh, reveal } = useProjects()
 const sessions = useConversations()
 const { chatFilter } = useSidebarNavigation()
 
-function closeSearch() {
-  chatFilter.value = null
-}
 const tasks = computed(() => {
   const project = home.value
   if (!project) return []
@@ -65,17 +61,13 @@ const current = computed(() => {
 <template>
   <div class="task-stack">
     <SidebarChatSearch
-      v-if="chatFilter"
-      :key="chatFilter + home?.id"
+      v-if="chatFilter === 'running'"
+      :key="home?.id"
       :project="home"
-      :running="chatFilter === 'running'"
-      @close="closeSearch"
+      @close="chatFilter = null"
       @navigate="$emit('navigate')"
     />
-    <template v-if="!chatFilter && home">
-      <button type="button" class="nav-item w-full" data-testid="project-search" @click="chatFilter = 'search'">
-        <Icon name="search" :size="17" />{{ t('projects.search') }}
-      </button>
+    <template v-else-if="home">
       <div v-if="tasks.length" class="project" :style="{ '--project-color': projectColor(home.id, home.icon) }">
         <TaskRow
           v-for="space in tasks"

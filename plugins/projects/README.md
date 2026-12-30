@@ -44,7 +44,7 @@ go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
 
 ## 项目主页
 
-左侧「项目」打开当前项目。用 `/project?project=<id>&tab=<id>` 定位项目页签。不可见的项目不会回退到另一个项目执行操作。仓库和工作区使用同一份项目列表，点击工作区即可查看详情。点击项目图标编辑图标，搜索会话的入口在任务树上方。
+左侧「项目」打开当前项目。用 `/project?project=<id>&tab=<id>` 定位项目页签。不可见的项目不会回退到另一个项目执行操作。仓库和工作区使用同一份项目列表，点击工作区即可查看详情。点击项目图标编辑图标。点击侧栏底部的「执行中」可查看正在执行的会话，也可输入关键词查找当前项目的历史会话。
 
 插件可从 `@plugins/projects/web/contracts/projectTabs` 导入 `defineProjectTab`，向 Web 插件的 `widgets` 贡献稳定的插件限定 ID、`order`、`icon`、`titleKey`、懒加载的 `component` 和可选的 `visible`。组件接收 `projectId`、`owner` 和 `canExecute`，卸载时应取消请求与订阅。可见条件只负责显示，服务端应重新鉴权。停用插件或失效的页签链接将返回概览。构建清单包含 Preview 时，所有者和获得开发权限的成员可以查看预览页签。沙箱插件可在 `projects.wake` 提供唤醒按钮，成功后通过 `recheck` 事件请求重新核对删除条件。
 

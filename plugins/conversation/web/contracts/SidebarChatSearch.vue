@@ -9,40 +9,33 @@ import { useConversations } from './useConversations'
 import { workspaceChats } from './sideChatTree'
 import { sessionRepoLabel } from './sessionRepos'
 
-const { running, project } = defineProps<{
-  running: boolean
+const { project } = defineProps<{
   project?: { id: string; name: string }
 }>()
 defineEmits<{ close: []; navigate: [] }>()
 const { t } = useI18n()
 const { sessions, loaded } = useConversations()
-const input = ref<HTMLInputElement>()
 const closeButton = ref<HTMLButtonElement>()
 const search = ref('')
 const query = computed(() => search.value.trim().toLocaleLowerCase())
-const projectChats = computed(() => workspaceChats(sessions.value.filter(s => s.projectId === project?.id))
-  .filter(({ main, sides }) => !running || query.value || [main, ...sides].some(s => s.status === 'starting' || (s.status === 'running' && s.busy)))
+const projectChats = computed(() => workspaceChats(sessions.value.filter(s => s.projectId === project?.id)))
+const matches = computed(() => projectChats.value
+  .filter(({ main, sides }) => {
+    if (!query.value) {
+      return [main, ...sides].some(s => s.status === 'starting' || (s.status === 'running' && s.busy))
+    }
+    return [main.title, main.agentName, ...(main.repos ?? []).map(repo => repo.name)]
+      .some(value => value?.toLocaleLowerCase().includes(query.value))
+  })
   .map(({ main }) => main))
-const matches = computed(() => {
-  // Empty search exposes history that isn't part of the project tree.
-  if (!query.value) return projectChats.value
-  return projectChats.value.filter(s =>
-    [s.title, s.agentName, ...(s.repos ?? []).map(repo => repo.name)]
-      .some(value => value?.toLocaleLowerCase().includes(query.value)),
-  )
-})
 
-onMounted(() => {
-  const target = running ? closeButton : input
-  target.value?.focus()
-})
+onMounted(() => closeButton.value?.focus())
 </script>
 
 <template>
   <section class="px-1" @keydown.esc.stop.prevent="$emit('close')">
     <div class="mb-2 flex items-center gap-1">
       <input
-        ref="input"
         v-model="search"
         class="input min-w-0 flex-1 md:text-[13px]"
         type="search"
@@ -59,10 +52,10 @@ onMounted(() => {
         <Icon name="close" :size="16" />
       </button>
     </div>
-    <h2 v-if="!query && (running || matches.length)" class="px-2 py-1 text-xs font-semibold text-txt3">
-      {{ project?.name }} · {{ running ? t('shell.statusMetrics.running') : t('projects.allChats') }}
+    <h2 v-if="!query" class="px-2 py-1 text-xs font-semibold text-txt3">
+      {{ project?.name }} · {{ t('shell.statusMetrics.running') }}
     </h2>
-    <p v-if="loaded && !matches.length && (query || running)" role="status" class="px-2 py-2 text-xs text-txt3">
+    <p v-if="loaded && !matches.length" role="status" class="px-2 py-2 text-xs text-txt3">
       {{ t(query ? 'projects.noMatch' : 'pages.conversation.emptyActive') }}
     </p>
     <RouterLink
