@@ -1,0 +1,136 @@
+package database_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
+)
+
+// main at 5877edafb had the same 56 tables, but still registered the shared
+// Agent routes. Keep the fixture independent of the production migration plan.
+const sharedAgentProduct = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
+
+func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.DatabaseConfig {
+	t.Helper()
+	if serverschema.ProductID != "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04" {
+		t.Skip("requires the full product without the shared Agent routes")
+	}
+	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "main.db"))
+	switch driver {
+	case config.DatabaseDriverMySQL:
+		cfg = config.DatabaseConfig{Driver: driver, DSN: databasetest.MySQLDSN(t)}
+	case config.DatabaseDriverPostgres:
+		cfg = config.DatabaseConfig{Driver: driver, DSN: databasetest.PostgresDSN(t)}
+	}
+	old := database.NewSchema(sharedAgentProduct, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	db, err := old.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.TenantID = database.TenantID(db)
+	if err := db.Exec("INSERT INTO conversation_auto_titles (tenant_id, session_id, has_text) VALUES (?, ?, ?)", cfg.TenantID, "kept", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Close(db); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func verifyAgentContract(t *testing.T, cfg config.DatabaseConfig, want string) {
+	t.Helper()
+	db, err := serverschema.New().Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := database.Close(db); err != nil {
+			t.Error(err)
+		}
+	}()
+	var row database.BootstrapForTest
+	if err := db.First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.ProductID != want || !row.Complete || database.TenantID(db) != cfg.TenantID {
+		t.Fatal("unexpected installation metadata")
+	}
+	var hasText bool
+	if err := db.Raw("SELECT has_text FROM conversation_auto_titles WHERE tenant_id=? AND session_id=?", cfg.TenantID, "kept").Scan(&hasText).Error; err != nil || !hasText {
+		t.Fatalf("lost data from the 56th table: %v", err)
+	}
+}
+
+func TestSharedAgentContractUpgrade(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			cfg := sharedAgentInstallation(t, driver)
+			verifyAgentContract(t, cfg, sharedAgentProduct)
+			for range 2 {
+				if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err != nil {
+					t.Fatal(err)
+				}
+				verifyAgentContract(t, cfg, serverschema.ProductID)
+			}
+		})
+	}
+}
+
+func TestSharedAgentContractUpgradeOnline(t *testing.T) {
+	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
+	verifyAgentContract(t, cfg, sharedAgentProduct)
+	db, err := serverschema.New().OpenExisting(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := database.Close(db); err != nil {
+			t.Error(err)
+		}
+	}()
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("UPDATE conversation_auto_titles SET has_text = ? WHERE session_id = ?", true, "kept").Error; err != nil {
+			return err
+		}
+		return serverschema.UpgradeOnline(t.Context(), cfg)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := serverschema.UpgradeOnline(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	verifyAgentContract(t, cfg, serverschema.ProductID)
+}
+
+func TestSharedAgentContractRejectsDrift(t *testing.T) {
+	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
+	db, err := serverschema.New().OpenExisting(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := database.Close(db); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := db.Exec("CREATE TABLE unreviewed (id integer)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := serverschema.UpgradeOnline(t.Context(), cfg); err == nil {
+		t.Fatal("accepted drift online")
+	}
+	if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err == nil {
+		t.Fatal("accepted drift offline")
+	}
+	if other, err := serverschema.New().Open(cfg); err == nil {
+		_ = database.Close(other)
+		t.Fatal("opened a drifted installation")
+	}
+}

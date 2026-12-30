@@ -50,14 +50,9 @@ func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources m
 	if state.ProductID == s.productID && state.Fingerprint == fingerprint(expected) && actual.String() == expected {
 		return nil
 	}
-	extras, ok := sources[state.ProductID]
-	if !ok || len(s.productID) != 64 {
-		return errors.New("unsupported upgrade source")
-	}
-	if online != nil {
-		if err := online.checkSource(state, actual, extras); err != nil {
-			return err
-		}
+	extras, err := s.upgradeAdditions(state, expected, actual, sources, online)
+	if err != nil {
+		return err
 	}
 	if err := verifyAdditiveSource(tx, state, expected, actual, extras); err != nil {
 		return err
@@ -80,6 +75,23 @@ func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources m
 		return errors.New("installation changed during upgrade")
 	}
 	return nil
+}
+
+func (s *Schema) upgradeAdditions(state bootstrap, expected string, actual snapshot, sources map[string][]string, online *OnlineUpgradePlan) ([]string, error) {
+	if online != nil {
+		return online.additions(state, actual)
+	}
+	extras, ok := sources[state.ProductID]
+	if !ok || len(s.productID) != 64 {
+		return nil, errors.New("unsupported upgrade source")
+	}
+	// The same product may have shipped before and after an additive
+	// migration. Only the explicitly compatible, already complete schema
+	// can advance its product ID without treating live tables as additions.
+	if len(s.previousProductID) == 64 && state.ProductID == s.previousProductID && state.Fingerprint == fingerprint(expected) {
+		return nil, nil
+	}
+	return extras, nil
 }
 
 func verifyAdditiveSource(tx *gorm.DB, state bootstrap, expected string, actual snapshot, extras []string) error {
