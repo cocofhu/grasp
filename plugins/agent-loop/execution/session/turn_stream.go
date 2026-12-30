@@ -12,7 +12,8 @@ import (
 
 // Restore the two projections from the same confirmed envelopes. Replaying
 // them locally neither republishes them nor sends input to the worker.
-func (c *conversationChat) resumeStream(ctx context.Context, turn string) (context.Context, error) {
+func (c *conversationChat) resumeStream(ctx context.Context, q *conversationTurn) (context.Context, error) {
+	turn := q.ID
 	after, prefix, err := c.stream.TurnPrefix(context.WithoutCancel(ctx), turn)
 	if err != nil {
 		return ctx, err
@@ -28,10 +29,14 @@ func (c *conversationChat) resumeStream(ctx context.Context, turn string) (conte
 	for _, raw := range prefix {
 		c.confirmSteer(raw, turn)
 	}
-	return c.turnStream(ctx, turn, after, prefix), nil
+	return c.turnStream(ctx, q, after, prefix), nil
 }
 
-func (c *conversationChat) turnStream(ctx context.Context, turn string, after int, prefix []json.RawMessage) context.Context {
+func (c *conversationChat) turnStream(ctx context.Context, q *conversationTurn, after int, prefix []json.RawMessage) context.Context {
+	turn := q.ID
+	ctx = gateway.WithTurnReady(ctx, func(supportsSteer bool) {
+		c.setPhase(ConversationPhaseRunning, supportsSteer && !q.Command.ChangesContext())
+	})
 	return gateway.WithTurnStream(ctx, after, prefix, func(raw json.RawMessage, position int) (json.RawMessage, bool) {
 		return c.stream.CommitDelta(turn, raw, position)
 	})

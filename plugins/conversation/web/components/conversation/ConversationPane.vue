@@ -76,7 +76,7 @@ const { user } = useAuth()
 const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
-const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, confirmedActiveId, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 // Keep tab, filter and nested chat keys stable without changing the IDs
 // used to fold incoming events or reconcile the server transcript.
 function agentViewId(turn: ConversationTurn) {
@@ -999,6 +999,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
               <ComposerPrimaryAction
                 v-if="busy || (!embedded && queued.some(item => !item.local))"
                 kind="stop"
+                :disabled="!confirmedActiveId"
                 :label="t('pages.conversation.chat.stop')"
                 testid="conversation-stop"
                 @click="chat.cancel()"

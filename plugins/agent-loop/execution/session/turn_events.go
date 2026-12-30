@@ -22,18 +22,15 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 	case turnqueue.EventQueueState:
 		c.mu.Lock()
 		if busy, _ := payload["busy"].(bool); busy && c.phase != ConversationPhaseIdle {
-			payload["phase"] = string(c.phase)
+			payload["phase"], payload["steerable"] = string(c.phase), c.steerable
 			payload["userMsgId"] = c.turnID
 			if c.execution != nil {
 				payload["execution"] = c.execution
 			}
 		}
-		sid := c.sandboxID
 		c.mu.Unlock()
-		if c.svc.sbx != nil && sid != 0 {
-			payload["steerable"] = c.svc.steerable(c.id)
-		}
 	case turnqueue.EventTurnBegin:
+		payload["phase"], payload["steerable"] = string(ConversationPhasePreparing), false
 		keep = turnqueue.KeepBegin
 	case turnqueue.EventTurnDone, turnqueue.EventError:
 		c.mu.Lock()
@@ -41,7 +38,7 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 		if c.execution != nil {
 			payload["execution"] = c.execution
 		}
-		c.phase = ConversationPhaseIdle
+		c.phase, c.steerable = ConversationPhaseIdle, false
 		c.sandboxID = 0
 		c.mu.Unlock()
 		if review, err := c.svc.runtime.PendingStore().ActionReview(context.Background(), c.id); err == nil && review != nil {
@@ -52,28 +49,16 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 	c.stream.Session(event, payload, keep)
 }
 
-func (c *conversationChat) setPhase(phase ConversationPhase) {
+func (c *conversationChat) setPhase(phase ConversationPhase, steerable bool) {
 	c.mu.Lock()
-	if phase == ConversationPhaseIdle || c.phase == phase {
+	if c.phase == ConversationPhaseIdle || c.phase == phase && c.steerable == steerable {
 		c.mu.Unlock()
 		return
 	}
-	c.phase = phase
+	c.phase, c.steerable = phase, steerable
+	payload := map[string]any{"userMsgId": c.turnID, "phase": string(phase), "steerable": steerable}
 	c.mu.Unlock()
-	c.publishPhase()
-}
-
-// publishPhase sends the turn's phase, with the sandbox's steer capability
-// once the turn has a sandbox.
-func (c *conversationChat) publishPhase() {
-	c.mu.Lock()
-	payload := map[string]any{"phase": string(c.phase)}
-	sid := c.sandboxID
-	c.mu.Unlock()
-	if c.svc.sbx != nil && sid != 0 {
-		payload["steerable"] = c.svc.steerable(c.id)
-	}
-	c.stream.Session(string(ConversationEventPhase), payload, turnqueue.KeepAppend)
+	c.stream.Session(string(ConversationEventPhase), payload, turnqueue.KeepPhase)
 }
 
 // applyConversationResumeSnapshot attaches the session fields that KeepNone frames

@@ -954,6 +954,63 @@ describe('useConversationChat', () => {
     })
   })
 
+  it('takes steer readiness from the current turn even when an earlier HTTP response arrives late', async () => {
+    const { chat, app } = mountChat()
+    await flushPromises()
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    await flushPromises()
+    const activeItem = { id: 'first', text: 'first', images: [] }
+    const items = [{ id: 'next', text: 'next', images: [] }]
+    ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem, items, seq: 1, phase: 'preparing', steerable: false })
+    expect(chat.steerable.value).toBe(false)
+    for (const ready of [true, false]) {
+      let release!: (row: unknown) => void
+      mocks.getConversation.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      const pending = chat.refreshSession()
+      ws.emit({ type: 'session', event: 'phase', seq: ready ? 2 : 3, userMsgId: 'first', phase: 'running', steerable: ready })
+      expect(chat.steerable.value).toBe(ready)
+      release(session(ready ? {} : { steerable: true }))
+      await pending
+      expect(chat.steerable.value).toBe(ready)
+      expect(chat.queued.value[0]?.id).toBe('next')
+    }
+    ws.emit({ type: 'session', event: 'phase', userMsgId: 'other', phase: 'running', steerable: true })
+    expect(chat.steerable.value).toBe(false)
+    app.unmount()
+  })
+
+  it('restores controls from a peer snapshot and ignores earlier phase replay across a takeover', async () => {
+    vi.useFakeTimers()
+    const { chat, app } = mountChat()
+    await flushPromises()
+    const ws = FakeSocket.all[0]!
+    ws.open()
+    await flushPromises()
+    const activeItem = { id: 'first', text: 'first', images: [] }
+    const state = { type: 'session', event: 'queue_state', busy: true, activeItem, items: [], seq: 3, phase: 'running', steerable: true }
+    ws.emit({ ...state, executionEpoch: 1 })
+    expect(chat.steerable.value).toBe(true)
+    ws.onclose?.()
+    expect(chat.confirmedActiveId.value).toBe('')
+    expect(chat.steerable.value).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    const again = FakeSocket.all.at(-1)!
+    again.open()
+    await flushPromises()
+    again.emit({ ...state, executionEpoch: 2 })
+    again.emit({ type: 'session', event: 'phase', userMsgId: 'first', seq: 2, phase: 'preparing', steerable: false })
+    expect(chat.confirmedActiveId.value).toBe('first')
+    expect(chat.steerable.value).toBe(true)
+    again.emit({ type: 'session', event: 'turn_begin', item: activeItem, seq: 4, executionEpoch: 3 })
+    expect(chat.steerable.value).toBe(false)
+    again.emit({ type: 'session', event: 'phase', seq: 5, phase: 'running', userMsgId: 'first', steerable: true })
+    expect(chat.steerable.value).toBe(true)
+    again.emit({ type: 'session', event: 'turn_done', seq: 6, userMsgId: 'first' })
+    expect(chat.steerable.value).toBe(false)
+    app.unmount()
+  })
+
   it('streams a turn from turn_begin to turn_done and then reloads history', async () => {
     const { chat, app } = mountChat()
     await flushPromises()

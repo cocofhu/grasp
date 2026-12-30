@@ -130,7 +130,7 @@ func (s *Service) newChat(id string) *conversationChat {
 		BeforeTurn: func(q *conversationTurn, _ <-chan struct{}) {
 			c.mu.Lock()
 			c.turnID = q.ID
-			c.phase = ConversationPhasePreparing
+			c.phase, c.steerable = ConversationPhasePreparing, false
 			c.reply = gateway.Reply{}
 			c.events = acpchunk.EventLog{}
 			c.execution = nil
@@ -371,7 +371,7 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 	return c.observer.Subscribe(afterSeq, row, func(qs map[string]any, busy bool) {
 		c.mu.Lock()
 		if busy && c.phase != ConversationPhaseIdle {
-			qs["phase"] = string(c.phase)
+			qs["phase"], qs["steerable"] = string(c.phase), c.steerable
 			qs["userMsgId"] = c.turnID
 			if c.execution != nil {
 				qs["execution"] = c.execution
@@ -380,9 +380,6 @@ func (s *Service) Subscribe(id, user string, afterSeq int, streamID string) (<-c
 		c.mu.Unlock()
 	}, func(qs map[string]any) {
 		applyConversationResumeSnapshot(qs, row)
-		if s.sbx != nil && row.SandboxID != 0 {
-			qs["steerable"] = s.steerable(row.ID)
-		}
 		qs["streamId"] = generation
 	})
 }
@@ -405,11 +402,3 @@ func (s *Service) MessageReceipt(ctx context.Context, id, user, requestID string
 }
 
 func (s projectBackend) CanResume() bool { return s.env != nil }
-
-func (s *Service) steerable(id string) bool {
-	if s.env == nil {
-		return false
-	}
-	c := s.env.SessionClient(id)
-	return c != nil && c.IsConnected() && c.SupportsSteer()
-}

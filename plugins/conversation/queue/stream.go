@@ -76,6 +76,9 @@ const (
 	KeepEnd
 	// KeepFinal closes all subscriptions after an irreversible session deletion.
 	KeepFinal
+	// KeepPhase appends a control frame also needed by snapshots past its cursor.
+	// Keep the existing journal kind numbers stable.
+	KeepPhase
 )
 
 // Stream numbers frames, keeps the active turn for replay and fans frames out
@@ -93,6 +96,7 @@ type Stream struct {
 	nextSeq  int
 	final    *Event
 	turn     []turnFrame
+	phase    map[string]any
 	epoch    int64
 	turnID   string
 	position int
@@ -193,20 +197,29 @@ func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 			s.position = 0
 		}
 		s.epoch, s.turnID = ev.Epoch, ev.TurnID
-	case KeepAppend:
+		s.phase = ev.Payload
+	case KeepAppend, KeepPhase:
+		if keep == KeepPhase {
+			s.phase = ev.Payload
+		}
 		if ev.Delta {
 			s.position = ev.Position
 		}
 		s.appendTurnLocked(ev)
 	case KeepEnd:
+		s.phase = nil
 		s.epoch, s.turnID, s.position = 0, "", 0
 		s.turn = nil
 	case KeepFinal:
+		s.phase = nil
 		ev.Final = true
 		s.epoch, s.turnID, s.position = 0, "", 0
 		s.turn = nil
 		s.final = &ev
 	case KeepNone:
+		if ev.Event == EventQueueState {
+			s.applyPhaseLocked(ev.Payload)
+		}
 	}
 	subs := make([]*subscriber, 0, len(s.subs))
 	for sub := range s.subs {
@@ -218,6 +231,15 @@ func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 		if keep == KeepFinal {
 			sub.close()
 		}
+	}
+}
+
+// Read the same projection for a live queue edit and an incremental
+// subscription. A new lease resets it even if the turn ID stays the same.
+func (s *Stream) applyPhaseLocked(state map[string]any) {
+	active, _ := state["activeItem"].(map[string]any)
+	if s.turnID != "" && active["id"] == s.turnID && s.phase["phase"] != nil {
+		state["phase"], state["steerable"] = s.phase["phase"], s.phase["steerable"]
 	}
 }
 
@@ -238,6 +260,7 @@ func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), a
 		if s.turnID != "" && active["id"] == s.turnID {
 			snapshot.Epoch = s.epoch
 			qs["turnSeq"] = s.position
+			s.applyPhaseLocked(qs)
 		}
 		replay = s.replayLocked(afterSeq)
 	}

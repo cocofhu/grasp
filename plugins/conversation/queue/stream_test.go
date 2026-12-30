@@ -441,3 +441,36 @@ func TestStreamEndsSubscriptionsThatRaceWithDeletion(t *testing.T) {
 		}
 	}
 }
+
+func TestPhaseProjectionFollowsLeasePastReplayCursor(t *testing.T) {
+	s := NewStream(2)
+	begin := func(epoch int64) {
+		s.Emit(Event{Type: FrameSession, Event: EventTurnBegin, TurnID: "a", Epoch: epoch,
+			Continued: epoch > 1, Payload: map[string]any{"phase": "preparing", "steerable": false}}, KeepBegin)
+	}
+	snapshot := func(id string) Event {
+		ch, stop := s.Subscribe(func() (map[string]any, bool) {
+			return map[string]any{"activeItem": map[string]any{"id": id}, "busy": true}, true
+		}, s.LastSeq())
+		defer stop()
+		return <-ch
+	}
+	begin(1)
+	s.Session("phase", map[string]any{"phase": "running", "steerable": true}, KeepPhase)
+	s.Acp(json.RawMessage("{}"))
+	s.Acp(json.RawMessage("{}"))
+	if e := snapshot("a"); e.Epoch != 1 || e.Payload["steerable"] != true {
+		t.Fatalf("lost active controls after eviction: %+v", e)
+	}
+	if e := snapshot("b"); e.Payload["steerable"] != nil {
+		t.Fatalf("controls leaked to next turn: %+v", e)
+	}
+	begin(2)
+	if e := snapshot("a"); e.Epoch != 2 || e.Payload["steerable"] != false {
+		t.Fatalf("inherited previous owner's controls: %+v", e)
+	}
+	s.Session(EventTurnDone, nil, KeepEnd)
+	if e := snapshot("a"); e.Payload["steerable"] != nil {
+		t.Fatalf("terminal state still steerable: %+v", e)
+	}
+}
