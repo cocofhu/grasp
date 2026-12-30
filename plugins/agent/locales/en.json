@@ -259,7 +259,7 @@
         "unsaved": "Save or discard the draft before restoring a version."
       },
       "mcp": {
-        "hint": "Full mcp.json written to {configRoot}/mcp.json and injected in ACP. New agents include grasp-tool by default.",
+        "hint": "At session start, Grasp writes the selected services to {configRoot}/mcp.json.",
         "formEdit": "Form editor",
         "rawJson": "Raw JSON",
         "sessionVarsTitle": "Session-scoped variables (substituted in url/headers/args/env)",

@@ -24,7 +24,6 @@ var (
 	RuntimeAuthMissing            = catalog.Key("runtime.auth_missing")
 	RuntimeAuthMissingDeepseek    = catalog.Key("runtime.auth_missing_deepseek")
 	RuntimeAuthMissingKimi        = catalog.Key("runtime.auth_missing_kimi")
-	RuntimeAuthMissingOpencode    = catalog.Key("runtime.auth_missing_opencode")
 	RuntimeCodexLoginMissing      = catalog.Key("runtime.codex_login_missing")
 	RuntimeKimiRegionUnknown      = catalog.Key("runtime.kimi_region_unknown")
 	RuntimeRepoCredentialUnusable = catalog.Key("runtime.repo_credential_unusable")

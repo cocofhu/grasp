@@ -245,10 +245,8 @@ func mergeAuthEnv(backend clicatalog.Backend, env map[string]string, requireAuth
 				missing = sandboxmsg.RuntimeAuthMissingDeepseek
 			case clicatalog.BackendKimiCode:
 				missing = sandboxmsg.RuntimeAuthMissingKimi
-			case clicatalog.BackendOpenCode:
-				missing = sandboxmsg.RuntimeAuthMissingOpencode
 			case clicatalog.BackendUnset, clicatalog.BackendCursor, clicatalog.BackendClaudeCode,
-				clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendCodex:
+				clicatalog.BackendCodeBuddy, clicatalog.BackendTrae, clicatalog.BackendCodex, clicatalog.BackendOpenCode:
 				// These tools use the generic missing-credential message.
 			}
 			return out, i18n.NewError(missing, i18n.Args{"Key": spec.credKey})

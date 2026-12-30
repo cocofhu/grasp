@@ -259,7 +259,7 @@
         "unsaved": "保存或放弃草稿后才能回滚。"
       },
       "mcp": {
-        "hint": "整份 mcp.json 由你配置,写入 {configRoot}/mcp.json 并在 ACP session 注入。新建 Agent 默认带平台 grasp-tool,可自行增删。",
+        "hint": "会话启动时，所选服务写入 {configRoot}/mcp.json。",
         "formEdit": "表单编辑",
         "rawJson": "原始 JSON",
         "sessionVarsTitle": "会话级变量(运行时替换到 url / headers / args / env)",

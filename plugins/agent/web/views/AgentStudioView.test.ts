@@ -270,7 +270,7 @@ describe('AgentStudio MCP tab', () => {
 
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('会话级变量(运行时替换')
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
     expect(wrapper.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(false)
@@ -410,7 +410,7 @@ describe('AgentStudio MCP config help', () => {
     await openMcpTab(wrapper)
 
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
 
@@ -419,7 +419,7 @@ describe('AgentStudio MCP config help', () => {
     const modal = wrapper.get('[data-test="help-modal"]')
     expect(modal.attributes('data-width')).toBe('640')
     expect(modal.text()).toContain('MCP 配置帮助')
-    expect(modal.text()).toContain('整份 mcp.json 由你配置')
+    expect(modal.text()).toContain('会话启动时，所选服务写入')
     expect(modal.text()).toContain('/root/.codebuddy/mcp.json')
     expect(modal.text()).toContain('GRASP_ARTIFACT_URL')
     expect(wrapper.find('[data-test="mcp-help-session"]').exists()).toBe(true)
@@ -1350,7 +1350,7 @@ describe('AgentStudio remaining hints', () => {
     await wrapper.findAll('button').find((item) => item.text().startsWith('MCP'))!.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('/root/.codebuddy/mcp.json')
     wrapper.unmount()
   })
