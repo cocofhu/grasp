@@ -170,6 +170,7 @@ func TestBuiltinMCPWorkingDirectory(t *testing.T) {
 		builtin bool
 	}{
 		{[]string{"mcp"}, "", true},
+		{[]string{"browser-mcp", "--", blenderMCP}, "", true},
 		{preset, installed, true},
 		{preset, "/root/workspace/bin/chrome-devtools-mcp", false},
 		{append(preset, "--other"), installed, false},

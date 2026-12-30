@@ -43,6 +43,14 @@ Deployment settings determine whether the browser uses a path proxy, a dedicated
 
 ### Desktop sound and reconnecting {#desktop-sound}
 
+Chats in a project share one desktop and browser, including cookies and sign-ins. Agents can work in separate tabs in the background. New tabs open in the background by default. Only the agent that opened a tab can operate it until the tab or connection closes. When an agent changes an existing tab or brings it to the front, the tab stays reserved until the task ends or the tab is idle for five minutes. Avoid signing in to personal accounts in shared projects.
+
+The first agent to use the keyboard, mouse, window focus, app launcher or foreground tab gets exclusive control automatically. Other agents can still take desktop screenshots, list windows and read their own background tabs. Clicks, keystrokes, navigation and scripts can open a new window, so other agents receive an immediate busy response for those actions. Control ends when the task finishes, is cancelled or goes five minutes without foreground input. An operation already in progress can finish.
+
+Taking control pauses new built-in desktop, browser and Blender actions. When the last viewer hands back control or times out, the original chat gets a fresh five minutes if its task is still running. The agent must take a fresh desktop screenshot before using the mouse or keyboard, and inspect each target tab before interacting with it. If the original task has ended, the next agent can take control.
+
+The built-in Blender tool handles one call at a time. Other agents can retry when that call finishes. Releasing control leaves applications and browser sign-ins intact.
+
 You can watch with sound off. Once the screen connects, click the speaker in the toolbar to listen. Muting leaves the screen connected. Closing the viewer or losing the screen stops sound as well.
 
 If you took control, leaving the page or losing the screen releases your keyboard and mouse. When the browser restores a cached page, the desktop reconnects muted and in watch-only mode. Switching tabs also releases control but keeps the screen and sound connected.

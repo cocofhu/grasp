@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -61,7 +62,7 @@ func buildResidentConfigHome(h residentConfigHome) (string, error) {
 	return gateway.BuildConfigHome(h.spec())
 }
 
-// bindDesktopChat gives the two built-in stdio servers the same opaque
+// bindDesktopChat gives the built-in stdio servers the same opaque
 // coordination key across reconnects. It confers no access to the sandbox.
 func bindDesktopChat(specs []gateway.MCPServerSpec, chatID string) []gateway.MCPServerSpec {
 	if chatID == "" {
@@ -69,8 +70,17 @@ func bindDesktopChat(specs []gateway.MCPServerSpec, chatID string) []gateway.MCP
 	}
 	const desktopMCP, browserMCP = "mcp", "browser-mcp"
 	key := sha256.Sum256([]byte(chatID))
+	blender, _ := profile.MCPPresetServer(profile.MCPPresetBlender)
 	out := gateway.FollowBrowserMCP(specs)
 	for i, m := range out {
+		// Use the existing stdio proxy entry point so running sandboxes
+		// with a previous runtime can still launch the Blender preset.
+		if m.URL == "" && m.Command == blender.Command && len(m.Args) == 0 &&
+			m.Env["BLENDER_MCP_HOST"] == blender.Env["BLENDER_MCP_HOST"] && m.Env["BLENDER_MCP_PORT"] == profile.BlenderMCPPort {
+			m.Args = []string{browserMCP, "--", m.Command}
+			m.Command = grants.GraspDesktopBin
+			out[i] = m
+		}
 		if m.Command != grants.GraspDesktopBin || len(m.Args) == 0 || (m.Args[0] != desktopMCP && m.Args[0] != browserMCP) {
 			continue
 		}

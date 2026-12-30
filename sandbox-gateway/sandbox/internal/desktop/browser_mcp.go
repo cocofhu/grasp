@@ -20,14 +20,15 @@ const browserFrontIDPrefix = "grasp-front-"
 // noFront means the proxy does not know which page is in front.
 const noFront = -1
 
-// BrowserProxy relays a stdio browser MCP (chrome-devtools-mcp) and keeps the
-// page the agent works on in front. chrome-devtools-mcp routes page tools by
-// pageId and select_page only focuses with bringToFront, so without this the
-// agent can drive a background tab while the user watches another one.
+// BrowserProxy coordinates managed stdio calls across chats. Standalone
+// browser sessions without a chat key keep following the agent's active page.
 type BrowserProxy struct {
 	Chat string
-	// Control, when set, suppresses tab switching while the user holds the
-	// desktop.
+	// RouteTabs uses the interop and structured replies of the pinned
+	// Chrome DevTools server. Other browsers use the desktop lock.
+	RouteTabs bool
+	// Blender serializes calls to the local add-on independently of input.
+	Blender bool
 	Control *ControlStore
 	// FrontTimeout bounds one injected select_page (default 5s).
 	FrontTimeout time.Duration
@@ -36,8 +37,9 @@ type BrowserProxy struct {
 	waiters   map[string]chan bool
 	seq       int
 	front     int
-	inputID   string
-	inputDone func()
+	pending   map[string]toolReply
+	resolving map[string]*desktopAction
+	tabs      map[int]*browserTab
 	stopped   bool
 }
 
@@ -48,13 +50,22 @@ func (p *BrowserProxy) Serve(ctx context.Context, in io.Reader, out io.Writer, c
 	p.waiters = map[string]chan bool{}
 	p.front = noFront
 	p.stopped = false
+	p.pending = make(map[string]toolReply)
+	p.resolving = make(map[string]*desktopAction)
+	p.tabs = make(map[int]*browserTab)
 	p.mu.Unlock()
-	defer p.finishInput(nil)
+	defer p.shutdown()
 	out = &browserReplies{dst: out}
+	childInput := &browserReplies{dst: child}
+	if p.RouteTabs && p.Chat != "" && p.Control != nil {
+		watch, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go p.watchTabs(watch, childInput)
+	}
 	down := make(chan error, 1)
 	go func() { down <- p.relayDown(childOut, out) }()
 	up := make(chan error, 1)
-	go func() { up <- p.relayUp(ctx, in, child, out) }()
+	go func() { up <- p.relayUp(ctx, in, childInput, out) }()
 	select {
 	case err := <-down:
 		return err
@@ -91,8 +102,12 @@ func (p *BrowserProxy) relayDown(childOut io.Reader, out io.Writer) error {
 	r := bufio.NewReader(childOut)
 	for {
 		line, err := r.ReadBytes('\n')
-		if len(line) > 0 && !p.claim(line) {
-			p.finishInput(line)
+		if len(line) > 0 && (p.Chat != "" || !p.claim(line)) {
+			if handled, err := p.reply(line); err != nil {
+				return err
+			} else if handled {
+				continue
+			}
 			if _, werr := out.Write(line); werr != nil {
 				return werr
 			}
@@ -178,34 +193,18 @@ func (c *toolCall) encode() ([]byte, error) {
 	return append(b, '\n'), err
 }
 
-// forward writes one agent line to the child, first bringing the target page
-// to front when the agent moves to another page.
+// Only standalone browsers follow the agent by switching the visible tab.
 func (p *BrowserProxy) forward(ctx context.Context, line []byte, child, out io.Writer) error {
 	call, ok := parseToolCall(line)
 	if !ok {
+		if p.RouteTabs && bytes.Contains(line, []byte("notifications/cancelled")) {
+			p.cancelLookup(line)
+		}
 		_, err := child.Write(line)
 		return err
 	}
-	// Even a nominal read can bring the target page to the front. Reserve
-	// the desktop before any injected select_page or original tool call.
 	if p.Chat != "" && p.Control != nil {
-		id := call.msg["id"]
-		if len(id) == 0 {
-			return nil
-		}
-		release, err := p.Control.beginInput(p.Chat)
-		if err != nil {
-			p.setFront(noFront)
-			return json.NewEncoder(out).Encode(rpcResponse{JSONRPC: "2.0", ID: id, Result: errResult(err.Error())})
-		}
-		p.mu.Lock()
-		if p.stopped {
-			p.mu.Unlock()
-			release()
-			return context.Canceled
-		}
-		p.inputID, p.inputDone = string(id), release
-		p.mu.Unlock()
+		return p.managed(call, line, child, out)
 	}
 	userHolds := p.Control != nil && p.Control.Read().Holder == HolderUser
 	args := call.args
@@ -309,31 +308,4 @@ func (r *browserReplies) Write(b []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.dst.Write(b)
-}
-
-// An MCP response ends the critical section. Notifications and replies to
-// injected calls cannot end it. A closed proxy must release any pending call.
-func (p *BrowserProxy) finishInput(line []byte) {
-	if p.Chat == "" {
-		return
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if line == nil {
-		p.stopped = true
-	}
-	if p.inputDone == nil {
-		return
-	}
-	if line != nil {
-		var reply struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-		}
-		if json.Unmarshal(line, &reply) != nil || reply.Method != "" || string(reply.ID) != p.inputID {
-			return
-		}
-	}
-	p.inputDone()
-	p.inputID, p.inputDone = "", nil
 }

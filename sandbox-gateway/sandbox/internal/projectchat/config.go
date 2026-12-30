@@ -108,7 +108,7 @@ func (spec launchConfig) configRoot() (string, error) {
 // carries the SSH login, injection credentials and sandbox control secret.
 func (spec launchConfig) environment(id, home, configRoot string) []string {
 	values := map[string]string{}
-	for _, key := range []string{"PATH", "LANG", "LC_ALL", "TZ", "TERM", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "PLAYWRIGHT_BROWSERS_PATH", "JAVA_HOME", "GOROOT", "GOTOOLCHAIN", "GOPROXY", "NODE_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
+	for _, key := range []string{"PATH", "LANG", "LC_ALL", "TZ", "TERM", "DISPLAY", "GRASP_DESKTOP_RUN_DIR", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "PLAYWRIGHT_BROWSERS_PATH", "JAVA_HOME", "GOROOT", "GOTOOLCHAIN", "GOPROXY", "NODE_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
 		if v := os.Getenv(key); v != "" {
 			values[key] = v
 		}

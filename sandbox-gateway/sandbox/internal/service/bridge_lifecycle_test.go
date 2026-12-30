@@ -818,3 +818,33 @@ func TestHigherEpochFencesBothPromptAndControl(t *testing.T) {
 		t.Fatalf("%d pending operations after reattach", n)
 	}
 }
+
+func TestTurnReleasesDesktopOnCompletionOrStop(t *testing.T) {
+	for _, action := range []string{"complete", "cancel", "exit"} {
+		t.Run(action, func(t *testing.T) {
+			b, session := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+			released := make(chan string, 1)
+			b.ReleaseDesktop = func(id string) { released <- id }
+			if err := b.ChatWithLimits("work", Operation{OpID: "turn"}, "chat", nil, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+			awaitPrompt(t, session)
+			switch action {
+			case "complete":
+				close(session.release)
+			case "cancel":
+				b.CancelPrompt()
+			case "exit":
+				session.die()
+			}
+			select {
+			case id := <-released:
+				if id != b.ID() {
+					t.Fatalf("released %s, want %s", id, b.ID())
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("desktop not released")
+			}
+		})
+	}
+}

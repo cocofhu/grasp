@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 
 // defaultBrowserMCP is the browser MCP the sandbox image preinstalls.
 const defaultBrowserMCP = "chrome-devtools-mcp"
+const blenderMCP = "/usr/local/bin/blender-mcp"
 
 // runBrowserMCP starts the browser MCP after "--" (chrome-devtools-mcp by
 // default) and relays stdio through desktop.BrowserProxy. "--check" only
@@ -30,7 +32,17 @@ func runBrowserMCP(ctx context.Context, args []string, paths desktop.Paths, stdi
 	if len(args) == 0 {
 		args = []string{defaultBrowserMCP}
 	}
+	proxy := &desktop.BrowserProxy{Chat: os.Getenv(desktop.ChatEnv), Control: desktop.NewControlStore(paths, nil)}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	if proxy.Chat != "" {
+		switch filepath.Clean(cmd.Path) {
+		case "/usr/local/bin/chrome-devtools-mcp":
+			proxy.RouteTabs = true
+			cmd.Args = append(cmd.Args, "--experimental-interop-tools", "--experimental-structured-content")
+		case blenderMCP:
+			proxy.Blender = true
+		}
+	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Stderr = stderr
@@ -48,7 +60,6 @@ func runBrowserMCP(ctx context.Context, args []string, paths desktop.Paths, stdi
 		_, _ = fmt.Fprintln(stderr, "grasp-desktop browser-mcp:", err)
 		return 1
 	}
-	proxy := &desktop.BrowserProxy{Chat: os.Getenv(desktop.ChatEnv), Control: desktop.NewControlStore(paths, nil)}
 	serveErr := proxy.Serve(ctx, stdin, stdout, childIn, childOut)
 	_ = childIn.Close()
 	waitErr := cmd.Wait()
