@@ -114,7 +114,6 @@ func TestMCPDispatcher(t *testing.T) {
 		t.Fatalf("expected isError for bad token, got %v", bad)
 	}
 
-	// ask_question is clarify-only: rejected on a session without the grant.
 	h.SetActiveSession(sessionID, capsPlain)
 	aqBad := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"选哪个?","options":["A","B"]}]}}}`)
 	if aqBad["result"].(map[string]any)["isError"] != true {

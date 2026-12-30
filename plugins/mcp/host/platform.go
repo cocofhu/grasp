@@ -57,9 +57,6 @@ func (h *Host) access(ctx context.Context, id, token string, tools bool) (permis
 	if err != nil || bound == nil || caps == nil {
 		return permission{}, tokenMismatch
 	}
-	if isRunner(ctx) {
-		caps = runnerCapabilities(caps)
-	}
 	return permission{ctx: bound, caps: caps, platform: true}, ""
 }
 
@@ -81,19 +78,4 @@ func RunnerContext(ctx context.Context) context.Context {
 
 func isRunner(ctx context.Context) bool {
 	return ctx.Value(runnerKey{}) == true
-}
-
-// The same ceiling applies at local discovery, refresh and invocation.
-// Interaction, Chat and control operations do not use the Runner listener.
-func runnerCapabilities(caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapabilities {
-	out := &grantsapi.AgentCapabilities{}
-	for _, name := range caps.Tools {
-		switch name {
-		case grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages, string(toolNameGetHistory), string(toolNameReadReference),
-			grantsapi.ToolPinArtifact, string(toolNameListArtifacts), string(toolNameGetArtifact),
-			string(toolNameRegisterArtifact), string(toolNameSendArtifact):
-			out.Tools = append(out.Tools, name)
-		}
-	}
-	return out
 }
