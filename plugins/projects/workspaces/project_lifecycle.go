@@ -248,6 +248,18 @@ func (s *Service) previousLifecycle(ctx context.Context, user, id string) (store
 	return previous, nil
 }
 
+func (s *Service) checkLifecycleAction(previous store.ProjectLifecycle, in projectstate.LifecycleRequest) error {
+	if !validAction(previous, in) {
+		return conflict("invalid project transition")
+	}
+	// A legacy writer does not honor the project fence or deletion tombstone.
+	// Do not start a transition. A preview, retry or resume is still safe.
+	if s.legacyProjectWriters && !previous.Pending && in.Confirmation != "" {
+		return unavailable()
+	}
+	return nil
+}
+
 func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projectstate.LifecycleRequest) (result projectstate.LifecycleView, err error) {
 	// Only a server-issued operation ID may be associated with a failure.
 	var operation string
@@ -269,8 +281,8 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 		(in.Confirmation == previous.Confirmation || in.Resume == previous.Operation) {
 		return last, nil
 	}
-	if !validAction(previous, in) {
-		return empty, conflict("invalid project transition")
+	if err := s.checkLifecycleAction(previous, in); err != nil {
+		return empty, err
 	}
 	p, err := s.store.Owned(ctx, user, id)
 	if err != nil {

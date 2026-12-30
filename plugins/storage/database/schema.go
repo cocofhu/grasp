@@ -103,7 +103,7 @@ func fingerprint(contract string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(contract)))
 }
 
-func (s *Schema) schemaReady(db *gorm.DB) (bool, error) {
+func (s *Schema) currentSchemaReady(db *gorm.DB) (bool, error) {
 	expected, err := s.expectedSchema(db)
 	if err != nil {
 		return false, err

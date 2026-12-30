@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,6 +35,7 @@ type sessionScope interface {
 // Service owns admission, activity, recovery and cleanup for project environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
+	legacyProjectWriters    bool
 	projectActive           func(context.Context, string, string) bool
 	metrics                 *monitor.Monitor
 	chatLogins              *sandboxops.CodexResidents
@@ -131,6 +133,8 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeP
 		opts.Max = 15
 	}
 	s := &Service{
+		legacyProjectWriters: os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") == "46",
+
 		db: db, mgr: mgr, skills: skills, usage: usage,
 		mcpEndpoint:             opts.MCPEndpoint,
 		env:                     opts.Env,

@@ -62,7 +62,9 @@ All notable public-release changes are documented here.
 
 - 项目概览可为默认工作区增补仓库并指定分支，工作区详情支持独立编辑和停用初始化脚本。
 
-- 项目支持管理成员与角色，共享项目可查看工作区概况。已有完整安装请离线执行 grasp upgrade-projects。
+- PostgreSQL 完整版新增 `upgrade-online`，在兼容版本运行期间可为两种已核准的旧结构在线增加表。部署前请按[滚动升级说明](deploy/README.md#postgresql-在线加表)准备兼容版本。
+
+- 项目支持管理成员与角色，共享项目可查看工作区概况。未满足在线升级条件的已有完整安装仍需停写并执行 `upgrade-projects`。
 
 - 从侧栏打开项目主页，查看仓库、工作区并编辑图标。项目页签支持插件扩展。
 
