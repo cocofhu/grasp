@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/kernel/registry"
+	artifactapi "github.com/cocofhu/grasp/plugins/artifact/api"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
@@ -22,6 +23,8 @@ type Project interface {
 	RequireTool(context.Context, string, string, string) error
 	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
 	NotifySession(string)
+	ArtifactWriteScope(context.Context, string, string) (attachments.Turn, error)
+	ArtifactChanged(string, string, int)
 }
 
 type Inputs struct {
@@ -35,11 +38,13 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Service    attachments.Service  `cap:"artifact.service"`
-	Delivery   attachments.Delivery `cap:"artifact.delivery"`
-	Downloads  httpapi.Downloads    `cap:"artifact.downloads"`
-	References attachments.ReferenceAccess
-	Provider   *attachments.Capabilities
+	RequireBase func(string)         `cap:"artifact.require-base"`
+	Writer      artifactapi.Writer   `cap:"artifact.writer"`
+	Service     attachments.Service  `cap:"artifact.service"`
+	Delivery    attachments.Delivery `cap:"artifact.delivery"`
+	Downloads   httpapi.Downloads    `cap:"artifact.downloads"`
+	References  attachments.ReferenceAccess
+	Provider    *attachments.Capabilities
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -56,10 +61,12 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		CurrentTurn: in.Project.CurrentConversationTurn, NotifySession: in.Project.NotifySession,
 	}, delivery.Commit)
 	out := Outputs{
-		Service:    service,
-		Delivery:   files,
-		Downloads:  httpapi.Downloads{Files: service},
-		References: referenceAccess{ReferenceReader: m.Store, Files: service},
+		RequireBase: files.RequireBase,
+		Service:     service,
+		Writer:      m.Store.NewWriter(in.Project),
+		Delivery:    files,
+		Downloads:   httpapi.Downloads{Files: service},
+		References:  referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider: &attachments.Capabilities{
 			Reads:    ConversationReads(in.DB),
 			Service:  service,

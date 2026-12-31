@@ -3,7 +3,9 @@ package redis
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +19,7 @@ type Tenant interface{ TenantID() string }
 type Service struct {
 	client  *redisclient.Client
 	channel string
+	node    string
 	sub     *redisclient.PubSub
 	wake    chan string
 	stop    context.CancelFunc
@@ -49,7 +52,7 @@ func New(ctx context.Context, url string, identity Tenant) (*Service, error) {
 	// Shutdown is driven by reverse dependency order so draining observers
 	// can keep receiving hints while the server stops accepting requests.
 	run, stop := context.WithCancel(context.WithoutCancel(ctx))
-	s := &Service{client: client, channel: "grasp:" + id + ":conversation", wake: make(chan string, 256), stop: stop, viewers: make(map[string]map[chan struct{}]struct{})}
+	s := &Service{client: client, node: rand.Text(), channel: "grasp:" + id + ":conversation", wake: make(chan string, 256), stop: stop, viewers: make(map[string]map[chan struct{}]struct{})}
 	s.sub = client.Subscribe(run, s.channel)
 	s.workers.Go(func() { s.publish(run) })
 	s.workers.Go(func() { s.receive(run) })
@@ -63,6 +66,16 @@ func (s *Service) Notify(key string) {
 	select {
 	case s.wake <- key:
 	default:
+	}
+}
+
+// Peer-only hints include the publisher identity. Ordinary wakeups retain
+// their wire format and still reach observers on the publishing node.
+const peerPrefix = "\x00peer:"
+
+func (s *Service) NotifyPeers(key string) {
+	if key != "" && s.node != "" {
+		s.Notify(peerPrefix + s.node + ":" + key)
 	}
 }
 
@@ -117,14 +130,25 @@ func (s *Service) receive(ctx context.Context) {
 			if !ok {
 				return
 			}
-			s.mu.Lock()
-			for ch := range s.viewers[msg.Payload] {
-				select {
-				case ch <- struct{}{}:
-				default:
-				}
-			}
-			s.mu.Unlock()
+			s.deliver(msg.Payload)
+		}
+	}
+}
+
+func (s *Service) deliver(key string) {
+	if stamped, ok := strings.CutPrefix(key, peerPrefix); ok {
+		sender, target, valid := strings.Cut(stamped, ":")
+		if !valid || sender == "" || sender == s.node {
+			return
+		}
+		key = target
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for ch := range s.viewers[key] {
+		select {
+		case ch <- struct{}{}:
+		default:
 		}
 	}
 }

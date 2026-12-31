@@ -1,0 +1,35 @@
+/conversations/{id}/artifacts/excalidraw:
+  put:
+    operationId: saveExcalidraw
+    tags: [artifact]
+    summary: Write a new diagram or update the exact base revision
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [name, base_revision, scene]
+            properties:
+              name: {type: string}
+              artifact_id: {type: string}
+              base_revision: {type: integer, minimum: 0}
+              scene: {type: object, additionalProperties: true}
+    responses:
+      '200':
+        description: Saved diagram
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artifact_id, revision]
+              properties:
+                artifact_id: {type: string}
+                revision: {type: integer, minimum: 1}
+      '400': {description: Invalid document or base revision}
+      '401': {description: Authentication required}
+      '404': {description: No writable conversation}
+      '409': {description: The original diagram has changed}

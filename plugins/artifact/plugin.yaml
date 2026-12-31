@@ -4,6 +4,7 @@ description: Artifact versions and file delivery.
 server: true
 web: true
 exports: [artifact]
+public: [api]
 imports: [agent, mcp]
 requires: [storage, http, conversation]
 extension: true

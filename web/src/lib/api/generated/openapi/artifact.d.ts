@@ -183,6 +183,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/artifacts/excalidraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Write a new diagram or update the exact base revision */
+        put: operations["saveExcalidraw"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{id}/artifacts/pack": {
         parameters: {
             query?: never;
@@ -298,8 +315,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List artifact metadata for the embedded Conversation drawer
-         * @description The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
+         * List embedded Conversation artifacts or read one listed revision
+         * @description Omit both parameters for metadata. Pass both to read an exact current revision from this drawer's session. A stale or unlisted version is not available.
          */
         get: operations["listConversationEmbedArtifacts"];
         put?: never;
@@ -821,6 +838,70 @@ export interface operations {
             };
         };
     };
+    saveExcalidraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    artifact_id?: string;
+                    base_revision: number;
+                    name: string;
+                    scene: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Saved diagram */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        artifact_id: string;
+                        revision: number;
+                    };
+                };
+            };
+            /** @description Invalid document or base revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No writable conversation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The original diagram has changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     packSessionArtifacts: {
         parameters: {
             query?: never;
@@ -1147,7 +1228,11 @@ export interface operations {
     };
     listConversationEmbedArtifacts: {
         parameters: {
-            query?: never;
+            query?: {
+                artifactId?: string;
+                /** @description Required together with artifactId. Must match the current listed revision. */
+                revision?: number;
+            };
             header?: never;
             path: {
                 sessionId: components["parameters"]["ArtifactSessionID"];
@@ -1156,18 +1241,20 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Artifacts in creation order */
+            /** @description Artifacts in creation order, or file bytes for an exact match */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["ArtifactNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
+                    "*/*": string;
                     "application/json": {
                         artifacts: components["schemas"]["ArtifactMetadata"][];
                     };
                 };
             };
+            400: components["responses"]["ArtifactBadFileRevision"];
             /** @description Embedded session expired, invalid or out of scope */
             401: {
                 headers: {
@@ -1186,6 +1273,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["ArtifactFileNotFound"];
             /** @description Artifact storage is temporarily unavailable */
             503: {
                 headers: {

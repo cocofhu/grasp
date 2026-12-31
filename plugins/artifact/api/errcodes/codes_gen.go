@@ -7,6 +7,7 @@ const (
 	ArtifactFileUnavailable    apperr.Code = "artifact_file_unavailable"
 	ArtifactPackUnavailable    apperr.Code = "artifact_pack_unavailable"
 	ArtifactRecordNotFound     apperr.Code = "artifact_record_not_found"
+	ArtifactRevisionConflict   apperr.Code = "artifact_revision_conflict"
 	ArtifactRevisionInvalid    apperr.Code = "artifact_revision_invalid"
 	ArtifactServiceUnavailable apperr.Code = "artifact_service_unavailable"
 	ArtifactVersionNotFound    apperr.Code = "artifact_version_not_found"
@@ -22,6 +23,7 @@ func init() {
 		{ArtifactFileUnavailable, "Artifact.ArtifactFileUnavailable", apperr.KindUnavailable},
 		{ArtifactPackUnavailable, "Artifact.ArtifactPackUnavailable", apperr.KindUnavailable},
 		{ArtifactRecordNotFound, "Artifact.ArtifactRecordNotFound", apperr.KindNotFound},
+		{ArtifactRevisionConflict, "Artifact.ArtifactRevisionConflict", apperr.KindConflict},
 		{ArtifactRevisionInvalid, "Artifact.ArtifactRevisionInvalid", apperr.KindInvalidArgument},
 		{ArtifactServiceUnavailable, "Artifact.ArtifactServiceUnavailable", apperr.KindUnavailable},
 		{ArtifactVersionNotFound, "Artifact.ArtifactVersionNotFound", apperr.KindNotFound},

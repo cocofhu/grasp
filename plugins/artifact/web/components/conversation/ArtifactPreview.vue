@@ -47,6 +47,10 @@ const {
   jsonState,
   previewBranch,
   previewComponent,
+  mediaFile,
+  embedded,
+  externalComponent,
+  externalContext,
   isImageBranch,
   showDelete,
   retryImageDownload,
@@ -62,10 +66,6 @@ const {
 
 const downloadOnly = computed(() => previewBranch.value.kind === 'file')
 const isMediaFile = computed(() => isMediaPreviewKind(previewBranch.value.kind))
-const mediaFile = computed(() => {
-  const file = displayArtifact.value
-  return file ? { artifactId: file.id, revision: selectedChoice.value?.revision || file.revision || 1, name: file.name, kind: file.kind, mimeType: file.mimeType, sizeBytes: file.sizeBytes } : null
-})
 
 // The HTML shell also hosts its pending/empty states.
 const htmlPreview = computed(() => previewBranch.value.kind === 'html' ? previewComponent.value : artifactPreviewRegistry.html.component)
@@ -112,18 +112,26 @@ const htmlCanvasOverlay = computed(
       <div v-if="!downloadOnly || showDelete || $slots.share" class="artifact-preview-toolbar" data-testid="artifact-preview-toolbar">
         <div class="artifact-preview-actions" data-testid="artifact-preview-actions" role="group" :aria-label="t('common.table.actions')">
           <slot name="share" :file="displayArtifact" :revision="selectedChoice?.revision || displayArtifact.revision || 1" />
-          <button v-if="!hideZoom && !downloadOnly" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
-          <button v-if="!hideCopy && !downloadOnly" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
-          <button v-if="!downloadOnly" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
+          <button v-if="!hideZoom && !downloadOnly && !externalContext" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
+          <button v-if="!hideCopy && !downloadOnly && !externalContext" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
+          <button v-if="!downloadOnly && (!externalContext || externalContext.source)" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
           <button v-if="showDelete" type="button" class="artifact-preview-icon-action artifact-preview-delete-action" :title="t('pages.artifactPreview.delete')" :aria-label="t('pages.artifactPreview.delete')" data-testid="artifact-preview-delete" @click="openDeleteConfirm"><Icon name="trash" :size="15" /></button>
         </div>
       </div>
     </div>
     <div
       class="flex-1 overflow-hidden"
-      :class="activeIsHtml ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
+      :class="activeIsHtml || externalContext ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
     >
-      <component v-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" />
+      <template v-if="externalContext">
+        <div v-if="embedded?.failed.value" class="m-auto text-center text-sm text-err" role="alert">
+          {{ t('pages.artifactPreview.loadFailed') }}
+          <AppButton size="sm" variant="outline" @click="embedded.retry">{{ t('pages.artifactFiles.retry') }}</AppButton>
+        </div>
+        <component v-else-if="externalComponent && externalContext.source" :is="externalComponent" :key="externalContext.file.artifactId" v-bind="externalContext" @saved="emit('saved')" />
+        <div v-else role="status" class="m-auto text-sm text-txt3">{{ t('pages.artifactPreview.loading') }}</div>
+      </template>
+      <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" built-in-only />
       <template v-else-if="displayArtifact && isImageBranch">
         <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-[12px] text-err" role="alert">
           {{ t('pages.artifactPreview.loadFailed') }}

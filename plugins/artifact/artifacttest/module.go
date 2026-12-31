@@ -32,6 +32,10 @@ type Project struct{}
 func (Project) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
 }
-func (Project) NotifySession(string) {}
+func (Project) NotifySession(string)                {}
+func (Project) ArtifactChanged(string, string, int) {}
+func (Project) ArtifactWriteScope(context.Context, string, string) (attachments.Turn, error) {
+	return attachments.Turn{}, context.Canceled
+}
 
 func (Project) RequireTool(context.Context, string, string, string) error { return nil }

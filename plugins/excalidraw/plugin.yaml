@@ -1,0 +1,14 @@
+name: excalidraw
+version: 1.0.0
+description: Edit Excalidraw scenes as versioned conversation artifacts.
+server: true
+web: true
+extension: true
+exports: [excalidraw]
+requires: [artifact, http]
+imports: [agent, conversation]
+mount: true
+routes:
+  - PUT /api/conversations/:id/artifacts/excalidraw
+tools:
+  - {name: save_excalidraw, group: artifacts}

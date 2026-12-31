@@ -193,3 +193,51 @@ func TestLiveHistoryAndSettingNotifications(t *testing.T) {
 		}
 	}
 }
+
+type artifactWakeups struct {
+	hints   chan struct{}
+	stopped chan struct{}
+}
+
+func (h artifactWakeups) Watch(key string) (<-chan struct{}, func()) {
+	if key != ArtifactWakeKey("chat") {
+		return nil, func() {}
+	}
+	return h.hints, func() { close(h.stopped) }
+}
+
+func (h artifactWakeups) NotifyPeers(key string) { h.Notify(key) }
+
+func (h artifactWakeups) Notify(key string) {
+	if key == ArtifactWakeKey("chat") {
+		h.hints <- struct{}{}
+	}
+}
+
+func TestPeerArtifactInvalidation(t *testing.T) {
+	bus := artifactWakeups{make(chan struct{}, 1), make(chan struct{})}
+	store := admissionStore(t).WithWakeups(bus)
+	queue, stream := NewQueue("chat", store, QueueHooks{})
+	observer := NewQueueObserver(store, "chat", queue, stream)
+	events, stop, err := observer.Subscribe(-1, nil, func(map[string]any, bool) {}, func(map[string]any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	<-events
+	store.NotifyPeers(ArtifactWakeKey("chat"))
+	select {
+	case e := <-events:
+		if e.Event != turnqueue.EventArtifact || len(e.Payload) != 1 || e.Payload["action"] != "changed" {
+			t.Fatalf("unexpected resource hint: %v", e)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("peer invalidation not received")
+	}
+	stop()
+	select {
+	case <-bus.stopped:
+	case <-time.After(time.Second):
+		t.Fatal("peer watch outlived subscription")
+	}
+}

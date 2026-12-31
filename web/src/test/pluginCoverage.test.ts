@@ -14,13 +14,13 @@ it('counts unimported plugin sources and excludes tests under a literal checkout
     const sources = join(plugins, 'sample', 'web', 'nested')
     mkdirSync(web)
     mkdirSync(sources, { recursive: true })
-    for (const name of ['index.ts', 'unused.vue', 'index.test.ts']) {
+    for (const name of ['editor.tsx', 'index.ts', 'unused.vue', 'index.test.ts', 'editor.test.tsx']) {
       writeFileSync(join(sources, name), '')
     }
     const { include, exclude } = pluginCoverageGlobs(normalizePath(plugins))
     const files = globSync(include, { cwd: web, ignore: [exclude], absolute: true })
     expect(files.sort()).toEqual(
-      ['index.ts', 'unused.vue'].map((name) => normalizePath(join(sources, name))),
+      ['editor.tsx', 'index.ts', 'unused.vue'].map((name) => normalizePath(join(sources, name))),
     )
   } finally {
     rmSync(root, { recursive: true, force: true })

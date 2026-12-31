@@ -15,9 +15,12 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "baseUrl": ".",
+    "typeRoots": ["./node_modules/@types"],
     "paths": {
       "@/*": ["./src/*"],
       "@plugins/*": ["../plugins/*"],
+      "@excalidraw/excalidraw": ["./node_modules/@excalidraw/excalidraw/dist/types/excalidraw/index.d.ts"],
+      "@excalidraw/excalidraw/*": ["./node_modules/@excalidraw/excalidraw/dist/types/excalidraw/*"],
       "@vue/*": ["./node_modules/@vue/*"],
       "vue/*": ["./node_modules/vue/*"],
       "@xterm/*": ["./node_modules/@xterm/*"],

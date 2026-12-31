@@ -113,6 +113,9 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if len(rows) == 0 || !rows[0].Started || json.Unmarshal(rows[0].Payload, &active) != nil || active.ID != rows[0].ID || active.Command.ChangesContext() || active.PendingResult != nil {
 		return attachments.Turn{}, errors.New("there is no active Conversation turn")
 	}
+	if err := s.checkSender(ctx, sessionID, &active); err != nil {
+		return attachments.Turn{}, err
+	}
 	if err := turnqueue.CheckPlatformCall(ctx, sessionID, active.ID); err != nil {
 		return attachments.Turn{}, err
 	}

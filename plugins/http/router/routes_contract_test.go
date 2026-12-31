@@ -87,11 +87,7 @@ func checkPublicRoutes(t *testing.T, db *gorm.DB) {
 	}
 	// Compare every optional contribution against both the public contract
 	// and the actual Gin table, including routes owned by another OpenAPI tag.
-	full, err := buildmanifest.Read("../../..", buildmanifest.Default)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owners, err := full.LoadPlugins("../../..")
+	owners, err := openapi.RepositoryPlugins("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}

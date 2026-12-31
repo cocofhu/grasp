@@ -3,6 +3,7 @@
     "artifact_file_unavailable": "产物文件暂不可用。",
     "artifact_pack_unavailable": "无法打包会话产物。",
     "artifact_record_not_found": "找不到该产物。",
+    "artifact_revision_conflict": "产物已被修改，请读取最新版本后再保存。",
     "artifact_revision_invalid": "产物版本号必须是正整数。",
     "artifact_service_unavailable": "产物服务暂不可用。",
     "artifact_version_not_found": "找不到指定的产物版本。",

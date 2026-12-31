@@ -67,7 +67,7 @@ func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, 
 		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
 		}
-		return file.publish(ctx, tx)
+		return file.publish(ctx, tx, nil)
 	})
 	file.Content = ""
 	return file.Artifact, err
@@ -102,7 +102,7 @@ func (s *ArtifactService) prepare(ctx context.Context, sessionID, name string, r
 
 // Read the raw reference, including for text and images. Scanning a payload
 // serializer here would load the entire previous version during replacement.
-func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB) error {
+func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB, base *writeBase) error {
 	var row struct {
 		artifactschema.Artifact
 		Stored string `gorm:"column:content"`
@@ -111,11 +111,17 @@ func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB) error {
 	now := time.Now()
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
+		if base != nil && base.revision != 0 {
+			return revisionConflict()
+		}
 		file.ID, file.Revision, file.CreatedAt = "art-"+uuid.NewString(), 1, now
 	case err != nil:
 		return err
 	default:
 		existing := row.Artifact
+		if base != nil && (base.revision == 0 || existing.ID != base.id || existing.Revision != base.revision || existing.Name != file.Name || existing.SessionID != file.SessionID) {
+			return revisionConflict()
+		}
 		existing.PathRef = row.Stored
 		digest := artifactDigest(existing)
 		file.ID, file.CreatedAt, file.Revision = existing.ID, existing.CreatedAt, existing.Revision
@@ -134,6 +140,21 @@ func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB) error {
 }
 
 func (s *ArtifactDeliveryService) MaxFileBytes() int64 { return s.Arts.maxFileBytes }
+
+// RequireBase makes unversioned Runner uploads create-only for an editor's
+// file type. Receipt replays still return their original publication.
+func (s *ArtifactDeliveryService) RequireBase(extension string) {
+	if strings.HasPrefix(extension, ".") && len(extension) > 1 {
+		s.protectedExtensions.Store(strings.ToLower(extension), struct{}{})
+	}
+}
+
+func (s *ArtifactDeliveryService) registrationBase(name string) *writeBase {
+	if _, ok := s.protectedExtensions.Load(strings.ToLower(filepath.Ext(name))); ok {
+		return &writeBase{}
+	}
+	return nil
+}
 
 // Register checks the live Chat before consuming bytes, then checks its
 // original grant again under the namespace lock. Never hold SQL locks during
@@ -178,7 +199,7 @@ func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments
 		if found, err := lookupRegistration(tx.Clauses(clause.Locking{Strength: "UPDATE"}), in, &receipt); found || err != nil {
 			return err
 		}
-		if err := file.publish(ctx, tx); err != nil {
+		if err := file.publish(ctx, tx, s.registrationBase(in.Name)); err != nil {
 			return err
 		}
 		receipt.ArtifactAttachment = attachmentOf(file.Artifact)

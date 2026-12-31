@@ -158,6 +158,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   let ws: WebSocket | null = null
   let held: any[] | null = null
+  const artifactChanges = ref(0)
   const activeId = ref('')
   const confirmedActiveId = ref('')
   const steerable = computed(() => !!confirmedActiveId.value && phase.value === 'running' && supportsSteer.value)
@@ -1087,6 +1088,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         }
         break
       case 'artifact': {
+        if (frame.action === 'changed') {
+          artifactChanges.value++
+          break
+        }
         if (!frame.userMsgId || frame.userMsgId !== activeId.value) break
         const turn = activeTurn.value
         if (turn && frame.userMsgId === activeId.value && frame.file?.artifactId && frame.file?.revision > 0) {
@@ -1212,6 +1217,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       disconnectedCheck = undefined
       reconnect.markOpened()
       link.value = 'open'
+      if (!initial) artifactChanges.value++
       schedulePoll()
       // KeepNone status/model frames are not replayed; refresh the session row
       // and also accept the subscribe snapshot below.
@@ -1798,6 +1804,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     actionReview,
     decidingReview,
     decideReview,
+    artifactChanges,
     confirmedActiveId: computed(() => confirmedActiveId.value),
     busy,
     steerable,

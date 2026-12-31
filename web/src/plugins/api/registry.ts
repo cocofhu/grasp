@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { ArtifactFeature } from './artifact'
+import type { ArtifactFeature, ArtifactPreviewRegistration } from './artifact'
 import type { ConversationWidget, ConversationWidgetPlacement } from './conversation'
 import type { ReferenceFeature, ReferenceSource } from './reference'
 import { pageKey, shellTargets, type WebWidget, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin, type WebSession } from './web'
@@ -14,6 +14,7 @@ export interface FeatureRegistry {
   registerDesktop(feature: DesktopFeature): void
   registerReference(feature: ReferenceFeature): void
   registerArtifacts(feature: ArtifactFeature): void
+  registerArtifactPreview(preview: ArtifactPreviewRegistration): void
   registerConversationWidget(placement: ConversationWidgetPlacement, widget: ConversationWidget): void
 }
 
@@ -68,6 +69,7 @@ function assemble(entries: Entry[]) {
   const pages = new Map<string, WebPage>()
   const menus: WebMenu[] = []
   const panels: ConversationPanel[] = []
+  const previews: ArtifactPreviewRegistration[] = []
   const conversationWidgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [] }
   let session: WebSession | undefined
   let reference: ReferenceFeature | undefined
@@ -132,12 +134,28 @@ function assemble(entries: Entry[]) {
       if (artifacts) throw new Error('Duplicate artifact plugin')
       artifacts = feature
     },
+    registerArtifactPreview(preview) {
+      if (!artifacts) throw new Error('Artifact previews require artifact.preview')
+      if (!preview.id || !Number.isFinite(preview.priority ?? 0) ||
+          !(preview.extensions?.length || preview.mimeTypes?.length || preview.match)) {
+        throw new Error(`Invalid artifact preview ${preview.id}`)
+      }
+      if (previews.some(other => other.id === preview.id)) throw new Error(`Duplicate artifact preview ${preview.id}`)
+      previews.push(preview)
+    },
     registerConversationWidget(placement, widget) {
       if (conversationWidgets[placement].some(other => other.id === widget.id)) throw new Error(`Duplicate ${placement} widget ${widget.id}`)
       conversationWidgets[placement].push(widget)
     },
   }
-  for (const { plugin, sources } of entries) plugin.register?.(registry, ...sources)
+  for (const { plugin, sources } of entries) {
+    const before = previews.length
+    plugin.register?.(registry, ...sources)
+    if (previews.length !== before && !plugin.requires?.includes('artifact.preview')) {
+      throw new Error('Artifact previews must declare artifact.preview in requires')
+    }
+  }
+  previews.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || (a.id < b.id ? -1 : 1))
   for (const items of widgets.values()) Object.freeze(sortItems(items))
   return Object.freeze({
     session,
@@ -146,6 +164,7 @@ function assemble(entries: Entry[]) {
     pages: Object.freeze([...pages.values()]),
     menus: Object.freeze(navigation),
     panels: Object.freeze(sortItems(panels)), reference, artifacts, desktop,
+    artifactPreviews: Object.freeze(previews),
     toolbarWidgets: Object.freeze(sortItems(conversationWidgets.toolbar)),
     plugins: Object.freeze(entries.map(({ owner, plugin }) => ({ owner, plugin }))),
   })

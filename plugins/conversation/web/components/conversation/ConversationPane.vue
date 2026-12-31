@@ -378,7 +378,7 @@ watch(
 )
 
 watch(
-  [() => props.sessionId, () => session.value?.id, status],
+  [() => props.sessionId, () => session.value?.id, status, () => chat.artifactChanges?.value],
   ([id, loadedId, currentStatus], _, onCleanup) => {
     if (resources.value?.sessionId !== id) resources.value = undefined
     if (!id || loadedId !== id || props.embedded || props.side) return

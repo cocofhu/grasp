@@ -301,7 +301,11 @@ watch(page, () => {
 })
 
 watch(pageArtifacts, (list) => {
-  if (activeArtifact.value && list.some((a) => a.id === activeArtifact.value!.id)) return
+  const updated = list.find((a) => a.id === activeArtifact.value?.id)
+  if (updated) {
+    activeArtifact.value = updated
+    return
+  }
   activeArtifact.value = singlePane.value ? null : (list[0] ?? null)
 })
 
@@ -419,7 +423,7 @@ onBeforeUnmount(() => {
               <div class="mb-3 h-6 w-48 animate-pulse rounded bg-elevated" />
               <div class="h-64 w-full animate-pulse rounded-md bg-elevated" />
             </div>
-            <ArtifactPreview v-else :artifact="activeArtifact" @deleted="onArtifactDeleted">
+            <ArtifactPreview v-else :artifact="activeArtifact" @deleted="onArtifactDeleted" @saved="loadPage({ showLoading: false })">
               <template #share="{ file, revision }">
                 <ArtifactShare v-if="file.sessionId" :key="`${file.id}:${revision}`" :file="file" :revision="revision" :sessions="tree?.sessions ?? []" />
               </template>

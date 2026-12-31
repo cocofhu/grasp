@@ -900,9 +900,10 @@ watch(
 )
 // A split drawer stays mounted while hidden. Avoid a request per artifact
 // until its cards are opened, and reuse the list across drawer toggles.
+// Embedded drawers only list current revisions. Their credential cannot read main-site history.
 let loadedRevisions = ''
 watch(
-  () => showArtifactCards.value ? gridArtifacts.value.filter(a => !isIncoming(a)).map(artifactKey).join('|') : null,
+  () => !props.inlineContent && showArtifactCards.value ? gridArtifacts.value.filter(a => !isIncoming(a)).map(artifactKey).join('|') : null,
   (revisions) => {
     if (revisions === null || revisions === loadedRevisions) return
     loadedRevisions = revisions
@@ -1181,25 +1182,30 @@ onBeforeUnmount(() => {
     <div
       v-for="a in openPreviews"
       v-show="activePreviewId === artifactKey(a)"
-      :key="artifactKey(a)"
+      :key="isIncoming(a) ? artifactKey(a) : a.id"
       :data-artifact-id="a.id" :data-revision="artifactRevision(a)"
       class="flex min-h-0 flex-1 flex-col"
       :data-testid="'react-artifact-preview-' + a.name"
     >
-      <ArtifactPreview
-        v-if="resolvedArtifact(a)"
-        :artifact="resolvedArtifact(a)"
-        :fixed-revision="fixedRevision(a)"
-        :read-session="readSession(a)"
-        hide-delete
-        hide-version-chip
-        hide-file-row
-        :preview-active="activePreviewId === artifactKey(a)"
-        class="min-h-0 flex-1"
-      />
-      <div v-else class="p-4 text-sm text-txt3">
-        {{ t(pinLoadError ? 'pages.artifactPreview.loadFailed' : 'pages.artifactPreview.loading') }}
-      </div>
+      <!-- A pin can take a round trip to resolve. Hide the previous revision
+           without destroying this tab's editor until the tab or session closes. -->
+      <KeepAlive :key="sessionId">
+        <ArtifactPreview
+          v-if="resolvedArtifact(a)"
+          :artifact="resolvedArtifact(a)"
+          :fixed-revision="fixedRevision(a)"
+          :read-session="readSession(a)"
+          :read-only="inlineContent || hideAppPreview || isIncoming(a)"
+          hide-delete
+          hide-version-chip
+          hide-file-row
+          :preview-active="activePreviewId === artifactKey(a)"
+          class="min-h-0 flex-1"
+        />
+        <div v-else class="p-4 text-sm text-txt3">
+          {{ t(pinLoadError ? 'pages.artifactPreview.loadFailed' : 'pages.artifactPreview.loading') }}
+        </div>
+      </KeepAlive>
     </div>
 
     <div

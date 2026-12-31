@@ -219,6 +219,23 @@ describe('useConversationChat', () => {
     }
   })
 
+  it('invalidates resources without delivering a file or requiring a live turn', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'artifact', action: 'changed', artifactId: 'a', artifactRevision: 2 })
+      await flushPromises()
+      expect(chat.artifactChanges.value).toBe(1)
+      socket.emit({ type: 'session', event: 'artifact', file: { artifactId: 'a', revision: 2 }, userMsgId: 'old' })
+      expect(chat.artifactChanges.value).toBe(1)
+      expect(chat.turns.value).toEqual([])
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('refreshes workspace and target links without adding a turn to the source', async () => {
     mocks.listConversations.mockResolvedValue({ sessions: [session(), session({ id: 'child', sourceSessionId: 's1' })] })
     mocks.listProjects.mockResolvedValue({ projects: [] })

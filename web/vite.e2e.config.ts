@@ -1,3 +1,4 @@
+import { pluginFonts } from './vite-plugins/pluginFonts'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { pageHarness } from './vite-plugins/pageHarness'
@@ -203,6 +204,7 @@ export default defineConfig({
   root: fileURLToPath(new URL('./e2e', import.meta.url)),
   plugins: [
     vue(),
+    pluginFonts(),
     pluginLocales(),
     pageHarness(),
     {
@@ -314,7 +316,7 @@ export default defineConfig({
     },
   ],
   resolve: {
-    dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
+    dedupe: ['@excalidraw/excalidraw', 'react', 'react-dom', 'vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
     alias: {
       '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),

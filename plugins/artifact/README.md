@@ -10,15 +10,25 @@
 
 [目录查询](internal/app/artifact.go)在当前事务中联接 Conversation 提供的 ID 和标题。会话归属、内部会话排除及只读历史由 Conversation 决定。Artifact 负责文件条件、版本、计数和分页。列表、按会话分组、按 ID 核对归属和引用检索都沿用该查询。写入锁用于序列化文件更新，调用者仍须校验具体操作的权限。
 
-`Register` 构造一次服务，发布以下五个 `Outputs` 字段。
+`Register` 构造一次服务，发布以下七个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
+| `Outputs.RequireBase` | 通过 `artifact.require-base` 声明编辑器的扩展名，防止未携带版本的 Runner 上传覆盖已有文件。 |
+| [Outputs.Writer](api/writer.go) | 可选编辑器通过 `artifact.writer` 申请有权限和版本校验的写入。 |
 | `Outputs.Service` | MCP 与 HTTP 共用同一服务。产物路由直接接收服务实例，重复挂载时沿用同一 MCP 宿主的诊断会话。 |
 | [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。Runner 提供工作区文件流，发送前再次核对轮次。诊断会话只能读取固定的探针文件。 |
 | [Outputs.Downloads](httpapi/file.go) | [引用下载路由](../reference/routes/routes.go)校验目标会话和令牌后，按引用固定的版本读取文件。请求中的 `revision` 无法覆盖该版本。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
 | [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并由 Runner 读取当前聊天工作区内的文件 |
+
+## 由其他插件保存版本
+
+在插件清单中依赖 `artifact`，在 `Inputs` 中声明 `Writer artifactapi.Writer` 并使用标签 `cap:"artifact.writer"`。从 `plugins/artifact/api` 导入类型。网页路由从认证上下文取得用户名，调用 `Write(ctx, sessionID, actor, change)`。工具处理器只用 MCP 宿主给出的会话和上下文调用 `WriteTurn(ctx, sessionID, change)`。不要把请求中的用户名或轮次当作凭据。
+
+`Change` 包含文件名、读取流和必填的 `BaseRevision` 指针。新建时显式传 0，更新时传原始产物 ID 和编辑开始时的正整数版本。目标是当前会话下的原文件，同名重建、改名、版本陈旧都会返回 HTTP 409 和 `artifact_revision_conflict`。请保留草稿，由用户决定如何合并。不能用当前最新版本自动重试。
+
+写入方负责事务。它在接收字节前校验权限，在会话命名空间锁内重新检查，再比较版本、归档和发布。提交后发送 `artifact` 事件，`action` 为 `changed`，不产生消息附件。其他节点通过可选 Redis 通知刷新，断线时由重连和资源轮询补读。编辑器在装配时可调用 `RequireBase(".draw")`。这样普通沙箱登记和按路径发送仍可创建该格式的文件、重试同一笔操作，但更新已存在的名称必须使用版本写入接口。其他扩展名保持原行为。
 
 ## 登记工作区文件
 

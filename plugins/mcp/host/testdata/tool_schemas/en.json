@@ -344,6 +344,34 @@
         "type": "object"
       },
       "name": "get_artifact"
+    },
+    {
+      "description": "Create or edit a .excalidraw diagram in this chat. Send a complete Excalidraw scene object with type excalidraw and an elements array. For a new name set base_revision to 0 and omit artifact_id. For edits read the latest file first and pass its exact name, artifact_id and base_revision. On conflict read the new version and merge the changes. Never retry against a newer revision blindly.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "base_revision": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scene": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "base_revision",
+          "scene"
+        ],
+        "type": "object"
+      },
+      "name": "save_excalidraw"
     }
   ],
   "file": [

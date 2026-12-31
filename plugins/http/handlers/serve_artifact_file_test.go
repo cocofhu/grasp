@@ -35,7 +35,11 @@ type fileProject struct {
 func (p *fileProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return p.turn, nil
 }
-func (*fileProject) NotifySession(string) {}
+func (*fileProject) NotifySession(string)                {}
+func (*fileProject) ArtifactChanged(string, string, int) {}
+func (*fileProject) ArtifactWriteScope(context.Context, string, string) (attachments.Turn, error) {
+	return attachments.Turn{}, context.Canceled
+}
 
 func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	plugintest.Requires(t, "artifact")
