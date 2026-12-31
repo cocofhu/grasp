@@ -410,6 +410,8 @@ export default defineWebPlugin({
 
 使用 React 的插件可以在异步组件内部引入 `.tsx`，显式导入 React，在 Vue 卸载时调用 `root.unmount()`。插件的类型检查、测试、覆盖率和导入边界检查包含 TSX。构建会检查实际产物，拒绝入口静态加载 React 或引入未选插件。
 
+[Excalidraw 插件](../../plugins/excalidraw/README.md) 演示了从注册到条件写入的完整流程。若依赖包按文件名动态请求字体，可以在插件 `web/fonts.json` 指定相对于 `web/node_modules` 的 `directory`。开发服务器和生产包只为入选插件提供该目录下的 WOFF2 文件，地址为 `/assets/<插件名>/fonts/`。
+
 ### 在 IDE 中开发插件
 
 用 IDE 打开仓库根目录，在 `web/` 下执行 `npm ci`。编辑 Vue 组件时启用 Vue 语言支持。若编辑器在安装依赖前已打开，可以重启 TypeScript 和 Vue 语言服务。

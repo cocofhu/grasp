@@ -1,3 +1,4 @@
+import { pluginFonts } from './vite-plugins/pluginFonts'
 import { pluginModules } from './vite-plugins/pluginModules'
 import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -22,9 +23,9 @@ export default defineConfig(({ command }) => {
   const port = Number(process.env.GRASP_PREVIEW_PORT) || (command === 'serve' ? 5173 : 4173)
   return {
     base: '/',
-    plugins: [vue(), pluginModules(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
+    plugins: [vue(), pluginModules(), pluginFonts(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
-      dedupe: ['react', 'react-dom', 'vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
+      dedupe: ['@excalidraw/excalidraw', 'react', 'react-dom', 'vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
       alias: {
         '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -1,0 +1,15 @@
+{
+  "agentCapabilities": { "tools": { "save_excalidraw": {
+    "label": "Save Excalidraw diagrams",
+    "desc": "Create or update a diagram in the current chat using its base revision."
+  } } },
+  "pages": { "diagram": {
+    "save": "Save version", "saving": "Saving…", "saved": "Saved", "dirty": "Unsaved changes",
+    "view": "Read only", "loading": "Opening diagram…", "reload": "Reload latest",
+    "error": "Cannot open this diagram. Check the file format and size (up to 8 MiB).",
+    "failed": "Save failed. Your draft is still here. Please try again.",
+    "conflict": "A newer version exists. Your draft is here. Download it before reloading.",
+    "download": "Download draft", "discard": "Discard your unsaved changes and load the latest version?",
+    "large": "This diagram is larger than 8 MiB. Download the draft to keep your changes."
+  } }
+}

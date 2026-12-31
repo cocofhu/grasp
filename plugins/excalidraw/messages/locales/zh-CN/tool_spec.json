@@ -1,0 +1,3 @@
+{
+  "save_excalidraw": "在当前会话创建或修改 .excalidraw 图表。传入完整场景对象，type 为 excalidraw，elements 为数组。新建时 base_revision 传 0，省略 artifact_id。修改前先读取最新文件，传入原文件名、artifact_id 和对应的 base_revision。遇到冲突先读取新版、合并修改，不能直接用新版本号重试。"
+}

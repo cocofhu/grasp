@@ -11,7 +11,7 @@ function collect(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (entry.name !== '__fixtures__') collect(join(dir, entry.name))
-    } else if (entry.name.endsWith('.ts') && !/\.(test|spec|d)\./.test(entry.name)) {
+    } else if (/\.tsx?$/.test(entry.name) && !/\.(test|spec|d)\./.test(entry.name)) {
       files.push(entry.name)
     }
   }

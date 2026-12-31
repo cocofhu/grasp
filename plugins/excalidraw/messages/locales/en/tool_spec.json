@@ -1,0 +1,3 @@
+{
+  "save_excalidraw": "Create or edit a .excalidraw diagram in this chat. Send a complete Excalidraw scene object with type excalidraw and an elements array. For a new name set base_revision to 0 and omit artifact_id. For edits read the latest file first and pass its exact name, artifact_id and base_revision. On conflict read the new version and merge the changes. Never retry against a newer revision blindly."
+}

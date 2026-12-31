@@ -1,0 +1,10 @@
+{
+  "packages": {
+    ".": "root",
+    "api": "platform",
+    "internal/app": "artifact",
+    "routes": "http",
+    "tools": "mcp",
+    "messages": "platform"
+  }
+}

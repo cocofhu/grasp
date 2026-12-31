@@ -51,13 +51,29 @@ type Bundle struct {
 	pathFiles  map[string]string
 }
 
-// Repository reads the complete, unprojected source contract for IDEs and CI.
-func Repository(root string) (*Bundle, error) {
+// RepositoryPlugins includes optional API owners outside the default product.
+// Production builds continue to pass only their explicit selection to Read.
+func RepositoryPlugins(root string) ([]buildmanifest.Plugin, error) {
 	profile, err := buildmanifest.Read(root, buildmanifest.Default)
 	if err != nil {
 		return nil, err
 	}
-	plugins, err := profile.LoadPlugins(root)
+	manifests, err := filepath.Glob(filepath.Join(root, "plugins", "*", "plugin.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range manifests {
+		name := filepath.Base(filepath.Dir(file))
+		if !slices.Contains(profile.Plugins, name) {
+			profile.Plugins = append(profile.Plugins, name)
+		}
+	}
+	return profile.LoadPlugins(root)
+}
+
+// Repository reads the complete, unprojected source contract for IDEs and CI.
+func Repository(root string) (*Bundle, error) {
+	plugins, err := RepositoryPlugins(root)
 	if err != nil {
 		return nil, err
 	}

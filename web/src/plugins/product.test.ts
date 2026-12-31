@@ -22,7 +22,7 @@ it('assembles selected plugins without a browser and resolves every label in bot
   expect(ui.session?.me).toBeTypeOf('function')
   expect(ui.session?.logout).toBeTypeOf('function')
   const styles = tailwind.content.filter(path => path.startsWith('../plugins/'))
-  expect(styles.sort()).toEqual([...browserEntries.keys()].map(owner => '../plugins/' + owner + '/web/**/*.{vue,ts,js}').sort())
+  expect(styles.sort()).toEqual([...browserEntries.keys()].map(owner => '../plugins/' + owner + '/web/**/*.{vue,ts,tsx,js}').sort())
   expect(ui.pages.some(page => page.layout === 'login')).toBe(true)
   for (const language of ['zh-CN', 'en'] as const) {
     const messages = await loadLocaleMessages(language)

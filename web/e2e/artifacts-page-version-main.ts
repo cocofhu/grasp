@@ -72,7 +72,8 @@ const App = defineComponent({
   name: 'ArtifactsPageVersionHarness',
   setup() {
     const artifact = ref<Artifact | null>(
-      scenario === 'json' ? planJson : livePage,
+      scenario === 'external' ? { ...planJson, kind: 'file', name: 'plan.excalidraw' }
+        : scenario === 'json' ? planJson : livePage,
     )
 
     return () =>
@@ -90,6 +91,10 @@ const App = defineComponent({
           h(ArtifactPreview, {
             artifact: artifact.value,
             hideDelete: scenario === 'single',
+            fixedRevision: params.has('pinned') ? 1 : undefined,
+            onSaved: () => {
+              if (scenario === 'external' && artifact.value) artifact.value = { ...artifact.value, revision: (artifact.value.revision ?? 1) + 1 }
+            },
           }),
         ],
       )

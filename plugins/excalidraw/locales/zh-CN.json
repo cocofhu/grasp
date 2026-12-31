@@ -1,0 +1,15 @@
+{
+  "agentCapabilities": { "tools": { "save_excalidraw": {
+    "label": "保存 Excalidraw 图表",
+    "desc": "在当前会话中新建图表，或基于指定版本更新图表。"
+  } } },
+  "pages": { "diagram": {
+    "save": "保存版本", "saving": "保存中…", "saved": "已保存", "dirty": "有未保存的修改",
+    "view": "只读", "loading": "正在打开图表…", "reload": "重新加载最新版",
+    "error": "无法打开图表，请检查文件格式和大小（最多 8 MiB）。",
+    "failed": "保存失败，当前草稿已保留，请重试。",
+    "conflict": "已有更新版本，当前草稿已保留。建议先下载草稿，再加载最新版。",
+    "download": "下载草稿", "discard": "放弃未保存的修改并加载最新版？",
+    "large": "图表超过 8 MiB，请下载草稿以保留修改。"
+  } }
+}

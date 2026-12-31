@@ -91,7 +91,8 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 		return
 	}
 	want, err := os.ReadFile(path)
-	if err == nil && !grantsapi.IsGrantable("get_artifact") {
+	// The base and file groups can have independent optional providers.
+	if err == nil {
 		var entries map[string][]map[string]any
 		if err := json.Unmarshal(want, &entries); err != nil {
 			t.Fatal(err)

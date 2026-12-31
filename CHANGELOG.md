@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 新增可选的 `diagrams` 构建配置。启用后，Agent 可以创建和更新 Excalidraw 图表，用户可以在网页中编辑并保存版本。遇到并发修改时可下载自己的草稿。默认产品保持原有功能和安装契约。
+
 - 修改平台工具授权或定义后，Codex 会保留原对话并更新可用工具，避免恢复聊天时出现重复或已撤销的工具。
 - Agent Studio 按整个 Agent 校验文件总量，避免保存后无法启动聊天。新技能会带有可编辑的说明，修改跨行说明时保留其他 YAML 字段和注释。
 
