@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/artifact/internal/store"
@@ -15,12 +16,13 @@ import (
 )
 
 type ArtifactDeliveryService struct {
-	db            database.Handle
-	commit        commitDelivery
-	replies       attachments.DeliveryReplies
-	Arts          *ArtifactService
-	CurrentTurn   func(context.Context, string) (attachments.Turn, error)
-	NotifySession func(string)
+	protectedExtensions sync.Map
+	db                  database.Handle
+	commit              commitDelivery
+	replies             attachments.DeliveryReplies
+	Arts                *ArtifactService
+	CurrentTurn         func(context.Context, string) (attachments.Turn, error)
+	NotifySession       func(string)
 }
 
 type commitDelivery func(context.Context, database.Handle, attachments.DeliveryReplies, attachments.DeliveryTarget, attachments.Attachment, attachments.DeliveryReceiptWriter) (bool, error)

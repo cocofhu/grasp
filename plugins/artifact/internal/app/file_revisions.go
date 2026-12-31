@@ -141,6 +141,21 @@ func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB, base *writeBas
 
 func (s *ArtifactDeliveryService) MaxFileBytes() int64 { return s.Arts.maxFileBytes }
 
+// RequireBase makes unversioned Runner uploads create-only for an editor's
+// file type. Receipt replays still return their original publication.
+func (s *ArtifactDeliveryService) RequireBase(extension string) {
+	if strings.HasPrefix(extension, ".") && len(extension) > 1 {
+		s.protectedExtensions.Store(strings.ToLower(extension), struct{}{})
+	}
+}
+
+func (s *ArtifactDeliveryService) registrationBase(name string) *writeBase {
+	if _, ok := s.protectedExtensions.Load(strings.ToLower(filepath.Ext(name))); ok {
+		return &writeBase{}
+	}
+	return nil
+}
+
 // Register checks the live Chat before consuming bytes, then checks its
 // original grant again under the namespace lock. Never hold SQL locks during
 // the incoming transfer.
@@ -184,7 +199,7 @@ func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments
 		if found, err := lookupRegistration(tx.Clauses(clause.Locking{Strength: "UPDATE"}), in, &receipt); found || err != nil {
 			return err
 		}
-		if err := file.publish(ctx, tx, nil); err != nil {
+		if err := file.publish(ctx, tx, s.registrationBase(in.Name)); err != nil {
 			return err
 		}
 		receipt.ArtifactAttachment = attachmentOf(file.Artifact)

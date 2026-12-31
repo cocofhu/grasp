@@ -41,6 +41,10 @@ func (p *editProject) ArtifactWriteScope(ctx context.Context, id, actor string) 
 	return scope, nil
 }
 
+func (p *editProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
+	return attachments.Turn{SessionID: "left", ChatID: "chat", TurnID: "turn"}, nil
+}
+
 func (p *editProject) ArtifactChanged(string, string, int) { p.events.Add(1) }
 
 func editor(t *testing.T, db *gorm.DB) (artifact.Outputs, *editProject) {
@@ -166,5 +170,34 @@ func TestWriterDoesNotRecreateDeletedHead(t *testing.T) {
 	requireConflict(t, err)
 	if p.events.Load() != 2 {
 		t.Fatal("unexpected notification")
+	}
+}
+
+func TestEditorProtectsExistingNameFromBlindRunnerUpload(t *testing.T) {
+	out, _ := editor(t, databasetest.TemporarySQLite(t))
+	out.RequireBase(".draw")
+	ctx := t.Context()
+	register := func(op, name, body string) (attachments.ArtifactAttachment, error) {
+		return out.Delivery.Register(ctx, "left", manifest(name, op, body))
+	}
+	first, err := register("A", "scene.DRAW", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := change(first.ArtifactID, 1, "browser")
+	update.Name = first.Name
+	if latest, err := out.Writer.Write(ctx, "left", "alice", update); err != nil || latest.Revision != 2 {
+		t.Fatal(latest, err)
+	}
+	_, err = register("B", "scene.DRAW", "stale")
+	requireConflict(t, err)
+	if replay, err := register("A", "scene.DRAW", "one"); err != nil || replay != first {
+		t.Fatal(replay, err)
+	}
+	if _, err := register("C", "other.json", "one"); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := register("D", "other.json", "two"); err != nil || next.Revision != 2 {
+		t.Fatal(next, err)
 	}
 }
