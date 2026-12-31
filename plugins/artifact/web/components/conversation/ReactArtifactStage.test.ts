@@ -8,6 +8,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
 import { selectedPlugins } from '@/plugins/api/product'
+import { getFeatures } from '@/plugins/api/features'
 import type { Artifact } from '@/plugins/api/shared/types'
 import { ensureConversationDrawer, resetConversationDrawers, stageLinksFor } from '@plugins/conversation/web/contracts/artifact-host'
 import ReactArtifactStage from './ReactArtifactStage.vue'
@@ -140,7 +141,9 @@ const stubs = {
 let testSessionId: string
 beforeEach(({ task }) => {
   testSessionId = 'run-' + task.id
+  if (hasDesktop) vi.spyOn(getFeatures().desktop!, 'status').mockResolvedValue({ mode: 'browser' })
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe('ReactArtifactStage', () => {
   beforeEach(() => {
@@ -1474,6 +1477,117 @@ describe('ReactArtifactStage split drawer', () => {
   })
   afterEach(() => {
     resetConversationDrawers()
+  })
+
+  function delayMode() {
+    let answer!: (value: { mode: string }) => void
+    vi.mocked(getFeatures().desktop!.status).mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+    return (mode: string) => answer({ mode })
+  }
+  const loadingRow = '[data-testid="sidebar-tools-loading"]'
+  const shortcuts = (mode: string) => ['ide', 'terminal', mode, 'log'].map(id => 'react-artifact-card-' + id)
+
+  it.runIf(hasDesktop)('reveals all shortcuts together after the sandbox identifies its mode', async () => {
+    const answer = delayMode()
+    const wrapper = mountSplit('resources', { artifacts: [] })
+    try {
+      const expectLoading = () => {
+        expect(cardTestIds(wrapper)).toEqual([])
+        expect(wrapper.get(loadingRow).findAll('.tool')).toHaveLength(4)
+        expect(wrapper.text()).not.toContain('浏览器')
+      }
+      await wrapper.setProps({ sandboxLoading: true })
+      expectLoading()
+      await wrapper.setProps({ sandboxLoading: false, sandboxUnavailable: { id: 142, kind: 'preparing' } })
+      expectLoading()
+      await wrapper.setProps({ sandboxUnavailable: undefined, sandbox: { id: 142 } })
+      await flushPromises()
+      expect(getFeatures().desktop!.status).toHaveBeenCalledTimes(1)
+      expectLoading()
+      answer('desktop')
+      await flushPromises()
+      expect(wrapper.find(loadingRow).exists()).toBe(false)
+      expect(cardTestIds(wrapper)).toEqual(shortcuts('computer'))
+      expect(wrapper.get('[data-testid="react-artifact-card-computer"]').text()).toBe('电脑')
+      const another = delayMode()
+      await wrapper.setProps({ sandbox: { id: 143 } })
+      expectLoading()
+      another('browser')
+      await flushPromises()
+      expect(cardTestIds(wrapper)).toEqual(shortcuts('browser'))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.runIf(hasDesktop)('shows confirmed shortcuts on return and preserves the open tab if the mode changes', async () => {
+    const first = mountSplit('resources', { artifacts: [] })
+    const initial = delayMode()
+    await first.setProps({ sandbox: { id: 144 } })
+    initial('desktop')
+    await flushPromises()
+    first.unmount()
+    const answer = delayMode()
+    const wrapper = mountSplit('resources', { artifacts: [] })
+    try {
+      await wrapper.setProps({ sandbox: { id: 144 } })
+      expect(wrapper.find(loadingRow).exists()).toBe(false)
+      expect(cardTestIds(wrapper)).toEqual(shortcuts('computer'))
+      await wrapper.get('[data-testid="react-artifact-card-computer"]').trigger('click')
+      expect(wrapper.get('[data-testid="react-artifact-tab-computer"]').attributes('aria-selected')).toBe('true')
+      answer('browser')
+      await flushPromises()
+      expect(cardTestIds(wrapper)).toEqual(shortcuts('browser'))
+      expect(wrapper.get('[data-testid="react-artifact-tab-browser"]').attributes('aria-selected')).toBe('true')
+      expect(wrapper.find('[data-testid="react-artifact-tab-computer"]').exists()).toBe(false)
+      expect(getFeatures().desktop!.status).toHaveBeenCalledTimes(2)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.runIf(hasDesktop)('keeps search and hidden shortcut preferences usable during startup', async () => {
+    for (const hidden of [['log'], ['computer']]) {
+      localStorage.setItem('grasp.conversation.shortcuts', JSON.stringify({ order: ['computer', 'log'], hidden }))
+      const wrapper = mountSplit('resources', { artifacts: [] })
+      try {
+        await wrapper.setProps({ sandboxLoading: true })
+        if (hidden.includes('computer')) {
+          expect(wrapper.find(loadingRow).exists()).toBe(false)
+          expect(cardTestIds(wrapper)[0]).toBe('react-artifact-card-log')
+        } else {
+          expect(wrapper.get(loadingRow).findAll('.tool')).toHaveLength(3)
+        }
+        await wrapper.get('[data-testid="artifact-grid-search"]').setValue('ide')
+        expect(wrapper.find(loadingRow).exists()).toBe(false)
+        expect(cardTestIds(wrapper)).toEqual(['react-artifact-card-ide'])
+      } finally {
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it.runIf(hasDesktop)('lets unrelated tools open if the desktop takes too long', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountSplit(null, { artifacts: [] })
+    try {
+      const answer = delayMode()
+      await wrapper.setProps({ sandbox: { id: 145 } })
+      await vi.advanceTimersByTimeAsync(5000)
+      ensureConversationDrawer(testSessionId)!.mode = 'resources'
+      await flushPromises()
+      expect(wrapper.get(loadingRow).findAll('.tool')).toHaveLength(4)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(cardTestIds(wrapper)).toEqual(['ide', 'terminal', 'log'].map(id => 'react-artifact-card-' + id))
+      await wrapper.get('[data-testid="react-artifact-card-log"]').trigger('click')
+      answer('desktop')
+      await flushPromises()
+      expect(cardTestIds(wrapper)).toEqual(shortcuts('computer'))
+      expect(wrapper.get('[data-testid="react-artifact-tab-log"]').attributes('aria-selected')).toBe('true')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('restores both artifact views after remounting the drawer', async () => {
