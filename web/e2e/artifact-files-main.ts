@@ -21,4 +21,7 @@ const files: ArtifactAttachment[] = [
   { artifactId: 'zip', revision: 1, kind: 'file', name: '资料.zip', sizeBytes: 12 },
   { artifactId: 'missing', revision: 1, kind: 'text', name: '缺失.txt', sizeBytes: 10 },
 ]
+if (new URLSearchParams(location.search).has('diagram')) {
+  files.push({ artifactId: 'plan', revision: 3, kind: 'file', name: 'plan.excalidraw', sizeBytes: 64 })
+}
 createApp(defineComponent({ setup: () => () => h('main', { class: 'mx-auto max-w-3xl p-4' }, [h(ArtifactFileAttachments, { files })]) })).use(i18n).mount('#app')

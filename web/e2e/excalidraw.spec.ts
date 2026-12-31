@@ -134,6 +134,24 @@ test('a chat keeps the draft across server pins and saves to the owning chat', a
   }])
 })
 
+test('a file attachment opens a visible read-only canvas at the delivered revision', async ({ page }) => {
+  const reads: string[] = []
+  await page.route('**/api/artifacts/plan/raw*', route => {
+    reads.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: scene })
+  })
+  await page.goto('/artifact-files.html?diagram=1')
+  const preview = page.getByRole('button', { name: '预览 plan.excalidraw', exact: true })
+  await expect(preview).toBeEnabled()
+  expect(reads).toHaveLength(0)
+  await preview.click()
+  const diagram = page.getByRole('dialog').getByTestId('diagram')
+  await expect(diagram.locator('canvas.interactive')).toBeVisible({ timeout: 15000 })
+  await expect(diagram.getByRole('status').first()).toHaveText('v3 · 只读')
+  await expect(diagram.getByTestId('diagram-save')).toHaveCount(0)
+  expect(reads).toEqual(['?revision=3'])
+})
+
 test('the embedded drawer opens the diagram using its own grant without a main session', async ({ page }) => {
   const entry = fileURLToPath(new URL('../src/main.ts', import.meta.url))
   await page.route('**/embed/sessions/e2e-local/artifacts', route => route.fulfill({
