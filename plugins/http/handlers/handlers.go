@@ -37,7 +37,6 @@ type SessionArtifacts interface {
 // AgentCatalog supplies embedded model lookup and installation archive exchange.
 type AgentCatalog interface {
 	Lookup(string) (agentapi.Agent, bool, error)
-	Effective(agentapi.Agent) agentapi.Agent
 	ExportInstallationAgentsZIP() ([]byte, error)
 	ImportInstallationAgentsZIP([]byte, agentapi.ImportInstallationAgentsMode) (agentapi.ImportInstallationAgentsResult, error)
 }
@@ -51,7 +50,6 @@ type Handlers struct {
 	Installation     ports.Installation
 	SessionArtifacts SessionArtifacts
 	Agents           AgentCatalog
-	SharedAgent      agentapi.SharedSettings
 	Sbx              ports.Sandbox
 	MCP              ports.MCP
 	Conversation     ports.Conversation

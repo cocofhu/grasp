@@ -39,7 +39,7 @@ type Capabilities struct {
 	Desktop struct {
 		Available bool `json:"available"`
 	} `json:"desktop"`
-	// Config declares where MCP / rules / skills / env are injected. Raw so the
+	// Config declares where MCP / instructions / skills / env are injected. Raw so the
 	// platform can read declared paths without coupling to a fixed layout.
 	Config map[string]json.RawMessage `json:"config"`
 }

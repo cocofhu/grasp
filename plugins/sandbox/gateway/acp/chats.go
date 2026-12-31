@@ -13,16 +13,19 @@ import (
 var chatHTTPTimeout = 15 * time.Second
 
 func chatRequest(ctx context.Context, method, host string, port int, password, path string, body []byte) (*http.Response, error) {
-	return chatRequestTimeout(ctx, method, host, port, password, path, body, chatHTTPTimeout)
+	return chatRequestWithCookie(ctx, method, host, port, password, path, body, chatHTTPTimeout, "")
 }
 
-func chatRequestTimeout(ctx context.Context, method, host string, port int, password, path string, body []byte, timeout time.Duration) (*http.Response, error) {
+func chatRequestWithCookie(ctx context.Context, method, host string, port int, password, path string, body []byte, timeout time.Duration, cookie string) (*http.Response, error) {
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	cookie, err := bridgeLogin(ctx, host, port, password)
-	if err != nil {
-		return nil, err
+	if cookie == "" {
+		var err error
+		cookie, err = bridgeLogin(ctx, host, port, password)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var rd io.Reader
 	if body != nil {

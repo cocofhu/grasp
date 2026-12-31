@@ -29,7 +29,6 @@ import (
 
 type Catalog interface {
 	Get(string) (agentapi.Agent, bool)
-	Effective(agentapi.Agent) agentapi.Agent
 }
 
 type Inputs struct {

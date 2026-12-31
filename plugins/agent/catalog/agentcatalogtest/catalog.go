@@ -20,5 +20,3 @@ func NewWithOptions(root string, options Options) *agentcatalog.Service {
 	}
 	return app.New(root, options)
 }
-
-func NewShared(root string) *agentcatalog.Shared { return app.NewSharedAgentService(root) }

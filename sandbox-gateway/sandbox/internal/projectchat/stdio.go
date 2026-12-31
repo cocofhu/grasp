@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"backend/internal/provider"
+
 	"github.com/cocofhu/grasp/link"
 )
 
@@ -104,15 +106,21 @@ func RunStdio() bool {
 
 // BeginPlatformTurn runs in the Worker. Only this process can open a control
 // stream. Hold it across the prompt, including controller reconnects.
-func BeginPlatformTurn(ctx context.Context, operation string) func() {
+func BeginPlatformTurn(ctx context.Context, operation string, native bool) (provider.PlatformCall, func()) {
+	return openPlatformTurn(ctx, dialSupervisor(os.Getpid()), operation, native)
+}
+
+func openPlatformTurn(ctx context.Context, c *net.UnixConn, operation string, native bool) (provider.PlatformCall, func()) {
 	noop := func() {}
-	c := dialSupervisor(os.Getpid())
 	if c == nil {
-		return noop
+		return nil, noop
 	}
 	closeConn := func() { _ = c.Close() }
 	stop := context.AfterFunc(ctx, closeConn)
 	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	if native {
+		operation = "native " + operation
+	}
 	var ack [1]byte
 	_, err := io.WriteString(c, operation+"\n")
 	if err == nil {
@@ -121,39 +129,55 @@ func BeginPlatformTurn(ctx context.Context, operation string) func() {
 	if err != nil || ack[0] != 1 {
 		stop()
 		closeConn()
-		return noop
+		return nil, noop
 	}
 	_ = c.SetDeadline(time.Time{})
-	return func() {
+	var call provider.PlatformCall
+	var done <-chan struct{}
+	if native {
+		call, done = nativeCalls(ctx, c)
+	}
+	return call, func() {
 		if stop() {
 			_ = c.CloseWrite()
 			_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-			_, _ = c.Read(ack[:]) // EOF acknowledges revocation.
+			// EOF acknowledges revocation. Only one reader owns this socket.
+			if done != nil {
+				<-done
+			} else {
+				_, _ = c.Read(ack[:])
+			}
 		}
 		closeConn()
 	}
 }
 
-func (s *platformSlot) control(c *net.UnixConn) {
+func (s *platformSlot) control(c *net.UnixConn, tools *toolCatalog) {
 	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 	line, err := bufio.NewReaderSize(c, 256).ReadSlice('\n')
 	if err != nil {
 		return
 	}
-	op := strings.TrimSuffix(string(line), "\n")
+	op, native := strings.CutPrefix(strings.TrimSuffix(string(line), "\n"), "native ")
 	if !link.IsTurnOperation(op) {
 		return
 	}
-	turn := s.begin(op)
+	turn := s.begin(op, native)
 	if turn == nil {
 		return
 	}
-	defer s.end(turn)
 	_ = c.SetReadDeadline(time.Time{})
 	if _, err = c.Write([]byte{1}); err == nil {
+		if native {
+			// Revoke on EOF before draining outstanding calls. An invocation
+			// can itself be blocked waiting for the turn to be cancelled.
+			serveMCPStream(turn.ctx, c, tools, func() *platformTurn { return turn }, func() { s.end(turn) })
+			return
+		}
 		var end [1]byte
 		_, _ = c.Read(end[:])
 	}
+	s.end(turn)
 }
 
 func (s *platformSlot) listen(worker int, tools *toolCatalog) (func(), error) {
@@ -188,14 +212,14 @@ func (s *platformSlot) servePeer(ctx context.Context, c *net.UnixConn, tools *to
 	pid := peerPID(c)
 	switch {
 	case pid == worker:
-		s.control(c)
+		s.control(c, tools)
 	case pid > 0 && workerAncestor(pid) == worker:
 		// A complete frame can first arrive after a different prompt
 		// starts. Neither its JSON-RPC id nor its arguments identify
 		// the originating operation. Never upgrade an existing pipe.
 		serveMCP(ctx, c, tools, func() *platformTurn {
 			turn := s.pin()
-			if turn == nil || turn.lifetime != lifetime || workerAncestor(pid) != worker {
+			if turn == nil || turn.native || turn.lifetime != lifetime || workerAncestor(pid) != worker {
 				return nil
 			}
 			return turn

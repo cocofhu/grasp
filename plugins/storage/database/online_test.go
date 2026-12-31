@@ -53,7 +53,7 @@ func onlineSource(t *testing.T, product string) (config.DatabaseConfig, *gorm.DB
 }
 
 func TestOnlineUpgradePostgres(t *testing.T) {
-	for _, source := range []string{onlineRC1, serverschema.ProductID} {
+	for _, source := range []string{onlineRC1, sharedAgentProduct} {
 		t.Run(source[:8], func(t *testing.T) {
 			cfg, db, _ := onlineSource(t, source)
 			// A transaction using an existing table can survive the DDL commit.

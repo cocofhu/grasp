@@ -3,7 +3,6 @@ package onboarding_test
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,24 +37,6 @@ func TestOnboardingBootstrapRequiresModelConfiguration(t *testing.T) {
 	}
 	if roster, listErr := svc.Skills.List(); listErr != nil || len(roster) != 0 {
 		t.Fatalf("no agents should be created without a model configuration, got %v (%v)", roster, listErr)
-	}
-}
-
-func TestOnboardingBootstrapSeedsSharedBrowserMCPOnce(t *testing.T) {
-	svc := newOnboardingHarness(t)
-	cfg := svc.SharedAgent.Get()
-	cfg.MCP = []agentapi.MCPServer{{Name: "chrome-devtools", Command: "custom-browser"}}
-	if err := svc.SharedAgent.Save(cfg); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 2; i++ {
-		if _, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding"}); err != nil {
-			t.Fatalf("bootstrap: %v", err)
-		}
-	}
-	shared := svc.SharedAgent.Get()
-	if len(shared.MCP) != 1 || shared.MCP[0].Command != "custom-browser" {
-		t.Fatalf("an existing chrome-devtools entry must be kept as is: %+v", shared.MCP)
 	}
 }
 
@@ -135,14 +116,14 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 		return err
 	}})
 	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
-	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), models)
+	svc := onboarding.New(skills, models)
 	return &onboardingFixture{Service: svc, Credentials: creds}
 }
 
 func TestOnboardingRejectsInvalidAlternateBeforeSaving(t *testing.T) {
 	svc := newOnboardingHarness(t)
 	_, err := svc.Bootstrap(onboardingapi.OnboardingBootstrapRequest{ModelConfigurationID: "model-onboarding", ModelConfigurationIDs: []string{"model-onboarding", "missing"}})
-	if roster, listErr := svc.Skills.List(); listErr != nil || err == nil || len(roster) != 0 || len(svc.SharedAgent.Get().MCP) != 0 {
+	if roster, listErr := svc.Skills.List(); listErr != nil || err == nil || len(roster) != 0 {
 		t.Fatalf("invalid alternate should leave setup untouched: %v", err)
 	}
 }
@@ -184,15 +165,20 @@ func TestOnboardingBootstrapCreatesAssistantWithEnglishInstructions(t *testing.T
 		t.Fatal(err)
 	}
 	name := onboarding.DefaultAgentName
-	_, ok := svc.Skills.Get(name)
+	agent, ok := svc.Skills.Get(name)
 	if !ok {
 		t.Fatalf("missing Agent %s", name)
 	}
-	md, err := os.ReadFile(filepath.Join(svc.Skills.WorkDir(name), "AGENTS.md"))
-	if err != nil {
-		t.Fatal(err)
+	var md string
+	for _, f := range agent.Files {
+		if f.Path == "AGENTS.md" {
+			md = f.Content
+		}
 	}
-	if strings.ContainsFunc(string(md), func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+	if strings.TrimSpace(md) == "" {
+		t.Fatal("missing Assistant instructions")
+	}
+	if strings.ContainsFunc(md, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
 		t.Errorf("%s AGENTS.md is not English:\n%s", name, md)
 	}
 }

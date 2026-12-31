@@ -108,6 +108,7 @@ func (s *platformSlot) clear() {
 // platformTurn is immutable. Each request keeps its original turn while
 // parsing, in flight and waiting to write a reply to a long-lived client.
 type platformTurn struct {
+	native   bool
 	access   turnAccess
 	lifetime uint64
 	ctx      context.Context
@@ -117,14 +118,14 @@ type platformTurn struct {
 func (platformTurn) String() string   { return "[redacted]" }
 func (platformTurn) GoString() string { return "[redacted]" }
 
-func (s *platformSlot) begin(operation string) *platformTurn {
+func (s *platformSlot) begin(operation string, native bool) *platformTurn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active != nil || s.current.operation != operation || s.current.authorization == "" {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.active = &platformTurn{access: s.current, lifetime: s.lifetime, ctx: ctx, cancel: cancel}
+	s.active = &platformTurn{native: native, access: s.current, lifetime: s.lifetime, ctx: ctx, cancel: cancel}
 	return s.active
 }
 

@@ -80,7 +80,6 @@ type harness struct {
 	r                      http.Handler
 	h                      *handlers.Handlers
 	agents                 *agentcatalog.Service
-	sharedAgent            *agentcatalog.Shared
 	db                     *gorm.DB
 	drawer                 *embed.Store
 	payloadRoot            string
@@ -131,11 +130,10 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 
 func newOnboardingHTTPHarness(t *testing.T) *harness {
 	t.Helper()
-	return newHarnessWithCatalog(t, plugintest.NodeInputs{}, mcp.ToolInputs{}, func(db *gorm.DB, shared *agentcatalog.Shared) agentcatalog.Options {
+	return newHarnessWithCatalog(t, plugintest.NodeInputs{}, mcp.ToolInputs{}, func(db *gorm.DB) agentcatalog.Options {
 		connections := lifecycletest.NewConnections(db)
 		configurations := modelcatalog.NewConfigurations(db)
 		return agentcatalog.Options{
-			Shared: shared,
 			ResolveModelConfiguration: func(binding *modelrouting.AgentBinding) (string, error) {
 				cfg, err := configurations.Get(binding.ConfigurationID)
 				if err != nil {
@@ -152,7 +150,7 @@ func newOnboardingHTTPHarness(t *testing.T) *harness {
 	})
 }
 
-func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, configure func(*gorm.DB, *agentcatalog.Shared) agentcatalog.Options, options ...sessiontest.Chatter) *harness {
+func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, configure func(*gorm.DB) agentcatalog.Options, options ...sessiontest.Chatter) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
@@ -168,15 +166,14 @@ func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)
 	}
-	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	var catalogOptions agentcatalog.Options
 	if configure != nil {
-		catalogOptions = configure(db, sharedAgent)
+		catalogOptions = configure(db)
 	}
 	skills := agentcatalogtest.NewWithOptions(t.TempDir(), catalogOptions)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, host, resident.Options{
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
@@ -245,14 +242,13 @@ func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp
 	}, Conversation: conversationSvc, Projects: projectSvc,
 		Installation: installationSvc,
 		Agents:       skills,
-		SharedAgent:  sharedAgent,
 		Sbx:          sbx,
 		MCP:          host,
 
 		Auth:       authSvc,
 		Issues:     issues,
 		Audit:      auditSvc,
-		Onboarding: onboarding.New(skills, sharedAgent, onboardingModels),
+		Onboarding: onboarding.New(skills, onboardingModels),
 		WebEnabled: plugintest.Selected("web"),
 	}
 	if features.PageHarness != nil {
@@ -270,7 +266,7 @@ func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp
 		features:      features,
 		previewPolicy: exposePolicy,
 		routes:        routes, h: h, db: db, host: host,
-		agents: skills, sharedAgent: sharedAgent,
+		agents:      skills,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
 	}

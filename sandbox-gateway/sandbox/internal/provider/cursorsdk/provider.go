@@ -127,7 +127,8 @@ func (p *sdkProvider) Open(procCtx, handshakeCtx context.Context, opts provider.
 	if key == "" {
 		return nil, errors.New(i18n.T(i18n.CursorNeedsKey))
 	}
-	if _, err := configDir(env); err != nil {
+	root, err := configDir(env)
+	if err != nil {
 		return nil, err
 	}
 	catalog, err := p.catalog(handshakeCtx, env)
@@ -142,10 +143,18 @@ func (p *sdkProvider) Open(procCtx, handshakeCtx context.Context, opts provider.
 	if err != nil {
 		return nil, err
 	}
+	instructions, err := stageInstructions(root)
+	if err != nil {
+		return nil, fmt.Errorf("prepare Cursor instructions: %w", err)
+	}
 	proc, err := p.start(procCtx, opts.Cwd, env)
 	if err != nil {
+		if instructions != "" {
+			_ = os.RemoveAll(instructions)
+		}
 		return nil, err
 	}
+	proc.instructionsDir = instructions
 	s := newSession(opts, env, onEvent, proc, model)
 	proc.serve(s.onEvent)
 	if err := s.open(handshakeCtx, key, mcp); err != nil {
@@ -156,7 +165,7 @@ func (p *sdkProvider) Open(procCtx, handshakeCtx context.Context, opts provider.
 	return s, nil
 }
 
-// configDir is where the agent reads the user's MCP servers, rules and CLI
+// configDir is where the agent reads the user's MCP servers, AGENTS.md and CLI
 // config. @cursor/sdk always reads ~/.cursor, so a CONFIG_ROOT elsewhere
 // would be ignored.
 func configDir(env []string) (string, error) {

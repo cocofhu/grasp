@@ -47,6 +47,7 @@ function mountPanel(d: AgentStudioDraft) {
       plugins: [i18n],
       stubs: {
         Teleport: true,
+        transition: true,
         Icon: true,
         AppButton: { template: '<button type="button" v-bind="$attrs"><slot /></button>' },
         McpConfigHelpModal: { props: ['open', 'configRoot'], template: '<div v-if="open" data-test="mcp-help-modal" />' },
@@ -61,50 +62,57 @@ function mountPanel(d: AgentStudioDraft) {
 }
 
 describe('AgentMcpPanel', () => {
-  it('searches transport choices and keeps URL and command drafts when switching', async () => {
-    const d = draft({ mcp: [{ name: 'custom', transport: 'url', url: 'https://mcp.example.test', headers: [{ k: 'Authorization', v: 'Bearer test' }], command: 'npx', args: '-y\nexample', env: [{ k: 'TEST', v: 'value' }] }] })
+  it('summarizes a service without showing credentials or arguments, then stages transport changes', async () => {
+    const d = draft({ mcp: [{ name: 'custom', transport: 'url', url: 'https://user:pass@mcp.example.test/private?token=abc', headers: [{ k: 'Authorization', v: 'Bearer sample' }], command: '/bin/npx', args: '-y\nexample-arg', env: [{ k: 'TEST', v: 'example-value' }] }] })
     const w = mountPanel(d)
-    const picker = w.get('[data-testid="mcp-transport-0"]')
-    await picker.get('[data-test="app-select-trigger"]').trigger('click')
-    await w.get('[data-test="app-select-search"]').setValue('stdio')
-    expect(w.find('[data-test="app-select-option-url"]').exists()).toBe(false)
-    await w.get('[data-test="app-select-option-command"]').trigger('click')
-    expect(d.mcp[0]!.transport).toBe('command')
-    expect(d.mcp[0]!.url).toBe('https://mcp.example.test')
-    expect(d.mcp[0]!.headers).toEqual([{ k: 'Authorization', v: 'Bearer test' }])
-    expect(w.find('textarea').exists()).toBe(true)
-    await picker.get('[data-test="app-select-trigger"]').trigger('click')
-    await w.get('[data-test="app-select-option-url"]').trigger('click')
-    expect(d.mcp[0]!.transport).toBe('url')
-    expect(d.mcp[0]!.command).toBe('npx')
-    expect(d.mcp[0]!.args).toBe('-y\nexample')
-    expect(d.mcp[0]!.env).toEqual([{ k: 'TEST', v: 'value' }])
+    const card = w.get('[data-test="mcp-card"]')
+    expect(card.text()).toContain('mcp.example.test')
+    expect(card.html()).not.toMatch(/user:pass|private|token=|Bearer|example-arg|example-value/)
+    await card.trigger('click')
+    await w.get('[data-testid="mcp-transport-command"]').setValue()
+    expect(w.get('[data-test="mcp-args"]').element).toMatchObject({ value: '-y\nexample-arg' })
+    await w.get('[data-testid="mcp-transport-url"]').setValue()
+    expect(w.get('[data-test="mcp-url"]').element).toMatchObject({ value: d.mcp[0].url })
+    await w.get('[data-testid="mcp-transport-command"]').setValue()
+    expect(d.mcp[0].transport).toBe('url')
+    await w.get('[data-test="mcp-apply"]').trigger('click')
+    expect(d.mcp[0]).toMatchObject({ transport: 'command', headers: [{ k: 'Authorization', v: 'Bearer sample' }] })
+    expect(card.text()).toContain('npx')
+    expect(card.html()).not.toMatch(/example-arg|example-value|\/bin\//)
     w.unmount()
   })
 
-  it('adds and removes blank service cards', async () => {
+  it('adds a complete service and confirms removal without inserting blank cards', async () => {
     const d = draft()
     const w = mountPanel(d)
     await flushPromises()
-    const vm = w.vm as any
-
-    vm.addMcp()
-    vm.addMcp()
-    await flushPromises()
-    expect(d.mcp).toHaveLength(2)
-    expect(w.findAll('[data-test="mcp-card"]')).toHaveLength(2)
-
-    await w.findAll('[data-test="mcp-remove"]')[0].trigger('click')
-    expect(d.mcp).toHaveLength(1)
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(d.mcp).toHaveLength(0)
+    await w.get('[data-test="mcp-mode-custom"]').trigger('click')
+    expect(w.get('[data-test="mcp-apply"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-test="mcp-custom-name"]').setValue(' docs ')
+    await w.get('[data-test="mcp-url"]').setValue('https://docs.example.test')
+    await w.get('[data-test="mcp-mode-quick"]').trigger('click')
+    expect(w.find('[data-test="mcp-apply"]').exists()).toBe(false)
+    await w.get('[data-test="mcp-mode-custom"]').trigger('click')
+    expect(w.get('[data-test="mcp-url"]').element).toMatchObject({ value: 'https://docs.example.test' })
+    await w.get('[data-test="mcp-apply"]').trigger('click')
+    expect(d.mcp[0].name).toBe('docs')
+    await w.get('[data-test="mcp-card"]').trigger('click')
+    await w.get('[data-test="mcp-remove"]').trigger('click')
+    await w.get('[data-test="mcp-confirm-remove"]').trigger('click')
+    expect(d.mcp).toHaveLength(0)
     w.unmount()
   })
 
-  it('adds the artifact store once and hides the shortcut afterwards', async () => {
+  it('keeps shortcuts inside Add and disables an already configured service', async () => {
     const d = draft()
     const w = mountPanel(d)
     await flushPromises()
 
-    expect(w.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(true)
+    expect(w.find('[data-test="mcp-ops-bar"]').exists()).toBe(false)
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(w.get('[role="dialog"]').find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(true)
     await w.get('[data-test="mcp-add-grasp-tool"]').trigger('click')
     await flushPromises()
 
@@ -115,6 +123,8 @@ describe('AgentMcpPanel', () => {
     expect(w.find('[data-test="mcp-scope-note"]').exists()).toBe(true)
     expect(w.find('[data-test="mcp-custom-name"]').exists()).toBe(false)
 
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(w.get('[data-test="mcp-add-grasp-tool"]').attributes('disabled')).toBeDefined()
     // A direct second call is still a no-op.
     ;(w.vm as any).addPreset((w.vm as any).presets[0])
     expect(d.mcp).toHaveLength(1)
@@ -126,10 +136,13 @@ describe('AgentMcpPanel', () => {
     const w = mountPanel(d)
     await flushPromises()
 
-    expect(w.get('[data-test="mcp-add-desktop"]').attributes('title')).toBe('需要桌面镜像')
-    expect(w.get('[data-test="mcp-add-browser"]').attributes('title')).toBeUndefined()
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(w.get('[data-test="mcp-add-desktop"]').text()).toContain('需要桌面镜像')
+    expect(w.get('[data-test="mcp-add-browser"]').text()).not.toContain('需要桌面镜像')
     await w.get('[data-test="mcp-add-browser"]').trigger('click')
+    await w.get('[data-test="mcp-add"]').trigger('click')
     await w.get('[data-test="mcp-add-desktop"]').trigger('click')
+    await w.get('[data-test="mcp-add"]').trigger('click')
     await w.get('[data-test="mcp-add-blender"]').trigger('click')
     await flushPromises()
 
@@ -137,11 +150,13 @@ describe('AgentMcpPanel', () => {
     expect(d.mcp[2]).toMatchObject({ transport: 'command', command: '/opt/grasp-runtime/current/bin/grasp-desktop', args: 'mcp' })
     expect(d.mcp[3].env).toEqual([{ k: 'BLENDER_MCP_PORT', v: '6092' }])
     expect(w.findAll('[data-test="mcp-desktop-note"]')).toHaveLength(2)
-    expect(w.find('[data-test="mcp-add-browser"]').exists()).toBe(false)
-    expect(w.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(true)
-
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(w.get('[data-test="mcp-add-browser"]').attributes('disabled')).toBeDefined()
     await w.get('[data-test="mcp-add-grasp-tool"]').trigger('click')
     await flushPromises()
+    expect(d.mcp[0].name).toBe(GRASP_TOOL)
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    expect(w.get('[data-test="mcp-mode-custom"]').attributes('aria-pressed')).toBe('true')
     expect(w.find('[data-test="mcp-ops-bar"]').exists()).toBe(false)
     w.unmount()
   })
@@ -192,6 +207,11 @@ describe('AgentMcpPanel', () => {
     expect(vm.rawError).toBeTruthy()
     expect(d.mcp).toEqual([])
 
+    for (const value of [null, { name: 1 }, { name: 'a', command: 1 }, { name: 'a', env: { k: false } }]) {
+      vm.onMcpRaw(JSON.stringify([value]))
+      expect(vm.rawError).toBeTruthy()
+      expect(d.mcp).toEqual([])
+    }
     vm.onMcpRaw('[]')
     await flushPromises()
     expect(vm.rawError).toBe('')
@@ -221,31 +241,54 @@ describe('AgentMcpPanel', () => {
     w.unmount()
   })
 
-  it('edits headers, args and env rows on a custom service', async () => {
+  it('resets the raw buffer when discarding a draft of the same agent', async () => {
+    const wrapper = mountPanel(draft())
+    await flushPromises()
+    const vm = wrapper.vm as any
+    vm.toggleMcpRaw()
+    vm.onMcpRaw('{ invalid')
+    await wrapper.setProps({ draft: draft() })
+    expect(vm.mcpRaw).toBe(false)
+    expect(vm.rawError).toBe('')
+    wrapper.unmount()
+  })
+
+  it('keeps header edits local, masks values, checks duplicates and cancels safely', async () => {
     const d = draft()
     const w = mountPanel(d)
     await flushPromises()
-    const vm = w.vm as any
-    vm.addMcp()
-    await flushPromises()
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    await w.get('[data-test="mcp-add-grasp-tool"]').trigger('click')
+    await w.get('[data-test="mcp-card"]').trigger('click')
+    expect(w.get('[data-test="mcp-custom-name"]').attributes('readonly')).toBeDefined()
+    const pair = w.get('[data-test="mcp-pair"]')
+    const value = pair.get('input[type=password]')
+    await pair.get('button').trigger('click')
+    expect(value.attributes('type')).toBe('text')
+    await value.setValue('test')
+    await w.get('[data-test="mcp-add-row"]').trigger('click')
+    await w.findAll('[data-test="mcp-pair"]')[1].get('input').setValue('Authorization')
+    expect(w.find('[role=alert]').exists()).toBe(true)
+    expect(w.get('[data-test="mcp-apply"]').attributes('disabled')).toBeDefined()
+    await w.findAll('button').find(b => b.text() === '取消')!.trigger('click')
+    expect(d.mcp[0].headers).toEqual([{ k: 'Authorization', v: 'Bearer ${GRASP_ARTIFACT_TOKEN}' }])
+    w.unmount()
+  })
 
-    const row = d.mcp[0]
-    await w.get('[data-test="mcp-custom-name"]').setValue('custom')
-    expect(row.name).toBe('custom')
-
-    // URL transport exposes header rows.
-    const addHeader = w.findAll('button').find((b) => b.text().includes('Header') || b.text().includes('请求头'))
-    expect(addHeader).toBeTruthy()
-    await addHeader!.trigger('click')
-    expect(row.headers).toHaveLength(1)
-
-    // Switching to stdio swaps in command/args/env inputs.
-    row.transport = 'command'
+  it('avoids duplicate service names and resets an open editor when switching agents', async () => {
+    const d = draft()
+    const w = mountPanel(d)
     await flushPromises()
-    expect(w.find('textarea').exists()).toBe(true)
-    row.env.push({ k: 'K', v: 'v' })
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    await w.get('[data-test="mcp-add-desktop"]').trigger('click')
+    await w.get('[data-test="mcp-add"]').trigger('click')
+    await w.get('[data-test="mcp-mode-custom"]').trigger('click')
+    await w.get('[data-test="mcp-custom-name"]').setValue(' desktop ')
+    await w.get('[data-test="mcp-url"]').setValue('https://example.com')
+    expect(w.get('[data-test="mcp-apply"]').attributes('disabled')).toBeDefined()
+    d.name = 'next'
     await flushPromises()
-    expect(w.html()).toContain('KEY')
+    expect(w.find('[role=dialog]').exists()).toBe(false)
     w.unmount()
   })
 

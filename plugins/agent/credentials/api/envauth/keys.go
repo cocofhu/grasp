@@ -85,7 +85,7 @@ func StripSecretEnvKeys(env map[string]string) map[string]string {
 
 // SecretEnvKeys lists env keys that may only be supplied by workspace
 // credentials: the credential preset keys plus the CLI auth keys they map to.
-// Agent env, shared Agent env and platform sandbox.env never carry them.
+// Agent env and platform sandbox.env never carry them.
 func SecretEnvKeys() []string {
 	out := make([]string, 0, len(credentialEnvKeys)+len(cliAuthEnvKeys))
 	out = append(out, credentialEnvKeys...)

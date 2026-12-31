@@ -41,8 +41,10 @@ type session struct {
 	cwd, fsRoot string
 	// model is the display model: the connection's chat model, else what the
 	// thread reported.
-	model    string
-	threadID string
+	model       string
+	threadID    string
+	forkedFrom  string
+	nativeTools bool
 
 	// turnMu serializes Prompt; one turn runs on the thread at a time.
 	turnMu sync.Mutex
@@ -60,6 +62,8 @@ type session struct {
 
 // activeTurn is the running turn as seen through notifications.
 type activeTurn struct {
+	platform           provider.PlatformCall
+	bound              chan struct{}
 	compact, compacted bool
 	id                 string
 	done               chan turnEnd
@@ -99,15 +103,18 @@ func newSession(conn *acp.Conn, opts provider.OpenOptions, env []string, onEvent
 }
 
 func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) error {
-	if _, err := s.conn.Call(ctx, "initialize", map[string]any{
+	init, err := s.conn.Call(ctx, "initialize", map[string]any{
 		"clientInfo":   map[string]any{"name": clientName, "title": "Grasp", "version": "1"},
 		"capabilities": map[string]any{"experimentalApi": true},
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("codex initialize: %w", err)
 	}
 	if err := s.conn.Notify("initialized", nil); err != nil {
 		return fmt.Errorf("codex initialized: %w", err)
 	}
+	modern := supportsDynamicTools(init)
+	supported := modern && s.supportsPlatform(ctx)
 	params := map[string]any{"cwd": s.cwd, "approvalPolicy": "never", "sandbox": sandboxMode(opts.AutoPermission)}
 	if s.model == "" && opts.Model != "" && opts.Model != "auto" {
 		params["model"] = opts.Model
@@ -119,9 +126,8 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 		// in one JSON-RPC line can exceed the ACP reader's size limit.
 		resume["excludeTurns"] = true
 		s.applyProcessSettings(ctx, resume)
-		err := s.openThread(ctx, "thread/resume", resume)
-		var rpcErr *acp.RPCError
-		if err == nil || !errors.As(err, &rpcErr) || rpcErr.Code != rpcInvalidRequest {
+		err := s.resumePlatformThread(ctx, resume, modern, supported)
+		if !missingThread(err, opts.ResumeSessionID) {
 			return err
 		}
 		// The thread is gone (e.g. its rollout did not survive a cold restore);
@@ -131,7 +137,21 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 	}
 	// Codex usage analytics group threads by source; an unset one counts as unknown.
 	params["threadSource"] = "user"
-	return s.openThread(ctx, "thread/start", params)
+	return s.openPlatformThread(ctx, "thread/start", params, supported)
+}
+
+// thread/read and thread/resume report a missing rollout differently.
+// An invalid request while importing a fork must never reset a conversation.
+func missingThread(err error, id string) bool {
+	var rpcErr *acp.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != rpcInvalidRequest {
+		return false
+	}
+	switch rpcErr.Message {
+	case "no rollout found for thread id " + id, "thread not loaded: " + id, "thread not found: " + id:
+		return true
+	}
+	return false
 }
 
 // applyProcessSettings makes a resumed thread run with this process's
@@ -246,7 +266,7 @@ func (s *session) AgentPIDs() []int {
 // Capabilities: turn/steer joins the running turn; thread/resume reopens the
 // thread in a new app-server.
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true, Compact: true}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: true, TurnScopedTools: s.nativeTools}
 }
 
 // Steer appends input to the running turn (turn/steer).
@@ -368,13 +388,18 @@ func (s *session) Done() <-chan struct{} { return s.conn.Done() }
 
 // ConfigFiles: the app-server reads its login and config once at start.
 func (s *session) ConfigFiles() []string {
+	home := s.configHome()
+	return []string{filepath.Join(home, "auth.json"), filepath.Join(home, "config.toml")}
+}
+
+func (s *session) configHome() string {
 	home := configRoot
 	for _, kv := range s.env {
 		if v, ok := strings.CutPrefix(kv, "CODEX_HOME="); ok && v != "" {
 			home = v
 		}
 	}
-	return []string{filepath.Join(home, "auth.json"), filepath.Join(home, "config.toml")}
+	return home
 }
 
 // ExitInfo reaps the app-server and composes the operator-facing banner.
@@ -407,6 +432,10 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	}
 	t := &activeTurn{done: make(chan turnEnd, 1), streamed: map[string]bool{}, pending: []notification{}}
 	s.mu.Lock()
+	if s.nativeTools {
+		t.platform = provider.PromptTools(ctx)
+		t.bound = make(chan struct{})
+	}
 	s.turn = t
 	titles := s.pendingTitles.Take()
 	s.mu.Unlock()
@@ -415,6 +444,9 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	}
 	defer func() {
 		s.mu.Lock()
+		if t.bound != nil && t.id == "" {
+			close(t.bound)
+		}
 		if s.turn == t {
 			s.turn = nil
 		}
@@ -634,7 +666,10 @@ func (s *session) finishFailed(ctx context.Context, err error) (provider.TurnRes
 // onRequest answers server requests. Approval policy "never" means the
 // app-server does not ask for approvals; anything it does ask is declined so
 // a turn can never block on a prompt no one will answer.
-func (s *session) onRequest(_ context.Context, method string, id json.RawMessage, _ json.RawMessage) error {
+func (s *session) onRequest(_ context.Context, method string, id json.RawMessage, raw json.RawMessage) error {
+	if method == "item/tool/call" {
+		return s.conn.RespondRaw(id, s.invokePlatform(raw))
+	}
 	log.Printf("codex: refusing app-server request %s (unattended session)", method)
 	switch method {
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":

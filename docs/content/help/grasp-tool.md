@@ -7,9 +7,11 @@ order: 36
 keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, create_session, list_sessions, send_message, get_messages]
 ---
 
-在 [Agent Studio](/help/agent-studio/#capabilities) 配置 `grasp-tool` 和具体的工具权限。以下签名里的 `?` 表示可选参数，实际可用工具和完整参数以当前会话的 `tools/list` 为准。
+在 [Agent Studio](/help/agent-studio/#capabilities) 配置 `grasp-tool` 和具体的工具权限。以下签名里的 `?` 表示可选参数，实际可用工具和完整参数以当前会话的工具定义为准。MCP 客户端可以通过 `tools/list` 查看。
 
-在项目沙箱里，Agent 通过本地命令 `grasp-runner mcp --stdio` 启动工具服务。MCP 配置只需要启动命令和参数。平台令牌由 Runner 在内存中保管，无需把令牌或会话地址填入 Agent 配置。
+在项目沙箱里，Runner 在内存中保管平台令牌。无需把令牌或会话地址填入 Agent 配置。
+
+支持按轮调用的 Codex 和 Cursor 可以连续使用同一个 Agent 进程，每条新消息开始执行时单独授权。追加到执行中的消息沿用当前轮次。旧版 Codex 线程、带自定义工具限制的 Codex 配置和其他客户端仍可通过 `grasp-runner mcp --stdio` 使用工具。切换配置或从暂停中恢复时，客户端可能需要重启。
 
 `get_history` 按本轮授权读取所属会话。要向前翻页，设置 `view="messages"`，将上一页的 `next_cursor` 作为 `cursor` 传入。指定其他会话或使用另一个 Chat 的游标都会被拒绝。部署要求见[Runner 访问地址](/help/security/#addresses)。
 

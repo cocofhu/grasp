@@ -65,6 +65,11 @@ func traeCommand(model string, v2 bool) []string {
 // ACP_TRAE_REGION onto TRAECLI_HOST unless the host is set explicitly; the CN
 // default leaves the host unset.
 func traeAuthEnv(env []string) []string {
+	// Use the current chat's staged AGENTS.md, including a custom config
+	// root. Never inherit a different chat's home from the parent process.
+	if root := strings.TrimSpace(envutil.Get(env, "CONFIG_ROOT")); root != "" {
+		env = envutil.Upsert(env, "TRAE_HOME", root)
+	}
 	if val := envutil.FirstNonEmpty(provider.TraeAuthKeys()...); val != "" {
 		env = envutil.Upsert(env, envTraeCLIToken, val)
 	}

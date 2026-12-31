@@ -8,8 +8,7 @@
       "routes": [
         "/api/agents",
         "/api/mcp-presets",
-        "/api/installation/agents",
-        "/api/installation/shared-agent-config"
+        "/api/installation/agents"
       ],
       "deps": [
         "modelconfig"

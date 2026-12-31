@@ -1,7 +1,6 @@
 {
   "pages": {
     "markdownEditor": {
-      "syncHint": "↔ Two-way sync with Monaco · preview hides frontmatter",
       "resizeSash": "Drag to resize",
       "edit": "Edit",
       "preview": "Preview",

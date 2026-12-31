@@ -124,10 +124,7 @@ watch(modelCatalogRevision, load)
     <template v-else>
       <div class="model-binding-fields min-w-0">
         <div :data-testid="allowAllConfigurations ? 'model-binding-startup-default' : undefined">
-          <div v-if="allowAllConfigurations" class="mb-2 min-w-0">
-            <div class="text-xs font-medium text-txt">{{ c.startupDefault }}</div>
-            <div class="mt-px text-[11px] text-txt3">{{ c.startupDefaultHint }}</div>
-          </div>
+          <div v-if="allowAllConfigurations" class="mb-2 text-xs font-medium text-txt">{{ c.startupDefault }}</div>
           <AppSelect :model-value="configurationId" :options="options" :aria-label="allowAllConfigurations ? c.startupDefault : c.configuration" :placeholder="configurationId && primaryProblem ? `${selected?.name || configurationId} · ${c.configurationUnavailable}` : available.length ? c.selectConfiguration : c.noConfigurations" :empty-text="c.noConfigurations" :invalid="!!configurationId && !!primaryProblem" :disabled="disabled" searchable data-testid="model-binding-configuration-select" @update:model-value="select">
             <template #leading><CredentialProviderLogo :provider="selected?.backend || backend" match="provider" aria-hidden="true" /></template>
             <template v-if="selectedMeta && !primaryProblem" #trailing><span class="model-binding-configuration-meta min-w-0 max-w-[45%] shrink truncate text-[11px] text-txt3" data-testid="model-binding-configuration-meta">{{ selectedMeta }}</span></template>
@@ -136,11 +133,8 @@ watch(modelCatalogRevision, load)
           <p v-if="configurationId && primaryProblem" role="status" class="mb-0 mt-2 flex items-start gap-1.5 text-xs leading-5 text-warn" data-testid="model-binding-problem"><Icon name="warning" :size="13" :interactive="false" class="mt-1 shrink-0" /><span>{{ c[primaryProblem as keyof typeof c] || primaryProblem }}</span></p>
         </div>
         <div v-if="allowAllConfigurations" class="mt-[18px] min-w-0" data-testid="model-binding-available">
-          <div class="model-binding-scope-head mb-2 flex min-h-7 items-end justify-between gap-3">
-            <div class="min-w-0">
-              <div class="text-xs font-medium text-txt">{{ c.availableGroups }}</div>
-              <div class="mt-px text-[11px] text-txt3">{{ c.availableGroupsHint }}</div>
-            </div>
+          <div class="model-binding-scope-head mb-2 flex min-h-7 items-center justify-between gap-3">
+            <div class="min-w-0 text-xs font-medium text-txt">{{ c.availableGroups }}</div>
             <SlidingTabs :value="allConfigurations" indicator-class="rounded-[4px] bg-surface shadow-sm ring-1 ring-line" class="model-binding-scope grid h-7 shrink-0 grid-cols-2 rounded-md border border-line bg-base p-0.5" role="radiogroup" :aria-label="c.scopeLabel" :aria-disabled="disabled || undefined" data-testid="model-binding-scope" @keydown="onScopeKeydown">
               <button type="button" role="radio" data-scope="all" :aria-checked="allConfigurations" :tabindex="allConfigurations ? 0 : -1" :disabled="disabled || !configurationId" :title="!configurationId ? c.needDefaultFirst : undefined" class="model-binding-scope-option" data-testid="model-binding-all-configurations" @click="setScope(true)">{{ c.scopeAll }}</button>
               <button type="button" role="radio" data-scope="selected" :aria-checked="!allConfigurations" :tabindex="allConfigurations ? -1 : 0" :disabled="disabled" class="model-binding-scope-option" data-testid="model-binding-scope-selected" @click="setScope(false)">{{ c.scopeSelected }}</button>

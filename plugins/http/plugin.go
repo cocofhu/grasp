@@ -11,7 +11,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
@@ -39,7 +38,6 @@ type Inputs struct {
 	Installation        installationapi.Service
 	Catalog             handlers.AgentCatalog    `cap:"agent.catalog"`
 	Credentials         credentialapi.Management `cap:"agent.credentials"`
-	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
@@ -64,7 +62,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		BuildRevision: version.Revision(),
 		Issues:        in.Issues,
 		Ping:          in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation,
-		Agents: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
+		Agents: in.Catalog, Credentials: in.Credentials,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
 		Blobs: in.Blobs,

@@ -65,7 +65,7 @@ func (s *Service) buildTurnInput(sessionID string, q *conversationTurn, refs []c
 	return in
 }
 
-// conversationSkills lists the managed Agent and shared skills staged by BuildConfigHome.
+// conversationSkills lists the Agent skills staged by BuildConfigHome.
 func conversationSkills(files []agentapi.AgentFile) []string {
 	return chatcmd.SkillNames(agentapi.FilePaths(files))
 }
@@ -73,7 +73,7 @@ func conversationSkills(files []agentapi.AgentFile) []string {
 func (s *Service) configuredSkillNames(agentName string) []string {
 	if s.agents != nil {
 		if agent, ok := s.agents.Get(agentName); ok {
-			return conversationSkills(s.sbx.EffectiveAgent(agent).Files)
+			return conversationSkills(agent.Files)
 		}
 	}
 	return nil

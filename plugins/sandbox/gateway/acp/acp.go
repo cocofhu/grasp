@@ -152,10 +152,12 @@ type ACPClient struct {
 	// It is independent of later edits to the Agent or its default group.
 	execution atomic.Pointer[messageapi.ChatExecution]
 
-	mu        sync.Mutex
-	conn      *websocket.Conn
-	sessionID string
-	connected bool
+	mu         sync.Mutex
+	conn       *websocket.Conn
+	probe      *turnProbe
+	turnCookie string // only for a signed rebind on this negotiated connection
+	sessionID  string
+	connected  bool
 
 	eventCh chan json.RawMessage
 	done    chan struct{}
@@ -417,12 +419,19 @@ func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(contex
 	c.reuseAccepted.Store(c.reuseOffered && strings.HasPrefix(uri, link.TurnStartPath+"?") &&
 		response.Header.Get(link.TurnReuseHeader) == link.TurnReuseV1)
 	c.released.Store(false)
+	if c.reuseAccepted.Load() {
+		c.turnCookie = cookie
+	}
 	c.conn = conn
 	c.done = make(chan struct{})
 	done := c.done
 	c.readStop = make(chan struct{})
 	stop := c.readStop
 	c.mu.Unlock()
+	conn.SetPongHandler(func(id string) error {
+		c.receivePong(conn, id)
+		return nil
+	})
 	go c.readLoop(conn, done, stop)
 	return nil
 }
@@ -493,6 +502,7 @@ func (c *ACPClient) redial() {
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
+		c.turnCookie = ""
 	}
 	c.connected = false
 	c.mu.Unlock()
@@ -649,6 +659,7 @@ func (c *ACPClient) Close() {
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
+		c.turnCookie = ""
 	}
 }
 

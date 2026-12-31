@@ -7,22 +7,17 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 func TestSessionGrantReplacesProfileTransportsAndClearsRevokedTools(t *testing.T) {
-	source := t.TempDir()
 	files := map[string]string{
 		"mcp.json":      `{"mcpServers":{"grasp-tool":{"url":"http://stale"},"custom":{"command":"test"}}}`,
 		"opencode.json": `{"mcp":{"grasp-tool":{"type":"remote","url":"http://stale"},"custom":{"type":"local","command":["test"]}}}`,
 		"config.toml":   "[mcp_servers.grasp-tool]\nurl='http://stale'\n[mcp_servers.custom]\ncommand='test'\n",
 	}
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(source, name), []byte(body), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, grant := range []bool{false, true} {
-		spec := ConfigHomeSpec{WorkDirSrc: source, Codex: true, OpenCode: true}
+		spec := ConfigHomeSpec{Files: files, Backends: []clicatalog.Backend{clicatalog.BackendCodex, clicatalog.BackendOpenCode}}
 		if grant {
 			spec.MCP = []MCPServerSpec{{Name: grants.GraspToolMCP, URL: "http://host/mcp/sessions/one", Headers: map[string]string{"Authorization": "Bearer current"}}}
 		}

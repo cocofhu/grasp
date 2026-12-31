@@ -35,6 +35,7 @@
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
       '409': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '413': {$ref: '#/components/responses/AgentCatalogFailure'}
       '500': {$ref: '#/components/responses/AgentCatalogFailure'}
       '503': {$ref: '#/components/responses/AgentCatalogDraining'}
 
@@ -75,6 +76,7 @@
       '400': {$ref: '#/components/responses/AgentCatalogFailure'}
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '413': {$ref: '#/components/responses/AgentCatalogFailure'}
       '500': {$ref: '#/components/responses/AgentCatalogFailure'}
       '503': {$ref: '#/components/responses/AgentCatalogDraining'}
   delete:
@@ -240,44 +242,6 @@
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
 
-/installation/shared-agent-config:
-  get:
-    operationId: getSharedAgent
-    tags: [agentcatalog]
-    summary: Read the shared Agent defaults for the installation
-    security: [{InstallationSession: []}]
-    responses:
-      '200':
-        description: Shared defaults, including empty defaults before the first save.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
-      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '404': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '503': {$ref: '#/components/responses/AgentCatalogFailure'}
-  put:
-    operationId: putSharedAgent
-    tags: [agentcatalog]
-    summary: Replace the shared Agent defaults for the installation
-    security: [{InstallationSession: []}]
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/AgentCatalogSharedInput'}
-    responses:
-      '200':
-        description: The saved shared defaults.
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/AgentCatalogSharedSettings'}
-      '400': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '401': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '403': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '500': {$ref: '#/components/responses/AgentCatalogFailure'}
-      '503': {$ref: '#/components/responses/AgentCatalogFailure'}
-
 /installation/agents/export:
   get:
     operationId: exportInstallationAgents
@@ -397,7 +361,7 @@
       '401':
         description: Unauthenticated
       '413':
-        description: The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded).
+        description: The archive exceeds the import limits (agent_zip_budget_exceeded) or the Agent exceeds the chat configuration limits (agent_config_too_large).
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}

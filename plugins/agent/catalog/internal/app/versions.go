@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"hash/maphash"
 	"os"
 	"sync"
@@ -11,36 +10,33 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-// Open loads the installation's profiles and shared rules into disposable
-// checkouts. Only SQL heads and verified object bytes survive a restart.
-func Open(db *gorm.DB, options Options) (*AgentService, *SharedAgentService, error) {
+// Open loads the installation's profiles into a disposable checkout.
+// Only SQL heads and verified object bytes survive a restart.
+func Open(db *gorm.DB, options Options) (*AgentService, error) {
 	profiles, err := store.New(db, "profiles")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	shared, err := store.New(db, "shared")
-	if err != nil {
-		_ = profiles.Close()
-		return nil, nil, err
-	}
-	options.Shared = &SharedAgentService{versions: shared}
+	profiles.EnableProfileCache(database.TenantID(db), options.RedisURL)
 	s := New("", options)
 	s.versions = profiles
-	return s, options.Shared, nil
+	return s, nil
 }
 
 func (s *AgentService) Close(context.Context) error {
 	if s.versions == nil {
 		return nil
 	}
-	return errors.Join(s.versions.Close(), s.shared.versions.Close())
+	return s.versions.Close()
 }
 
 func (s *AgentService) at(root string) *AgentService {
 	copy := *s
 	copy.versions = nil
+	copy.checkout = true
 	copy.root = root
 	copy.vcs = NewWorkspaceVcsService(root)
 	return &copy
@@ -80,12 +76,15 @@ func editProfile[T any](s *AgentService, change func(*AgentService) (T, error)) 
 var checkoutLocks [128]sync.Mutex
 var checkoutSeed = maphash.MakeSeed()
 
-func lockCheckout(root string) (func(), error) {
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return nil, err
+func (s *AgentService) lockCatalog() (func(), error) {
+	// Versions owns the lifetime of its checkouts. A delayed reader must
+	// never recreate a released tree after the service has shut down.
+	if !s.checkout {
+		if err := os.MkdirAll(s.root, 0700); err != nil {
+			return nil, err
+		}
 	}
-	mu := &checkoutLocks[maphash.String(checkoutSeed, root)%uint64(len(checkoutLocks))]
+	mu := &checkoutLocks[maphash.String(checkoutSeed, s.root)%uint64(len(checkoutLocks))]
 	mu.Lock()
 	return mu.Unlock, nil
 }
-func (s *AgentService) lockCatalog() (func(), error) { return lockCheckout(s.root) }

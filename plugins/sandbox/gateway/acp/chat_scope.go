@@ -61,7 +61,13 @@ func ValidChatID(id string) bool { return safeChatID.MatchString(id) && id != de
 // BindChat provisions one chat process. The returned generation fences off
 // reconnects to a replaced process with a stale session configuration.
 func (c *ACPClient) BindChat(ctx context.Context, payload []byte) error {
-	response, err := c.chatBinding(ctx, http.MethodPut, payload)
+	return c.BindChatFrom(ctx, payload, nil)
+}
+
+// BindChatFrom always submits the current signed configuration. A released
+// socket to the same chat may supply its bridge login, never its turn grant.
+func (c *ACPClient) BindChatFrom(ctx context.Context, payload []byte, prior *ACPClient) error {
+	response, err := c.chatBinding(ctx, http.MethodPut, payload, prior)
 	if err != nil {
 		return err
 	}
@@ -70,15 +76,33 @@ func (c *ACPClient) BindChat(ctx context.Context, payload []byte) error {
 }
 
 func (c *ACPClient) ReleaseChat(ctx context.Context) error {
-	_, err := c.chatBinding(ctx, http.MethodDelete, nil)
+	_, err := c.chatBinding(ctx, http.MethodDelete, nil, nil)
 	return err
 }
 
-func (c *ACPClient) chatBinding(ctx context.Context, method string, payload []byte) (string, error) {
+func (c *ACPClient) chatBinding(ctx context.Context, method string, payload []byte, prior *ACPClient) (string, error) {
 	if !ValidChatID(c.chatID) {
 		return "", errors.New("invalid managed chat id")
 	}
-	resp, err := chatRequestTimeout(ctx, method, c.host, c.port, c.password, "/api/chat-bindings/"+c.chatID, payload, time.Minute)
+	var cookie string
+	if prior.sameChatTarget(c) {
+		prior.mu.Lock()
+		if prior.releasedLocked() {
+			cookie = prior.turnCookie
+		}
+		prior.mu.Unlock()
+	}
+	send := func(login string) (*http.Response, error) {
+		return chatRequestWithCookie(ctx, method, c.host, c.port, c.password, "/api/chat-bindings/"+c.chatID, payload, time.Minute, login)
+	}
+	resp, err := send(cookie)
+	if err == nil && cookie != "" && resp.StatusCode == http.StatusUnauthorized {
+		// The auth middleware rejected this PUT before processing the body.
+		// Retire the old channel. Never retry an ambiguous write or a prompt.
+		_ = resp.Body.Close()
+		prior.released.Store(false)
+		resp, err = send("")
+	}
 	if err != nil {
 		return "", err
 	}

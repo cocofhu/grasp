@@ -87,35 +87,25 @@ export interface components {
             sha: string;
             source: string;
         };
-        AgentCatalogSaveInput: components["schemas"]["AgentCatalogSharedInput"] & {
+        AgentCatalogSaveInput: {
             acpBackend?: string;
             capabilities?: components["schemas"]["AgentCatalogCapabilities"];
             credentialBindings?: {
                 [key: string]: string | null;
             };
-            icon?: components["schemas"]["AgentCatalogIcon"];
-            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
-            reason?: string;
-        };
-        AgentCatalogSaveResult: {
-            /** @enum {string} */
-            status: "saved";
-        };
-        AgentCatalogSharedInput: {
             env?: {
                 [key: string]: string;
             } | null;
             files?: components["schemas"]["AgentCatalogFile"][] | null;
+            icon?: components["schemas"]["AgentCatalogIcon"];
             layout?: components["schemas"]["AgentCatalogLayout"];
             mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
+            reason?: string;
         } | null;
-        AgentCatalogSharedSettings: {
-            env: {
-                [key: string]: string;
-            };
-            files: components["schemas"]["AgentCatalogFile"][];
-            layout: components["schemas"]["AgentCatalogLayout"];
-            mcp: components["schemas"]["AgentCatalogMCPServer"][];
+        AgentCatalogSaveResult: {
+            /** @enum {string} */
+            status: "saved";
         };
         ArtifactContent: {
             content: string;

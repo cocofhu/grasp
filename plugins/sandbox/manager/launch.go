@@ -18,6 +18,8 @@ import (
 
 // LaunchAgent contains the resolved Agent configuration for this preparation.
 type LaunchAgent struct {
+	Files                    map[string]string
+	ExecutableFiles          map[string]bool
 	Backend                  clicatalog.Backend
 	ModelBinding             *modelrouting.AgentBinding
 	Env                      map[string]string
@@ -28,9 +30,8 @@ type LaunchAgent struct {
 }
 
 type LaunchRequest struct {
-	ChatID  string
-	Profile string
-	Agent   LaunchAgent
+	ChatID string
+	Agent  LaunchAgent
 
 	InitialChatModel                                   string
 	InitialChatReasoningEffort, InitialChatServiceTier *string
@@ -52,10 +53,8 @@ type Launcher struct {
 
 	SelectedCredential envauth.SelectedCredentialFunc
 
-	ModelBinding  func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
-	WorkDir       func(profile string) string
-	SharedWorkDir func() string
-	InstallCodex  func(clicatalog.Backend, string, string, map[string]string) (string, string, error)
+	ModelBinding func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
+	InstallCodex func(clicatalog.Backend, string, string, map[string]string) (string, string, error)
 }
 
 func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
@@ -76,19 +75,19 @@ func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 		return nil, err
 	}
 
-	workDir := p.WorkDir(in.Profile)
-	sharedWorkDir := p.SharedWorkDir()
 	codexLogin := runtime.CodexLoginFileFromEnv(backend, env)
-	env, err = p.boundEnv(agent, backend, env, workDir, sharedWorkDir, track)
-	if err != nil {
-		return nil, err
-	}
-	home, err := buildResidentConfigHome(residentConfigHome{
-		Backend:       backend,
-		WorkDir:       workDir,
-		SharedWorkDir: sharedWorkDir,
-		MCP:           specs,
-		Settings:      runtime.CodeBuddySettingsForEnv(backend, env),
+	home, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{
+		Files: agent.Files, ExecutableFiles: agent.ExecutableFiles, MCP: specs, Backends: []clicatalog.Backend{backend},
+		PrepareSettings: func(dir string) (map[string]any, error) {
+			merged, err := runtime.PrepareBoundAuth(backend, env, dir)
+			if err != nil {
+				return nil, err
+			}
+			track.mark(merged, envauth.EnvSourceCredential)
+			track.mark(merged, envauth.EnvSourceSystem)
+			env = merged
+			return runtime.CodeBuddySettingsForEnv(backend, env), nil
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build agent configuration: %w", err)
@@ -159,17 +158,6 @@ func (p Launcher) routeEnv(agent LaunchAgent, backend clicatalog.Backend, track 
 		return nil, err
 	}
 	return env, nil
-}
-
-// boundEnv merges the tool authorization and preview settings into env.
-func (p Launcher) boundEnv(agent LaunchAgent, backend clicatalog.Backend, env map[string]string, workDir, sharedWorkDir string, track *envTracker) (map[string]string, error) {
-	merged, err := runtime.PrepareBoundAuth(backend, env, workDir, sharedWorkDir)
-	if err != nil {
-		return nil, err
-	}
-	track.mark(merged, envauth.EnvSourceCredential)
-	track.mark(merged, envauth.EnvSourceSystem)
-	return merged, nil
 }
 
 func applyInitialChatSettings(env map[string]string, in LaunchRequest) {

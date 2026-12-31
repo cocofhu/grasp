@@ -1,40 +1,34 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AgentSwitcher from '../components/agent/AgentSwitcher.vue'
 import StudioTabStrip from '../components/agent/StudioTabStrip.vue'
 import ResourceList from '@/components/ui/ResourceList.vue'
-import AgentFilesPanel from '../components/agent/AgentFilesPanel.vue'
+import MarkdownViewToggle from '../components/agent/MarkdownViewToggle.vue'
+import AgentInstructionsPanel from '../components/agent/AgentInstructionsPanel.vue'
+import AgentSkillsPanel from '../components/agent/AgentSkillsPanel.vue'
+import AgentWorkspaceHistoryPanel from '../components/agent/AgentWorkspaceHistoryPanel.vue'
+import { STUDIO_TABS } from '../lib/agent/agentStudioTabs'
+import { ACP_BACKENDS } from '@/plugins/api/shared/regionPolicy'
 import AgentMcpPanel from '../components/agent/AgentMcpPanel.vue'
 import AgentEnvPanel from '../components/agent/AgentEnvPanel.vue'
 import AgentCapabilitiesPanel from '../components/agent/AgentCapabilitiesPanel.vue'
 import AgentMetaPanel from '../components/agent/AgentMetaPanel.vue'
 import AgentCreateWizard from '../components/agent/AgentCreateWizard.vue'
 import AgentIconPicker from '../components/agent/AgentIconPicker.vue'
-import InstallationSharedAgentPanel from '../components/installation/InstallationSharedAgentPanel.vue'
 import { useAgentStudio } from '../lib/agent/useAgentStudio'
 
 const props = defineProps<{ embedded?: boolean }>()
-const route = useRoute()
-const router = useRouter()
-/** Agent 默认配置 is shown exactly when the URL says ?view=defaults (deep links, back/forward, settings nav). */
-const showDefaults = computed(() => route.query.view === 'defaults')
-
 const {
   t,
   isMobile,
   justSaved,
-  filesPanelRef,
   agentNameEl,
-  tabStripEl,
   agentNameTruncated,
   showFullNameTip,
   fullNameTipStyle,
-  tabFadeLeft,
-  tabFadeRight,
   closeFullNameTip,
   showSidebarSheet,
   openSidebarSheet,
@@ -45,8 +39,6 @@ const {
   activeTreeKey,
   onTreeSelect,
   onSheetTreeSelect,
-  selectKeepingTab,
-  syncStudioQuery,
   activeName,
   draft,
   tab,
@@ -90,7 +82,6 @@ const {
   confirmBatchRename,
   confirmBatchOverwrite,
   dirty,
-  studioTabs,
   studioTabLabel,
   showToast,
   discardUnsavedChanges,
@@ -100,7 +91,6 @@ const {
   leaveConfirmCancel,
   load,
   save,
-  historyRefreshKey,
   reloadAgentFromServer,
   triggerExport,
   cancelUnsavedExport,
@@ -117,110 +107,28 @@ const {
   promptOk,
   confirmOk,
   onAgentNameClick,
-  syncTabFade,
-} = useAgentStudio({ embedded: () => !!props.embedded, pauseQuerySync: showDefaults })
+} = useAgentStudio({ embedded: () => !!props.embedded })
 
-/* ── Agent 默认配置 lives in the same list as the Agents (pinned first item), so there is no
- *    second page to switch to. ── */
-const DEFAULTS_KEY = '__installation_defaults__'
-const pinnedNodes = computed(() => [{ id: DEFAULTS_KEY, label: t('nav.sharedAgent'), icon: 'skills' }])
-const sharedPanelRef = ref<{ dirty: boolean; save: () => Promise<boolean> } | null>(null)
-// Leaving the defaults some other way (settings nav, back): put the Agent back in the URL.
-watch(showDefaults, (now, before) => { if (before && !now) syncStudioQuery() })
-function openDefaults() {
-  if (!showDefaults.value) void router.replace({ query: { view: 'defaults' } })
-}
-function agentQuery(): Record<string, string> {
-  const q: Record<string, string> = {}
-  if (activeName.value) q.agent = activeName.value
-  if (tab.value !== 'files') q.studioTab = tab.value
-  return q
-}
-/** Defaults → Agent. The URL only changes once every confirm has passed. */
-function leaveDefaultsTo(key: string) {
-  const apply = () => {
-    if (key !== activeName.value) selectKeepingTab(key)
-    void router.replace({ query: agentQuery() })
-  }
-  // The Agent itself may be unsaved too: same prompts as switching Agents (sheet on narrow screens).
-  const switchAgent = () => {
-    if (key === activeName.value || !dirty.value) return apply()
-    if (isMobile.value) {
-      leaveConfirmCfg.value = {
-        title: t('pages.agentStudio.dialogs.leaveUnsavedTitle'),
-        message: t('pages.agentStudio.dialogs.leaveUnsavedSwitchMessage', { name: activeName.value }),
-        saveText: t('pages.agentStudio.dialogs.saveAndSwitch'),
-        discardText: t('pages.agentStudio.dialogs.discardAndSwitch'),
-        onSave: async () => {
-          if (!(await save())) return false
-          justSaved.value = true
-          apply()
-          return true
-        },
-        onDiscard: apply,
-      }
-      return
-    }
-    confirmCfg.value = {
-      title: t('pages.agentStudio.dialogs.discardTitle'),
-      message: t('pages.agentStudio.dialogs.discardMessage', { name: activeName.value }),
-      confirmText: t('pages.agentStudio.dialogs.discardConfirm'),
-      danger: true,
-      ok: apply,
-    }
-  }
-  if (!sharedPanelRef.value?.dirty) return switchAgent()
-  const name = t('nav.sharedAgent')
-  if (isMobile.value) {
-    leaveConfirmCfg.value = {
-      title: t('pages.agentStudio.dialogs.leaveUnsavedTitle'),
-      message: t('pages.agentStudio.dialogs.leaveUnsavedSwitchMessage', { name }),
-      saveText: t('pages.agentStudio.dialogs.saveAndSwitch'),
-      discardText: t('pages.agentStudio.dialogs.discardAndSwitch'),
-      onSave: async () => {
-        if (!(await sharedPanelRef.value?.save())) return false
-        switchAgent()
-        return true
-      },
-      onDiscard: switchAgent,
-    }
-    return
-  }
+const showHistory = ref(false)
+const instructions = ref<InstanceType<typeof AgentInstructionsPanel>>()
+const instructionEditor = computed(() => instructions.value?.editor)
+const backend = computed(() => ACP_BACKENDS.find(item => item.id === draft.value?.acpBackend)?.label)
+watch([activeName, isMobile], () => { showHistory.value = false })
+function confirmDiscard() {
   confirmCfg.value = {
     title: t('pages.agentStudio.dialogs.discardTitle'),
-    message: t('pages.agentStudio.dialogs.discardMessage', { name }),
-    confirmText: t('pages.agentStudio.dialogs.discardConfirm'),
+    message: t('pages.agentStudio.dialogs.resetDraft', { name: activeName.value }),
+    confirmText: t('pages.agentStudio.dialogs.discard'),
     danger: true,
-    ok: switchAgent,
+    ok: discardUnsavedChanges,
   }
 }
-function onSidebarSelect(key: string) {
-  if (key === DEFAULTS_KEY) return openDefaults()
-  if (showDefaults.value) return leaveDefaultsTo(key)
-  onTreeSelect(key)
-}
-// Narrow screens pick from the bottom sheet; the defaults item works the same way there.
-function onSheetSelect(key: string) {
-  if (key === DEFAULTS_KEY) {
-    openDefaults()
-    closeSidebarSheet()
-    return
-  }
-  if (showDefaults.value) {
-    closeSidebarSheet()
-    leaveDefaultsTo(key)
-    return
-  }
-  onSheetTreeSelect(key)
-}
-/** Every desktop pane title opens the same Agent switcher. */
 const switcherProps = computed(() => ({
   nodes: treeNodes.value,
-  pinned: pinnedNodes.value,
-  activeKey: showDefaults.value ? DEFAULTS_KEY : activeTreeKey.value,
+  activeKey: activeTreeKey.value,
 }))
 const switcherEvents = {
-  select: onSidebarSelect,
+  select: onTreeSelect,
   rename: openRenameAgent,
   delete: confirmDeleteAgent,
   import: triggerImport,
@@ -230,7 +138,7 @@ const switcherEvents = {
 </script>
 <template>
   <div
-    class="agent-studio-document flex h-full min-h-0 flex-col overflow-hidden"
+    class="agent-studio-document flex h-full min-h-0 w-full flex-col overflow-hidden"
     data-testid="agent-studio-panel"
     :aria-busy="loading ? 'true' : 'false'"
   >
@@ -291,7 +199,7 @@ const switcherEvents = {
       </div>
 
       <div
-        v-else-if="!agents.length && !showDefaults"
+        v-else-if="!agents.length"
         class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
         data-testid="agent-studio-empty"
       >
@@ -308,14 +216,6 @@ const switcherEvents = {
         >
           {{ t('pages.agentStudio.exportImport.import') }}
         </button>
-        <button
-          type="button"
-          data-testid="agent-studio-empty-defaults"
-          class="mt-2 flex min-h-9 items-center gap-2 rounded px-2 text-left text-[12px] text-txt2 hover:bg-overlay"
-          @click="openDefaults"
-        >
-          <Icon name="skills" :size="14" class="shrink-0" /><span>{{ t('nav.sharedAgent') }}</span>
-        </button>
       </div>
 
       <div
@@ -324,205 +224,96 @@ const switcherEvents = {
         :class="showRefreshProgress ? 'opacity-[0.55]' : ''"
         :data-mobile="isMobile"
       >
-      <!-- installation defaults -->
-      <div v-if="showDefaults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-testid="studio-defaults-pane">
-        <div data-test="studio-name-bar" class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4">
-          <Icon name="skills" :size="15" class="shrink-0 text-accent-2" />
-          <span v-if="isMobile" class="min-w-0 flex-1 truncate text-[13px] font-medium text-txt">{{ t('nav.sharedAgent') }}</span>
-          <AgentSwitcher v-else :label="t('nav.sharedAgent')" v-bind="switcherProps" v-on="switcherEvents" />
-          <button
-            v-if="isMobile"
-            type="button"
-            data-test="sidebar-switch"
-            class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-[12px] text-txt2 transition hover:border-line-strong hover:text-txt"
-            :title="t('pages.agentStudio.mobile.switchTitle')"
-            :aria-label="t('pages.agentStudio.mobile.switchAria')"
-            @click="openSidebarSheet"
-          >
-            <Icon name="menu" :size="14" />
-            <span>{{ t('pages.agentStudio.mobile.switch') }}</span>
-          </button>
-        </div>
-        <InstallationSharedAgentPanel ref="sharedPanelRef" />
-      </div>
-
-      <!-- editor -->
-      <div v-else-if="draft" class="flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <div
-          v-if="isMobile"
-          data-test="studio-name-bar"
-          class="toolbar-inline-row flex flex-col gap-2 border-b border-line px-4"
-        >
-          <div data-test="studio-name-row-top" class="flex min-w-0 items-center gap-2">
-            <AgentIconPicker
-              v-if="draft"
-              :key="activeName"
-              v-model="draft.icon"
-              :name="activeName"
-              size="sm"
-              purpose="change"
-            />
+      <div v-if="draft" class="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <header data-test="studio-name-bar" class="toolbar-inline-row flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
+          <AgentIconPicker
+            :key="activeName" v-model="draft.icon" :name="activeName"
+            :size="isMobile ? 'sm' : 'lg'" purpose="change"
+          />
+          <template v-if="isMobile">
             <button
-              ref="agentNameEl"
-              type="button"
-              data-test="agent-name"
-              class="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-txt"
-              :class="agentNameTruncated ? 'cursor-pointer' : 'cursor-default'"
+              ref="agentNameEl" type="button" data-test="agent-name"
+              class="min-w-0 truncate text-left text-sm font-semibold text-txt"
               :title="activeName"
               :aria-label="agentNameTruncated ? t('pages.agentStudio.mobile.fullNameAria') : undefined"
               @click="onAgentNameClick"
             >{{ activeName }}</button>
             <button
-              type="button"
-              data-test="sidebar-switch"
-              class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded border border-line bg-elevated px-2.5 text-[12px] text-txt2 transition hover:border-line-strong hover:text-txt"
-              :title="t('pages.agentStudio.mobile.switchTitle')"
-              :aria-label="t('pages.agentStudio.mobile.switchAria')"
+              type="button" data-test="sidebar-switch"
+              class="grid min-h-11 min-w-9 shrink-0 place-items-center rounded-lg text-txt2 hover:bg-overlay"
+              :title="t('pages.agentStudio.mobile.switchTitle')" :aria-label="t('pages.agentStudio.mobile.switchAria')"
               @click="openSidebarSheet"
-            >
-              <Icon name="menu" :size="14" />
-              <span>{{ t('pages.agentStudio.mobile.switch') }}</span>
-            </button>
-            <span class="studio-status-slot">
-              <Transition name="studio-feedback">
-                <span v-if="dirty" key="dirty" class="chip border-warn/30 text-warn">{{ t('pages.agentStudio.unsaved') }}</span>
-                <span
-                  v-else-if="justSaved"
-                  key="saved"
-                  class="chip border-ok/30 bg-ok/10 text-ok"
-                >{{ t('pages.agentStudio.saved') }}</span>
-              </Transition>
+            ><Icon name="chevron-down" :size="16" /></button>
+          </template>
+          <template v-else>
+            <AgentSwitcher :label="activeName" v-bind="switcherProps" v-on="switcherEvents" />
+            <span v-if="backend" class="studio-wide shrink-0 rounded-md bg-elevated px-2 py-1 text-xs font-medium text-txt2">{{ backend }}</span>
+          </template>
+
+          <div class="studio-actions ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <span v-if="isMobile && justSaved && !dirty" role="status" class="text-xs text-ok">{{ t('pages.agentStudio.saved') }}</span>
+            <span v-if="dirty" role="status" class="studio-wide inline-flex items-center gap-1.5 text-xs text-txt3">
+              <span class="size-1.5 rounded-full bg-warn" />
+              <span :class="{ 'sr-only': isMobile }">{{ t('pages.agentStudio.unsaved') }}</span>
             </span>
-          </div>
-          <div data-test="studio-name-row-bottom" class="flex items-center gap-2">
             <AppButton
-              data-test="studio-export"
-              variant="outline"
-              icon="download"
-              class="min-h-11"
-              :disabled="exporting"
-              @click="triggerExport"
+              v-if="dirty && !isMobile" variant="ghost" icon="refresh" size="sm" class="min-h-9"
+              :aria-label="t('pages.agentStudio.dialogs.discard')" :title="t('pages.agentStudio.dialogs.discard')" data-testid="studio-discard"
+              :disabled="saving" @click="confirmDiscard"
             >
-              {{ t('pages.agentStudio.exportImport.export') }}
+              <span class="studio-wide">{{ t('pages.agentStudio.dialogs.discard') }}</span>
             </AppButton>
-            <Transition name="studio-feedback">
-              <AppButton
-                v-if="dirty"
-                data-test="studio-save"
-                variant="primary"
-                class="studio-save-button min-h-11"
-                :disabled="saving"
-                @click="() => save()"
-              >
-                <span class="studio-save-label">
-                  <Transition name="studio-feedback">
-                    <span :key="saving ? 'saving' : 'save'">{{ saving ? t('common.buttons.saving') : t('common.buttons.save') }}</span>
-                  </Transition>
-                </span>
-              </AppButton>
-            </Transition>
+            <AppButton
+              v-if="!isMobile" variant="ghost" icon="history" size="sm" class="min-h-9"
+              :aria-label="t('pages.agentStudio.workspaceHistory.title')" :title="t('pages.agentStudio.workspaceHistory.title')"
+              data-testid="studio-history" :disabled="saving" @click="showHistory = true"
+            >
+              <span class="studio-wide">{{ t('pages.agentStudio.workspaceHistory.title') }}</span>
+            </AppButton>
+            <AppButton
+              data-test="studio-export" variant="ghost" icon="download" size="sm" :disabled="exporting || saving"
+              :class="isMobile ? 'min-h-11 min-w-10' : 'min-h-9'"
+              :aria-label="t('pages.agentStudio.exportImport.export')" :title="t('pages.agentStudio.exportImport.export')" @click="triggerExport"
+            >
+              <span class="studio-wide">{{ t('pages.agentStudio.exportImport.export') }}</span>
+            </AppButton>
+            <AppButton
+              v-if="!isMobile || dirty" data-test="studio-save"
+              :variant="dirty ? 'primary' : 'subtle'" :glow="false"
+              :icon="!dirty && !isMobile ? 'check' : undefined"
+              :size="isMobile ? 'sm' : 'md'" :class="isMobile ? 'min-h-11' : 'min-w-24'"
+              :disabled="!dirty || saving" @click="save"
+            >{{ saving ? t('common.buttons.saving') : dirty ? t('common.buttons.save') : t('pages.agentStudio.saved') }}</AppButton>
           </div>
-        </div>
-        <div
-          v-else
-          data-test="studio-name-bar"
-          class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"
-        >
-          <AgentIconPicker
-            v-if="draft"
-            :key="activeName"
-            v-model="draft.icon"
-            :name="activeName"
-            size="sm"
-            purpose="change"
+        </header>
+
+        <div data-test="studio-tabs" class="flex min-w-0 shrink-0 items-center gap-3 border-b border-line">
+          <StudioTabStrip :model-value="tab" :tabs="STUDIO_TABS" :draft="draft" :touch="isMobile" @update:model-value="requestStudioTab" />
+          <MarkdownViewToggle
+            v-if="!isMobile && tab === 'instructions' && instructionEditor?.viewMode"
+            class="shrink-0"
+            :model-value="instructionEditor.viewMode" @update:model-value="instructionEditor.setViewMode"
           />
-          <AgentSwitcher :label="activeName" v-bind="switcherProps" v-on="switcherEvents" />
-          <span class="studio-status-slot">
-            <Transition name="studio-feedback">
-              <span v-if="dirty" key="dirty" class="chip border-warn/30 text-warn">{{ t('pages.agentStudio.unsaved') }}</span>
-              <span
-                v-else-if="justSaved"
-                key="saved"
-                class="chip border-ok/30 bg-ok/10 text-ok"
-              >{{ t('pages.agentStudio.saved') }}</span>
-            </Transition>
-          </span>
-          <div class="ml-auto flex shrink-0 items-center gap-2">
-            <AppButton
-              data-test="studio-export"
-              size="sm"
-              variant="outline"
-              icon="download"
-              :disabled="exporting"
-              @click="triggerExport"
-            >
-              {{ t('pages.agentStudio.exportImport.export') }}
-            </AppButton>
-            <AppButton
-              data-test="studio-save"
-              size="sm"
-              variant="primary"
-              class="studio-save-button"
-              :disabled="!dirty || saving"
-              @click="() => save()"
-            >
-              <span class="studio-save-label">
-                <Transition name="studio-feedback">
-                  <span :key="saving ? 'saving' : dirty ? 'save' : 'saved'">{{ saving ? t('common.buttons.saving') : dirty ? t('common.buttons.save') : t('pages.agentStudio.saved') }}</span>
-                </Transition>
-              </span>
-            </AppButton>
-          </div>
         </div>
+        <AppModal
+          :open="showHistory" :title="t('pages.agentStudio.workspaceHistory.title')" :width="640"
+          close-on-esc :close-label="t('common.buttons.close')" @close="showHistory = false"
+        >
+          <AgentWorkspaceHistoryPanel
+            v-if="showHistory" :agent-name="activeName" :dirty="dirty" class="h-[min(60dvh,520px)]"
+            @restored="reloadAgentFromServer(activeName)"
+          />
+        </AppModal>
 
-        <div data-test="studio-tabs" class="relative min-w-0 border-b border-line">
-          <div
-            ref="tabStripEl"
-            data-test="studio-tab-strip"
-            class="scroll-area flex min-w-0 overflow-x-auto px-2 [-webkit-overflow-scrolling:touch]"
-            @scroll="syncTabFade"
-          >
-            <StudioTabStrip :model-value="tab" :tabs="studioTabs" :touch="isMobile" @update:model-value="requestStudioTab" />
-          </div>
-          <div
-            v-if="isMobile && tabFadeLeft"
-            data-test="tab-fade-left"
-            class="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center bg-gradient-to-r from-surface to-transparent text-txt2"
-            aria-hidden="true"
-          >
-            <Icon name="chevron-left" :size="14" />
-          </div>
-          <div
-            v-if="isMobile && tabFadeRight"
-            data-test="tab-fade-right"
-            class="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-center bg-gradient-to-l from-surface to-transparent text-txt2"
-            aria-hidden="true"
-          >
-            <Icon name="chevron-right" :size="14" />
-          </div>
-        </div>
-
-        <AgentFilesPanel
-          v-if="draft"
-          v-show="tab === 'files'"
-          ref="filesPanelRef"
-          :draft="draft"
-          :dirty="dirty"
-          :is-mobile="isMobile"
-          :agent-name="activeName"
-          :history-refresh-key="historyRefreshKey"
-          :save="save"
-          @error="error = $event"
-          @toast="showToast"
-          @update:just-saved="justSaved = $event"
-          @discard="discardUnsavedChanges"
-          @restored="reloadAgentFromServer(activeName)"
-        />
+        <AgentInstructionsPanel ref="instructions" v-if="tab === 'instructions'" :key="activeName" :draft="draft" :is-mobile="isMobile" />
+        <KeepAlive :key="activeName">
+          <AgentSkillsPanel v-if="tab === 'skills'" :draft="draft" :is-mobile="isMobile" />
+        </KeepAlive>
 
         <!-- Multi-pane editors still require a desktop. -->
         <Transition name="ui-fade" mode="out-in">
           <div
-            v-if="tab !== 'files' && tab !== 'capabilities' && isMobile"
+            v-if="isMobile && (tab === 'env' || tab === 'meta')"
             key="mobile-desktop-only"
             class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center"
           >
@@ -536,25 +327,23 @@ const switcherEvents = {
           <button
             type="button"
             class="rounded-md min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
-            data-testid="studio-mobile-back-files"
-            @click="requestStudioTab('files')"
+            data-testid="studio-mobile-back-instructions"
+            @click="requestStudioTab('instructions')"
           >
-            {{ t('pages.agentStudio.mobile.backToFiles') }}
+            {{ t('pages.agentStudio.mobile.backToInstructions') }}
           </button>
           </div>
 
           <AgentMcpPanel
-            v-else-if="tab === 'mcp' && draft && !isMobile"
+            v-else-if="tab === 'mcp' && draft"
             key="mcp"
             :draft="draft"
-            @toast="showToast"
           />
 
           <AgentEnvPanel
             v-else-if="tab === 'env' && draft && !isMobile"
             key="env"
             :draft="draft"
-            context="agent"
             @toast="showToast"
           />
 
@@ -672,14 +461,13 @@ const switcherEvents = {
           <div class="min-h-0 flex-1 overflow-hidden">
             <ResourceList
               :nodes="treeNodes"
-              :pinned="pinnedNodes"
-              :active-key="showDefaults ? DEFAULTS_KEY : activeTreeKey"
+              :active-key="activeTreeKey"
               :title="t('pages.agentStudio.tree.title')"
               :total="agents.length"
               :search-placeholder="t('pages.agentStudio.tree.searchPlaceholder')"
               :empty-text="t('pages.agentStudio.tree.empty')"
               storage-key="agent-studio-sheet-tree"
-              @select="onSheetSelect"
+              @select="onSheetTreeSelect"
             />
           </div>
         </div>
@@ -893,42 +681,18 @@ const switcherEvents = {
 </template>
 
 <style scoped>
-.studio-status-slot,
-.studio-save-label {
-  display: inline-grid;
-  flex-shrink: 0;
-  align-items: center;
+.agent-studio-document {
+  container: studio / inline-size;
+}
+@container studio (max-width: 740px) {
+  .studio-wide { display: none; }
+  header.toolbar-inline-row { gap: 4px; }
+  .studio-actions { gap: 2px; }
 }
 
-.studio-status-slot {
-  min-inline-size: 4.75em;
-}
-
-.studio-status-slot > .chip,
-.studio-save-label > span {
-  grid-area: 1 / 1;
-}
-
-.studio-status-slot > .chip {
-  justify-self: start;
-}
-
-.studio-save-button {
-  min-inline-size: 6.5em;
-  transition: opacity 200ms ease, background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
-}
-
-.studio-feedback-enter-active,
-.studio-feedback-leave-active,
 .studio-toast-enter-active,
 .studio-toast-leave-active {
   transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.studio-feedback-enter-from,
-.studio-feedback-leave-to {
-  opacity: 0;
-  transform: translateY(3px);
 }
 
 .studio-toast-enter-from,
@@ -938,16 +702,11 @@ const switcherEvents = {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .studio-save-button,
-  .studio-feedback-enter-active,
-  .studio-feedback-leave-active,
   .studio-toast-enter-active,
   .studio-toast-leave-active {
     transition: none;
   }
 
-  .studio-feedback-enter-from,
-  .studio-feedback-leave-to,
   .studio-toast-enter-from,
   .studio-toast-leave-to {
     transform: none;

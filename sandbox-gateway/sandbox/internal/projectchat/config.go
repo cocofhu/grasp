@@ -196,6 +196,12 @@ func (spec launchConfig) install(home, configRoot string) error {
 		return err
 	}
 	for i, f := range spec.Files {
+		if f.Name == "mcp.json" && len(spec.PlatformTools) != 0 && spec.Env["AGENT_PROVIDER"] == "cursor" {
+			f.Data, err = cursorMCPOverlay(f.Data)
+			if err != nil {
+				return err
+			}
+		}
 		name := names[i]
 		if err := root.MkdirAll(filepath.Dir(name), 0700); err != nil {
 			return err
@@ -217,4 +223,25 @@ func (spec launchConfig) install(home, configRoot string) error {
 		}
 	}
 	return nil
+}
+
+// The Cursor SDK discovers ~/.cursor/mcp.json as well as inline servers.
+// Remove only our reserved entry from the disposable Worker copy. Its
+// platform tools are registered by each SDK send instead.
+func cursorMCPOverlay(data []byte) ([]byte, error) {
+	var cfg map[string]json.RawMessage
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, errConfig
+	}
+	raw, ok := cfg["mcpServers"]
+	if !ok {
+		return data, nil
+	}
+	var servers map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &servers); err != nil {
+		return nil, errConfig
+	}
+	delete(servers, "grasp-tool")
+	cfg["mcpServers"], _ = json.Marshal(servers)
+	return json.Marshal(cfg)
 }

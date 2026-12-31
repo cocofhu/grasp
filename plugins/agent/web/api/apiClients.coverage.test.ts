@@ -52,13 +52,6 @@ describe('API clients (Vitest 4 coverage: exercise request builders)', () => {
     await identityApi.getInstallation()
     await identityApi.getInstallation()
     await identityApi.updateInstallation({ name: 'n2' })
-    await installationClient.getSharedAgentConfig()
-    await installationClient.putSharedAgentConfig({
-      files: [],
-      mcp: [],
-      env: {},
-      layout: {},
-    })
     await installationClient.listCredentials()
     await installationClient.createCredential({
       type: 'custom',

@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -56,5 +58,26 @@ func TestTraeAuthMethod(t *testing.T) {
 	}
 	if got := traeAuthMethod(nil, true); got != "" {
 		t.Fatalf("Trae CLI 2 method without configured PAT = %q", got)
+	}
+}
+
+func TestTraeInstructionsFollowChatHome(t *testing.T) {
+	p := traeProvider()
+	for _, name := range []string{".trae", "custom"} {
+		root := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		env := p.AuthEnv([]string{"TRAE_HOME=/previous", "CONFIG_ROOT=" + root})
+		got, err := os.ReadFile(filepath.Join(envutil.Get(env, "TRAE_HOME"), "AGENTS.md"))
+		if err != nil || string(got) != name {
+			t.Fatal("wrong chat instructions", err)
+		}
+	}
+	if envutil.Get(p.AuthEnv([]string{"TRAE_HOME=/existing"}), "TRAE_HOME") != "/existing" {
+		t.Fatal("overrode a standalone home")
 	}
 }

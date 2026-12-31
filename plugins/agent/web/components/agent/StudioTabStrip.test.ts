@@ -1,46 +1,57 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
+import { createI18n } from 'vue-i18n'
+import pages from '@/locales/zh-CN/pages.json'
+import { STUDIO_TABS } from '../../lib/agent/agentStudioTabs'
+import { toDraft } from '../../lib/agent/agentStudioDraft'
 import StudioTabStrip from './StudioTabStrip.vue'
 
-const tabs = [
-  { k: 'files', l: '工作目录', n: 2 },
-  { k: 'mcp', l: 'MCP', n: 0 },
-  { k: 'meta', l: '元信息' },
-]
+function setup(touch = false) {
+  const draft = toDraft({ name: 'test', acpBackend: 'cursor', mcp: [{ name: 'test' }] })
+  const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': pages } })
+  return mount(StudioTabStrip, {
+    props: { tabs: STUDIO_TABS, draft, modelValue: 'mcp', touch },
+    global: { plugins: [i18n] },
+    attachTo: document.body,
+  })
+}
 
 describe('StudioTabStrip', () => {
-  it('renders tabs with count badges, marks the selection, and emits clicks', async () => {
-    const wrapper = mount(StudioTabStrip, { props: { tabs, modelValue: 'mcp', testidPrefix: 'sub-' } })
-    expect(wrapper.find('[role="tablist"]').exists()).toBe(true)
-    const buttons = wrapper.findAll('[role="tab"]')
-    expect(buttons.map((b) => b.text())).toEqual(['工作目录2', 'MCP0', '元信息'])
-    expect(buttons.map((b) => b.attributes('aria-selected'))).toEqual(['false', 'true', 'false'])
-    expect(wrapper.get('[data-testid="sub-meta"]').attributes('data-studio-tab')).toBe('meta')
-    expect(buttons[1]!.classes()).toContain('font-medium')
-    expect(buttons[0]!.classes()).toContain('h-10')
-    await wrapper.setProps({ dense: true })
-    expect(wrapper.get('[data-studio-tab="files"]').classes()).toContain('h-8')
-
-    await buttons[2]!.trigger('click')
-    expect(wrapper.emitted('update:modelValue')).toEqual([['meta']])
+  it('only counts populated sections and keeps the selected tab in the keyboard order', async () => {
+    const wrapper = setup()
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs.map(b => b.text())).toEqual(['主指令', 'Skills', 'MCP1', '环境变量', '工具权限', '模型组'])
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').attributes('data-studio-tab')).toBe('mcp')
+    expect(wrapper.findAll('[role="tab"][tabindex="0"]')).toHaveLength(1)
+    await tabs[1]!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toEqual([['skills']])
+    wrapper.unmount()
   })
 
-  it('places the underline under the selected label and uses touch-sized targets', async () => {
-    const wrapper = mount(StudioTabStrip, { props: { tabs, modelValue: 'files', touch: true }, attachTo: document.body })
-    const files = wrapper.get('[data-studio-tab="files"]').element as HTMLElement
-    Object.defineProperty(files, 'offsetLeft', { value: 4, configurable: true })
-    Object.defineProperty(files, 'offsetWidth', { value: 90, configurable: true })
-    await wrapper.setProps({ modelValue: 'files', tabs: [...tabs] })
-    await flushPromises()
-    const indicator = wrapper.get('[data-testid="studio-tab-indicator"]').element as HTMLElement
-    expect(indicator.style.transform).toBe('translateX(14px)')
-    expect(indicator.style.width).toBe('70px')
-    expect(wrapper.get('[data-studio-tab="files"]').classes()).toContain('min-h-11')
+  it('reveals the last and first tab with one click when less than one page remains', async () => {
+    const wrapper = setup()
+    const strip = wrapper.get('[data-test="studio-tab-strip"]')
+    Object.defineProperties(strip.element, { clientWidth: { value: 328 }, scrollWidth: { value: 606 } })
+    await strip.trigger('scroll')
+    await wrapper.get('[data-test="tab-fade-right"] button').trigger('click')
+    expect(strip.element.scrollLeft).toBe(278)
+    await strip.trigger('scroll')
+    expect(wrapper.find('[data-test="tab-fade-right"]').exists()).toBe(false)
+    await wrapper.get('[data-test="tab-fade-left"] button').trigger('click')
+    expect(strip.element.scrollLeft).toBe(0)
+    wrapper.unmount()
+  })
 
-    await wrapper.setProps({ modelValue: 'mcp' })
-    await flushPromises()
-    expect(indicator.style.display).toBe('none')
+  it('uses touch-sized targets and wraps keyboard navigation within the available tabs', async () => {
+    const wrapper = setup(true)
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs).toHaveLength(STUDIO_TABS.length)
+    expect(tabs[0]!.classes()).toContain('min-h-11')
+    await tabs[0]!.trigger('keydown', { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(tabs.at(-1)!.element)
+    await tabs.at(-1)!.trigger('keydown', { key: 'Home' })
+    expect(wrapper.emitted('update:modelValue')).toEqual([['meta'], ['instructions']])
     wrapper.unmount()
   })
 })

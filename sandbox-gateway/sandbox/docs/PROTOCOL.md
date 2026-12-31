@@ -46,7 +46,7 @@
   },
   "config": {
     "mcp":    { "path": "<configRoot>/mcp.json", "schema": "mcpServers" },
-    "rules":  { "dir": "<configRoot>/rules" },
+    "instructions": { "path": "<configRoot>/AGENTS.md" },
     "skills": { "dir": "<configRoot>/skills" },
     "env":    { "via": "container-env" }
   }
@@ -120,9 +120,15 @@ Server 同时保存 Chat、沙箱启动绑定和 `X-Grasp-Generation`。后者�
 
 确认等待与浏览器订阅无关。没有到 Server 的反向连接或 Redis 确认表。Worker 内存不能跨进程退出或沙箱重建恢复。另一进程上的空记录不能证明执行结果，不能据此重放提示词或工具。
 
-有平台工具授权时，Server 仅在首次启动的私有升级请求中向 Runner 提供 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization`。Runner 在转发前移除两项请求头，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
+有平台工具授权时，Server 在新连接的私有升级请求中通过 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization` 提交本轮授权。复用已释放的执行连接时，授权随新一轮私有启动帧提交。Runner 在转发前移除凭据，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
 
-Agent 通过 `grasp-runner mcp --stdio` 访问 `grasp-tool`。命令仅转送按行分隔的 MCP JSON-RPC 消息。Runner 通过 Linux Unix 域套接字的对端进程信息、可执行文件和父进程链核对 Worker 归属。只有对应 Worker 本身能在开始执行时按原操作号激活授权。CLI 只能请求已声明的工具，不能选择会话、轮次、授权或转发地址。Runner 收到请求开头时固定该轮授权，仅由 Runner 将凭据交给 Server 的 MCP 接口。结束、取消、Worker 退出或后续轮次会撤销旧授权并中断在途调用。迟到的请求和响应不能转入下一轮。
+Worker 启动时通过私有管道接收公开工具定义。执行前依次检查进程寿命和沙箱唤醒状态、启动配置、工具绑定和客户端健康状态。如果只有上一轮的授权已过期，支持按轮调用的客户端可以保留进程。每轮打开独立的 Worker 控制连接，连接固定到本轮的授权，拒绝同时从 stdio 调用。追加消息沿用本轮绑定。压缩操作不激活工具。
+
+- Codex 在 `thread/start` 注册动态工具，按 `turn/start` 回执校验 `item/tool/call` 的 `threadId` 和 `turnId`。恢复线程时核对原线程和工具定义的指纹。未知版本、旧线程、定义不匹配或存在额外的 MCP 策略时保留 stdio 通道。
+- Cursor 在每次 `send` 的 `local.customTools` 注册回调。回调只引用所属发送操作，Worker 和 Node 桥接程序均核对本轮标识。
+- 其他客户端通过 `grasp-runner mcp --stdio` 访问 `grasp-tool`。命令仅转送按行分隔的 MCP JSON-RPC 消息。原管道随轮次过期，需要新管道的常驻客户端在下一轮开始前重启并恢复原生会话。
+
+Runner 通过 Linux Unix 域套接字的对端进程信息、可执行文件和父进程链核对 Worker 归属。只有对应 Worker 本身能在开始执行时按原操作号激活授权。CLI 只能请求已声明的工具，不能选择会话、轮次、授权或转发地址。Runner 收到请求开头时固定该轮授权，仅由 Runner 将凭据交给 Server 的 MCP 接口。结束、取消、Worker 退出或后续轮次会撤销旧授权并中断在途调用。迟到的请求和响应不能转入下一轮。
 
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 

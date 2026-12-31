@@ -18,7 +18,7 @@ const props = defineProps<{
   sharedChatLinksOnly?: boolean
   defaultRepo?: string
   online?: boolean
-  preparing?: boolean
+  preparationLabel?: string
 }>()
 const emit = defineEmits<{ resize: [] }>()
 const { t } = useI18n()
@@ -114,7 +114,7 @@ const displayed = computed(() => {
         data-testid="conversation-agent-activity"
         role="status"
       >
-        <ThinkingBusyCue :label="preparing && !turn.steps.length ? t('pages.conversation.phase.preparing') : t('pages.conversation.phase.running')" />
+        <ThinkingBusyCue :label="preparationLabel && !turn.steps.length ? preparationLabel : t('pages.conversation.phase.running')" />
       </div>
       <div v-if="turn.status === 'stopped' && !turn.streaming" class="chat-meta">{{ t('pages.conversation.chat.stopped') }}</div>
       <div v-else-if="turn.error || turn.status === 'failed'" class="conversation-error-text rounded-md border border-err/30 bg-err/10 px-3 py-2 text-[12px] text-err">

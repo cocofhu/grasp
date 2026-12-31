@@ -8,7 +8,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import { fromDraft, toDraft } from '../../lib/agent/agentStudioDraft'
 import AgentMetaPanel from './AgentMetaPanel.vue'
 import ModelBindingEditor from './ModelBindingEditor.vue'
-const mocks = vi.hoisted(() => ({ listCredentials: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listToolCapabilities: vi.fn(), getSharedAgentConfig: vi.fn() }))
+const mocks = vi.hoisted(() => ({ listCredentials: vi.fn(), listModelConfigurations: vi.fn(), listModelConnections: vi.fn(), listToolCapabilities: vi.fn() }))
 vi.mock('@plugins/agent/web/contracts/client', () => ({ api: mocks }))
 const key = { id: 'cursor-account', name: 'Cursor team', purpose: 'tool_auth', toolId: 'cursor', configured: true }
 const buddy = { id: 'buddy', name: 'Team Buddy', backend: 'codebuddy', state: 'active', binding: { kind: 'platform', credentialId: 'buddy-key', modelId: 'auto' } }

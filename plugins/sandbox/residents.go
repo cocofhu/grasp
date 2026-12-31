@@ -32,7 +32,7 @@ func (in Inputs) newResidents(manager *gateway.Manager) *resident.Service {
 		Int("pools", len(cfg.Sandbox.Pools)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.Sandbox.SandboxMemoryTrim()
 	stores := sandboxops.ResidentStores{DB: in.DB, Capacity: in.Capacity, Sessions: in.Sessions}
-	return resident.New(stores, manager, in.Catalog, in.MCP, resident.Options{
+	return resident.New(stores, manager, in.MCP, resident.Options{
 		MCPEndpoint:          cfg.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
 		IdleTTL:              time.Duration(in.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,

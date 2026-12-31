@@ -92,7 +92,7 @@ func TestProjectIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	open := func() (*Service, *projects.Service) {
-		svc := New(sandboxtest.ResidentStores(db), manager, agents, nil, opts, nil)
+		svc := New(sandboxtest.ResidentStores(db), manager, nil, opts, nil)
 		svc.SetBackupStore(store)
 		fs := projects.New(db, repos, svc.AcquireProject, nil)
 		svc.SetProjectValidator(fs.Validate)

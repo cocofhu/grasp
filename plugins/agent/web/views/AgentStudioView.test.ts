@@ -34,7 +34,6 @@ vi.mock('@plugins/agent/web/contracts/client', async () => {
     ...actual,
     api: {
       ...actual.api,
-      getSharedAgentConfig: async () => ({ files: [], mcp: [], env: {}, layout: {} }),
       listCredentials: async () => ({ items: [] }),
       listModelConfigurations: async () => ({ items: [] }),
       listModelConnections: async () => ({ items: [] }),
@@ -124,10 +123,9 @@ async function mountStudio(query: Record<string, string> = {}) {
         stubs: {
           AppButton: ButtonStub,
           Icon: true,
-          AppModal: true,
+          AppModal: { props: { open: Boolean }, template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
-          ExplorerContextMenu: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: true,
@@ -141,7 +139,7 @@ async function editCustomEnvironment(wrapper: Awaited<ReturnType<typeof mountStu
   await wrapper.findAll('button').find(button => button.text().startsWith('环境变量'))!.trigger('click')
   await wrapper.findAll('button').find(button => button.text() === '原始 JSON')!.trigger('click')
   await wrapper.get('[data-test="code-editor"]').setValue(JSON.stringify({ STUDIO_FEATURE: value }))
-  await wrapper.findAll('button').find(button => button.text() === '元信息')!.trigger('click')
+  await wrapper.findAll('button').find(button => button.text() === '模型组')!.trigger('click')
 }
 
 beforeEach(() => {
@@ -164,7 +162,7 @@ describe('AgentStudio region UI', () => {
     mocks.listAgents.mockResolvedValue([agent('ioa')])
     const wrapper = await mountStudio()
     await flushPromises()
-    await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '模型组')!.trigger('click')
 
     expect(wrapper.find('[data-testid="agent-model-region"]').exists()).toBe(false)
   })
@@ -173,7 +171,7 @@ describe('AgentStudio region UI', () => {
     mocks.listAgents.mockResolvedValue([agent('ioa')])
     const wrapper = await mountStudio()
     await flushPromises()
-    await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '模型组')!.trigger('click')
 
     await editCustomEnvironment(wrapper, 'preserve-region')
     await wrapper.findAll('button').find((item) => item.text() === '保存')!.trigger('click')
@@ -193,7 +191,7 @@ describe('AgentStudio region UI', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('未保存')
-    await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '模型组')!.trigger('click')
     await editCustomEnvironment(wrapper, 'hydrated-region')
     expect(wrapper.text()).toContain('未保存')
     await wrapper.findAll('button').find((item) => item.text() === '保存')!.trigger('click')
@@ -236,20 +234,18 @@ describe('AgentStudio MCP tab', () => {
     await flushPromises()
   }
 
-  it('keeps the artifact store quick-add button at the 24px small-button size', async () => {
+  it('offers quick-add services with names and descriptions inside Add', async () => {
     mocks.listAgents.mockResolvedValue([agent()])
     const wrapper = await mountStudio()
     await flushPromises()
     await openMcpTab(wrapper)
 
+    expect(wrapper.find('[data-test="mcp-ops-bar"]').exists()).toBe(false)
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
     const btn = wrapper.get('[data-test="mcp-add-grasp-tool"]')
-    expect(btn.classes()).toContain('h-6')
-    expect(btn.classes()).toContain('text-xs')
-    expect(btn.classes()).toContain('px-2.5')
-    expect(btn.classes()).not.toContain('text-[11px]')
-    expect(btn.classes()).not.toContain('py-1')
-    expect(btn.text()).toBe('+ 添加 Grasp Tool')
-    expect(wrapper.get('[data-test="mcp-add-browser"]').text()).toBe('+ 浏览器')
+    expect(btn.attributes('aria-label')).toBe('添加 Grasp Tool')
+    expect(btn.text()).toContain('管理产物和文件')
+    expect(wrapper.get('[data-test="mcp-add-browser"]').text()).toContain('浏览器')
     for (const retired of ['mcp-add-memory', 'mcp-add-context', 'mcp-add-scheduler']) {
       expect(wrapper.find(`[data-test="${retired}"]`).exists()).toBe(false)
     }
@@ -274,7 +270,7 @@ describe('AgentStudio MCP tab', () => {
 
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('会话级变量(运行时替换')
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
     expect(wrapper.find('[data-test="mcp-add-grasp-tool"]').exists()).toBe(false)
@@ -315,11 +311,11 @@ describe('AgentStudio MCP tab', () => {
         },
       ]),
     )
-    await wrapper.findAll('button').find((item) => item.text() === '表单编辑')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '返回卡片')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-mcp-name="grasp-tool"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="mcp-scope-note"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="mcp-custom-name"]').element).toMatchObject({ value: 'grasp_tool' })
+    expect(wrapper.get('[data-mcp-name="grasp_tool"] [data-test="mcp-display-name"]').text()).toBe('grasp_tool')
     expect(wrapper.find('[data-test="mcp-help-link"]').exists()).toBe(true)
   })
 
@@ -344,7 +340,10 @@ describe('AgentStudio MCP tab', () => {
     await flushPromises()
     await openMcpTab(wrapper)
 
-    await wrapper.get('[data-mcp-name="docs"] [data-test="mcp-remove"]').trigger('click')
+    await wrapper.get('[data-mcp-name="docs"]').trigger('click')
+    await wrapper.get('[data-test="mcp-remove"]').trigger('click')
+    expect(wrapper.find('[data-mcp-name="docs"]').exists()).toBe(true)
+    await wrapper.get('[data-test="mcp-confirm-remove"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-mcp-name="docs"]').exists()).toBe(false)
@@ -379,7 +378,6 @@ describe('AgentStudio MCP config help', () => {
             AppModal: HelpAppModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -412,7 +410,7 @@ describe('AgentStudio MCP config help', () => {
     await openMcpTab(wrapper)
 
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('Agent 通用平台 MCP')
     expect(wrapper.text()).not.toContain('GRASP_MEMORY_URL')
 
@@ -421,7 +419,7 @@ describe('AgentStudio MCP config help', () => {
     const modal = wrapper.get('[data-test="help-modal"]')
     expect(modal.attributes('data-width')).toBe('640')
     expect(modal.text()).toContain('MCP 配置帮助')
-    expect(modal.text()).toContain('整份 mcp.json 由你配置')
+    expect(modal.text()).toContain('会话启动时，所选服务写入')
     expect(modal.text()).toContain('/root/.codebuddy/mcp.json')
     expect(modal.text()).toContain('GRASP_ARTIFACT_URL')
     expect(wrapper.find('[data-test="mcp-help-session"]').exists()).toBe(true)
@@ -445,15 +443,17 @@ describe('AgentStudio MCP config help', () => {
     await flushPromises()
     await openMcpTab(wrapper)
 
+    await wrapper.get('[data-mcp-name="custom-draft"]').trigger('click')
     const nameInput = wrapper.get('[data-test="mcp-custom-name"]')
     await nameInput.setValue('custom-kept')
     expect((nameInput.element as HTMLInputElement).value).toBe('custom-kept')
+    await wrapper.get('[data-test="mcp-apply"]').trigger('click')
 
     await wrapper.findAll('button').find((item) => item.text() === '原始 JSON')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="mcp-help-link"]').exists()).toBe(false)
 
-    await wrapper.findAll('button').find((item) => item.text() === '表单编辑')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '返回卡片')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="mcp-help-link"]').exists()).toBe(true)
 
@@ -464,7 +464,7 @@ describe('AgentStudio MCP config help', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-test="help-modal"]').exists()).toBe(false)
-    expect((wrapper.get('[data-test="mcp-custom-name"]').element as HTMLInputElement).value).toBe('custom-kept')
+    expect(wrapper.get('[data-mcp-name="custom-kept"] [data-test="mcp-display-name"]').text()).toBe('custom-kept')
   })
 })
 
@@ -492,7 +492,6 @@ describe('AgentStudio list context actions', () => {
             AppModal: ModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
           },
@@ -521,7 +520,7 @@ describe('AgentStudio list context actions', () => {
     expect(wrapper.find('[data-test="manage-search"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="agent-tree-manage"]').exists()).toBe(false)
 
-    await wrapper.findAll('button').find((item) => item.text() === '元信息')!.trigger('click')
+    await wrapper.findAll('button').find((item) => item.text() === '模型组')!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('名称请在 Agent 管理中重命名')
     expect(wrapper.text()).not.toContain('Rename this agent in Agent management')
@@ -678,7 +677,6 @@ describe('AgentStudio mobile core path', () => {
             AppModal: ModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -692,120 +690,51 @@ describe('AgentStudio mobile core path', () => {
     breakpointMocks.isMobile.value = true
   })
 
-  async function openSystemMd(wrapper: Awaited<ReturnType<typeof mountMobileStudio>>) {
-    await wrapper.findAll('button').find((b) => b.text().includes('rules'))!.trigger('click')
-    await flushPromises()
-    await wrapper.findAll('button').find((b) => b.text().includes('system.md'))!.trigger('click')
-    await flushPromises()
-  }
-
-  it('starts on files list step without side-by-side editor', async () => {
+  it('opens AGENTS.md directly with the stacked editor and no root file explorer', async () => {
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountMobileStudio()
     await flushPromises()
-
-    expect(wrapper.text()).toContain('资源管理器')
-    expect(wrapper.find('[data-test="md-editor"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('AGENTS.md')
-    expect(wrapper.text()).toContain('rules')
+    expect(wrapper.get('[data-test="md-editor"]').attributes('data-variant')).toBe('stack')
+    expect(wrapper.get('textarea').element.value).toBe('# hello\n')
+    expect(wrapper.text()).not.toContain('AGENTS.md')
+    expect(wrapper.text()).not.toContain('rules')
+    expect(wrapper.find('[data-studio-tab="files"]').exists()).toBe(false)
   })
 
-  it('opens file into edit step with stack markdown editor', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
+  it('preserves existing custom files and the instruction draft through tabs and save', async () => {
+    const original = agentWithFiles()
+    mocks.listAgents.mockResolvedValue([original])
     const wrapper = await mountMobileStudio()
     await flushPromises()
-
-    await openSystemMd(wrapper)
-
-    expect(wrapper.text()).toContain('返回')
-    const md = wrapper.get('[data-test="md-editor"]')
-    expect(md.attributes('data-variant')).toBe('stack')
-    expect(wrapper.text()).toContain('rules/system.md')
-  })
-
-  it('stays on edit step after save and shows saved state', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
-    const wrapper = await mountMobileStudio()
+    await wrapper.get('[data-test="md-editor"] textarea').setValue('# revised')
+    await wrapper.get('[data-studio-tab="mcp"]').trigger('click')
     await flushPromises()
-
-    await openSystemMd(wrapper)
-
-    const ta = wrapper.get('[data-test="md-editor"] textarea')
-    await ta.setValue('---\ntitle: system\n---\n\n# changed\n')
+    expect(wrapper.find('[data-testid="agent-mcp"]').exists()).toBe(true)
+    await wrapper.get('[data-studio-tab="instructions"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('未保存')
-
-    await wrapper.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
+    expect(wrapper.get('textarea').element.value).toBe('# revised')
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
     await flushPromises()
-
-    expect(mocks.saveAgent).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('返回')
-    expect(wrapper.find('[data-test="md-editor"]').exists()).toBe(true)
+    expect(mocks.saveAgent.mock.calls.at(-1)?.[0].files).toEqual([
+      { path: 'AGENTS.md', content: '# revised' }, original.files![1],
+    ])
     expect(wrapper.text()).toContain('已保存')
   })
 
-  it('prompts save/discard/cancel when returning dirty from edit', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
-    const wrapper = await mountMobileStudio()
-    await flushPromises()
-
-    await openSystemMd(wrapper)
-    await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty\n')
-    await flushPromises()
-
-    await wrapper.findAll('button').find((b) => b.text().includes('返回'))!.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('有未保存的修改')
-    expect(wrapper.text()).toContain('保存并返回')
-    expect(wrapper.text()).toContain('丢弃修改')
-
-    await wrapper.findAll('button').find((b) => b.text() === '取消')!.trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-test="md-editor"]').exists()).toBe(true)
-  })
-
-  it('keeps leave confirm open when save fails', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
+  it('keeps the draft and switch prompt when saving instructions fails', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha' }, { ...agentWithFiles(), name: 'beta' }])
     mocks.saveAgent.mockRejectedValueOnce(new Error('save failed'))
     const wrapper = await mountMobileStudio()
     await flushPromises()
-
-    await openSystemMd(wrapper)
-    await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty\n')
+    await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty')
+    await wrapper.get('[data-test="sidebar-switch"]').trigger('click')
+    sheetAgent('beta').click()
     await flushPromises()
-
-    await wrapper.findAll('button').find((b) => b.text().includes('返回'))!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text() === '保存并切换')!.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('保存并返回')
-
-    await wrapper.findAll('button').find((b) => b.text() === '保存并返回')!.trigger('click')
-    await flushPromises()
-
     expect(wrapper.text()).toContain('有未保存的修改')
-    expect(wrapper.text()).toContain('保存并返回')
-    expect(wrapper.find('[data-test="md-editor"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('save failed')
-  })
-
-  it('prompts when switching tab from dirty edit step', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
-    const wrapper = await mountMobileStudio()
-    await flushPromises()
-
-    await openSystemMd(wrapper)
-    await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty\n')
-    await flushPromises()
-
-    await wrapper.findAll('button').find((b) => b.text().startsWith('MCP'))!.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('有未保存的修改')
-    expect(wrapper.text()).toContain('保存并继续')
-    await wrapper.findAll('button').find((b) => b.text() === '丢弃修改')!.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('建议在桌面使用')
+    expect(wrapper.get('textarea').element.value).toBe('# dirty')
   })
 
   it('shows desktop-only tip for non-core tabs including meta', async () => {
@@ -813,18 +742,18 @@ describe('AgentStudio mobile core path', () => {
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    await wrapper.findAll('button').find((b) => b.text() === '元信息')!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text() === '模型组')!.trigger('click')
     await flushPromises()
 
     expect(wrapper.text()).toContain('建议在桌面使用')
     expect(wrapper.text()).not.toContain('ACP 后端')
-    expect(wrapper.find('[data-testid="studio-mobile-back-files"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="studio-mobile-back-files"]').trigger('click')
+    expect(wrapper.find('[data-testid="studio-mobile-back-instructions"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="studio-mobile-back-instructions"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('建议在桌面使用')
   })
 
-  it('keeps multi-pane mcp/env editors desktop-only', async () => {
+  it('offers MCP cards on mobile and keeps the environment editor desktop-only', async () => {
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountMobileStudio()
     await flushPromises()
@@ -834,7 +763,7 @@ describe('AgentStudio mobile core path', () => {
       expect(btn).toBeTruthy()
       await btn!.trigger('click')
       await flushPromises()
-      expect(wrapper.text()).toContain('建议在桌面使用')
+      expect(wrapper.text().includes('建议在桌面使用')).toBe(label === '环境变量')
     }
   })
 
@@ -856,7 +785,6 @@ describe('AgentStudio mobile core path', () => {
             AppModal: ModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -870,7 +798,7 @@ describe('AgentStudio mobile core path', () => {
     expect(wrapper.get(handoff).attributes('aria-checked')).toBe('true')
     await wrapper.get(handoff).trigger('click')
     expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(true)
-    await wrapper.get('[data-studio-tab="files"]').trigger('click')
+    await wrapper.get('[data-studio-tab="instructions"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-studio-tab="capabilities"]').trigger('click')
     await flushPromises()
@@ -892,7 +820,7 @@ describe('AgentStudio mobile core path', () => {
     await flushPromises()
 
     const switchBtn = wrapper.get('[data-test="sidebar-switch"]')
-    expect(switchBtn.text()).toContain('切换')
+    expect(switchBtn.attributes('title')).toContain('切换')
     await switchBtn.trigger('click')
     await flushPromises()
 
@@ -916,7 +844,7 @@ describe('AgentStudio mobile core path', () => {
       {
         ...agentWithFiles(),
         name: 'beta',
-        files: [{ path: 'README.md', content: '# beta\n' }],
+        files: [{ path: 'AGENTS.md', content: '# beta\n' }],
       },
     ])
     const wrapper = await mountMobileStudio()
@@ -932,7 +860,7 @@ describe('AgentStudio mobile core path', () => {
 
     expect(document.querySelector('[data-test="sidebar-sheet"]')).toBeNull()
     expect(wrapper.text()).toContain('beta')
-    expect(wrapper.text()).toContain('README.md')
+    expect(wrapper.get('textarea').element.value).toBe('# beta\n')
     wrapper.unmount()
   })
 
@@ -944,7 +872,6 @@ describe('AgentStudio mobile core path', () => {
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    await openSystemMd(wrapper)
     await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty\n')
     await flushPromises()
     expect(wrapper.text()).toContain('未保存')
@@ -975,13 +902,12 @@ describe('AgentStudio mobile core path', () => {
       {
         ...agentWithFiles(),
         name: 'beta',
-        files: [{ path: 'README.md', content: '# beta\n' }],
+        files: [{ path: 'AGENTS.md', content: '# beta\n' }],
       },
     ])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    await openSystemMd(wrapper)
     await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty save\n')
     await flushPromises()
     expect(wrapper.text()).toContain('未保存')
@@ -998,7 +924,7 @@ describe('AgentStudio mobile core path', () => {
     expect(mocks.saveAgent).toHaveBeenCalled()
     expect(document.querySelector('[data-test="sidebar-sheet"]')).toBeNull()
     expect(wrapper.text()).toContain('beta')
-    expect(wrapper.text()).toContain('README.md')
+    expect(wrapper.get('textarea').element.value).toBe('# beta\n')
     expect(wrapper.text()).not.toContain('未保存')
     wrapper.unmount()
   })
@@ -1009,13 +935,12 @@ describe('AgentStudio mobile core path', () => {
       {
         ...agentWithFiles(),
         name: 'beta',
-        files: [{ path: 'README.md', content: '# beta\n' }],
+        files: [{ path: 'AGENTS.md', content: '# beta\n' }],
       },
     ])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    await openSystemMd(wrapper)
     await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty discard\n')
     await flushPromises()
     expect(wrapper.text()).toContain('未保存')
@@ -1032,7 +957,7 @@ describe('AgentStudio mobile core path', () => {
     expect(mocks.saveAgent).not.toHaveBeenCalled()
     expect(document.querySelector('[data-test="sidebar-sheet"]')).toBeNull()
     expect(wrapper.text()).toContain('beta')
-    expect(wrapper.text()).toContain('README.md')
+    expect(wrapper.get('textarea').element.value).toBe('# beta\n')
     wrapper.unmount()
   })
 
@@ -1054,41 +979,6 @@ describe('AgentStudio mobile core path', () => {
     expect(document.querySelector('[data-testid="agent-row-menu"]')).toBeNull()
     expect(sheet.textContent).not.toContain('重命名')
     expect(sheet.textContent).not.toContain('删除')
-    wrapper.unmount()
-  })
-
-  it('keeps a single more trigger visible without hover on mobile', async () => {
-    mocks.listAgents.mockResolvedValue([agentWithFiles()])
-    const wrapper = await mountMobileStudio()
-    await flushPromises()
-
-    expect(wrapper.findAll('[data-test="file-row-action"]').length).toBe(0)
-    const mores = wrapper.findAll('[data-test="file-row-more"]')
-    expect(mores.length).toBeGreaterThan(0)
-    for (const btn of mores) {
-      const cls = btn.classes().join(' ')
-      expect(cls).toMatch(/min-h-11/)
-      expect(cls).toMatch(/min-w-11/)
-      expect(cls).not.toContain('opacity-0')
-    }
-
-    await wrapper.get('[data-test="file-row-more"][data-path="rules"]').trigger('click')
-    await flushPromises()
-    const folderMenu = document.querySelector('[data-test="explorer-more-menu"]')
-    expect(folderMenu).toBeTruthy()
-    const folderActions = Array.from(folderMenu!.querySelectorAll('[data-test="explorer-more-item"]')).map(
-      (el) => el.getAttribute('data-action'),
-    )
-    expect(folderActions).toEqual(['newFile', 'newFolder', 'rename'])
-
-    await wrapper.get('[data-test="file-row-more"][data-path="AGENTS.md"]').trigger('click')
-    await flushPromises()
-    const fileMenu = document.querySelector('[data-test="explorer-more-menu"]')
-    expect(fileMenu).toBeTruthy()
-    const fileActions = Array.from(fileMenu!.querySelectorAll('[data-test="explorer-more-item"]')).map(
-      (el) => el.getAttribute('data-action'),
-    )
-    expect(fileActions).toEqual(['rename', 'delete'])
     wrapper.unmount()
   })
 
@@ -1169,7 +1059,6 @@ describe('AgentStudio mobile chrome', () => {
             AppModal: ModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: MdStub,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -1183,13 +1072,13 @@ describe('AgentStudio mobile chrome', () => {
     breakpointMocks.isMobile.value = true
   })
 
-  it('splits name bar into two rows and hides disabled saved button when clean', async () => {
+  it('keeps mobile actions in one row and hides the save button when clean', async () => {
     mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'Grasp代办助手' }])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    expect(wrapper.find('[data-test="studio-name-row-top"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="studio-name-row-bottom"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="studio-name-bar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="studio-name-row-bottom"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="agent-name"]').text()).toContain('Grasp代办助手')
     expect(wrapper.get('[data-test="sidebar-switch"]').classes().join(' ')).toMatch(/min-h-11/)
     expect(wrapper.get('[data-test="studio-export"]').classes().join(' ')).toMatch(/min-h-11/)
@@ -1198,19 +1087,15 @@ describe('AgentStudio mobile chrome', () => {
     wrapper.unmount()
   })
 
-  it('shows unsaved chip and save on dirty two-row bar', async () => {
+  it('marks unsaved edits and offers save in the same row', async () => {
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountMobileStudio()
     await flushPromises()
 
-    await wrapper.findAll('button').find((b) => b.text().includes('rules'))!.trigger('click')
-    await flushPromises()
-    await wrapper.findAll('button').find((b) => b.text().includes('system.md'))!.trigger('click')
-    await flushPromises()
     await wrapper.get('[data-test="md-editor"] textarea').setValue('# dirty chrome\n')
     await flushPromises()
 
-    expect(wrapper.get('[data-test="studio-name-row-top"]').text()).toContain('未保存')
+    expect(wrapper.get('[data-test="studio-name-bar"]').text()).toContain('未保存')
     const save = wrapper.get('[data-test="studio-save"]')
     expect(save.text()).toContain('保存')
     expect(save.classes().join(' ')).toMatch(/min-h-11/)
@@ -1279,31 +1164,9 @@ describe('AgentStudio mobile chrome', () => {
     wrapper.unmount()
   })
 
-  it('keeps more menu items at least 44px and mutually exclusive with full name tip', async () => {
-    mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'Grasp代办助手超长名称' }])
-    const wrapper = await mountMobileStudio()
-    await flushPromises()
-
-    await wrapper.get('[data-test="file-row-more"][data-path="rules"]').trigger('click')
-    await flushPromises()
-    const items = Array.from(document.querySelectorAll('[data-test="explorer-more-item"]'))
-    expect(items.length).toBeGreaterThan(0)
-    for (const item of items) {
-      expect((item as HTMLElement).className).toMatch(/min-h-11/)
-    }
-
-    const nameBtn = wrapper.get('[data-test="agent-name"]')
-    Object.defineProperty(nameBtn.element, 'scrollWidth', { configurable: true, get: () => 240 })
-    Object.defineProperty(nameBtn.element, 'clientWidth', { configurable: true, get: () => 80 })
-    await nameBtn.trigger('click')
-    await nextTick()
-    expect(document.querySelector('[data-test="explorer-more-menu"]')).toBeNull()
-    expect(document.querySelector('[data-test="agent-name-tip"]')).toBeTruthy()
-    wrapper.unmount()
-  })
 })
 
-describe('AgentStudio desktop chrome unchanged', () => {
+describe('AgentStudio desktop toolbar', () => {
   function agentWithFiles(): Agent {
     return {
       ...agent('public'),
@@ -1314,13 +1177,13 @@ describe('AgentStudio desktop chrome unchanged', () => {
     }
   }
 
-  it('keeps single-row name bar, disabled save, and hover row actions', async () => {
+  it('keeps single-row name bar, disabled save, and version history', async () => {
     breakpointMocks.isMobile.value = false
     mocks.listAgents.mockResolvedValue([agentWithFiles()])
     const wrapper = await mountStudio()
     await flushPromises()
 
-    expect(wrapper.find('[data-test="studio-name-row-top"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="studio-name-bar"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="studio-name-row-bottom"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="sidebar-switch"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="file-row-more"]').exists()).toBe(false)
@@ -1328,7 +1191,7 @@ describe('AgentStudio desktop chrome unchanged', () => {
     const save = wrapper.get('[data-test="studio-save"]')
     expect(save.text()).toContain('已保存')
     expect(save.attributes('disabled')).toBeDefined()
-    expect(wrapper.findAll('[data-test="file-row-action"]').length).toBeGreaterThan(0)
+    expect(wrapper.find('[data-testid="studio-history"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })
@@ -1357,7 +1220,6 @@ describe('AgentStudio copy removal (subtitle + toolbar)', () => {
           AppModal: true,
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
-          ExplorerContextMenu: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: {
@@ -1388,7 +1250,6 @@ describe('AgentStudio copy removal (subtitle + toolbar)', () => {
           AppModal: true,
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
-          ExplorerContextMenu: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: {
@@ -1463,7 +1324,6 @@ describe('AgentStudio remaining hints', () => {
           AppModal: ModalStub,
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
-          ExplorerContextMenu: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
           AgentSidebar: SidebarStub,
@@ -1481,7 +1341,7 @@ describe('AgentStudio remaining hints', () => {
     await flushPromises()
 
     expect(wrapper.findAll('button').some((b) => b.text() === '数据')).toBe(false)
-    expect(wrapper.text()).toContain('元信息')
+    expect(wrapper.text()).toContain('模型组')
     expect(wrapper.text()).not.toContain('可复用 Agent 配置 · 组织与 Agent 配置引用')
     expect(wrapper.text()).not.toMatch(/改前|改后/)
     expect(wrapper.text()).not.toContain('列出全部 Agent。此处「Rename」修改身份名称')
@@ -1490,7 +1350,7 @@ describe('AgentStudio remaining hints', () => {
     await wrapper.findAll('button').find((item) => item.text().startsWith('MCP'))!.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-test="mcp-help-link"]').text()).toBe('帮助')
-    expect(wrapper.text()).not.toContain('整份 mcp.json 由你配置')
+    expect(wrapper.text()).not.toContain('会话启动时，所选服务写入')
     expect(wrapper.text()).not.toContain('/root/.codebuddy/mcp.json')
     wrapper.unmount()
   })
@@ -1521,7 +1381,6 @@ describe('AgentStudio env credential help', () => {
           AppModal: HelpAppModalStub,
           CodeEditor: CodeEditorStub,
           MarkdownSplitEditor: true,
-          ExplorerContextMenu: true,
           AgentCreateWizard: true,
           AgentSidebar: true,
         },
@@ -1643,7 +1502,6 @@ describe('AgentStudio sidebar actions', () => {
             AppModal: ModalStub,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: WizardStub,
             AgentSidebar: SidebarStub,
@@ -1757,7 +1615,6 @@ describe('AgentStudioView loading / four-state', () => {
             AppModal: true,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: true,
@@ -1785,7 +1642,9 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     const src = viewSrc + '\n' + orchestrationSrc
     for (const panel of [
       'AgentSwitcher',
-      'AgentFilesPanel',
+      'AgentInstructionsPanel',
+      'AgentSkillsPanel',
+      'AgentWorkspaceHistoryPanel',
       'AgentMcpPanel',
       'AgentEnvPanel',
       'AgentCapabilitiesPanel',
@@ -1795,23 +1654,21 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
     }
     expect(src).toMatch(/STUDIO_TABS/)
     expect(src).toMatch(/requestStudioTab/)
-    // Demo main path: files kept alive across tabs; other panels gated by tab + ui-fade (g3.1).
-    expect(src).toMatch(/v-show="tab === 'files'"/)
+    expect(viewSrc).not.toContain('AgentFilesPanel')
     expect(src).toMatch(/name="ui-fade"/)
     expect(src).toMatch(/v-else-if="tab === 'mcp'/)
     expect(src).toMatch(/v-else-if="tab === 'env'/)
     expect(src).toMatch(/v-else-if="tab === 'capabilities'/)
     expect(src).toMatch(/tab === 'meta'/)
-    expect(src).toMatch(/const STUDIO_TABS[\s\S]*?=\s*\[[^\]]*\]/)
-    expect(viewSrc).toMatch(/v-if="tab !== 'files' && tab !== 'capabilities' && isMobile"/)
+    expect(viewSrc).toContain('v-if="isMobile && (tab === \'env\' || tab === \'meta\')"')
     expect(viewSrc).not.toContain('AgentDataPanel')
   })
 
-  it('switches Demo main-path tabs via tab strip without changing labels', async () => {
+  it('switches between configuration sections via the tab strip', async () => {
     mocks.listAgents.mockResolvedValue([agent()])
     const wrapper = await mountStudio({ agent: 'legacy' })
     await flushPromises()
-    expect(wrapper.text()).toContain('元信息')
+    expect(wrapper.text()).toContain('模型组')
     const mcpBtn = wrapper.findAll('button').find((b) => /MCP/i.test(b.text()))
     expect(mcpBtn).toBeTruthy()
     await mcpBtn!.trigger('click')
@@ -1826,19 +1683,19 @@ describe('AgentStudioView entry assembly (g3 / Demo main path)', () => {
   })
 })
 
-describe('AgentStudio pinned Agent 默认配置', () => {
+describe('AgentStudio agent switching', () => {
   const SidebarStub = defineComponent({
     name: 'AgentSidebar',
-    props: { nodes: Array, pinned: Array, activeKey: String },
+    props: { nodes: Array, activeKey: String },
     emits: ['select'],
-    template: '<div data-test="sidebar-stub" :data-active="activeKey"><button v-for="n in [...(pinned || []), ...(nodes || [])]" :key="n.id" :data-key="n.id" @click="$emit(\'select\', n.id)">{{ n.label }}</button></div>',
+    template: '<div data-test="sidebar-stub" :data-active="activeKey"><button v-for="n in nodes" :key="n.id" :data-key="n.id" @click="$emit(\'select\', n.id)">{{ n.label }}</button></div>',
   })
   const agents = (): Agent[] => [
     { ...agent('public'), name: 'alpha' },
     { ...agent('public'), name: 'beta' },
   ]
 
-  async function mountWithDefaults(query: Record<string, string> = {}) {
+  async function mountSwitcher(query: Record<string, string> = {}) {
     const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages, ...nav } } })
     const router = await createStudioRouter(query)
     const wrapper = trackMount(
@@ -1851,11 +1708,9 @@ describe('AgentStudio pinned Agent 默认配置', () => {
             AppModal: true,
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
             AgentGitGuide: true,
             AgentCreateWizard: true,
             AgentSidebar: SidebarStub,
-            InstallationSharedAgentPanel: { template: '<div data-testid="shared-panel-stub" />' },
           },
         },
       }),
@@ -1863,334 +1718,30 @@ describe('AgentStudio pinned Agent 默认配置', () => {
     await flushPromises()
     return { wrapper, router }
   }
-  const pick = async (wrapper: Awaited<ReturnType<typeof mountWithDefaults>>['wrapper'], key: string) => {
+  const pick = async (wrapper: Awaited<ReturnType<typeof mountSwitcher>>['wrapper'], key: string) => {
     await wrapper.get(`[data-test="sidebar-stub"] [data-key="${key}"]`).trigger('click')
     await flushPromises()
   }
-  const activeTab = (wrapper: Awaited<ReturnType<typeof mountWithDefaults>>['wrapper']) =>
-    wrapper.find('[data-test="studio-tab-strip"] [aria-selected="true"]').text()
-
-  it('lists Agent 默认配置 as the pinned first item and opens it in the same page', async () => {
+  it('lists actual agents and selects the first one on entry', async () => {
     mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ agent: 'alpha' })
-    const buttons = wrapper.findAll('[data-test="sidebar-stub"] button')
-    expect(buttons[0].text()).toBe('默认配置')
-    await pick(wrapper, '__installation_defaults__')
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="shared-panel-stub"]').exists()).toBe(true)
-    expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe('__installation_defaults__')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
+    const { wrapper, router } = await mountSwitcher()
+    expect(wrapper.findAll('[data-test="sidebar-stub"] button').map(b => b.text())).toEqual(['alpha', 'beta'])
+    expect(router.currentRoute.value.query).toEqual({ agent: 'alpha' })
   })
 
-  it('opens the defaults pane from ?view=defaults (canonical URL)', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ view: 'defaults' })
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
-    expect(router.currentRoute.value.query.view).toBe('defaults')
-  })
-
-  it('keeps the MCP tab when switching back to the same Agent', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ agent: 'alpha', studioTab: 'mcp' })
-    expect(router.currentRoute.value.query.studioTab).toBe('mcp')
-    await pick(wrapper, '__installation_defaults__')
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
-    await pick(wrapper, 'alpha')
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(false)
-    expect(router.currentRoute.value.query).toMatchObject({ agent: 'alpha', studioTab: 'mcp' })
-    expect(activeTab(wrapper)).toContain('MCP')
-  })
-
-  it('opens another Agent on the same tab after the defaults', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ agent: 'alpha', studioTab: 'mcp' })
-    await pick(wrapper, '__installation_defaults__')
-    await pick(wrapper, 'beta')
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(false)
-    expect(router.currentRoute.value.query.agent).toBe('beta')
-    expect(router.currentRoute.value.query.studioTab).toBe('mcp')
+  it('keeps create and import available for an empty catalog', async () => {
+    mocks.listAgents.mockResolvedValue([])
+    const { wrapper } = await mountSwitcher()
+    expect(wrapper.get('[data-testid="agent-studio-empty"]').findAll('button')).toHaveLength(2)
   })
 
   it('keeps the tab when switching directly between Agents', async () => {
     mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ agent: 'alpha', studioTab: 'env' })
+    const { wrapper, router } = await mountSwitcher({ agent: 'alpha', studioTab: 'env' })
     await pick(wrapper, 'beta')
     expect(router.currentRoute.value.query).toEqual({ agent: 'beta', studioTab: 'env' })
   })
 
-  it('narrow screens reach the defaults from the switch sheet and can switch back', async () => {
-    breakpointMocks.isMobile.value = true
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountWithDefaults({ view: 'defaults' })
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="studio-defaults-pane"] [data-test="sidebar-switch"]').trigger('click')
-    await flushPromises()
-    const pinned = document.querySelector('[data-test="sidebar-sheet"] [data-testid="resource-list-pinned"] button') as HTMLButtonElement
-    expect(pinned.textContent).toContain('默认配置')
-    expect(pinned.textContent).not.toContain('Agent 默认配置')
-    const beta = document.querySelector('[data-test="sidebar-sheet"] [data-resource-key="beta"]') as HTMLButtonElement
-    beta.click()
-    await flushPromises()
-    expect(document.querySelector('[data-test="sidebar-sheet"]')).toBeNull()
-    expect(wrapper.find('[data-testid="studio-defaults-pane"]').exists()).toBe(false)
-    expect(router.currentRoute.value.query.agent).toBe('beta')
-  })
-})
-
-describe('AgentStudio Agent 默认配置 — empty agent catalog, unsaved defaults, URL as the source', () => {
-  const DEFAULTS = '__installation_defaults__'
-  const sharedState = { dirty: false, save: vi.fn(async () => true) }
-  const SharedPanelStub = defineComponent({
-    name: 'InstallationSharedAgentPanel',
-    setup(_p, { expose }) {
-      expose({ get dirty() { return sharedState.dirty }, save: () => sharedState.save() })
-      return () => h('div', { 'data-testid': 'shared-panel-stub' })
-    },
-  })
-  const SidebarStub = defineComponent({
-    name: 'AgentSidebar',
-    props: { nodes: Array, pinned: Array, activeKey: String },
-    emits: ['select'],
-    template: '<div data-test="sidebar-stub" :data-active="activeKey"><button v-for="n in [...(pinned || []), ...(nodes || [])]" :key="n.id" :data-key="n.id" @click="$emit(\'select\', n.id)">{{ n.label }}</button></div>',
-  })
-  const ModalStub = defineComponent({
-    props: { open: Boolean, title: String },
-    emits: ['close'],
-    template: '<div v-if="open" data-test="modal"><h2>{{ title }}</h2><slot /><slot name="footer" /></div>',
-  })
-  const agents = (): Agent[] => [
-    { ...agent('public'), name: 'alpha' },
-    { ...agent('public'), name: 'beta' },
-  ]
-
-  async function mountAt(path: string) {
-    const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages, ...nav } } })
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/agents', component: { render: () => h('div') } },
-      ],
-    })
-    const seen: string[] = []
-    router.afterEach((to) => { seen.push(to.fullPath) })
-    await router.push(path)
-    await router.isReady()
-    const wrapper = trackMount(
-      mount(AgentStudioView, {
-        global: {
-          plugins: [i18n, router],
-          stubs: {
-            AppButton: ButtonStub,
-            Icon: true,
-            AppModal: ModalStub,
-            CodeEditor: CodeEditorStub,
-            MarkdownSplitEditor: true,
-            ExplorerContextMenu: true,
-            AgentGitGuide: true,
-            AgentCreateWizard: true,
-            AgentSidebar: SidebarStub,
-            InstallationSharedAgentPanel: SharedPanelStub,
-          },
-        },
-      }),
-    )
-    await flushPromises()
-    return { wrapper, router, seen }
-  }
-  type W = Awaited<ReturnType<typeof mountAt>>['wrapper']
-  const pick = async (wrapper: W, key: string) => {
-    await wrapper.get(`[data-test="sidebar-stub"] [data-key="${key}"]`).trigger('click')
-    await flushPromises()
-  }
-  const pane = (wrapper: W) => wrapper.find('[data-testid="studio-defaults-pane"]').exists()
-  const modal = (wrapper: W) => wrapper.find('[data-test="modal"]')
-  const clickModal = async (wrapper: W, text: string) => {
-    await modal(wrapper).findAll('button').find((b) => b.text() === text)!.trigger('click')
-    await flushPromises()
-  }
-
-  beforeEach(() => {
-    sharedState.dirty = false
-    sharedState.save.mockClear()
-    sharedState.save.mockResolvedValue(true)
-  })
-
-  // B1
-  it('opens Agent 默认配置 from ?view=defaults when the installation has no Agents', async () => {
-    mocks.listAgents.mockResolvedValue([])
-    const { wrapper } = await mountAt('/agents?view=defaults')
-    expect(pane(wrapper)).toBe(true)
-    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe(DEFAULTS)
-  })
-
-  it('direct URL reaches the defaults with no Agents', async () => {
-    mocks.listAgents.mockResolvedValue([])
-    const { wrapper } = await mountAt('/agents?view=defaults')
-    expect(pane(wrapper)).toBe(true)
-  })
-
-  it('the empty state links to Agent 默认配置', async () => {
-    mocks.listAgents.mockResolvedValue([])
-    const { wrapper, router } = await mountAt('/agents')
-    expect(wrapper.find('[data-testid="agent-studio-empty"]').exists()).toBe(true)
-    const entry = wrapper.get('[data-testid="agent-studio-empty-defaults"]')
-    expect(entry.text()).toBe('默认配置')
-    await entry.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    expect(pane(wrapper)).toBe(true)
-  })
-
-  // S1 desktop
-  it('asks before leaving unsaved defaults; cancel keeps URL and pane, confirm switches', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?agent=alpha')
-    await pick(wrapper, DEFAULTS)
-    sharedState.dirty = true
-    await pick(wrapper, 'beta')
-    expect(modal(wrapper).text()).toContain('放弃未保存的修改')
-    expect(modal(wrapper).text()).toContain('默认配置')
-    expect(modal(wrapper).text()).not.toContain('Agent 默认配置')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await clickModal(wrapper, '取消')
-    expect(pane(wrapper)).toBe(true)
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await pick(wrapper, 'beta')
-    await clickModal(wrapper, '放弃并切换')
-    expect(pane(wrapper)).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'beta' })
-  })
-
-  it('switches without asking when the defaults are clean', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?view=defaults')
-    await pick(wrapper, 'beta')
-    expect(modal(wrapper).exists()).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'beta' })
-  })
-
-  // S1 narrow
-  it('narrow screens offer 保存并切换 / 丢弃并切换 for unsaved defaults', async () => {
-    breakpointMocks.isMobile.value = true
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?view=defaults')
-    sharedState.dirty = true
-    await wrapper.get('[data-testid="studio-defaults-pane"] [data-test="sidebar-switch"]').trigger('click')
-    await flushPromises()
-    ;(document.querySelector('[data-test="sidebar-sheet"] [data-resource-key="beta"]') as HTMLButtonElement).click()
-    await flushPromises()
-    expect(modal(wrapper).text()).toContain('保存并切换')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await clickModal(wrapper, '保存并切换')
-    expect(sharedState.save).toHaveBeenCalledTimes(1)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'beta' })
-    expect(pane(wrapper)).toBe(false)
-  })
-
-  // S2
-  it('dirty Agent → defaults → other Agent → cancel keeps URL and screen on the defaults', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?agent=alpha')
-    await wrapper.findAll('button').find((b) => b.text() === '元信息')!.trigger('click')
-    await editCustomEnvironment(wrapper, 'dirty-feature')
-    await pick(wrapper, DEFAULTS)
-    await pick(wrapper, 'beta')
-    expect(modal(wrapper).text()).toContain('「alpha」')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await clickModal(wrapper, '取消')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    expect(pane(wrapper)).toBe(true)
-    expect(wrapper.get('[data-test="sidebar-stub"]').attributes('data-active')).toBe(DEFAULTS)
-    // Back to the dirty Agent itself: no prompt, edit kept, tab kept.
-    await pick(wrapper, 'alpha')
-    expect(modal(wrapper).exists()).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'alpha', studioTab: 'meta' })
-    await wrapper.findAll('button').find(button => button.text().startsWith('环境变量'))!.trigger('click')
-    expect(wrapper.get('input[placeholder="value"]').element).toHaveProperty('value', 'dirty-feature')
-  })
-
-  const dirtyAlphaMeta = async (wrapper: W) => {
-    await wrapper.findAll('button').find((b) => b.text() === '元信息')!.trigger('click')
-    await editCustomEnvironment(wrapper, 'dirty-feature')
-  }
-
-  // Both the defaults and the Agent unsaved: the second prompt must survive closing the first.
-  it('defaults and alpha both unsaved: two 放弃并切换 clicks land on beta', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?agent=alpha')
-    await dirtyAlphaMeta(wrapper)
-    await pick(wrapper, DEFAULTS)
-    sharedState.dirty = true
-    await pick(wrapper, 'beta')
-    expect(modal(wrapper).text()).toContain('默认配置')
-    expect(modal(wrapper).text()).not.toContain('Agent 默认配置')
-    await clickModal(wrapper, '放弃并切换')
-    expect(modal(wrapper).text()).toContain('「alpha」')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await clickModal(wrapper, '放弃并切换')
-    expect(modal(wrapper).exists()).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'beta', studioTab: 'meta' })
-    expect(pane(wrapper)).toBe(false)
-  })
-
-  it('narrow screens use 保存并切换 / 丢弃并切换 for the unsaved Agent prompt too', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?agent=alpha')
-    await dirtyAlphaMeta(wrapper)
-    await pick(wrapper, DEFAULTS)
-    sharedState.dirty = true
-    breakpointMocks.isMobile.value = true
-    await flushPromises()
-    await wrapper.get('[data-testid="studio-defaults-pane"] [data-test="sidebar-switch"]').trigger('click')
-    await flushPromises()
-    ;(document.querySelector('[data-test="sidebar-sheet"] [data-resource-key="beta"]') as HTMLButtonElement).click()
-    await flushPromises()
-    expect(modal(wrapper).text()).toContain('默认配置')
-    expect(modal(wrapper).text()).not.toContain('Agent 默认配置')
-    await clickModal(wrapper, '丢弃并切换')
-    expect(modal(wrapper).text()).toContain('「alpha」')
-    expect(modal(wrapper).text()).toContain('保存并切换')
-    expect(modal(wrapper).text()).not.toContain('放弃并切换')
-    expect(router.currentRoute.value.query).toEqual({ view: 'defaults' })
-    await clickModal(wrapper, '丢弃并切换')
-    expect(modal(wrapper).exists()).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'beta', studioTab: 'meta' })
-  })
-
-  // S3 / S4: the URL alone decides
-  it('pushing the old link while an Agent is open shows the defaults; Back leaves them', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?agent=alpha&studioTab=mcp')
-    expect(pane(wrapper)).toBe(false)
-    await router.push('/agents?view=defaults')
-    await flushPromises()
-    expect(pane(wrapper)).toBe(true)
-    router.back()
-    await flushPromises()
-    await new Promise((r) => setTimeout(r, 20))
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ agent: 'alpha', studioTab: 'mcp' })
-    expect(pane(wrapper)).toBe(false)
-  })
-
-  it('settings nav 「智能体」 (/agents) leaves the defaults and restores the Agent in the URL', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router } = await mountAt('/agents?view=defaults')
-    expect(pane(wrapper)).toBe(true)
-    await router.push('/agents')
-    await flushPromises()
-    expect(pane(wrapper)).toBe(false)
-    expect(router.currentRoute.value.query).toEqual({ agent: 'alpha' })
-  })
-
-  it('first load of ?view=defaults never rewrites the URL to an Agent', async () => {
-    mocks.listAgents.mockResolvedValue(agents())
-    const { wrapper, router, seen } = await mountAt('/agents?view=defaults')
-    expect(pane(wrapper)).toBe(true)
-    expect(router.currentRoute.value.fullPath).toBe('/agents?view=defaults')
-    expect(seen).toEqual(['/agents?view=defaults'])
-  })
 })
 
 describe('Agent studio identity icon', () => {

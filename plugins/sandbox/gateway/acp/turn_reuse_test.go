@@ -1,8 +1,12 @@
 package acp
 
 import (
+	"context"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/link"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -51,7 +55,7 @@ func TestTurnReuseRequiresNegotiationAndConfirmedDelivery(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host, port := desktopBridge(t, reuseHandshake(t, tc.offer, tc.accept))
-			c := testTurnClient(host, port)
+			c := testTurnClient(host, port).WithRuntimeBinding("launch")
 			defer c.Close()
 			c.reuseOffered = tc.offer
 			c.setConnected("native")
@@ -59,32 +63,42 @@ func TestTurnReuseRequiresNegotiationAndConfirmedDelivery(t *testing.T) {
 			if _, err := c.StartTurn(ctx, "prompt", nil, nil); err != nil {
 				t.Fatal(err)
 			}
-			next := testTurnClient(host, port)
+			next := testTurnClient(host, port).WithRuntimeBinding("launch")
 			next.reuseOffered = true
-			if c.ReusableBy(next) {
+			if c.ProbeReleased(ctx, next) || c.ReusableBy(next) {
 				t.Fatal("premature reuse")
 			}
 			if err := c.ConfirmTurn(ctx, "reply:input", 1); err != nil {
 				t.Fatal(err)
 			}
-			if c.ReusableBy(next) != (tc.offer && tc.accept) {
+			if c.ProbeReleased(ctx, next) != (tc.offer && tc.accept) || c.ReusableBy(next) != (tc.offer && tc.accept) {
 				t.Fatal("inconsistent negotiation")
 			}
-			next.chatGeneration = "replacement"
-			if c.ReusableBy(next) {
-				t.Fatal("reused after new Worker or configuration")
-			}
-			next.chatGeneration = "bound"
-			next.runtimeBinding = "different"
-			if c.ReusableBy(next) {
-				t.Fatal("reused after launch change")
-			}
-			next.runtimeBinding = ""
-			next.chatID = "different"
-			if c.ReusableBy(next) {
-				t.Fatal("reused across conversations")
-			}
+			checkChangedTargets(t, ctx, c, next)
 		})
+	}
+}
+
+func checkChangedTargets(t *testing.T, ctx context.Context, c, next *ACPClient) {
+	t.Helper()
+	next.chatGeneration = "replacement"
+	if c.ReusableBy(next) {
+		t.Fatal("reused after new Worker or configuration")
+	}
+	next.chatGeneration = "bound"
+	next.runtimeBinding = "different"
+	if c.ProbeReleased(ctx, next) || c.ReusableBy(next) {
+		t.Fatal("reused after launch change")
+	}
+	next.runtimeBinding = "launch"
+	next.password = "rotated"
+	if c.ProbeReleased(ctx, next) || c.ReusableBy(next) {
+		t.Fatal("reused after password rotation")
+	}
+	next.password = "fixture"
+	next.chatID = "different"
+	if c.ProbeReleased(ctx, next) || c.ReusableBy(next) {
+		t.Fatal("reused across conversations")
 	}
 }
 
@@ -116,5 +130,40 @@ func TestTurnReuseClearsPreviousModel(t *testing.T) {
 	c.WithExecution(nil)
 	if c.Execution() != nil || c.usageModel() != "fallback" {
 		t.Fatal("reused previous operation model")
+	}
+}
+
+func TestProbeReleasedRequiresMatchingPong(t *testing.T) {
+	heard := make(chan struct{}, 1)
+	host, port := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, err := testUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		conn.SetPingHandler(func(string) error {
+			heard <- struct{}{}
+			return conn.WriteControl(websocket.PongMessage, []byte("stale"), time.Now().Add(time.Second))
+		})
+		_, _, _ = conn.ReadMessage()
+	})
+	c := testTurnClient(host, port).WithRuntimeBinding("launch")
+	defer c.Close()
+	if err := c.openBridge(t.Context(), "/ws", nil); err != nil {
+		t.Fatal(err)
+	}
+	c.setConnected("native")
+	c.reuseOffered = true
+	c.released.Store(true)
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if c.ProbeReleased(ctx, c) || c.ReusableBy(c) {
+		t.Fatal("unresponsive connection remained eligible")
+	}
+	select {
+	case <-heard:
+	default:
+		t.Fatal("no Ping sent")
 	}
 }

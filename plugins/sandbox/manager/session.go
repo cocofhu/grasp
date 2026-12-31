@@ -34,3 +34,16 @@ type ProjectRuntime interface {
 	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *message.ChatExecution, func(json.RawMessage)) (*usageinput.Report, error)
 	RunChat(context.Context, conversationapi.ChatBinding, string, []blob.PromptImage, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
 }
+
+type chatWake struct{ sessionID, chatID string }
+
+// WithChatWake identifies an already authorized conversation for a readiness
+// probe. Background project recovery and manual wakes have no such hint.
+func WithChatWake(ctx context.Context, sessionID, chatID string) context.Context {
+	return context.WithValue(ctx, chatWake{}, chatWake{sessionID, chatID})
+}
+
+func ChatWakeTarget(ctx context.Context) (sessionID, chatID string) {
+	target, _ := ctx.Value(chatWake{}).(chatWake)
+	return target.sessionID, target.chatID
+}

@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
-func newDefaultBindingCatalog(root string, shared *agentcatalog.Shared, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) *agentcatalog.Service {
+func newDefaultBindingCatalog(root string, connections modelconfigapi.Connections, configurations modelconfigapi.Configurations) *agentcatalog.Service {
 	resolve := func(binding *modelrouting.AgentBinding) (string, error) {
 		if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
 			return "", err
@@ -26,7 +26,6 @@ func newDefaultBindingCatalog(root string, shared *agentcatalog.Shared, connecti
 		return string(cfg.Backend), err
 	}
 	return agentcatalogtest.NewWithOptions(root, agentcatalog.Options{
-		Shared:                    shared,
 		ResolveModelConfiguration: resolve,
 		ValidateModelBinding: func(backend string, binding *modelrouting.AgentBinding) error {
 			_, err := connections.ResolveConfiguration(backend, *binding)
@@ -35,26 +34,19 @@ func newDefaultBindingCatalog(root string, shared *agentcatalog.Shared, connecti
 	})
 }
 
-func TestAgentBindingIsIndependentOfSharedWorkspace(t *testing.T) {
+func TestAgentBindingPreservesRegion(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, configurations, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	local, err := configurations.Create(modelrouting.Configuration{Name: "Local CodeBuddy", Backend: "codebuddy", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: connection.Models[0].ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared := agentcatalogtest.NewShared(t.TempDir())
-	agents := newDefaultBindingCatalog(t.TempDir(), shared, connections, configurations)
+	agents := newDefaultBindingCatalog(t.TempDir(), connections, configurations)
 	if err := agents.Save(agentapi.Agent{Name: "local", AcpBackend: "cursor", ModelBinding: modelrouting.ConfigurationReference(local.ID), Env: map[string]string{runtime.EnvCodeBuddyRegion: "internal"}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{"one", "two"} {
-		if err := shared.Save(agentapi.SharedAgentConfig{Env: map[string]string{runtime.EnvCodeBuddyRegion: "public", "FEATURE": value}}); err != nil {
-			t.Fatal(err)
-		}
-		agent, ok := agents.Get("local")
-		effective := agents.Effective(agent)
-		if !ok || effective.AcpBackend != "codebuddy" || effective.ModelBinding == nil || effective.ModelBinding.ConfigurationID != local.ID || effective.Env[runtime.EnvCodeBuddyRegion] != "internal" || effective.Env["FEATURE"] != value {
-			t.Fatalf("unexpected effective configuration: %+v", effective)
-		}
+	agent, ok := agents.Get("local")
+	if !ok || agent.AcpBackend != "codebuddy" || agent.ModelBinding == nil || agent.ModelBinding.ConfigurationID != local.ID || agent.Env[runtime.EnvCodeBuddyRegion] != "internal" {
+		t.Fatalf("unexpected configuration: %+v", agent)
 	}
 }

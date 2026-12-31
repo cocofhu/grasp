@@ -50,6 +50,7 @@ type OpenOptions struct {
 	// ServiceTier is the chat's speed tier; empty is the tool's standard tier.
 	ServiceTier     string
 	McpServers      json.RawMessage
+	PlatformTools   []PlatformTool
 	ResumeSessionID string // one-shot resume pointer; empty for a fresh session
 	CustomArgs      []string
 	AutoPermission  bool

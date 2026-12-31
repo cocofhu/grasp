@@ -67,7 +67,7 @@ Build Server, Gateway and the bundle from the same revision. Update the image wh
 | Deployment secrets | Injected master key and SSH private keys |
 | Messages, attachments, artifacts and workspace changes | S3 |
 | Sandbox restore points | S3 archives or E2B platform snapshots |
-| Agent profiles, shared settings and Git history | S3 snapshots with a current revision in SQL |
+| Agent profiles and Git history | S3 snapshots with a current revision in SQL |
 | Sandbox records and creation specs | Gateway’s own database, `grasp_gateway` in the Docker example |
 | Workspace files and uncommitted changes | Inside the sandbox; archived or snapshotted on stop |
 

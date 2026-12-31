@@ -143,10 +143,9 @@ describe('useAgentStudio', () => {
     expect(studio.hasInitialLoaded.value).toBe(true)
     expect(studio.agents.value.length).toBe(2)
     expect(studio.activeName.value).toBe('agent-a')
-    expect(studio.tab.value).toBe('files')
+    expect(studio.tab.value).toBe('instructions')
 
     studio.closeFullNameTip()
-    studio.closeMobileChromeOverlays()
 
     window.dispatchEvent(new Event('resize'))
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
@@ -158,8 +157,8 @@ describe('useAgentStudio', () => {
     expect(studio.showSidebarSheet.value).toBe(false)
     studio.requestStudioTab('mcp')
     studio.leaveConfirmCancel()
-    studio.requestStudioTab('files')
-    expect(studio.tab.value).toBe('files')
+    studio.requestStudioTab('instructions')
+    expect(studio.tab.value).toBe('instructions')
     studio.discardUnsavedChanges()
     studio.showToast('ok')
     studio.chooseAgent('agent-b')
@@ -311,7 +310,7 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
-  it('switching to capabilities then back to files stays clean', async () => {
+  it('switching to capabilities then back to instructions stays clean', async () => {
     const { studio, app } = await withAgentStudio()
     await flushPromises()
     expect(studio.dirty.value).toBe(false)
@@ -319,7 +318,7 @@ describe('useAgentStudio', () => {
     await nextTick()
     expect(studio.tab.value).toBe('capabilities')
     expect(studio.dirty.value).toBe(false)
-    studio.requestStudioTab('files')
+    studio.requestStudioTab('instructions')
     await nextTick()
     expect(studio.dirty.value).toBe(false)
     app.unmount()
@@ -356,6 +355,18 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
+  it('refuses to save an oversized draft even when files were added outside the uploader', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor' }])
+    mocks.saveAgent.mockReset()
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    studio.draft.value!.files = Array.from({ length: 4097 }, (_, i) => ({ path: 'skills/docs/' + i, content: '' }))
+    expect(await studio.save()).toBe(false)
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    expect(studio.error.value).toBeTruthy()
+    app.unmount()
+  })
+
   it('save rejects invalid capabilities and opens the capabilities tab', async () => {
     mocks.listAgents.mockResolvedValue([
       {
@@ -367,7 +378,7 @@ describe('useAgentStudio', () => {
     mocks.saveAgent.mockReset()
     const { studio, app } = await withAgentStudio()
     await flushPromises()
-    studio.requestStudioTab('files')
+    studio.requestStudioTab('instructions')
     studio.draft.value!.capabilities = { tools: ['unsupported'] }
     expect(await studio.save()).toBe(false)
     expect(mocks.saveAgent).not.toHaveBeenCalled()

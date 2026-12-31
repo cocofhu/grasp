@@ -1,4 +1,4 @@
-// Package agentcatalog assembles the Agent and shared workspace services.
+// Package agentcatalog assembles the Agent catalog.
 package agentcatalog
 
 import (
@@ -13,16 +13,13 @@ const AgentExportSchemaVersion = app.AgentExportSchemaVersion
 type (
 	Options = app.Options
 	Service = app.AgentService
-	Shared  = app.SharedAgentService
 )
 
 // Open binds the catalog to the current installation.
-func Open(db *gorm.DB, options Options) (*Service, *Shared, error) { return app.Open(db, options) }
+func Open(db *gorm.DB, options Options) (*Service, error) { return app.Open(db, options) }
 
 var (
-	_ api.Profiles        = (*Service)(nil)
-	_ api.Workspace       = (*Service)(nil)
-	_ api.RuntimeProfiles = (*Service)(nil)
-	_ api.Provisioning    = (*Service)(nil)
-	_ api.SharedSettings  = (*Shared)(nil)
+	_ api.Profiles     = (*Service)(nil)
+	_ api.Workspace    = (*Service)(nil)
+	_ api.Provisioning = (*Service)(nil)
 )

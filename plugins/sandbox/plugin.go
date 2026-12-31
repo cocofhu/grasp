@@ -7,7 +7,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/kernel/registry"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -40,7 +39,6 @@ type Inputs struct {
 	Sessions    conversationapi.ProjectSessions
 	BindSandbox func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Usage       usageinput.Reporter
-	Catalog     agentapi.RuntimeProfiles `cap:"agent.catalog"`
 	Models      ModelResolver            `cap:"agent"`
 	Credentials *credential.Service      `cap:"agent.credentials"`
 	Logins      runtime.CodexLoginSource `cap:"agent.codex-logins"`

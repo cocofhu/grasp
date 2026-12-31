@@ -56,7 +56,6 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	shared := agentcatalogtest.NewShared(t.TempDir())
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	catalog := modelconfig.New(db, lifecycle.NewConnectionWriter(db))
 	connections, configurations := catalog.Connections, catalog.Configurations
@@ -68,7 +67,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 		Credentials:         credentials,
 		ModelConnections:    connections,
 		ModelConfigurations: configurations,
-		Onboarding:          onboarding.New(agents, shared, onboarding.NewModelSelection(configurations, connections.ResolveConfiguration)),
+		Onboarding:          onboarding.New(agents, onboarding.NewModelSelection(configurations, connections.ResolveConfiguration)),
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -177,7 +176,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	if err != nil || resolved.Secret != secret || resolved.CredentialID != connection.CredentialID {
 		t.Fatalf("Agent %s model credential could not be resolved", name)
 	}
-	encoded, err := json.Marshal([]any{configuration, connection, agent, shared.Get(), resolved})
+	encoded, err := json.Marshal([]any{configuration, connection, agent, resolved})
 	if err != nil || bytes.Contains(encoded, []byte(secret)) {
 		t.Fatal("saved model, Agent or resolved JSON exposed the model secret")
 	}

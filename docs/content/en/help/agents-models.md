@@ -38,7 +38,7 @@ Open Settings → Credentials → Model groups. A model group bundles a **coding
 
 ## Bind the group to an agent {#binding}
 
-Open Settings → Agent Studio, select an agent and choose its default model group in the metadata tab.
+Open Settings → Agent Studio, select an agent and choose its default model group in the **Model groups** tab.
 
 - **All active configurations** lets this agent switch to any enabled group, including groups created later.
 - **Selected configurations** limits switching to the groups you choose for this agent.

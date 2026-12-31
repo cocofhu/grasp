@@ -332,7 +332,7 @@ func cleanEnv(env []string) []string {
 // replaced process can no longer resume the conversation.
 var historyDirs = []string{"projects", "sessions"}
 
-// isolatedConfig keeps skills, rules and session history while omitting login,
+// isolatedConfig keeps skills, instructions and session history while omitting login,
 // provider and settings files that could override the selected service.
 func isolatedConfig(root string) (string, func(), error) {
 	for _, entry := range historyDirs {

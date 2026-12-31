@@ -29,16 +29,16 @@ import (
 type AgentService struct {
 	root     string
 	versions *store.Versions
+	checkout bool
 
 	vcs                       *WorkspaceVcsService
 	validateCapabilities      func(string, *grants.AgentCapabilities) error
 	validateModelBinding      func(string, *modelrouting.AgentBinding) error
 	resolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
-	shared                    *SharedAgentService
 }
 
 type Options struct {
-	Shared                    *SharedAgentService
+	RedisURL                  string
 	ValidateCapabilities      func(string, *grants.AgentCapabilities) error
 	ValidateModelBinding      func(string, *modelrouting.AgentBinding) error
 	ResolveModelConfiguration func(*modelrouting.AgentBinding) (string, error)
@@ -47,7 +47,7 @@ type Options struct {
 // New operates on a private checkout, including its Git sidecars.
 func New(root string, options Options) *AgentService {
 	return &AgentService{
-		root: root, vcs: NewWorkspaceVcsService(root), shared: options.Shared,
+		root: root, vcs: NewWorkspaceVcsService(root),
 		validateCapabilities: options.ValidateCapabilities, validateModelBinding: options.ValidateModelBinding,
 		resolveModelConfiguration: options.ResolveModelConfiguration,
 	}
@@ -96,7 +96,7 @@ func (s *AgentService) List() ([]Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := lockCheckout(s.root)
+	unlock, err := s.lockCatalog()
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +114,9 @@ func (s *AgentService) List() ([]Agent, error) {
 		if !ok {
 			return nil, ErrWorkspaceAgentMissing
 		}
+		if err := profileCompatibility.Run(&a, a.AcpBackend); err != nil {
+			return nil, err
+		}
 		out = append(out, a)
 	}
 	return out, nil
@@ -130,11 +133,27 @@ func (s *AgentService) Get(name string) (Agent, bool) {
 
 // Lookup distinguishes an absent profile from an unavailable catalog.
 func (s *AgentService) Lookup(name string) (Agent, bool, error) {
-	s, err := s.view()
-	if err != nil {
+	var a Agent
+	var ok bool
+	var err error
+	if s.versions == nil {
+		a, ok, err = s.readProfile(name)
+	} else {
+		a, ok, err = s.versions.ReadProfile(name, func(root string) (Agent, bool, error) {
+			return s.at(root).readProfile(name)
+		})
+	}
+	if err != nil || !ok {
 		return Agent{}, false, err
 	}
-	unlock, err := lockCheckout(s.root)
+	if err := profileCompatibility.Run(&a, a.AcpBackend); err != nil {
+		return Agent{}, false, err
+	}
+	return a, true, nil
+}
+
+func (s *AgentService) readProfile(name string) (Agent, bool, error) {
+	unlock, err := s.lockCatalog()
 	if err != nil {
 		return Agent{}, false, err
 	}
@@ -159,7 +178,8 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 	if err != nil {
 		return Agent{}, false, err
 	}
-	files, err := s.readFiles(n)
+	executables := make(map[string]bool)
+	files, err := s.readFiles(n, executables)
 	if err != nil {
 		return Agent{}, false, err
 	}
@@ -185,6 +205,7 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 		ModelBinding:       cfg.ModelBinding,
 		AcpBackend:         backend,
 		Files:              files,
+		ExecutableFiles:    executables,
 		MCP:                cfg.MCP,
 		Env:                env,
 		Layout:             layout,
@@ -194,12 +215,12 @@ func (s *AgentService) getUnlocked(name string) (Agent, bool, error) {
 }
 
 // readFiles loads the agent's working-dir tree from workspace/.
-func (s *AgentService) readFiles(name string) ([]AgentFile, error) {
+func (s *AgentService) readFiles(name string, executables map[string]bool) ([]AgentFile, error) {
 	dir := filepath.Join(s.root, sanitize(name))
-	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName))
+	return readTreeIfDir(filepath.Join(dir, profile.WorkDirName), executables)
 }
 
-func readTreeIfDir(dir string) ([]AgentFile, error) {
+func readTreeIfDir(dir string, executables map[string]bool) ([]AgentFile, error) {
 	fi, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -226,7 +247,17 @@ func readTreeIfDir(dir string) ([]AgentFile, error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, AgentFile{Path: filepath.ToSlash(rel), Content: string(b)})
+		name := filepath.ToSlash(rel)
+		if executables != nil {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if info.Mode().IsRegular() && info.Mode()&0100 != 0 {
+				executables[name] = true
+			}
+		}
+		out = append(out, AgentFile{Path: name, Content: string(b)})
 		return nil
 	})
 	if err != nil {
@@ -411,20 +442,35 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		return agentWrite{}, err
 	}
 	dir := filepath.Join(s.root, name)
+	files, err := prepareAgentFiles(dir, a.Files, len(b))
+	if err != nil {
+		return agentWrite{}, err
+	}
+	return agentWrite{dir: dir, cfg: b, files: files}, nil
+}
+
+func prepareAgentFiles(dir string, input []AgentFile, metadataBytes int) ([]agentWriteFile, error) {
+	budget := agentConfigBudget{}
+	if err := budget.addMetadata(metadataBytes); err != nil {
+		return nil, err
+	}
 	work := filepath.Join(dir, profile.WorkDirName)
-	paths := make(map[string]bool, len(a.Files))
-	files := make([]agentWriteFile, 0, len(a.Files))
-	for _, f := range a.Files {
+	paths := make(map[string]bool, len(input))
+	files := make([]agentWriteFile, 0, len(input))
+	for _, f := range input {
 		rel := safeRel(f.Path)
 		if rel == "" {
 			continue
 		}
 		_, err := underRoot(work, rel)
 		if err != nil {
-			return agentWrite{}, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
+			return nil, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
 		}
 		if paths[rel] {
-			return agentWrite{}, fmt.Errorf("%w: duplicate file %q", profile.ErrInvalidAgent, rel)
+			return nil, fmt.Errorf("%w: duplicate file %q", profile.ErrInvalidAgent, rel)
+		}
+		if err := budget.addFile(rel, len(f.Content)); err != nil {
+			return nil, err
 		}
 		paths[rel] = true
 		files = append(files, agentWriteFile{rel: rel, content: []byte(f.Content)})
@@ -432,11 +478,11 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	for _, f := range files {
 		for parent := path.Dir(f.rel); parent != "."; parent = path.Dir(parent) {
 			if paths[parent] {
-				return agentWrite{}, fmt.Errorf("%w: %q is both a file and directory", profile.ErrInvalidAgent, parent)
+				return nil, fmt.Errorf("%w: %q is both a file and directory", profile.ErrInvalidAgent, parent)
 			}
 		}
 	}
-	return agentWrite{dir: dir, cfg: b, files: files}, nil
+	return files, nil
 }
 
 func (s *AgentService) prepareAgentBindings(a *Agent) error {
@@ -540,20 +586,6 @@ func (s *AgentService) Exists(name string) bool {
 	}
 	_, err := os.Stat(filepath.Join(s.root, n))
 	return err == nil
-}
-
-// WorkDir returns the agent's on-disk workspace/ directory if it exists.
-func (s *AgentService) WorkDir(name string) string {
-	s, viewErr := s.view()
-	if viewErr != nil {
-		reportRead(viewErr)
-		return ""
-	}
-	d := filepath.Join(s.root, sanitize(name), profile.WorkDirName)
-	if fi, err := os.Stat(d); err == nil && fi.IsDir() {
-		return d
-	}
-	return ""
 }
 
 // sanitize prevents path traversal in agent names (no ReplaceAll("..","") incomplete sanitization).

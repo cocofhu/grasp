@@ -43,9 +43,12 @@ func (c *ACPClient) WithTurnDialer(dial func(context.Context, string) (net.Conn,
 // ReusableBy requires a fresh binding on the same authorized sandbox
 // launch. The Runner changes generation whenever the launch config changes.
 func (c *ACPClient) ReusableBy(next *ACPClient) bool {
-	return c != nil && next != nil && next.reuseOffered && c.released.Load() &&
-		c.chatID == next.chatID && c.chatGeneration != "" && c.chatGeneration == next.chatGeneration &&
-		c.runtimeBinding == next.runtimeBinding && c.IsConnected() && c.InFlightOpID() == ""
+	if !c.sameChatTarget(next) || !next.reuseOffered || c.chatGeneration == "" || c.chatGeneration != next.chatGeneration {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.releasedLocked()
 }
 
 // StartTurn uses a fresh operation identity even on a released socket.

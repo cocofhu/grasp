@@ -10,29 +10,28 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
+// OnlineUpgradeSource identifies one reviewed installation. Neither field
+// alone distinguishes all released versions.
+type OnlineUpgradeSource struct {
+	ProductID   string
+	Fingerprint string
+}
+
 // OnlineUpgradePlan pins both ends of a reviewed PostgreSQL transition.
-// Different schemas can have the same product ID.
 type OnlineUpgradePlan struct {
-	TargetProduct      string
-	TargetFingerprint  string
-	SourceFingerprints map[string]string
-	Additions          map[string][]string
+	TargetProduct     string
+	TargetFingerprint string
+	Sources           map[OnlineUpgradeSource][]string
 }
 
 // SourcesFor exposes only the transitions reviewed for this full build.
 // Check the embedded catalog too, since a schema change need not change the product.
-func (p OnlineUpgradePlan) SourcesFor(product string) map[string][]string {
+func (p OnlineUpgradePlan) SourcesFor(product string) map[OnlineUpgradeSource][]string {
 	full, err := contracts.ReadFile("testdata/schema/postgres.golden")
 	if err != nil || product != p.TargetProduct || fingerprint(string(full)) != p.TargetFingerprint {
 		return nil
 	}
-	sources := make(map[string][]string)
-	for id := range p.SourceFingerprints {
-		if tables := p.Additions[id]; len(tables) > 0 {
-			sources[id] = tables
-		}
-	}
-	return sources
+	return p.Sources
 }
 
 // UpgradeOnline creates new tables and advances the installation record in
@@ -44,8 +43,7 @@ func (s *Schema) UpgradeOnline(ctx context.Context, cfg config.DatabaseConfig, p
 	if strings.TrimSpace(cfg.TenantID) == "" {
 		return errors.New("online upgrade requires a pinned tenant")
 	}
-	sources := plan.SourcesFor(s.productID)
-	if len(sources) == 0 {
+	if len(plan.SourcesFor(s.productID)) == 0 {
 		return errors.New("unsupported online upgrade target")
 	}
 	db, err := connect(cfg)
@@ -54,19 +52,19 @@ func (s *Schema) UpgradeOnline(ctx context.Context, cfg config.DatabaseConfig, p
 	}
 	defer func() { _ = Close(db) }()
 	return withPostgresSchemaLock(db.WithContext(ctx), true, func(tx *gorm.DB) error {
-		return s.upgradePinned(tx, cfg, sources, &plan)
+		return s.upgradePinned(tx, cfg, nil, &plan)
 	})
 }
 
-func (p OnlineUpgradePlan) checkSource(state bootstrap, actual snapshot, extras []string) error {
+func (p OnlineUpgradePlan) additions(state bootstrap, actual snapshot) ([]string, error) {
+	extras, ok := p.Sources[OnlineUpgradeSource{ProductID: state.ProductID, Fingerprint: state.Fingerprint}]
+	if !ok || fingerprint(actual.String()) != state.Fingerprint {
+		return nil, errors.New("unexpected online upgrade source schema")
+	}
 	for _, name := range extras {
 		if _, exists := actual[name]; exists {
-			return errors.New("online upgrade requires all new tables to be absent")
+			return nil, errors.New("online upgrade requires all new tables to be absent")
 		}
 	}
-	want := p.SourceFingerprints[state.ProductID]
-	if state.Fingerprint != want || fingerprint(actual.String()) != want {
-		return errors.New("unexpected online upgrade source schema")
-	}
-	return nil
+	return extras, nil
 }

@@ -64,6 +64,8 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
   await page.screenshot({ path: path.join(OUT, '01-basics.png'), fullPage: true })
 
   await page.locator('#wiz-name-input').fill('e2e-wizard-agent')
+  const instructions = '# Review\n请优先检查测试覆盖率。'
+  await page.locator('.step-pane textarea').fill(instructions)
   await page.getByRole('button', { name: /^下一步/ }).click()
   await expect(page.locator('.sec-head h3')).toHaveText('工具与模型')
   await page.screenshot({ path: path.join(OUT, '02-agent.png'), fullPage: true })
@@ -88,6 +90,7 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
   await expect(page.getByText('鉴权提醒', { exact: true })).toHaveCount(0)
   await expect(page.locator('.step-pane')).toContainText('Cursor 日常模型')
   const reviewText = await page.locator('.step-pane').innerText()
+  expect(reviewText).toContain('自定义主指令')
   expect(reviewText).not.toMatch(/(^|\s)ENV(\s|$)/)
   expect(reviewText).not.toMatch(/(^|\s)ACP(\s|$)/)
   await page.screenshot({ path: path.join(OUT, '05-review.png'), fullPage: true })
@@ -95,6 +98,7 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
   await page.getByRole('button', { name: /创建并进入 Studio/ }).click()
   await expect(page.getByTestId('created-name')).toHaveText('e2e-wizard-agent', { timeout: 10_000 })
   expect(created).toMatchObject({ acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: 'cursor-profile' } })
+  expect(created?.files).toEqual([{ path: 'AGENTS.md', content: instructions }])
   for (const key of ['GITHUB_TOKEN', 'GITLAB_TOKEN', 'GIT_SSH_PRIVATE_KEY', 'GIT_SSH_KNOWN_HOSTS']) expect(created?.env || {}).not.toHaveProperty(key)
   for (const key of ['repoIds', 'gitBindings', 'inheritGit']) expect(created).not.toHaveProperty(key)
   await expect(page.locator('.wiz-rail')).toHaveCount(0)

@@ -226,9 +226,9 @@ func TestQueuedPlatformPromptResumesOnFreshTransport(t *testing.T) {
 	agent := &lifeAgent{transport: provider.LongLived}
 	b, first := lifeBridge(t, agent)
 	bindings := make(chan string, 4)
-	b.BeginPlatformTurn = func(_ context.Context, op string) func() {
+	b.BeginPlatformTurn = func(_ context.Context, op string, _ bool) (provider.PlatformCall, func()) {
 		bindings <- op
-		return func() { bindings <- "end " + op }
+		return nil, func() { bindings <- "end " + op }
 	}
 	for i, text := range []string{"first", "next"} {
 		op := Operation{OpID: link.TurnOperation(text), Epoch: int64(i + 1)}

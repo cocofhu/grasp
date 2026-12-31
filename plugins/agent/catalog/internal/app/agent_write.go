@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 )
@@ -90,9 +91,33 @@ func (w agentWrite) stageFiles(stage string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(target, file.content, 0644); err != nil {
+		mode, err := w.fileMode(file.rel)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, file.content, mode); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Preserve a script's owner execute bit on same-path Studio edits. A new file
+// (including one under a former regular file) is never executable by default.
+func (w agentWrite) fileMode(rel string) (fs.FileMode, error) {
+	path, err := underRoot(filepath.Join(w.dir, profile.WorkDirName), rel)
+	if err != nil {
+		return 0, err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return 0644, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if info.Mode().IsRegular() && info.Mode()&0100 != 0 {
+		return 0700, nil
+	}
+	return 0644, nil
 }

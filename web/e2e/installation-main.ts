@@ -85,7 +85,6 @@ window.fetch = async (input, init) => {
     data = { sessions, maxSandboxes: 15, usedSandboxes: 0 }
   }
   else if (path === '/installation/credentials') data = { items: [] }
-  else if (path === '/installation/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
   else if (path === '/settings') {
     if (method !== 'GET') {
       if (body.sandbox_memory_mb > 0 && body.sandbox_memory_mb < 1024) {

@@ -23,8 +23,6 @@ import { MODEL_RUNTIME_ENV_KEYS } from '../../contracts/modelRouting'
 
 const props = defineProps<{
   draft: AgentStudioDraft
-  /** agent = Studio 单 Agent；shared = 平台共享配置 */
-  context?: 'agent' | 'shared'
 }>()
 const emit = defineEmits<{ toast: [msg: string] }>()
 
@@ -37,7 +35,7 @@ const rawError = ref('')
 const envHelpOpen = ref(false)
 const envHelpSection = ref<EnvCredentialHelpSection>('inject')
 
-const currentRegionPolicy = computed(() => props.context === 'shared' ? undefined : getRegionPolicy(props.draft.acpBackend))
+const currentRegionPolicy = computed(() => getRegionPolicy(props.draft.acpBackend))
 // The runtime lets these hand-written official vars win over the model group's site.
 const SITE_OVERRIDE_KEYS: Partial<Record<string, string>> = { codebuddy: 'CODEBUDDY_INTERNET_ENVIRONMENT', trae: 'TRAECLI_HOST' }
 function overridesSite(key: string, value: string): boolean {
@@ -91,11 +89,7 @@ function onEnvRaw(text: string) {
     if (Object.keys(incoming).some(key => MODEL_RUNTIME_ENV_KEYS.has(key))) throw new Error(t('pages.agentStudio.cliModel.managedBy'))
     const policy = currentRegionPolicy.value
     if (policy) incoming[policy.regionEnvKey] = storedRegion()
-    props.draft.env = recToKV(
-      props.context === 'shared'
-        ? Object.fromEntries(Object.entries(incoming).filter(([key]) => !isManagedRegionKey(key)))
-        : normalizeRegions(incoming, props.draft.acpBackend, 'preserve-special').env,
-    )
+    props.draft.env = recToKV(normalizeRegions(incoming, props.draft.acpBackend, 'preserve-special').env)
     rawError.value = ''
   } catch (e: any) {
     rawError.value = t('pages.agentStudio.env.parseError') + (e?.message || e)
@@ -103,7 +97,7 @@ function onEnvRaw(text: string) {
 }
 
 watch(
-  () => props.draft.name,
+  [() => props.draft, () => props.draft.name],
   () => {
     envRaw.value = false
     rawError.value = ''
@@ -162,7 +156,6 @@ watch(
     <EnvCredentialHelpModal
       :open="envHelpOpen"
       :section="envHelpSection"
-      :shared="context === 'shared'"
       :backend="draft.acpBackend || 'cursor'"
       @close="envHelpOpen = false"
     />

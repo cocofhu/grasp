@@ -29,7 +29,7 @@ function filenameFromContentDisposition(header: string | null, fallback: string)
 
 export const agentsClient = {
   // agents (reusable, user-defined Agent identities referenced by agent_profile:
-  // skill/rules + MCP servers + environment variables)
+  // AGENTS.md and skills + MCP servers + environment variables)
   listAgents: () => req<Agent[]>('/agents'),
   listMcpPresets: () => req<{ presets: MCPPreset[] }>('/mcp-presets'),
   getAgent: (name: string) => req<Agent>(`/agents/${encodeURIComponent(name)}`),

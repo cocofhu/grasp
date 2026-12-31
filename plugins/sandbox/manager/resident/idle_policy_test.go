@@ -23,7 +23,7 @@ func TestPeerIdlePolicy(t *testing.T) {
 			t.Fatal(e)
 		}
 		t.Cleanup(func() { _ = database.Close(db) })
-		s := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
+		s := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 		c := installation.NewSettingsService(db, nil, func() *identityconfig.Config { return &identityconfig.Config{IdleTTLMinutes: 5, MaxSandboxes: 3} })
 		c.Bind(s)
 		return s, c

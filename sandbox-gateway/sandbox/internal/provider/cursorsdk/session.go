@@ -2,6 +2,7 @@ package cursorsdk
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,11 +48,13 @@ type session struct {
 
 // activeTurn is the running turn as seen through bridge events.
 type activeTurn struct {
-	done   chan struct{}
-	cancel context.CancelFunc
-	ended  bool
-	end    runEnd
-	inputs []string
+	binding  string
+	platform provider.PlatformCall
+	done     chan struct{}
+	cancel   context.CancelFunc
+	ended    bool
+	end      runEnd
+	inputs   []string
 	// calls sums model-call-completed until run_end reports the total.
 	messageSeq int
 	tasks      map[string]*cursorTask
@@ -118,8 +121,15 @@ func (s *session) closeToolLocked(id string) {
 // open creates the agent, or resumes the one opts names.
 func (s *session) open(ctx context.Context, key string, mcp map[string]any) error {
 	cmd := map[string]any{"type": "open", "cwd": s.cwd, "model": s.model, "apiKey": key}
+	if s.proc.instructionsDir != "" {
+		cmd["instructionsDir"] = s.proc.instructionsDir
+	}
 	if s.opts.ResumeSessionID != "" {
 		cmd["agentId"] = s.opts.ResumeSessionID
+	}
+	if len(s.opts.PlatformTools) != 0 {
+		delete(mcp, "grasp-tool")
+		cmd["platformTools"] = s.opts.PlatformTools
 	}
 	if len(mcp) > 0 {
 		cmd["mcpServers"] = mcp
@@ -158,7 +168,7 @@ func (s *session) Info() provider.AgentInfo {
 }
 
 func (s *session) Capabilities() provider.Capabilities {
-	return provider.Capabilities{Steer: true, Resume: true, Compact: s.canCompact}
+	return provider.Capabilities{Steer: true, Resume: true, Compact: s.canCompact, TurnScopedTools: len(s.opts.PlatformTools) != 0}
 }
 
 func (s *session) ReportsUsage() bool { return true }
@@ -199,12 +209,16 @@ func (s *session) Prompt(ctx context.Context, text string, images []provider.Pro
 	// The replayed input rides on this turn, so a run Cursor drops again
 	// replays it again.
 	t := &activeTurn{done: make(chan struct{}), cancel: cancel, inputs: append(slices.Clone(s.lost), text)}
-	message := withLost(s.lost, text)
+	cmd := map[string]any{"type": "send", "text": withLost(s.lost, text)}
+	if call := provider.PromptTools(ctx); len(s.opts.PlatformTools) != 0 && call != nil {
+		t.platform, t.binding = call, rand.Text()
+		cmd["binding"] = t.binding
+	}
 	s.turn = t
 	s.mu.Unlock()
 	// call writes send before it observes cancellation. If only the wait was
 	// interrupted, the bridge still owns this turn until cancel settles it.
-	_, err = s.proc.call(ctx, map[string]any{"type": "send", "text": message})
+	_, err = s.proc.call(ctx, cmd)
 	if err != nil && !errors.Is(err, ctx.Err()) {
 		s.endTurn()
 		if errors.Is(err, errExited) {

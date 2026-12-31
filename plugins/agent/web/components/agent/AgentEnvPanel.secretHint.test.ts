@@ -21,14 +21,14 @@ function draft(partial: Partial<AgentStudioDraft> = {}): AgentStudioDraft {
   }
 }
 
-function mountPanel(d: AgentStudioDraft, context: 'agent' | 'shared' = 'agent') {
+function mountPanel(d: AgentStudioDraft) {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
     messages: { 'zh-CN': { ...common, ...pages } },
   })
   return mount(AgentEnvPanel, {
-    props: { draft: d, context },
+    props: { draft: d },
     global: {
       plugins: [i18n],
       stubs: { CodeEditor: true, EnvCredentialHelpModal: true, RouterLink: true },
@@ -39,10 +39,10 @@ function mountPanel(d: AgentStudioDraft, context: 'agent' | 'shared' = 'agent') 
 describe('AgentEnvPanel secret key hint', () => {
   const RouterLinkStub = { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
 
-  function mountWithLink(d: AgentStudioDraft, context: 'agent' | 'shared' = 'agent') {
+  function mountWithLink(d: AgentStudioDraft) {
     const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...common, ...pages } } })
     return mount(AgentEnvPanel, {
-      props: { draft: d, context },
+      props: { draft: d },
       global: {
         plugins: [i18n],
         stubs: { CodeEditor: true, EnvCredentialHelpModal: true, AgentGitGuide: true, RouterLink: RouterLinkStub },
@@ -91,10 +91,7 @@ describe('AgentEnvPanel secret key hint', () => {
     },
   )
 
-  it('links to installation credentials from both shared and Agent editors', async () => {
-    const shared = mountWithLink(draft({ env: [{ k: 'GIT_SSH_KNOWN_HOSTS', v: 'x' }] }), 'shared')
-    expect(shared.find('[data-test="env-secret-hint"] [data-test="env-secret-credentials-link"]').exists()).toBe(true)
-
+  it('links to installation credentials from the Agent editor', async () => {
     const agentEditor = mountWithLink(draft({ env: [{ k: 'GITLAB_TOKEN', v: 'x' }] }))
     expect(agentEditor.find('[data-test="env-secret-hint"]').exists()).toBe(true)
     expect(agentEditor.find('[data-test="env-secret-credentials-link"]').exists()).toBe(true)

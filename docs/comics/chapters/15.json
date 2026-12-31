@@ -145,46 +145,46 @@
     {
       "id": "288",
       "zh-CN": {
-        "title": "全局默认配置",
-        "summary": "全局默认配置自带浏览器MCP，勾选继承全队免重配！",
+        "title": "给智能体配置浏览器",
+        "summary": "用 MCP 预设为单个智能体启用浏览器。",
         "dialogue": [
-          [["DeepSeek娘", "顶上这个删不掉的默认配置钉子户，到底干嘛用的呀？"]],
-          [["Claude娘", "那是公共基线！自带浏览器MCP，勾选继承免重配！"]],
-          [["Gemini娘", "喵～一键继承公共后勤库，省得个个手抄配置啦！"]],
-          [["Claude娘", "公共基线配一次，全队勾选一键继承最省劲！"]]
+          [["DeepSeek娘", "我想让审查助手打开网页，在哪里加浏览器？"]],
+          [["Claude娘", "先选审查助手，打开 MCP 页，点「添加 MCP 服务」。"]],
+          [["Gemini娘", "喵，在「快捷添加」里找到了浏览器！"]],
+          [["Claude娘", "点一下就加入草稿，最后记得保存！"]]
         ]
       },
       "en": {
-        "title": "Inherit Global Defaults",
-        "summary": "Global Default Config bundles browser MCP—check Inherit to skip per-agent setup!",
+        "title": "Add a Browser",
+        "summary": "Use Quick add in the agent’s MCP tab to add a browser.",
         "dialogue": [
-          [["DeepSeek-chan", "What's this un-deletable Default Config pinned at the top for anyway?"]],
-          [["Claude-chan", "Shared baseline! Preloaded with browser MCP—check Inherit to skip re-setup!"]],
-          [["Gemini-chan", "Meow! One checkbox inherits shared gear—zero manual JSON copy-pasting!"]],
-          [["Claude-chan", "Configure the shared baseline once—every teammate inherits it in one click!"]]
+          [["DeepSeek-chan", "How can I give my review agent a browser?"]],
+          [["Claude-chan", "Select the review agent, open MCP and choose Add MCP server."]],
+          [["Gemini-chan", "Meow! I found Browser under Quick add!"]],
+          [["Claude-chan", "Select it to add it to your draft. Remember to save!"]]
         ]
       }
     },
     {
       "id": "289",
       "zh-CN": {
-        "title": "同名 MCP 覆盖",
-        "summary": "同名MCP遵循局部覆盖全局默认，详情页一眼看清！",
+        "title": "各自的 MCP 服务",
+        "summary": "每个智能体独立管理自己的 MCP 服务。",
         "dialogue": [
-          [["DeepSeek娘", "默认配置和单个Agent配了同名MCP，跑起来会打架吗？"]],
-          [["Kimi娘", "局部定制覆盖全局默认！点开Agent详情一眼看清最终项。"]],
-          [["Gemini娘", "既吃公共基线又能开小灶，最终生效清清楚楚喵！"]],
-          [["Kimi娘", "全局打底、局部覆盖、详情页验真相，绝不打架。"]]
+          [["DeepSeek娘", "两个智能体里都有同名服务，改了一个会影响另一个吗？"]],
+          [["Kimi娘", "每个智能体有自己的连接，改动只在当前智能体生效。"]],
+          [["Gemini娘", "那我可以单独换掉审查助手的服务地址了喵！"]],
+          [["Kimi娘", "点开服务卡片，修改地址，应用修改后再保存。"]]
         ]
       },
       "en": {
-        "title": "Local MCP Overrides Global",
-        "summary": "Same-name MCP follows local-overrides-global—verify effective tools on Agent Details!",
+        "title": "Separate MCP Servers",
+        "summary": "Each agent manages its own MCP servers.",
         "dialogue": [
-          [["DeepSeek-chan", "Global Default and my Agent have the same MCP name—will they clash?"]],
-          [["Kimi-chan", "Local overrides global! Open Agent Details to see the exact effective config."]],
-          [["Gemini-chan", "Inherit the baseline, customize one tool, and inspect the exact winner, meow!"]],
-          [["Kimi-chan", "Global base, local override, Detail page shows truth—zero fights."]]
+          [["DeepSeek-chan", "If two agents use the same server name, does editing one affect both?"]],
+          [["Kimi-chan", "Each agent has its own connection. Changes apply to the selected agent."]],
+          [["Gemini-chan", "So I can change the URL for just the review agent, meow!"]],
+          [["Kimi-chan", "Open the server card, edit the URL, apply the changes and save."]]
         ]
       }
     },

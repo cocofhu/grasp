@@ -52,7 +52,7 @@ func (b *Bridge) recycleStaleAgent(compact bool) {
 		usedPlatform: b.platformGeneration != 0 && b.platformGeneration == b.agentGeneration}
 	b.mu.Unlock()
 	sess := open.sess
-	why := b.staleReason(open, compact)
+	why := b.rebuildReason(open, compact)
 	if why == "" {
 		return
 	}
@@ -127,30 +127,58 @@ type openedSession struct {
 	usedPlatform bool
 }
 
-// staleReason says why the session should be replaced, or "" to keep it.
-func (b *Bridge) staleReason(o openedSession, compact bool) string {
+// Each rule returns a reason to rebuild, or lets the next rule decide.
+// Run them before reservation, without locks. Grant activation and prompt
+// delivery are separate and happen only after admission.
+type reuseCheck func(openedSession) string
+
+func (b *Bridge) rebuildReason(o openedSession, compact bool) string {
 	if !sessionUsable(o.sess) || b.agent().Transport() == provider.OneShot || resumePointer(o.sess) == "" {
 		return ""
 	}
+	checks := []reuseCheck{b.checkProcessLifetime, checkAgentConfig}
+	// The queue pump also runs at turn end. Probe only for a new admission.
+	if b.hasQueuedPrompt() {
+		if !compact {
+			checks = append(checks, checkPlatformBinding)
+		}
+		checks = append(checks, checkAgentHealth)
+	}
+	for _, check := range checks {
+		if why := check(o); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+func (b *Bridge) checkProcessLifetime(o openedSession) string {
 	if thawCount() != o.thaw {
 		return i18n.T(i18n.RecycleResumed)
 	}
 	if b.maxAgentAge > 0 && !o.at.IsZero() && time.Since(o.at) >= b.maxAgentAge {
 		return i18n.T(i18n.RecycleLongRunning, b.maxAgentAge)
 	}
+	return ""
+}
+
+func checkAgentConfig(o openedSession) string {
 	if configStamp(o.sess) != o.config {
 		return i18n.T(i18n.RecycleAuthChanged)
 	}
-	// The queue pump also runs at turn end. Only refresh a native
-	// transport or probe it for a new admission, outside all locks.
-	if !b.hasQueuedPrompt() {
-		return ""
-	}
-	// A summary has no platform calls. Refresh the expired binding when
-	// the next prompt needs it, not between negotiation and compaction.
-	if o.usedPlatform && !compact {
+	return ""
+}
+
+func checkPlatformBinding(o openedSession) string {
+	// A turn-scoped adapter refreshes its grant at admission. A persistent
+	// stdio pipe must die with its process. Compaction needs neither.
+	if o.usedPlatform && !o.sess.Capabilities().TurnScopedTools {
 		return "the previous prompt's platform stdio binding expired"
 	}
+	return ""
+}
+
+func checkAgentHealth(o openedSession) string {
 	if p, ok := o.sess.(provider.SessionProber); ok {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()

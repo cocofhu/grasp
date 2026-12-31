@@ -50,7 +50,7 @@ func (c *conversationChat) waitSandbox(ctx context.Context) (uint, *conversation
 		}
 		if row.SandboxID != 0 {
 			if row.Status == sessionstate.Running {
-				if err := s.sbx.Wake(ctx, row.SandboxID); err != nil {
+				if err := s.sbx.Wake(sandboxops.WithChatWake(ctx, row.ID, row.ChatID), row.SandboxID); err != nil {
 					wakeFailures++
 					if !c.retrySandboxWake(ctx, err, wakeFailures) {
 						return 0, nil, err

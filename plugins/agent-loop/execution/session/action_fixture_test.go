@@ -299,7 +299,7 @@ func actionPeer(t *testing.T, owner *Service, cfg config.DatabaseConfig) *Servic
 	t.Helper()
 	db := openActionDB(t, cfg)
 	original := owner.sbx.(*conversationFixtureResident).SandboxService
-	sb := NewSandboxService(sandboxtest.ResidentStores(db), original.Manager(), conversationFixtureAgentCatalog(owner), nil, SandboxOptions{
+	sb := NewSandboxService(sandboxtest.ResidentStores(db), original.Manager(), nil, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: 1,
 		BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: sandboxTestModelResolver,

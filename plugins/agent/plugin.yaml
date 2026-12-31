@@ -14,8 +14,6 @@ routes:
   - GET /api/agents/:name/workspace/revisions/:sha/diff
   - POST /api/agents/:name/workspace/revisions/:sha/restore
   - GET /api/mcp-presets
-  - GET /api/installation/shared-agent-config
-  - PUT /api/installation/shared-agent-config
   - GET /api/installation/agents/export
   - POST /api/installation/agents/import
   - GET /api/agents/:name/export

@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } 
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ResourceList, { type ResourceListItem } from '@/components/ui/ResourceList.vue'
-defineProps<{ nodes: ResourceListItem[]; pinned?: ResourceListItem[]; activeKey: string }>()
+defineProps<{ nodes: ResourceListItem[]; activeKey: string }>()
 const emit = defineEmits<{
   (e: 'select', key: string): void
   (e: 'rename', agentName: string): void
@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="flex min-h-0 min-w-0 flex-col" data-testid="agent-resource-sidebar" @scroll.capture="onListScroll">
-    <ResourceList :nodes="nodes" :pinned="pinned" :active-key="activeKey" :title="t('pages.agentStudio.tree.title')" :total="nodes.length" :search-placeholder="t('pages.agentStudio.tree.searchPlaceholder')" :empty-text="t('pages.agentStudio.tree.empty')" :no-match-text="t('common.empty.noMatchingAgents')" @select="emit('select', $event)" @contextmenu="onContext">
+    <ResourceList :nodes="nodes" :active-key="activeKey" :title="t('pages.agentStudio.tree.title')" :total="nodes.length" :search-placeholder="t('pages.agentStudio.tree.searchPlaceholder')" :empty-text="t('pages.agentStudio.tree.empty')" :no-match-text="t('common.empty.noMatchingAgents')" @select="emit('select', $event)" @contextmenu="onContext">
       <template #actions>
         <button type="button" data-testid="agent-tree-create-agent" :class="buttonClass" :title="t('common.buttons.newAgent')" :aria-label="t('common.buttons.newAgent')" @click="emit('create-agent')"><Icon name="plus" :size="12" /></button>
         <button :id="triggerId" ref="moreTrigger" type="button" data-testid="agent-tree-more" :class="buttonClass" :title="t('pages.agentStudio.tree.moreActions')" :aria-label="t('pages.agentStudio.tree.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen" :aria-controls="menuId" @click="moreOpen ? closeMore() : openMore()" @keydown="onTriggerKeydown"><Icon name="more" :size="15" /></button>

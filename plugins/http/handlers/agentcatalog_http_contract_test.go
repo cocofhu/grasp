@@ -19,13 +19,12 @@ func TestM4AgentcatalogHTTPContract(t *testing.T) {
 		agents  = "/api/agents"
 		item    = "/api/agents/reviewer"
 		renamed = "/api/agents/review"
-		shared  = "/api/installation/shared-agent-config"
 	)
 
 	anonymous := httptest.NewRecorder()
 	hn.r.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, agents, nil))
 	contract.record("anonymous", anonymous, http.StatusUnauthorized)
-	crossSite := httptest.NewRequest(http.MethodPut, shared, strings.NewReader("{}"))
+	crossSite := httptest.NewRequest(http.MethodPut, item, strings.NewReader("{}"))
 	crossSite.Header.Set("Sec-Fetch-Site", "cross-site")
 	crossSite.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	rejected := httptest.NewRecorder()
@@ -57,25 +56,6 @@ func TestM4AgentcatalogHTTPContract(t *testing.T) {
 	contract.request("list_after_delete", http.MethodGet, agents, nil, http.StatusOK)
 
 	contract.request("mcp_presets", http.MethodGet, "/api/mcp-presets", nil, http.StatusOK)
-	contract.request("empty_shared", http.MethodGet, shared, nil, http.StatusOK)
-	contract.request("bad_shared_body", http.MethodPut, shared, 1, http.StatusBadRequest)
-	contract.request("backend_without_binding", http.MethodPut, shared, map[string]any{"acpBackend": "unknown"}, http.StatusOK)
-	sharedBody := map[string]any{
-		"acpBackend": "opencode",
-		"layout":     map[string]string{"configRoot": "/root/config"},
-		"env":        map[string]string{"EDITOR": "example"},
-		"files":      []map[string]string{{"path": "AGENTS.md", "content": "Shared instructions\n"}},
-		"mcp":        []map[string]string{{"name": "local", "command": "mcp-local"}},
-	}
-	contract.request("save_shared", http.MethodPut, shared, sharedBody, http.StatusOK)
-	contract.request("read_shared", http.MethodGet, shared, nil, http.StatusOK)
-	contract.request("reject_shared_secret", http.MethodPut, shared, map[string]any{
-		"env": map[string]string{"ANTHROPIC_API_KEY": "fake-secret"},
-	}, http.StatusBadRequest)
-	contract.request("shared_after_rejected_write", http.MethodGet, shared, nil, http.StatusOK)
-	hn.h.SharedAgent = nil
-	contract.request("read_shared_unavailable", http.MethodGet, shared, nil, http.StatusNotFound)
-	contract.request("save_shared_unavailable", http.MethodPut, shared, sharedBody, http.StatusInternalServerError)
 	contract.assertGolden("agentcatalog_m4_contract.json")
 }
 

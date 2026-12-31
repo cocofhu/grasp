@@ -4,7 +4,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import type AgentFilesPanel from '../../components/agent/AgentFilesPanel.vue'
+import { studioTabFromQuery, type StudioTab } from './agentStudioTabs'
 import { api } from '@plugins/agent/web/contracts/client'
 import type { Agent, InstallationAgentsImportResult } from '@/plugins/api/transport/apiTypes'
 import { createListRequestSeq, httpStatusOf } from '@/plugins/api/shared/listRequestSeq'
@@ -12,27 +12,16 @@ import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
 import { useInstallationContext } from '@plugins/identity/web/contracts/useInstallationContext'
 import { downloadZip } from '@/plugins/api/shared/downloadZip'
 import { validateAgentName, normalizeAgentName } from './agentIO'
+import { fitsAgentFiles } from './skillUploads'
 import { useAgentImport } from './useAgentImport'
-import { isManagedRegionKey } from '@/plugins/api/shared/regionPolicy'
 import {
   fromDraft, hydrateStudioDraft, draftPayloadJson,
   type AgentStudioDraft as Draft,
 } from './agentStudioDraft'
 import { capabilityIssueKey, validateCapabilities } from '../../contracts/agentCapabilities'
 
-type StudioTab = 'files' | 'mcp' | 'env' | 'capabilities' | 'meta'
-const STUDIO_TABS: StudioTab[] = ['files', 'mcp', 'env', 'capabilities', 'meta']
-
-function isStudioTab(q: unknown): q is StudioTab {
-  return typeof q === 'string' && (STUDIO_TABS as readonly string[]).includes(q)
-}
-
-
-
 export function useAgentStudio(opts?: {
   embedded?: boolean | MaybeRefOrGetter<boolean>
-  /** While true (e.g. Agent 默认配置 is shown) the Studio leaves the URL alone. */
-  pauseQuerySync?: MaybeRefOrGetter<boolean>
 }) {
 const { t } = useI18n()
 const { isMobile } = useBreakpoint()
@@ -43,29 +32,13 @@ const { ensureLoaded: loadInstallation } = useInstallationContext()
 const embedded = computed(() => toValue(opts?.embedded) === true)
 function filterAgentsByScope(list: Agent[] | null | undefined): Agent[] { return list || [] }
 
-const filesStep = ref<'list' | 'edit'>('list')
 const justSaved = ref(false)
-const historyRefreshKey = ref(0)
-const filesPanelRef = ref<InstanceType<typeof AgentFilesPanel> | null>(null)
-
-const TAB_FADE_THRESHOLD = 4
 const agentNameEl = ref<HTMLElement | null>(null)
-const tabStripEl = ref<HTMLElement | null>(null)
 const agentNameTruncated = ref(false)
 const showFullNameTip = ref(false)
 const fullNameTipStyle = ref<Record<string, string>>({})
-const tabFadeLeft = ref(false)
-const tabFadeRight = ref(false)
-
-let tabStripObserver: ResizeObserver | null = null
-
 function closeFullNameTip() {
   showFullNameTip.value = false
-}
-
-function closeMobileChromeOverlays() {
-  closeFullNameTip()
-  filesPanelRef.value?.closeExplorerMore()
 }
 
 /** Narrow-screen Agent tree bottom sheet (≈70vh). */
@@ -86,21 +59,20 @@ const agents = ref<Agent[]>([])
 const activeName = ref('')
 const draft = ref<Draft | null>(null)
 const originalJson = ref('')
-const tab = ref<StudioTab>('files')
+const tab = ref<StudioTab>('instructions')
 /** Skip one URL write while applying deep-link query on load. */
 let applyingStudioQuery = false
 
 function syncStudioQuery() {
-  if (applyingStudioQuery || toValue(opts?.pauseQuerySync)) return
+  if (applyingStudioQuery) return
   const useStudioTabKey = embedded.value
   const next: Record<string, unknown> = useStudioTabKey ? { ...route.query } : {}
   if (activeName.value) next.agent = activeName.value
   else if (useStudioTabKey) delete next.agent
 
   // Never overwrite the host page's `tab` query.
-  if (tab.value !== 'files') next.studioTab = tab.value
+  if (tab.value !== 'instructions') next.studioTab = tab.value
   else delete next.studioTab
-
 
   const curAgent = typeof route.query.agent === 'string' ? route.query.agent : ''
   const curTab = typeof route.query.studioTab === 'string' ? route.query.studioTab : ''
@@ -250,12 +222,9 @@ watch(dirty, (d) => {
 watch(isMobile, (mobile) => {
   if (!mobile) {
     showSidebarSheet.value = false
-    closeMobileChromeOverlays()
+    closeFullNameTip()
   }
-  nextTick(() => {
-    measureAgentNameTruncation()
-    syncTabFade()
-  })
+  nextTick(measureAgentNameTruncation)
 })
 
 const treeNodes = computed(() => agents.value.map(({ name }) => ({ id: name, label: name, icon: 'robot' })))
@@ -263,13 +232,13 @@ const activeTreeKey = activeName
 function onTreeSelect(key: string) { chooseAgent(key) }
 function onSheetTreeSelect(key: string) { chooseAgentFromSheet(key) }
 
-function selectFirstAgent(opts?: { skipQuerySync?: boolean }) {
+function selectFirstAgent(opts?: { tab?: StudioTab; skipQuerySync?: boolean }) {
   const first = treeNodes.value[0]
   if (first) select(first.id, opts)
 }
 
 function openSidebarSheet() {
-  closeMobileChromeOverlays()
+  closeFullNameTip()
   showSidebarSheet.value = true
 }
 
@@ -277,21 +246,7 @@ function closeSidebarSheet() {
   showSidebarSheet.value = false
 }
 
-const studioTabs = computed(() => {
-  if (!draft.value) return []
-  const d = draft.value
-  return [
-    { k: 'files' as const, l: t('pages.agentStudio.tabs.files'), n: d.files.length },
-    { k: 'mcp' as const, l: t('pages.agentStudio.tabs.mcp'), n: d.mcp.length },
-    { k: 'env' as const, l: t('pages.agentStudio.tabs.env'), n: d.env.filter((e) => !isManagedRegionKey(e.k)).length },
-    { k: 'capabilities' as const, l: t('pages.agentStudio.tabs.capabilities') },
-    { k: 'meta' as const, l: t('pages.agentStudio.tabs.meta') },
-  ]
-})
-const studioTabLabel = computed(() => {
-  const item = studioTabs.value.find((x) => x.k === tab.value)
-  return item?.l || tab.value
-})
+const studioTabLabel = computed(() => t('pages.agentStudio.tabs.' + tab.value))
 function showToast(msg: string) {
   toastMsg.value = msg
   if (toastTimer) clearTimeout(toastTimer)
@@ -301,48 +256,17 @@ function showToast(msg: string) {
 }
 
 function discardUnsavedChanges() {
-  const snap = filesPanelRef.value?.snapshot() || { path: '', openPaths: [] as string[] }
   const a = agents.value.find((x) => x.name === activeName.value)
   if (!a) return
   const loaded = hydrateStudioDraft(a)
   originalJson.value = draftPayloadJson(loaded)
   draft.value = loaded
-  nextTick(() => filesPanelRef.value?.restoreAfterDiscard(snap))
   justSaved.value = false
   error.value = ''
 }
 
 function requestStudioTab(next: StudioTab) {
   if (next === tab.value) return
-  const exposedStep = filesPanelRef.value?.filesStep as unknown
-  const panelStep =
-    exposedStep && typeof exposedStep === 'object' && exposedStep !== null && 'value' in exposedStep
-      ? (exposedStep as { value: 'list' | 'edit' }).value
-      : ((exposedStep as 'list' | 'edit' | undefined) ?? filesStep.value)
-  const leavingDirtyEdit =
-    isMobile.value && tab.value === 'files' && panelStep === 'edit' && dirty.value
-  if (leavingDirtyEdit) {
-    leaveConfirmCfg.value = {
-      title: t('pages.agentStudio.dialogs.leaveUnsavedTitle'),
-      message: t('pages.agentStudio.dialogs.leaveUnsavedTabMessage'),
-      saveText: t('pages.agentStudio.dialogs.saveAndContinue'),
-      discardText: t('pages.agentStudio.dialogs.discardChanges'),
-      onSave: async () => {
-        const ok = await save()
-        if (!ok) return false
-        justSaved.value = true
-        tab.value = next
-        syncStudioQuery()
-        return true
-      },
-      onDiscard: () => {
-        discardUnsavedChanges()
-        tab.value = next
-        syncStudioQuery()
-      },
-    }
-    return
-  }
   tab.value = next
   syncStudioQuery()
 }
@@ -385,11 +309,11 @@ async function load() {
     applyingStudioQuery = true
     try {
       const qAgent = typeof route.query.agent === 'string' ? route.query.agent.trim() : ''
-      const qTab = isStudioTab(route.query.studioTab) ? route.query.studioTab : null
+      const qTab = studioTabFromQuery(route.query.studioTab)
       if (qAgent && agents.value.some((a) => a.name === qAgent)) {
-        select(qAgent, { tab: qTab || 'files', skipQuerySync: true })
+        select(qAgent, { tab: qTab, skipQuerySync: true })
       } else if (!activeName.value) {
-        selectFirstAgent({ skipQuerySync: true })
+        selectFirstAgent({ tab: qTab, skipQuerySync: true })
       }
     } finally {
       applyingStudioQuery = false
@@ -420,11 +344,9 @@ function select(
   const loaded = hydrateStudioDraft(a)
   originalJson.value = draftPayloadJson(loaded)
   draft.value = loaded
-  tab.value = opts?.tab || 'files'
-  filesStep.value = 'list'
+  tab.value = opts?.tab ?? 'instructions'
   justSaved.value = false
   leaveConfirmCfg.value = null
-  nextTick(() => filesPanelRef.value?.resetForSelect())
   if (!opts?.skipQuerySync) syncStudioQuery()
 }
 
@@ -482,6 +404,10 @@ function chooseAgentFromSheet(name: string) {
 
 async function save() {
   if (!dirty.value) return false
+  if (draft.value && !fitsAgentFiles(draft.value.files)) {
+    error.value = t('pages.agentStudio.library.uploadLimit')
+    return false
+  }
   const capsIssue = draft.value?.capabilities ? validateCapabilities(draft.value.capabilities) : null
   if (capsIssue) {
     error.value = t('pages.agentStudio.capabilities.invalid', {
@@ -500,7 +426,6 @@ async function save() {
       const i = agents.value.findIndex((x) => x.name === payload.name)
       if (i >= 0) agents.value[i] = payload
       originalJson.value = JSON.stringify(payload)
-      historyRefreshKey.value++
     }
     justSaved.value = true
     return true
@@ -523,7 +448,6 @@ async function reloadAgentFromServer(name: string) {
       originalJson.value = draftPayloadJson(loaded)
       justSaved.value = false
     }
-    historyRefreshKey.value++
   } catch (e: any) {
     error.value = String(e?.message || e)
   }
@@ -739,40 +663,17 @@ function placeFullNameTip() {
 function onAgentNameClick() {
   measureAgentNameTruncation()
   if (!agentNameTruncated.value) return
-  filesPanelRef.value?.closeExplorerMore()
   showFullNameTip.value = !showFullNameTip.value
   if (showFullNameTip.value) nextTick(placeFullNameTip)
 }
 
-function syncTabFade() {
-  const el = tabStripEl.value
-  if (!el || !isMobile.value) {
-    tabFadeLeft.value = false
-    tabFadeRight.value = false
-    return
-  }
-  const max = el.scrollWidth - el.clientWidth
-  tabFadeLeft.value = el.scrollLeft > TAB_FADE_THRESHOLD
-  tabFadeRight.value = el.scrollLeft < max - TAB_FADE_THRESHOLD
-}
-
-function bindTabStripObserver() {
-  if (typeof ResizeObserver === 'undefined') return
-  tabStripObserver?.disconnect()
-  tabStripObserver = null
-  if (!tabStripEl.value) return
-  tabStripObserver = new ResizeObserver(() => syncTabFade())
-  tabStripObserver.observe(tabStripEl.value)
-}
-
 function onChromeReposition() {
   if (showFullNameTip.value) placeFullNameTip()
-  syncTabFade()
 }
 
 function onChromeKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (showFullNameTip.value) closeMobileChromeOverlays()
+  closeFullNameTip()
 }
 
 watch(activeName, () => {
@@ -780,43 +681,18 @@ watch(activeName, () => {
   nextTick(measureAgentNameTruncation)
 })
 
-watch([tabStripEl, tab, isMobile], ([strip, , mobile]) => {
-  if (!strip || !mobile || strip.scrollWidth <= strip.clientWidth) return
-  const selected = strip.querySelector<HTMLElement>('[aria-selected="true"]')
-  if (!selected) return
-  // Center a clipped selection without scrolling the surrounding settings page.
-  const bounds = strip.getBoundingClientRect()
-  const item = selected.getBoundingClientRect()
-  const fade = 40
-  if (item.left < bounds.left + fade || item.right > bounds.right - fade) {
-    strip.scrollLeft += (item.left + item.right - bounds.left - bounds.right) / 2
-    syncTabFade()
-  }
-}, { flush: 'post' })
-
-watch(tabStripEl, () => {
-  bindTabStripObserver()
-  nextTick(syncTabFade)
-})
-
 onMounted(() => {
   load()
   document.addEventListener('keydown', onChromeKeydown)
   window.addEventListener('resize', onChromeReposition)
   window.addEventListener('scroll', onChromeReposition, true)
-  nextTick(() => {
-    measureAgentNameTruncation()
-    bindTabStripObserver()
-    syncTabFade()
-  })
+  nextTick(measureAgentNameTruncation)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onChromeKeydown)
   window.removeEventListener('resize', onChromeReposition)
   window.removeEventListener('scroll', onChromeReposition, true)
-  tabStripObserver?.disconnect()
-  tabStripObserver = null
   if (toastTimer) clearTimeout(toastTimer)
 })
 
@@ -826,18 +702,12 @@ onBeforeUnmount(() => {
   route,
   router,
   justSaved,
-  historyRefreshKey,
   reloadAgentFromServer,
-  filesPanelRef,
   agentNameEl,
-  tabStripEl,
   agentNameTruncated,
   showFullNameTip,
   fullNameTipStyle,
-  tabFadeLeft,
-  tabFadeRight,
   closeFullNameTip,
-  closeMobileChromeOverlays,
   showSidebarSheet,
   openSidebarSheet,
   closeSidebarSheet,
@@ -850,7 +720,6 @@ onBeforeUnmount(() => {
   activeName,
   draft,
   tab,
-  syncStudioQuery,
   loading,
   hasInitialLoaded,
   loadFailed,
@@ -893,7 +762,6 @@ onBeforeUnmount(() => {
   confirmBatchRename,
   confirmBatchOverwrite,
   dirty,
-  studioTabs,
   studioTabLabel,
   showToast,
   discardUnsavedChanges,
@@ -903,7 +771,6 @@ onBeforeUnmount(() => {
   leaveConfirmCancel,
   load,
   select,
-  selectKeepingTab,
   chooseAgent,
   chooseAgentFromSheet,
   save,
@@ -923,6 +790,5 @@ onBeforeUnmount(() => {
   promptOk,
   confirmOk,
   onAgentNameClick,
-  syncTabFade,
   }
 }

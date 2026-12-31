@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -19,14 +18,13 @@ const (
 
 // Service configures the default Assistant.
 type Service struct {
-	Skills      agentapi.Provisioning
-	SharedAgent agentapi.SharedSettings
-	models      *ModelSelection
+	Skills agentapi.Provisioning
+	models *ModelSelection
 }
 
 // NewService wires dependencies. Model configurations and credentials are resolved by reference.
-func NewService(skills agentapi.Provisioning, shared agentapi.SharedSettings, models *ModelSelection) *Service {
-	return &Service{Skills: skills, SharedAgent: shared, models: models}
+func NewService(skills agentapi.Provisioning, models *ModelSelection) *Service {
+	return &Service{Skills: skills, models: models}
 }
 
 func (s *Service) Bootstrap(req api.OnboardingBootstrapRequest) (api.OnboardingBootstrapResult, error) {
@@ -36,10 +34,6 @@ func (s *Service) Bootstrap(req api.OnboardingBootstrapRequest) (api.OnboardingB
 	}
 
 	region := strings.TrimSpace(req.Region)
-	if err := s.seedSharedMCP(); err != nil {
-		return api.OnboardingBootstrapResult{}, err
-	}
-
 	err = ensureDefaultAgent(s.Skills, configuration, req.ModelConfigurationIDs, region)
 	if err != nil {
 		return api.OnboardingBootstrapResult{}, fmt.Errorf("configure default Agent: %w", err)
@@ -58,23 +52,6 @@ func defaultAgentMCP() []agentapi.MCPServer {
 		}
 	}
 	return out
-}
-
-// seedSharedMCP gives a new installation's shared Agent the browser MCP, so
-// every Agent inherits it. An entry with the same name is left as is.
-func (s *Service) seedSharedMCP() error {
-	if s.SharedAgent == nil {
-		return errors.New("shared agent service unavailable")
-	}
-	cfg := s.SharedAgent.Get()
-	browser, _ := profile.MCPPresetServer(profile.MCPPresetBrowser)
-	for _, m := range cfg.MCP {
-		if strings.TrimSpace(m.Name) == browser.Name {
-			return nil
-		}
-	}
-	cfg.MCP = append(cfg.MCP, browser)
-	return s.SharedAgent.Save(cfg)
 }
 
 func applyOnboardingAgentRegion(env map[string]string, backend, region string) {

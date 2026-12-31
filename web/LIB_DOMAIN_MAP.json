@@ -21,14 +21,17 @@
     ],
     "plugins/agent/web/lib/agent": [
       "agentCreateWizard.ts",
+      "agentFileTree.ts",
       "agentIO.ts",
+      "agentSkills.ts",
       "agentStudioDraft.ts",
+      "agentStudioTabs.ts",
       "backendAuthGuide.ts",
       "mcpPresets.ts",
       "modelCapabilities.ts",
       "secretEnvKeys.ts",
+      "skillUploads.ts",
       "useAgentCreateWizard.ts",
-      "useAgentFilesPanel.ts",
       "useAgentImport.ts",
       "useAgentStudio.ts",
       "workspaceHistoryDiff.ts"
@@ -285,7 +288,7 @@
   "totals": {
     "plugins/agent/web/api": 2,
     "plugins/agent/web/contracts": 12,
-    "plugins/agent/web/lib/agent": 12,
+    "plugins/agent/web/lib/agent": 15,
     "plugins/agent/web/lib/installation": 5,
     "plugins/agent/web/lib/shared": 1,
     "plugins/artifact/web/lib/api": 2,

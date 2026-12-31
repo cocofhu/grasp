@@ -153,7 +153,7 @@ func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation
 		}
 		return envauth.GitCredentialValue{}, false
 	}
-	sbx := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, host, SandboxOptions{
+	sbx := NewSandboxService(sandboxtest.ResidentStores(db), mgr, host, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: maxConversation,
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -30,14 +31,32 @@ func (s *Service) Wake(ctx context.Context, id uint) error {
 	defer use.release()
 	// Readiness is per caller. A slow handshake must not hold the project
 	// lock, and a failed or cancelled probe must not overwrite shared state.
-	if err := s.waitProjectBridge(ctx, use.guest); err != nil {
-		return apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxBridgeNotReady, i18n.Args{"Detail": err})
+	if !s.probeReleasedChat(ctx, id, use.guest) {
+		if err := s.waitProjectBridge(ctx, use.guest); err != nil {
+			return apperr.APIError(http.StatusServiceUnavailable, sandboxmsg.ErrorsSandboxBridgeNotReady, i18n.Args{"Detail": err})
+		}
 	}
 	if err := sandboxrecords.NewRecords(s.db).CheckWorkspace(ctx, id, use.owner); err != nil {
 		return err
 	}
 	s.MarkModelActivity(id)
 	return nil
+}
+
+func (s *Service) probeReleasedChat(ctx context.Context, id uint, sb *gateway.Sandbox) bool {
+	sessionID, chatID := sandboxops.ChatWakeTarget(ctx)
+	if sb == nil || sessionID == "" || chatID == "" || s.conversationBridgeReady != nil {
+		return false
+	}
+	s.mu.Lock()
+	b := s.chats[sessionID]
+	if b == nil || b.sandboxID != id || b.observer || b.busy {
+		s.mu.Unlock()
+		return false
+	}
+	client := b.client
+	s.mu.Unlock()
+	return client.ProbeReleased(ctx, sb.ACP().WithChatID(chatID))
 }
 
 func (s *Service) waitProjectBridge(ctx context.Context, sb *gateway.Sandbox) error {

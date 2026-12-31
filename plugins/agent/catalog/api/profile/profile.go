@@ -28,6 +28,7 @@ var (
 	ErrInvalidAcpBackend          = errors.New("invalid acpBackend")
 	ErrInstallationImportMode     = errors.New("invalid import mode")
 	ErrInstallationBundleTooLarge = apperr.New(http.StatusBadRequest, agentcodes.BundleTooLarge, "the installation Agent package exceeds the 64 MiB limit", nil)
+	ErrAgentConfigTooLarge        = apperr.New(http.StatusRequestEntityTooLarge, agentcodes.AgentConfigTooLarge, "the Agent configuration exceeds the chat startup limits", nil)
 	ErrAgentZIPBudget             = apperr.New(http.StatusRequestEntityTooLarge, agentcodes.AgentZIPBudgetExceeded, "the Agent ZIP exceeds the import resource limits", nil)
 )
 

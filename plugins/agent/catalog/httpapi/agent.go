@@ -110,6 +110,9 @@ func (b agentBody) toAgent(name string) agentapi.Agent {
 
 // agentSaveStatus maps Agent save errors to HTTP status.
 func agentSaveStatus(err error) int {
+	if errors.Is(err, profile.ErrAgentConfigTooLarge) {
+		return http.StatusRequestEntityTooLarge
+	}
 	if errors.Is(err, profile.ErrInvalidAcpBackend) || errors.Is(err, profile.ErrInvalidAgent) {
 		return http.StatusBadRequest
 	}

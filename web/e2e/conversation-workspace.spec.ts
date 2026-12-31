@@ -589,7 +589,7 @@ test(directPreviewCase, async ({ page, context, baseURL }) => {
   await expect(transcript).toContainText('Selected page elements:')
   await expect(transcript).toContainText('/ · #old')
   const activity = transcript.getByTestId('conversation-agent-activity')
-  await expect(activity).toContainText('等待沙箱就绪')
+  await expect(activity).toContainText('正在准备回复')
   const item = { id: 'submitted', clientMessageId: body.clientMessageId, text: body.text, images: [], annotations: body.annotations }
   publish?.({ type: 'session', event: 'turn_begin', sessionGeneration: 1, revision: 2, seq: 1, item, userMsgId: item.id })
   publish?.({ type: 'session', event: 'phase', seq: 2, phase: 'running' })

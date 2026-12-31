@@ -23,30 +23,27 @@ func TestCatalogSurvivesControllerReplacement(t *testing.T) {
 	if endpoint := os.Getenv("GRASP_TEST_S3"); endpoint != "" {
 		cfg.Storage.S3 = databasetest.S3Config(endpoint)
 	}
-	open := func() (*agentcatalog.Service, *agentcatalog.Shared, func()) {
+	open := func() (*agentcatalog.Service, func()) {
 		svc, err := storage.New(t.Context(), cfg, storage.Options{Schema: serverschema.New()})
 		if err != nil {
 			t.Fatal(err)
 		}
-		agents, shared, err := agentcatalog.Open(svc.DB, agentcatalog.Options{})
+		agents, err := agentcatalog.Open(svc.DB, agentcatalog.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return agents, shared, func() {
+		return agents, func() {
 			if err := errors.Join(agents.Close(t.Context()), svc.Close(t.Context())); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	a, common, closeA := open()
+	a, closeA := open()
 	agent := agentapi.Agent{Name: "writer", AcpBackend: clicatalog.BackendCursor, Files: []agentapi.AgentFile{{Path: "rules/writer.md", Content: "initial"}}}
 	if err := a.Save(agent); err != nil {
 		t.Fatal(err)
 	}
-	b, shared, closeB := open()
-	if err := common.Save(agentapi.SharedAgentConfig{Files: []agentapi.AgentFile{{Path: "rules/shared.md", Content: "shared"}}}); err != nil {
-		t.Fatal(err)
-	}
+	b, closeB := open()
 	agent.Files[0].Content = "updated"
 	if _, err := a.SaveAgentWithVcs(agent, "editor", "revision", true); err != nil {
 		t.Fatal(err)
@@ -59,15 +56,12 @@ func TestCatalogSurvivesControllerReplacement(t *testing.T) {
 	if got, ok := b.Get("writer"); !ok || len(got.Files) != 1 || got.Files[0].Content != "updated" {
 		t.Fatalf("profile %+v", got)
 	}
-	if got := shared.Get(); len(got.Files) != 1 || got.Files[0].Content != "shared" {
-		t.Fatalf("shared %+v", got)
-	}
 	history, err := b.ListRevisions("writer", 10)
 	if err != nil || len(history) < 2 {
 		t.Fatalf("history %+v %v", history, err)
 	}
 	closeB()
-	c, _, closeC := open()
+	c, closeC := open()
 	defer closeC()
 	if _, err := c.RestoreWorkspaceVcs("writer", history[len(history)-1].SHA, "editor", "restore"); err != nil {
 		t.Fatal(err)
@@ -116,7 +110,7 @@ func TestStaleCatalogCannotPublish(t *testing.T) {
 // completing the checkout but before publishing the SQL head.
 func TestIncompleteEditsNeverReachCatalogReaders(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	agents, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +141,7 @@ func TestIncompleteEditsNeverReachCatalogReaders(t *testing.T) {
 		if !errors.Is(err, stopped) {
 			t.Fatal(err)
 		}
-		peer, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+		peer, err := agentcatalog.Open(db, agentcatalog.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,5 +157,50 @@ func checkCatalogRevision(t *testing.T, agents *agentcatalog.Service) {
 	a, ok, err := agents.Lookup("editor")
 	if err != nil || !ok || len(a.Files) != 1 || a.Env["MARK"] != "old" || a.Files[0].Content != "old" {
 		t.Fatalf("partially published agent: %+v %v", a, err)
+	}
+}
+
+func TestCatalogCloseDrainsProfileRead(t *testing.T) {
+	v, err := store.New(databasetest.TemporarySQLite(t), "profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := v.View()
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	_, _, err = v.ReadProfile("editor", func(path string) (agentapi.Agent, bool, error) {
+		go func() {
+			close(started)
+			done <- v.Close()
+		}()
+		<-started
+		if _, err := os.Stat(path); err != nil {
+			return agentapi.Agent{}, false, err
+		}
+		return agentapi.Agent{}, false, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("scratch tree retained after shutdown")
+	}
+	if _, err := v.View(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late view: %v", err)
+	}
+	if _, _, err := v.ReadProfile("editor", nil); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late read: %v", err)
+	}
+	if err := v.Edit(nil); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late edit: %v", err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

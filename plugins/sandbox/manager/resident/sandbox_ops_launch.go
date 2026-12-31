@@ -17,8 +17,6 @@ func (a sandboxLaunchAdapter) planner() sandboxops.Launcher {
 		Env: s.env, CredentialReferences: s.credentialReferences,
 		SelectedCredential: s.selectedCredential,
 		ModelBinding:       s.modelBinding,
-		WorkDir:            s.skills.WorkDir,
-		SharedWorkDir:      s.skills.SharedWorkDir,
 		InstallCodex: func(backend clicatalog.Backend, home, body string, env map[string]string) (string, string, error) {
 			return s.chatLogins.Install(backend, home, body, env)
 		},
@@ -37,8 +35,14 @@ func launchMCPInput(in []agentapi.MCPServer) []gateway.MCPServerSpec {
 }
 
 func launchAgentInput(agent agentapi.Agent) sandboxops.LaunchAgent {
+	files := make(map[string]string, len(agent.Files))
+	for _, file := range agent.Files {
+		files[file.Path] = file.Content
+	}
 	return sandboxops.LaunchAgent{
-		Backend: agent.AcpBackend, ModelBinding: agent.ModelBinding,
+		Files:           files,
+		ExecutableFiles: agent.ExecutableFiles,
+		Backend:         agent.AcpBackend, ModelBinding: agent.ModelBinding,
 		Env: agent.Env, CredentialBindings: agent.CredentialBindings,
 		Capabilities: agent.Capabilities, MCP: launchMCPInput(agent.MCP),
 		ConfigRoot: agent.Layout.ConfigRoot, WorkspaceDir: agent.Layout.WorkspaceDir,

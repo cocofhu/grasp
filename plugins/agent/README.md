@@ -8,7 +8,7 @@
 
 ## 服务如何装配
 
-[New](service.go) 从 Storage 取得共享数据库，创建模型配置与凭据服务，并检查凭据所需的密钥。接着按数据库记录的版本从 S3 检出 Agent 目录及共享定义。OpenCode 的目录地址来自 `cfg.OpenCodeCatalogURL`。
+[New](service.go) 从 Storage 取得共享数据库，创建模型配置与凭据服务，并检查凭据所需的密钥。接着按数据库记录的版本从 S3 检出 Agent 目录。OpenCode 的目录地址来自 `cfg.OpenCodeCatalogURL`。
 
 - [目录](catalog/MODULE.md) 校验配置引用。每次编辑在独立临时目录检出当前快照，将配置、规则、工作树和 Git 历史一起发布到 S3，随后按预期版本更新数据库。并发编辑冲突时，后提交的写入方需要重新加载。服务退出时删除本机临时目录。
 - [Codex 登录续期](codexlogin/MODULE.md)和设备登录共用 `codex_login` 配置。Agent 创建唯一的登录源，通过 `Outputs.Connect` 接入运行实例的通知接口并安装凭据钩子。[宿主](../../cmd/grasp/services.go)核对现有沙箱和会话引用后才启动轮询。关闭 Agent 时先等待续期和通知完成，再释放目录。
@@ -33,9 +33,9 @@
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
-在仓库根目录验证修改共享工作区配置时，单个 Agent 的模型绑定保持不变。
+在仓库根目录验证智能体的模型绑定和区域设置。
 
 ```bash
-go test ./plugins/agent/catalog -run '^TestAgentBindingIsIndependentOfSharedWorkspace$' -count=1
+go test ./plugins/agent/catalog -run '^TestAgentBindingPreservesRegion$' -count=1
 (cd web && npm test -- ../plugins/agent/web/views)
 ```

@@ -7,12 +7,11 @@ import Icon from '@/components/ui/Icon.vue'
 import MarkdownViewToggle, { type MarkdownViewMode } from './MarkdownViewToggle.vue'
 import { renderMarkdown } from '@/plugins/api/shared/markdown'
 import {
-  parseFrontmatter,
-  buildFrontmatter,
-  frontmatterTypeForPath,
   hasFrontmatter,
+  parseFrontmatter,
+  updateFrontmatterField,
+  isSkillMarkdown,
   type FrontmatterFields,
-  type FrontmatterType,
 } from '@/plugins/api/shared/frontmatter'
 import type * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 
@@ -20,8 +19,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: string
     filePath: string
-    readonly?: boolean
-    /** split = desktop FM form + side-by-side; stack = mobile unified source + edit/preview toggle */
+    /** split = desktop side-by-side editor, stack = mobile edit/preview toggle */
     variant?: 'split' | 'stack'
     /** Host renders the edit/split/preview toggle in its own toolbar (no in-pane header). */
     externalToolbar?: boolean
@@ -42,27 +40,36 @@ const VIEW_MODES: MarkdownViewMode[] = ['edit', 'split', 'preview']
 const splitRatio = ref(0.5)
 const fmCollapsed = ref(true)
 const previewManual = ref(false)
-const syncing = ref(false)
+const descriptionInput = ref<HTMLTextAreaElement>()
 const previewScroll = ref<HTMLElement | null>(null)
 const splitBody = ref<HTMLElement | null>(null)
 const dragging = ref(false)
 const editorRef = ref<InstanceType<typeof CodeEditor> | null>(null)
 
-const fmType = computed<FrontmatterType | null>(() => frontmatterTypeForPath(props.filePath))
-const showFmPanel = computed(() => !isStack.value && fmType.value !== null && hasFrontmatter(props.modelValue))
+const isSkill = computed(() => isSkillMarkdown(props.filePath))
+const parsed = computed(() => parseFrontmatter(props.modelValue))
+const hasMetadata = computed(() => isSkill.value && !!parsed.value.fm)
+// A file without a header stays in source mode as the user types the YAML fences.
+const sourceMode = ref(isSkill.value && !hasMetadata.value)
+const structured = computed(() => hasMetadata.value && !sourceMode.value)
+const editorText = computed(() => structured.value ? parsed.value.body : props.modelValue)
+const previewHtml = computed(() => renderMarkdown(parsed.value.body))
+const stackFmRaw = computed(() => !isSkill.value && props.modelValue.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1])
 
-const fmFields = ref<FrontmatterFields>({})
+function field(key: keyof FrontmatterFields) {
+  return computed({
+    get: () => parsed.value.fm?.[key] || '',
+    set: (value: string) => emit('update:modelValue', updateFrontmatterField(props.modelValue, key, value)),
+  })
+}
+const skillName = field('name')
+const description = field('description')
 
-const previewHtml = computed(() => {
-  const { body } = parseFrontmatter(props.modelValue)
-  return renderMarkdown(body)
-})
-
-/** Raw YAML between --- fences for stack preview info block (prototype-aligned). */
-const stackFmRaw = computed(() => {
-  const m = props.modelValue.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)
-  return m ? m[1] : null
-})
+function onEditorInput(value: string) {
+  // Preserve the complete YAML prefix, including unknown fields, comments and line endings.
+  const prefix = props.modelValue.slice(0, props.modelValue.length - editorText.value.length)
+  emit('update:modelValue', prefix + value)
+}
 
 function loadSplitRatio() {
   try {
@@ -93,6 +100,7 @@ function loadViewMode(): MarkdownViewMode {
 
 /** Desktop split variant only; single-column editing by default. */
 const viewMode = ref<MarkdownViewMode>(loadViewMode())
+const editing = computed(() => isStack.value ? stackMode.value === 'edit' : viewMode.value !== 'preview')
 
 function relayoutEditor() {
   nextTick(() => {
@@ -113,33 +121,6 @@ function setViewMode(next: MarkdownViewMode) {
   }
   // Do not rewrite SPLIT_KEY on mode change; split reuses in-memory/local splitRatio.
   relayoutEditor()
-}
-
-function syncFormFromContent() {
-  if (!fmType.value) return
-  syncing.value = true
-  const { fm } = parseFrontmatter(props.modelValue)
-  if (fmType.value === 'skill') {
-    fmFields.value = { name: fm?.name || '', description: fm?.description || '' }
-  } else {
-    fmFields.value = {
-      description: fm?.description || '',
-      alwaysApply: !!fm?.alwaysApply,
-    }
-  }
-  syncing.value = false
-}
-
-function syncContentFromForm() {
-  if (syncing.value || !fmType.value) return
-  const { body } = parseFrontmatter(props.modelValue)
-  const built = buildFrontmatter(fmFields.value, fmType.value) + body
-  emit('update:modelValue', built)
-}
-
-function onEditorInput(v: string) {
-  emit('update:modelValue', v)
-  syncFormFromContent()
 }
 
 function onEditorScroll(payload: { scrollTop: number; scrollHeight: number; clientHeight: number }) {
@@ -188,15 +169,10 @@ function onMouseUp() {
   }
 }
 
-watch(() => props.modelValue, () => syncFormFromContent(), { immediate: true })
 watch(() => props.filePath, () => {
   fmCollapsed.value = true
+  sourceMode.value = isSkill.value && !hasMetadata.value
   stackMode.value = 'edit'
-  // Keep viewMode across file switches (shared preference, not per-file).
-  syncFormFromContent()
-})
-watch(showFmPanel, (visible, wasVisible) => {
-  if (visible && wasVisible === false) fmCollapsed.value = true
 })
 watch(isStack, (stack) => {
   if (stack) stackMode.value = 'edit'
@@ -208,7 +184,21 @@ onMounted(() => {
   document.addEventListener('mouseup', onMouseUp)
 })
 
-defineExpose({ viewMode, setViewMode })
+// Editing a new file should not overwrite the preferred Markdown view.
+function startEditing() {
+  if (viewMode.value === 'preview') viewMode.value = 'edit'
+  stackMode.value = 'edit'
+  if (hasMetadata.value) {
+    sourceMode.value = false
+    fmCollapsed.value = false
+    void nextTick(() => {
+      descriptionInput.value?.focus({ preventScroll: true })
+      descriptionInput.value?.select()
+    })
+  }
+  relayoutEditor()
+}
+defineExpose({ viewMode, setViewMode, startEditing })
 
 onBeforeUnmount(() => {
   document.removeEventListener('mousemove', onMouseMove)
@@ -219,82 +209,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-surface">
-    <!-- frontmatter panel (desktop split only) -->
-    <div v-if="showFmPanel" class="border-b border-line bg-elevated">
-      <button
-        type="button"
-        class="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-txt2 hover:bg-elevated"
-        @click="fmCollapsed = !fmCollapsed"
-      >
-        <Icon :interactive="false"
-          name="chevron-down"
-          :size="12"
-          class="text-txt3 transition-transform"
-          :class="fmCollapsed ? '-rotate-90' : ''"
-        />
-        Frontmatter
-        <span class="ml-1 rounded border border-line bg-base px-1.5 py-0 font-mono text-[10px] font-normal normal-case tracking-normal text-accent-2">
-          {{ fmType === 'skill' ? 'skills/SKILL.md' : 'rules/*.md' }}
-        </span>
-      </button>
-      <div v-if="!fmCollapsed" class="border-t border-line px-3 py-2">
-        <template v-if="fmType === 'rules'">
-          <div class="grid grid-cols-[140px_1fr] items-start gap-2 border-b border-line/50 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">description</label>
-            <textarea
-              v-model="fmFields.description"
-              rows="2"
-              :disabled="readonly"
-              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
-              @input="syncContentFromForm"
-            />
-          </div>
-          <div class="grid grid-cols-[140px_1fr] items-center gap-2 py-1.5">
-            <label class="text-[12px] text-txt2">alwaysApply</label>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="rounded-lg relative h-[18px] w-8 border transition-colors"
-                :class="fmFields.alwaysApply ? 'border-accent bg-accent' : 'border-line-strong bg-overlay'"
-                :disabled="readonly"
-                aria-label="alwaysApply"
-                @click="fmFields.alwaysApply = !fmFields.alwaysApply; syncContentFromForm()"
-              >
-                <span
-                  class="always-apply-knob absolute top-0.5 h-3.5 w-3.5 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-all"
-                  :class="fmFields.alwaysApply ? 'left-4' : 'left-0.5'"
-                />
-              </button>
-              <span class="font-mono text-[11px] text-txt3">{{ fmFields.alwaysApply ? 'true' : 'false' }}</span>
-            </div>
-          </div>
-        </template>
-        <template v-else-if="fmType === 'skill'">
-          <div class="grid grid-cols-[140px_1fr] items-start gap-2 border-b border-line/50 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">name</label>
-            <input
-              v-model="fmFields.name"
-              type="text"
-              :disabled="readonly"
-              class="rounded-md w-full border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
-              @input="syncContentFromForm"
-            />
-          </div>
-          <div class="grid grid-cols-[140px_1fr] items-start gap-2 py-1.5">
-            <label class="pt-1 text-[12px] text-txt2">description</label>
-            <textarea
-              v-model="fmFields.description"
-              rows="2"
-              :disabled="readonly"
-              class="rounded-md w-full resize-y border border-line bg-base px-2 py-1 text-[12px] text-txt outline-none focus:border-accent disabled:opacity-60"
-              @input="syncContentFromForm"
-            />
-          </div>
-        </template>
-        <p class="mt-1 pl-[148px] text-[10.5px] text-txt3">{{ t('pages.markdownEditor.syncHint') }}</p>
-      </div>
-    </div>
-
     <!-- stack: edit / preview toggle -->
     <SlidingTabs v-if="isStack" :value="stackMode" indicator-class="bg-accent-dim shadow-[inset_0_-2px_0_var(--color-accent,#7B61FF)]" class="rounded-md overflow-hidden mx-2.5 mb-2.5 mt-2 flex shrink-0 border border-line bg-base" role="tablist">
       <button
@@ -319,15 +233,53 @@ onBeforeUnmount(() => {
       </button>
     </SlidingTabs>
 
+    <p v-if="editing && isSkill && !hasMetadata && hasFrontmatter(modelValue)" role="status" class="px-3 py-2 text-xs text-txt2">
+      {{ t('pages.agentStudio.library.invalidMetadata') }}
+    </p>
+    <p v-if="editing && hasMetadata && !description.trim()" role="status" class="px-3 py-2 text-xs text-txt2">
+      {{ t('pages.agentStudio.library.descriptionNeeded') }}
+    </p>
+    <div v-if="editing && hasMetadata" class="skill-info shrink-0 border-b border-line bg-base/50">
+      <div class="flex min-w-0 items-center gap-2 px-3">
+        <button
+          v-if="structured" type="button" data-testid="skill-metadata" :aria-expanded="!fmCollapsed"
+          class="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-xs text-txt2 hover:text-accent-2"
+          @click="fmCollapsed = !fmCollapsed"
+        >
+          <Icon name="chevron-down" :size="13" class="shrink-0 transition-transform" :class="{ '-rotate-90': fmCollapsed }" :interactive="false" />
+          <span class="shrink-0 font-medium">{{ t('pages.agentStudio.library.metadata') }}</span>
+          <span v-if="fmCollapsed" class="truncate text-txt3">{{ description || t('pages.agentStudio.library.noDescription') }}</span>
+        </button>
+        <code v-else class="min-w-0 flex-1 truncate text-xs text-txt2">SKILL.md</code>
+        <button
+          type="button" data-testid="skill-source"
+          class="min-h-9 shrink-0 rounded-md px-1.5 text-xs font-medium text-accent-2 hover:underline"
+          @click="sourceMode = !sourceMode"
+        >{{ t(sourceMode ? 'pages.agentStudio.library.form' : 'pages.agentStudio.library.source') }}</button>
+      </div>
+      <div v-if="structured && !fmCollapsed" class="skill-fields grid items-start gap-3 px-3 pb-3 pt-1">
+        <label class="min-w-0 text-xs font-medium text-txt2">
+          {{ t('pages.agentStudio.library.name') }}
+          <input v-model="skillName" class="skill-field" autocomplete="off" />
+        </label>
+        <label class="min-w-0 text-xs font-medium text-txt2">
+          {{ t('pages.agentStudio.library.description') }}
+          <textarea
+            ref="descriptionInput" v-model="description" data-testid="skill-description"
+            :rows="isStack ? 2 : 1" class="skill-field resize-y" :placeholder="t('pages.agentStudio.library.exampleDescription')"
+          />
+        </label>
+      </div>
+    </div>
+
     <!-- stack body: single-column editor or preview -->
     <div v-if="isStack" class="flex min-h-0 flex-1 flex-col">
       <div v-show="stackMode === 'edit'" class="flex min-h-0 flex-1 flex-col">
         <CodeEditor
           ref="editorRef"
-          :model-value="modelValue"
+          :model-value="editorText"
           language="markdown"
           :minimap="false"
-          :readonly="readonly"
           @update:model-value="onEditorInput"
         />
       </div>
@@ -357,10 +309,9 @@ onBeforeUnmount(() => {
         >
           <CodeEditor
             ref="editorRef"
-            :model-value="modelValue"
+            :model-value="editorText"
             language="markdown"
             :minimap="false"
-            :readonly="readonly"
             @update:model-value="onEditorInput"
             @scroll="onEditorScroll"
             @ready="onEditorReady"
@@ -382,7 +333,7 @@ onBeforeUnmount(() => {
           @wheel="onPreviewWheel"
           @scroll="onPreviewScroll"
         >
-          <div class="md" :class="viewMode === 'preview' ? 'mx-auto max-w-[780px] px-8 py-6' : 'px-5 py-4'" v-html="previewHtml" />
+          <div class="md p-4 text-left [&>:first-child]:mt-0" v-html="previewHtml" />
         </div>
       </div>
     </template>
@@ -390,7 +341,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-html.light .always-apply-knob {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+.skill-info {
+  container-type: inline-size;
+}
+.skill-field {
+  @apply mt-1.5 block min-h-9 w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] font-normal leading-5 text-txt outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 disabled:opacity-60;
+}
+@container (min-width: 600px) {
+  .skill-fields {
+    grid-template-columns: minmax(160px, 24%) minmax(0, 1fr);
+  }
 }
 </style>

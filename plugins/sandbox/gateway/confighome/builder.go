@@ -12,28 +12,22 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 // ConfigHomeSpec describes how to assemble a per-session config home (e.g.
 // /root/.cursor, /root/.claude) for an ACP backend.
 type ConfigHomeSpec struct {
-	// BaseWorkDirSrc, when set, is copied first (installation-wide Agent directory).
-	// Agent WorkDirSrc then overlays same-relative paths.
-	BaseWorkDirSrc string
-	// WorkDirSrc, when set, is the agent's working directory on the host
-	// in a temporary checkout. Its whole tree (rules/, skills/,
-	// AGENTS.md, scripts, …) is copied verbatim into the config home.
-	WorkDirSrc string
+	// Files is the resolved snapshot shared by the chat menu and its worker.
+	Files           map[string]string
+	ExecutableFiles map[string]bool
+	// PrepareSettings resolves native account settings from the staged files.
+	PrepareSettings func(dir string) (map[string]any, error)
 	// MCP includes user servers and the authorized local grasp-tool command.
 	MCP []MCPServerSpec
-	// OpenCode enables OpenCode-native MCP configuration. OpenCode does not read
-	// mcp.json, so the same servers must also be translated into opencode.json.
-	OpenCode bool
-	// Codex writes the same managed MCP servers into its native config.toml.
-	Codex bool
-	// DeepSeekHarness folds alwaysApply rules into the global AGENTS.md that dsh
-	// loads. The copied role files and complete skills tree remain intact.
-	DeepSeekHarness bool
+	// Backends selects the native configuration formats to materialize.
+	// A session supplies its one active backend.
+	Backends []clicatalog.Backend
 	// Settings, when non-nil, is written as settings.json under the config
 	// home (CodeBuddy staging needs envRouteMode+endpoint here; BASE_URL alone
 	// hits the wrong chat path).
@@ -54,10 +48,10 @@ type MCPServerSpec struct {
 	Env     map[string]string
 }
 
-// Build materializes (rules/, commands/, skills/, mcp.json) to be
+// Build materializes (AGENTS.md, commands/, skills/, mcp.json) to be
 // RW bind-mounted into the sandbox at the agent's ConfigRoot, mirroring
 // auto-coder's skill_store layout so the in-container ACP agent natively loads
-// rules/skills and the Agent's declared MCP servers. Returns the host dir
+// instructions, skills and the Agent's declared MCP servers. Returns the host dir
 // (caller removes it).
 func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 	if baseDir != "" {
@@ -77,58 +71,44 @@ func Build(baseDir string, spec ConfigHomeSpec) (string, error) {
 		}
 	}()
 
-	if err := writeConfigWorkspace(dir, spec); err != nil {
+	if err := writeSnapshot(dir, spec.Files, spec.ExecutableFiles); err != nil {
 		return "", err
 	}
-	mcp := FollowBrowserMCP(spec.MCP)
-	if err := writeMCPJSON(dir, mcp); err != nil {
+	if spec.PrepareSettings != nil {
+		spec.Settings, err = spec.PrepareSettings(dir)
+		if err != nil {
+			return "", err
+		}
+	}
+	spec.MCP = FollowBrowserMCP(spec.MCP)
+	if err := homeCompatibility.Run(configHome{dir: dir, spec: spec}, spec.Backends...); err != nil {
 		return "", err
-	}
-	if len(spec.Settings) > 0 {
-		if err := writeMergedSettingsJSON(dir, spec.Settings); err != nil {
-			return "", err
-		}
-	}
-	if spec.OpenCode {
-		openCodeConfig := cloneMap(spec.OpenCodeConfig)
-		if openCodeConfig == nil {
-			openCodeConfig = map[string]any{"$schema": "https://opencode.ai/config.json"}
-		}
-		if servers := openCodeMCPServers(mcp); len(servers) > 0 {
-			openCodeConfig["mcp"] = servers
-		}
-		if err := writeMergedOpenCodeJSON(dir, openCodeConfig); err != nil {
-			return "", err
-		}
-	}
-	if spec.Codex {
-		if err := writeCodexMCPConfig(dir, mcp); err != nil {
-			return "", err
-		}
-	}
-	if spec.DeepSeekHarness {
-		if err := writeDeepSeekInstructions(dir); err != nil {
-			return "", err
-		}
 	}
 	complete = true
 	return dir, nil
 }
 
-func writeConfigWorkspace(dir string, spec ConfigHomeSpec) error {
-	// The Agent overlays shared files. Only explicitly configured rules and
-	// skills belong here, including files named base.md or grasp-tool.md.
-	if spec.BaseWorkDirSrc != "" {
-		if err := copyTree(spec.BaseWorkDirSrc, dir); err != nil {
+func writeSnapshot(dir string, files map[string]string, executables map[string]bool) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for name, content := range files {
+		if !filepath.IsLocal(name) || filepath.Clean(name) != name {
+			return fmt.Errorf("invalid Agent file %q", name)
+		}
+		if err := root.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			return err
+		}
+		mode := fs.FileMode(0600)
+		if executables[name] {
+			mode = 0700
+		}
+		if err := root.WriteFile(name, []byte(content), mode); err != nil {
 			return err
 		}
 	}
-	if spec.WorkDirSrc != "" {
-		if err := copyTree(spec.WorkDirSrc, dir); err != nil {
-			return err
-		}
-	}
-
 	return nil
 }
 
@@ -406,46 +386,4 @@ func asStringAnyMap(v any) map[string]any {
 	default:
 		return nil
 	}
-}
-
-// copyTree recursively copies the host directory src into dst.
-func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("unsupported Agent file %q", rel)
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		mode := fs.FileMode(0600)
-		if info.Mode()&0111 != 0 {
-			mode = 0700
-		}
-		if err := os.WriteFile(target, b, mode); err != nil {
-			return err
-		}
-		return os.Chmod(target, mode)
-	})
 }

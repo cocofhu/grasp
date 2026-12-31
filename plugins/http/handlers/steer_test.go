@@ -101,7 +101,7 @@ func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	release := sync.OnceFunc(func() { close(chat.Release) })
 	defer release()
 	owner := hn.conversationService()
-	sbx := resident.New(sandboxtest.ResidentStores(hn.db), hn.mgr, hn.agents, nil, resident.Options{}, ledgertest.Writer(hn.db))
+	sbx := resident.New(sandboxtest.ResidentStores(hn.db), hn.mgr, nil, resident.Options{}, ledgertest.Writer(hn.db))
 	peer := sessionapp.Open(sessiontest.Stores(hn.db, nil), sbx, hn.agents, sessiontest.Backend{Chat: chat})
 	peer.SetProjects(hn.h.Projects, sbx)
 	hn.h.Conversation = peer

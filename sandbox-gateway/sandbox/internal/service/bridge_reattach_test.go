@@ -75,9 +75,9 @@ func checkRefreshQueue(t *testing.T, failures int, want []string) {
 	b, first := lifeBridge(t, agent)
 	defer b.shutdown()
 	var bindings []string
-	b.BeginPlatformTurn = func(_ context.Context, op string) func() {
+	b.BeginPlatformTurn = func(_ context.Context, op string, _ bool) (provider.PlatformCall, func()) {
 		bindings = append(bindings, op)
-		return func() { bindings = append(bindings, "end "+op) }
+		return nil, func() { bindings = append(bindings, "end "+op) }
 	}
 	for i, text := range []string{"first", "head", "tail"} {
 		op := Operation{OpID: link.TurnOperation(text), Epoch: int64(i + 1)}

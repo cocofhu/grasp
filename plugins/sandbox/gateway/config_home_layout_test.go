@@ -8,36 +8,27 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 )
 
 // Pin the exact files and bytes supplied to Agents during the gateway move.
 func TestConfigHomeLayoutContract(t *testing.T) {
-	base, overlay := t.TempDir(), t.TempDir()
-	for _, input := range []struct{ dir, name, body string }{
-		{base, "AGENTS.md", "Workspace instructions.\n"},
-		{base, "rules/custom.md", "Workspace rule.\n"},
-		{overlay, "rules/custom.md", "Agent rule.\n"},
-		{overlay, "settings.json", `{"route":{"user":"kept"}}`},
-	} {
-		name := filepath.Join(input.dir, input.name)
-		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(name, []byte(input.body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	files := map[string]string{
+		"AGENTS.md":            "Workspace instructions.\n",
+		"skills/demo/SKILL.md": "Agent skill.\n",
+		"settings.json":        `{"route":{"user":"kept"}}`,
 	}
-
 	oldBase := HomeBaseDir
 	HomeBaseDir = filepath.Join(t.TempDir(), "work")
 	t.Cleanup(func() { HomeBaseDir = oldBase })
 	home, err := BuildConfigHome(ConfigHomeSpec{
-		BaseWorkDirSrc: base, WorkDirSrc: overlay,
+		Files: files,
 		MCP: []MCPServerSpec{
 			{Name: "remote", URL: "https://example.test/mcp", Headers: map[string]string{"X-Fixture": "route"}},
 			{Name: "local", Command: "fixture-mcp", Args: []string{"--stdio"}, Env: map[string]string{"FIXTURE_MODE": "test"}},
 		},
-		OpenCode: true, Codex: true, DeepSeekHarness: true,
+		Backends: []clicatalog.Backend{clicatalog.BackendOpenCode, clicatalog.BackendCodex, clicatalog.BackendDeepSeekHarness},
 		Settings: map[string]any{"route": map[string]any{"platform": true, "user": "replace"}},
 	})
 	if err != nil {
@@ -47,7 +38,7 @@ func TestConfigHomeLayoutContract(t *testing.T) {
 	if filepath.Dir(home) != HomeBaseDir || !strings.HasPrefix(filepath.Base(home), "grasp-acp-") {
 		t.Fatalf("config home outside the configured location: %s", home)
 	}
-	assertConfigHomeManifest(t, home, "8db8f8c312c4fd39fb4597f18b955bc70f09e0e8b8f15416fcf1cb7da6497af6")
+	assertConfigHomeManifest(t, home, "4ca8ec9a92b259c863b5b469ef86675ff4f57709df3ffeb2a239852ff45a232d")
 }
 
 func assertConfigHomeManifest(t *testing.T, home, wantDigest string) {

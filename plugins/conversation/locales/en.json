@@ -559,7 +559,8 @@
         "closing": "Closing"
       },
       "phase": {
-        "preparing": "Waiting for the sandbox…",
+        "preparing": "Preparing the reply…",
+        "waitingSandbox": "Waiting for the sandbox…",
         "running": "Agent is working"
       },
       "modelSelect": {

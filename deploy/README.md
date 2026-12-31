@@ -21,9 +21,18 @@
 
 仅重排插件内的路由声明不会改变产品标识。四种内置配置沿用本分支引入路由排序前的标识。已有自定义构建应在发布前单独核对新旧 `ProductID`，旧版自定义清单的声明顺序可能导致标识不同。
 
+## 智能体配置升级
+
+完整版从 `5877edafb` 升级时仍为 56 张表。删除共享配置接口改变了产品契约，`grasp_bootstrap.product_id` 需要从 `2fff8fb6…` 更新到 `de4e0e80…`。先对照[产品标识](../cmd/grasp/serverschema/schema.go)和[在线升级清单](../cmd/grasp/serverschema/online.go)核对完整值。旧版 55 表和 56 表的产品标识相同，必须区分结构指纹。
+
+1. 备份并验证恢复。在旧版中将仍需使用的共享指令、技能、MCP 和环境变量按需分配给相应智能体，核对凭据授权。新版保留旧共享快照，停止继承且不自动复制。同步准备新版沙箱镜像。
+2. **旧版 56 表，PostgreSQL 多副本**　新版可以打开完整且结构一致的旧库，普通启动不改写安装记录。滚动替换时暂停修改智能体配置，避免新旧节点读取不同的共享内容。确认所有旧节点和消费者退出后，用新版、原配置和原 `GRASP_TENANT_ID` 执行一次 `grasp-server upgrade-online`。这里只更新产品标识，不加表，不设置 `GRASP_ROLLOUT_SOURCE_TABLES`。执行后旧版无法直接重启。
+3. **旧版 56 表，停写升级**　停止写入后用目标版本和原配置执行 `grasp-server upgrade-projects`，再启动新版。MySQL 采用此流程。两种升级命令都可重复执行。
+4. 核对安装标识、产品标识和结构指纹，验证已有会话、智能体和技能。已切换契约的安装如需回退，按[备份和回滚](../plugins/storage/FILE_STORAGE.md#备份和回滚)恢复同一批数据和旧版本。
+
 ## PostgreSQL 在线加表
 
-仅适用于已经验证混合运行的多副本完整版。从 `6244c10a` 的 46 张表或 `aceead77` 的 55 张表升级到本版 56 张表时，旧表保持不变。产品 ID 和结构指纹必须同时匹配[审核清单](../cmd/grasp/serverschema/online.go)。表数只用于说明，55 和 56 表的产品 ID 相同。普通启动仍严格校验，不自动迁移。
+仅适用于已经验证混合运行的多副本完整版。从 `6244c10a` 的 46 张表或 `aceead77` 的 55 张表升级到本版 56 张表时，旧表保持不变。产品 ID 和结构指纹必须同时匹配[审核清单](../cmd/grasp/serverschema/online.go)。表数只用于说明，旧版 55 表和 56 表的产品 ID 相同。普通启动仍严格校验，不自动迁移。
 
 1. 在独立环境演练恢复，确认数据库、对象、密钥和运行状态可恢复。固定源和目标提交，核对所有访问该库的服务、后台消费者和临时作业。至少保留一个可接流量的健康副本，逐个替换节点。
 2. 先将全部旧节点换为**兼容版本**。使用正在运行的旧源码，把原 `Schema.schemaReady` 改名为 `currentSchemaReady`，加入本版 [successor.go](../plugins/storage/database/successor.go)。构建时用 Go 链接参数 `-X github.com/cocofhu/grasp/plugins/storage/database.postgresTransition=<旧产品ID>:<旧结构指纹>:<新产品ID>:<新结构指纹>` 固定完整的四个值。结构指纹取各完整版 `postgres.golden` 的 SHA-256。校验两个版本的旧表块逐个相同。在两套库上验证兼容版本均可重启。普通旧镜像在加表后无法重启。
@@ -48,7 +57,7 @@ cd /tmp/grasp-release
 3. 首次仅执行一次 `./grasp init config.yaml`。它完成数据库、S3 命名空间、租户、密钥标记与配额初始化，然后释放资源并输出安装 ID。将它作为 `GRASP_TENANT_ID` 注入所有副本。初始化命令无需 Gateway 在线。集群服务启动时缺失这个 ID 会被拒绝。
 4. 为 Gateway 设置 `SBGW_POOL_ID=primary`、私有 `SBGW_CONTROL_ADDR` 和独立的 `SBGW_RUNNER_ADDR`。Server 通过 `control_url` 调用本池 Gateway。沙箱内 Runner 仅向 `SBGW_RUNNER_URL=wss://pool.example.com/runner` 注册。
 5. 在各节点运行 `./grasp config.yaml`。检查 `/api/health` 的 `ready` 后再接收业务流量。首次安装用 `./grasp setup-code config.yaml` 获取一次性安装码并完成管理员注册。单机开发可选用 `single.yaml`，单机连接空库后自动建表。Docker 和 Kubernetes 示例为两个服务分别建库，配置详见 [PostgreSQL](../CONFIGURATION.md#使用-postgresql)。
-6. 发布时比对每个节点的 `profile.json`、`ProductID` 和文件摘要。兼容契约的相同二进制可逐个移出负载均衡、发送 SIGTERM、等待排空后替换。改变插件契约或表结构须整批停写，独立准备新安装并验证。不会自动改旧表或导入旧数据。旧安装的回退边界见[部署检查清单](../docs/dev/project-release.md)。
+6. 发布时比对每个节点的 `profile.json`、`ProductID` 和文件摘要。兼容契约的相同二进制可逐个移出负载均衡、发送 SIGTERM、等待排空后替换。除上述明确支持的升级路径外，改变插件契约或表结构须整批停写，独立准备新安装并验证。不会自动改旧表或导入旧数据。旧安装的回退边界见[部署检查清单](../docs/dev/project-release.md)。
 
 ## 正确性与恢复
 

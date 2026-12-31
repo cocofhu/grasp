@@ -1,7 +1,9 @@
 package router
 
 import (
+	"bufio"
 	"crypto/hmac"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -32,10 +34,12 @@ func ServeWorker(chats *service.ChatManager) error {
 		return err
 	}
 	defer func() { _ = ln.Close() }()
-	token, err := io.ReadAll(io.LimitReader(os.Stdin, 128))
-	if err != nil || len(token) < 20 {
+	in := bufio.NewReaderSize(os.Stdin, 128)
+	token, err := in.ReadSlice('\n')
+	if err != nil || len(token) < 21 {
 		return errors.New("missing worker token")
 	}
+	token = append([]byte(nil), token[:len(token)-1]...)
 	watch := os.NewFile(4, "supervisor")
 	if watch == nil {
 		return errors.New("missing supervisor descriptor")
@@ -47,10 +51,12 @@ func ServeWorker(chats *service.ChatManager) error {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
 	chats.Default().ReleaseDesktop = desktop.ReleaseChat
-	if os.Getenv("GRASP_WORKER_MCP") == "1" {
+	if err := json.NewDecoder(in).Decode(&chats.Default().PlatformTools); err != nil && err != io.EOF {
+		return errors.New("invalid worker tool catalog")
+	}
+	if len(chats.Default().PlatformTools) != 0 {
 		chats.Default().BeginPlatformTurn = projectchat.BeginPlatformTurn
 	}
-	_ = os.Unsetenv("GRASP_WORKER_MCP")
 	generation := os.Getenv("GRASP_WORKER_GENERATION")
 	_ = os.Unsetenv("GRASP_WORKER_GENERATION")
 	if generation == "" {

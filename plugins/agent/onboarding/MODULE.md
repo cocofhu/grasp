@@ -6,7 +6,7 @@ First installation and setup retries.
 
 ## Responsibilities
 
-Configure the default Assistant with an explicit model binding and seed browser MCP settings.
+Configure the default Assistant with an explicit model binding and its own MCP servers.
 
 ## Owned tables
 
@@ -31,7 +31,7 @@ Validate all selected model references before writing settings. Setup seeds the 
 
 ## In-process state
 
-The Agent catalog persists the Assistant and shared settings. The wizard keeps its draft in the browser.
+The Agent catalog persists the Assistant profile. The wizard keeps its draft in the browser.
 
 ## Tests
 

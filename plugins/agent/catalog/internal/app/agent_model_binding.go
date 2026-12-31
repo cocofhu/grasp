@@ -31,13 +31,6 @@ func validateAdditionalModelConfigurations(binding *modelrouting.AgentBinding, r
 	return nil
 }
 
-func (s *AgentService) Effective(agent Agent) Agent {
-	if s.shared == nil {
-		return ExtendOverlay(SharedAgentConfig{}, agent)
-	}
-	return ExtendOverlay(s.shared.Get(), agent)
-}
-
 func withoutModelRoutingEnv(env map[string]string) map[string]string {
 	out := make(map[string]string, len(env))
 	for k, v := range env {
@@ -45,12 +38,4 @@ func withoutModelRoutingEnv(env map[string]string) map[string]string {
 	}
 	envauth.ClearModelRoutingEnv(out)
 	return out
-}
-
-// SharedWorkDir returns the workspace of the same shared configuration used by Effective.
-func (s *AgentService) SharedWorkDir() string {
-	if s.shared == nil {
-		return ""
-	}
-	return s.shared.WorkDir()
 }

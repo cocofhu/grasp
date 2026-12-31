@@ -10,31 +10,6 @@
       "message": "unauthorized"
     }
   },
-  "backend_without_binding": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "env": {},
-      "files": [],
-      "layout": {
-        "configRoot": "/root/.cursor",
-        "workspaceDir": "/root/workspace"
-      },
-      "mcp": []
-    }
-  },
-  "bad_shared_body": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "invalid_request_body",
-      "id": "Kernel.InvalidRequestBody",
-      "kind": "InvalidArgument",
-      "message": "invalid request body"
-    }
-  },
   "create_agent": {
     "status": 201,
     "contentType": "application/json; charset=utf-8",
@@ -121,20 +96,6 @@
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": []
-  },
-  "empty_shared": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "env": {},
-      "files": [],
-      "layout": {
-        "configRoot": "/root/.cursor",
-        "workspaceDir": "/root/workspace"
-      },
-      "mcp": []
-    }
   },
   "list_after_delete": {
     "status": 200,
@@ -289,59 +250,6 @@
       "name": "review"
     }
   },
-  "read_shared": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "env": {
-        "EDITOR": "example"
-      },
-      "files": [
-        {
-          "content": "Shared instructions\n",
-          "path": "AGENTS.md"
-        }
-      ],
-      "layout": {
-        "configRoot": "/root/config",
-        "workspaceDir": "/root/workspace"
-      },
-      "mcp": [
-        {
-          "command": "mcp-local",
-          "name": "local"
-        }
-      ]
-    }
-  },
-  "read_shared_unavailable": {
-    "status": 404,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "shared_agent_unavailable",
-      "id": "Agent.SharedAgentUnavailable",
-      "kind": "Unavailable",
-      "message": "Shared Agent settings are unavailable"
-    }
-  },
-  "reject_shared_secret": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "secret_env_key",
-      "id": "Agent.SecretEnvKey",
-      "kind": "InvalidArgument",
-      "message": "configure secrets as installation credentials; environment variables cannot hold ANTHROPIC_API_KEY",
-      "params": {
-        "keys": [
-          "ANTHROPIC_API_KEY"
-        ]
-      }
-    }
-  },
   "rename_agent": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
@@ -407,69 +315,6 @@
       },
       "mcp": [],
       "name": "reviewer"
-    }
-  },
-  "save_shared": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "env": {
-        "EDITOR": "example"
-      },
-      "files": [
-        {
-          "content": "Shared instructions\n",
-          "path": "AGENTS.md"
-        }
-      ],
-      "layout": {
-        "configRoot": "/root/config",
-        "workspaceDir": "/root/workspace"
-      },
-      "mcp": [
-        {
-          "command": "mcp-local",
-          "name": "local"
-        }
-      ]
-    }
-  },
-  "save_shared_unavailable": {
-    "status": 500,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "shared_agent_unavailable",
-      "id": "Agent.SharedAgentUnavailable",
-      "kind": "Unavailable",
-      "message": "shared agent unavailable"
-    }
-  },
-  "shared_after_rejected_write": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "env": {
-        "EDITOR": "example"
-      },
-      "files": [
-        {
-          "content": "Shared instructions\n",
-          "path": "AGENTS.md"
-        }
-      ],
-      "layout": {
-        "configRoot": "/root/config",
-        "workspaceDir": "/root/workspace"
-      },
-      "mcp": [
-        {
-          "command": "mcp-local",
-          "name": "local"
-        }
-      ]
     }
   },
   "sorted_agents": {

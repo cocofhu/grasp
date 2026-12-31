@@ -11,7 +11,6 @@ import type {
   GitHubDeviceLoginPoll,
   GitHubDeviceLoginSession,
   GitHubDeviceLoginStatus,
-  SharedAgentConfig,
   ModelConnection,
   ModelConnectionBody,
   ToolCapability,
@@ -32,17 +31,6 @@ export const installationClient = {
   createModelConnection: (body: ModelConnectionBody) => req<ModelConnection>('/installation/model-connections', { method: 'POST', body: JSON.stringify(body) }),
   updateModelConnection: (id: string, body: Partial<ModelConnectionBody>) => req<ModelConnection>(`/installation/model-connections/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   listToolCapabilities: () => req<{ items: ToolCapability[] }>('/installation/tool-capabilities'),
-  /** Installation-wide Agent baseline (extend layer before Agent overlay). */
-  getSharedAgentConfig: () =>
-    req<SharedAgentConfig>(`/installation/shared-agent-config`),
-  putSharedAgentConfig: (
-    body: SharedAgentConfig,
-  ) =>
-    req<SharedAgentConfig>(`/installation/shared-agent-config`, {
-      method: 'PUT',
-      body: JSON.stringify(body),
-    }),
-
   /** Installation-owned credentials. GET never returns plaintext; PUT accepts a new value. */
   listCredentials: () =>
     req<CredentialsResponse>(`/installation/credentials`),

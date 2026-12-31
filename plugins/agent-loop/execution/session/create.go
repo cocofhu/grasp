@@ -266,7 +266,7 @@ func (s *Service) initialRoute(agentName string, in conversationopsapi.CreateInp
 	if !ok {
 		return selection.Route{}, agenterr.NewAgentNotFound(agentName)
 	}
-	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
+	if strings.TrimSpace(string(agent.AcpBackend)) == "" {
 		return selection.Route{}, conversationErrParams(http.StatusBadRequest, agentcodes.AgentNoBackend, "agent %q has no coding CLI configured",
 			map[string]any{"agent": agentName}, agentName)
 	}

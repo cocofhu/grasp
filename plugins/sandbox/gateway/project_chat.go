@@ -139,7 +139,7 @@ func (s *Sandbox) OpenOrReuseChat(ctx context.Context, chatID string, spec Spec,
 		return nil, err
 	}
 	client := s.ACP().WithChatID(chatID).WithSession(cwd, mcp).WithBridgeModel(spec.Env[envauth.EnvACPBridgeModel])
-	if err := client.BindChat(ctx, payload); err != nil {
+	if err := client.BindChatFrom(ctx, payload, prior); err != nil {
 		return nil, fmt.Errorf("bind chat: %w", err)
 	}
 	if prior.ReusableBy(client) {

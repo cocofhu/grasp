@@ -122,7 +122,15 @@ const concurrentEdits = computed(() => {
   )
 })
 const steerable = computed(() => busy.value && chat.steerable.value)
-/** The turn still waits for its sandbox; the server defers steering until it runs. */
+// Preparation can also mean resolving the model, tools or attachments.
+// Keep steering pending until the server admits the prompt.
+const preparationLabel = computed(() => {
+  if (phase.value !== 'preparing') return
+  const sandbox = session.value?.sandbox
+  const kind = sandboxRuntimeKind(sandbox?.status, sandbox?.containerStatus)
+  const waiting = status.value === 'starting' || sandboxWaking.value || sandboxPaused.value || kind === 'preparing' || kind === 'waking'
+  return waiting ? t('pages.conversation.phase.waitingSandbox') : t('pages.conversation.phase.preparing')
+})
 const steerPending = computed(() => busy.value && phase.value === 'preparing')
 const modelCatalog = useSessionModelCatalog(computed(() => historyOnly.value ? '' : session.value?.agentName || ''), props.embedded?.modelCatalog)
 const modelChoices = modelCatalog.choices
@@ -805,7 +813,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
             :shared-chat-links-only="session.shared && session.userId !== user?.username"
             :default-repo="defaultRepo"
             :online="link === 'open'"
-            :preparing="phase === 'preparing'"
+            :preparation-label="preparationLabel"
             @resize="scrollDown()"
           >
             <template #attachments="{ turn }">

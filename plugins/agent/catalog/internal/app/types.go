@@ -7,7 +7,6 @@ type (
 	AgentFile                      = api.AgentFile
 	AgentIcon                      = api.AgentIcon
 	AgentLayout                    = api.AgentLayout
-	SharedAgentConfig              = api.SharedAgentConfig
 	MCPServer                      = api.MCPServer
 	MCPPreset                      = api.MCPPreset
 	VcsCommitMeta                  = api.VcsCommitMeta

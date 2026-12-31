@@ -32,7 +32,8 @@ type PromptQueueEntry struct {
 type Bridge struct {
 	// Installed once before serving the private Worker socket. Its lifetime
 	// follows execution, independently of the current controller connection.
-	BeginPlatformTurn func(context.Context, string) func()
+	BeginPlatformTurn func(context.Context, string, bool) (provider.PlatformCall, func())
+	PlatformTools     []provider.PlatformTool
 	ReleaseDesktop    func(string)
 
 	// 会话元数据（id 创建后不变；title 由 ChatManager 在 mu 下修改）

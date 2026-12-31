@@ -5,6 +5,7 @@ import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
 	AgentBackendInvalid            apperr.Code = "agent_backend_invalid"
+	AgentConfigTooLarge            apperr.Code = "agent_config_too_large"
 	AgentInvalid                   apperr.Code = "agent_invalid"
 	AgentJSONDuplicate             apperr.Code = "agent_json_duplicate"
 	AgentJSONInvalid               apperr.Code = "agent_json_invalid"
@@ -80,7 +81,6 @@ const (
 	SecretEnvKey                   apperr.Code = "secret_env_key"
 	SecretsKeyMissing              apperr.Code = "secrets_key_missing"
 	ServiceTierUnavailable         apperr.Code = "service_tier_unavailable"
-	SharedAgentUnavailable         apperr.Code = "shared_agent_unavailable"
 	VCSFailed                      apperr.Code = "vcs_failed"
 	VCSRevisionNotFound            apperr.Code = "vcs_revision_not_found"
 	WorkspaceFileTooLarge          apperr.Code = "workspace_file_too_large"
@@ -96,6 +96,7 @@ func init() {
 		kind apperr.Kind
 	}{
 		{AgentBackendInvalid, "Agent.AgentBackendInvalid", apperr.KindInvalidArgument},
+		{AgentConfigTooLarge, "Agent.AgentConfigTooLarge", apperr.KindResourceExhausted},
 		{AgentInvalid, "Agent.AgentInvalid", apperr.KindInvalidArgument},
 		{AgentJSONDuplicate, "Agent.AgentJSONDuplicate", apperr.KindInvalidArgument},
 		{AgentJSONInvalid, "Agent.AgentJSONInvalid", apperr.KindInvalidArgument},
@@ -171,7 +172,6 @@ func init() {
 		{SecretEnvKey, "Agent.SecretEnvKey", apperr.KindInvalidArgument},
 		{SecretsKeyMissing, "Agent.SecretsKeyMissing", apperr.KindConflict},
 		{ServiceTierUnavailable, "Agent.ServiceTierUnavailable", apperr.KindInvalidArgument},
-		{SharedAgentUnavailable, "Agent.SharedAgentUnavailable", apperr.KindUnavailable},
 		{VCSFailed, "Agent.VCSFailed", apperr.KindInternalError},
 		{VCSRevisionNotFound, "Agent.VCSRevisionNotFound", apperr.KindNotFound},
 		{WorkspaceFileTooLarge, "Agent.WorkspaceFileTooLarge", apperr.KindResourceExhausted},

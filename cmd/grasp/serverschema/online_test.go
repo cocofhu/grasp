@@ -12,8 +12,8 @@ func TestOnlineUpgradeSources(t *testing.T) {
 	if plan.SourcesFor("another-product") != nil {
 		t.Fatal("unreviewed target product accepted")
 	}
-	if ProductID != plan.TargetProduct {
-		if OnlineUpgradeSources() != nil {
+	if ProductID != independentAgentProduct {
+		if OnlineUpgradeSources() != nil || OnlineUpgradeTransitions() != nil {
 			t.Fatal("online upgrade enabled outside the reviewed profile")
 		}
 		return
@@ -23,8 +23,24 @@ func TestOnlineUpgradeSources(t *testing.T) {
 		t.Fatalf("expected the two reviewed sources, got %v", sources)
 	}
 	for id, tables := range sources {
-		if len(plan.SourceFingerprints[id]) != 64 || !slices.Equal(tables, ProjectUpgradeSources()[id]) {
+		if !slices.Equal(tables, ProjectUpgradeSources()[id]) {
 			t.Fatalf("unreviewed source %q: %v", id, tables)
+		}
+	}
+	transitions := OnlineUpgradeTransitions()
+	if len(transitions) != 3 {
+		t.Fatalf("expected all three reviewed sources, got %v", transitions)
+	}
+	for source, tables := range transitions {
+		if len(source.Fingerprint) != 64 {
+			t.Fatal("invalid source fingerprint")
+		}
+		if len(tables) == 0 {
+			if source.ProductID != sharedAgentProduct || source.Fingerprint != plan.TargetFingerprint {
+				t.Fatalf("unreviewed contract transition: %v", source)
+			}
+		} else if !slices.Equal(tables, sources[source.ProductID]) {
+			t.Fatalf("inconsistent additions for %v", source)
 		}
 	}
 	plan.TargetFingerprint = "changed"
