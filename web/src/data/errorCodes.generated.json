@@ -23,6 +23,7 @@
   "artifact_file_unavailable",
   "artifact_pack_unavailable",
   "artifact_record_not_found",
+  "artifact_revision_conflict",
   "artifact_revision_invalid",
   "artifact_service_unavailable",
   "artifact_version_not_found",

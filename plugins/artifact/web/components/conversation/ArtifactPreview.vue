@@ -123,7 +123,7 @@ const htmlCanvasOverlay = computed(
       :class="activeIsHtml || externalContext ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
     >
       <template v-if="externalContext">
-        <component v-if="externalComponent" :is="externalComponent" :key="externalContext.file.artifactId" v-bind="externalContext" />
+        <component v-if="externalComponent" :is="externalComponent" :key="externalContext.file.artifactId" v-bind="externalContext" @saved="emit('saved')" />
         <div v-else role="status" class="m-auto text-sm text-txt3">{{ t('pages.artifactPreview.loading') }}</div>
       </template>
       <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" built-in-only />

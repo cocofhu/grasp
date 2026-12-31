@@ -25,6 +25,7 @@
   },
   "packages": {
     ".": "root",
+    "api": "artifact",
     "schema": "artifact",
     "artifacttest": "testkit",
     "httpapi": "http",

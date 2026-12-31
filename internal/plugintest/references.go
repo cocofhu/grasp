@@ -106,7 +106,11 @@ func (n *NodeInputs) UseProject(project any) {
 func (testProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
 	return attachments.Turn{}, errors.New("conversation turn is not part of this test")
 }
-func (testProject) NotifySession(string) {}
+func (testProject) NotifySession(string)                {}
+func (testProject) ArtifactChanged(string, string, int) {}
+func (testProject) ArtifactWriteScope(context.Context, string, string) (attachments.Turn, error) {
+	return attachments.Turn{}, context.Canceled
+}
 
 func (testProject) RepositoryAccess() hostingapi.RepositoryAccess {
 	return hostingapi.NewRepositoryAccess(func([]gitref.SessionRepo) []hostingapi.GitCredential { return nil })

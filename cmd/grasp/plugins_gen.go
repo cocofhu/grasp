@@ -225,6 +225,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err != nil {
 			return err
 		}
+		if registry.IsNil(feature_artifactOut.Writer) {
+			return fmt.Errorf("artifact.Outputs.Writer is nil")
+		}
 		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
 		}

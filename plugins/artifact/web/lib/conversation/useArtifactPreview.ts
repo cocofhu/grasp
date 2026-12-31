@@ -47,6 +47,7 @@ export interface ArtifactPreviewProps {
 
 export type ArtifactPreviewEmit = {
   (e: 'deleted', id: string): void
+  (e: 'saved'): void
 }
 
 export function useArtifactPreview(

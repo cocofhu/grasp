@@ -1181,7 +1181,7 @@ onBeforeUnmount(() => {
     <div
       v-for="a in openPreviews"
       v-show="activePreviewId === artifactKey(a)"
-      :key="artifactKey(a)"
+      :key="isIncoming(a) ? artifactKey(a) : a.id"
       :data-artifact-id="a.id" :data-revision="artifactRevision(a)"
       class="flex min-h-0 flex-1 flex-col"
       :data-testid="'react-artifact-preview-' + a.name"

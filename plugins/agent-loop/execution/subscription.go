@@ -137,6 +137,7 @@ func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.Pen
 		w = &queueWatch{cancel: cancel, saved: saved, version: initial, reviewID: reviewID}
 		o.watch = w
 		go o.followQueue(ctx, w, before.Revision)
+		o.watchArtifacts(ctx)
 	} else if w.reviewID != reviewID || !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) || settingsChanged(w.version, initial) {
 		// This viewer may have seen a short-lived turn between two polls.
 		// Even a return to the old snapshot must now be broadcast.
@@ -289,4 +290,31 @@ func (o *QueueObserver) publishState(next turnqueue.Snapshot, history, details b
 		state["sessionChanged"] = true
 	}
 	o.stream.Session(turnqueue.EventQueueState, state, turnqueue.KeepNone)
+}
+
+// ArtifactWakeKey separates durable resource invalidations from queue wakeups.
+func ArtifactWakeKey(id string) string { return "artifact:" + id }
+
+// One listener per watched conversation, shared by all WebSocket subscribers.
+// Redis is only a hint. No file contents or permissions cross the bus.
+func (o *QueueObserver) watchArtifacts(ctx context.Context) {
+	hints, release := o.store.Watch(ArtifactWakeKey(o.id))
+	if hints == nil {
+		release()
+		return
+	}
+	go func() {
+		defer release()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case _, ok := <-hints:
+				if !ok {
+					return
+				}
+				o.stream.Session(turnqueue.EventArtifact, map[string]any{"action": "changed"}, turnqueue.KeepNone)
+			}
+		}
+	}()
 }

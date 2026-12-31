@@ -3,6 +3,7 @@
     "artifact_file_unavailable": "The artifact file is unavailable.",
     "artifact_pack_unavailable": "The artifact archive could not be prepared.",
     "artifact_record_not_found": "The artifact was not found.",
+    "artifact_revision_conflict": "This artifact changed. Read the latest version before saving again.",
     "artifact_revision_invalid": "The artifact revision must be a positive integer.",
     "artifact_service_unavailable": "The artifact service is unavailable.",
     "artifact_version_not_found": "The requested artifact version was not found.",
