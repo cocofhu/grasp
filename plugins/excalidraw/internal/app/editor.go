@@ -18,23 +18,47 @@ const sceneType = "excalidraw"
 
 type Editor struct{ Writer artifactapi.Writer }
 
-func change(doc api.Document) (artifactapi.Change, error) {
-	var scene struct {
-		Type     string `json:"type"`
-		Elements []struct {
-			Type string `json:"type"`
-		} `json:"elements"`
+// Use the same case-sensitive keys as the browser reader. A successful
+// save must not leave the viewer with a missing or remote image source.
+func validScene(raw json.RawMessage) bool {
+	var scene map[string]any
+	if json.Unmarshal(raw, &scene) != nil || scene["type"] != sceneType {
+		return false
 	}
+	elements, ok := scene["elements"].([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range elements {
+		element, _ := item.(map[string]any)
+		kind, _ := element["type"].(string)
+		if kind == "" {
+			return false
+		}
+	}
+	if scene["files"] == nil {
+		return true
+	}
+	files, ok := scene["files"].(map[string]any)
+	if !ok {
+		return false
+	}
+	for _, item := range files {
+		file, _ := item.(map[string]any)
+		source, _ := file["dataURL"].(string)
+		if !strings.HasPrefix(source, "data:image/") {
+			return false
+		}
+	}
+	return true
+}
+
+func change(doc api.Document) (artifactapi.Change, error) {
 	invalid := apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid Excalidraw document", nil)
 	if len(doc.Scene) > api.MaxSceneBytes || len(doc.Name) > 255 || strings.ContainsAny(doc.Name, "/\\\x00\r\n") || strings.Contains(doc.Name, "..") ||
 		!strings.HasSuffix(strings.ToLower(doc.Name), ".excalidraw") || strings.TrimSpace(strings.TrimSuffix(strings.ToLower(doc.Name), ".excalidraw")) == "" ||
-		json.Unmarshal(doc.Scene, &scene) != nil || scene.Type != sceneType || scene.Elements == nil {
+		!validScene(doc.Scene) {
 		return artifactapi.Change{}, invalid
-	}
-	for _, element := range scene.Elements {
-		if element.Type == "" {
-			return artifactapi.Change{}, invalid
-		}
 	}
 	return artifactapi.Change{Name: doc.Name, ArtifactID: doc.ArtifactID, BaseRevision: doc.BaseRevision, Body: bytes.NewReader(doc.Scene)}, nil
 }

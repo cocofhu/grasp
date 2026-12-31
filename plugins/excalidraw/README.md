@@ -12,13 +12,13 @@ python3 scripts/build-profile.py diagrams --output /tmp/grasp-diagrams --verify
 
 1. 在 Agent Studio 的产物工具中显式启用 `save_excalidraw`。如果需要让 Agent 读取已有文件，再授权 `list_artifacts` 和 `get_artifact`。
 2. 让 Agent 创建 `.excalidraw` 图表。也可通过普通产物登记工具首次上传该格式。打开会话中的本地产物或产物库，编辑完成后选择「保存版本」。
-3. 历史版本、聊天附件、分享、引用和嵌入页面只读。发生冲突时保留当前编辑器中的草稿，可以先下载再加载新版。草稿不会持久化，离开页面前请保存或下载。
+3. 历史版本、聊天附件、分享、引用和嵌入页面只读。嵌入页只能读取当前会话所列的版本。在同一预览内切换历史版本时，当前草稿和撤销记录会保留。发生冲突时，可以先下载再加载新版。草稿不会持久化，离开页面前请保存或下载。
 
 [装配入口](plugin.go) 通过 `artifact.writer` 注入写入能力，并按扩展名要求已有文件使用基础版本。普通工作区上传重试仍能取回已提交的回执。[编辑器](web/Diagram.vue) 按需加载 [React 画布](web/Canvas.tsx)。本地字体随该插件发布，不选插件的产品无需加载图表、React 或字体。
 
 ## 写入协议
 
-[网页路由](routes/routes.go) 为 `PUT /api/conversations/:id/artifacts/excalidraw`。[工具](tools/tools.go) 由宿主绑定到当前会话和轮次。两者使用相同的文档结构，场景最大 8 MiB，仍受服务器文件大小和工具传输限制。
+[网页路由](routes/routes.go) 为 `PUT /api/conversations/:id/artifacts/excalidraw`。[工具](tools/tools.go) 由宿主绑定到当前会话和轮次。两者都要求场景的 `elements` 为数组，每项有非空的 `type` 字符串。可选的 `files` 以图片 ID 为键，每项的 `dataURL` 必须以 `data:image/` 开头。场景最大 8 MiB，仍受服务器文件大小和工具传输限制。
 
 ```json
 {

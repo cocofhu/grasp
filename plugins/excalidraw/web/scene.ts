@@ -4,7 +4,8 @@ export const limit = 8 * 1024 * 1024
 export function readScene(text: string) {
   const scene = JSON.parse(text)
   if (scene?.type !== 'excalidraw' || !Array.isArray(scene.elements) ||
-      !scene.elements.every((el: any) => typeof el?.type === 'string') ||
+      !scene.elements.every((el: any) => typeof el?.type === 'string' && el.type.length > 0) ||
+      (scene.files != null && (typeof scene.files !== 'object' || Array.isArray(scene.files))) ||
       !Object.values(scene.files ?? {}).every((file: any) =>
         typeof file?.dataURL === 'string' && file.dataURL.startsWith('data:image/'))) {
     throw new Error('Invalid diagram')

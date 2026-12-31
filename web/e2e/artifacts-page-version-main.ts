@@ -42,11 +42,17 @@ const historicalHtml = '<!doctype html><html><body style="font-family:sans-serif
 
 api.artifactVersions = async (id) => {
   if (scenario === 'versions-error') throw new Error('Version list unavailable')
+  if (id === planJson.id && params.has('history')) {
+    return [{ artifactId: id, revision: 1, kind: 'text', sizeBytes: 32, createdAt: '2026-08-20T12:00:00Z' }]
+  }
   return id === livePage.id && scenario !== 'single'
     ? [{ artifactId: id, revision: 1, sizeBytes: historicalHtml.length, createdAt: '2026-08-20T12:00:00Z' }]
     : []
 }
 api.artifactVersionContent = async (id, revision) => {
+  if (id === planJson.id && params.has('history') && revision === 1) {
+    return { artifactId: id, revision, kind: 'text', sizeBytes: 32, createdAt: planJson.createdAt, content: '{"type":"excalidraw","elements":[]}' }
+  }
   if (id !== livePage.id || revision !== 1) throw new Error('Unknown artifact version')
   return {
     artifactId: id,
@@ -72,7 +78,7 @@ const App = defineComponent({
   name: 'ArtifactsPageVersionHarness',
   setup() {
     const artifact = ref<Artifact | null>(
-      scenario === 'external' ? { ...planJson, kind: 'file', name: 'plan.excalidraw' }
+      scenario === 'external' ? { ...planJson, kind: 'text', revision: params.has('history') ? 2 : 1, name: 'plan.excalidraw' }
         : scenario === 'json' ? planJson : livePage,
     )
 

@@ -13,6 +13,9 @@ it('keeps the diagram and embedded images without importing saved interface stat
 
 it.each([
   null, {}, { type: 'excalidraw' }, { type: 'excalidraw', elements: [null] },
+  { type: 'excalidraw', elements: [{ type: '' }] },
+  { type: 'excalidraw', elements: [], files: [] },
+  { type: 'excalidraw', elements: [], files: { id: {} } },
   { type: 'excalidraw', elements: [], files: { id: { dataURL: 'https://example.org/image' } } },
 ])('rejects malformed and externally referenced diagrams', data => {
   expect(() => readScene(JSON.stringify(data))).toThrow('Invalid diagram')

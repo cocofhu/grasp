@@ -139,3 +139,41 @@ func TestRejectBadDocumentAndUnprivilegedCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidImagesDoNotAdvanceBase(t *testing.T) {
+	tool, server := setup(t)
+	scene := map[string]any{"type": "excalidraw", "elements": []any{}}
+	args := map[string]any{"name": "images.excalidraw", "base_revision": 0, "scene": scene}
+	call := toolapi.Invocation{SessionID: "chat", Token: "bound", HasTool: func(key string) bool { return key == "save_excalidraw" }, Arguments: args}
+	initial, failed := tool.Call(t.Context(), call)
+	var receipt api.Receipt
+	if failed || json.Unmarshal([]byte(initial), &receipt) != nil || receipt.Revision != 1 {
+		t.Fatal(initial)
+	}
+	args["artifact_id"], args["base_revision"] = receipt.ArtifactID, 1
+	browserSave := func() *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return save(server, string(body))
+	}
+	for _, files := range []any{
+		[]any{}, map[string]any{"logo": nil}, map[string]any{"logo": map[string]string{}},
+		map[string]any{"logo": map[string]string{"dataURL": "https://example.org/image"}},
+		map[string]any{"logo": map[string]string{"dataurl": "data:image/png;base64,AA=="}},
+	} {
+		scene["files"] = files
+		if msg, failed := tool.Call(t.Context(), call); !failed {
+			t.Fatalf("tool accepted %v: %s", files, msg)
+		}
+		if resp := browserSave(); resp.Code != http.StatusBadRequest {
+			t.Fatalf("browser response for %v: %d", files, resp.Code)
+		}
+	}
+	scene["files"] = map[string]any{"logo": map[string]string{"dataURL": "data:image/png;base64,AA=="}}
+	if resp := browserSave(); resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &receipt) != nil || receipt.Revision != 2 {
+		t.Fatalf("valid save at original base: %d %s", resp.Code, resp.Body)
+	}
+}
