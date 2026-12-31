@@ -110,7 +110,9 @@ onBeforeUnmount(() => { generation++; abort?.abort(); releasePdf() })
 </script>
 
 <template>
-  <div class="flex h-full min-h-64 min-w-0 flex-col gap-3" data-testid="artifact-file-preview">
+  <!-- Attachment and reference dialogs size to content. A canvas needs a
+       definite height before it can measure its viewport. -->
+  <div class="flex min-h-64 min-w-0 flex-col gap-3" :class="external ? 'h-[65dvh]' : 'h-full'" data-testid="artifact-file-preview">
     <component v-if="externalComponent" :is="externalComponent" :key="file.artifactId" :file="file" :source="source" read-only active />
     <div v-else-if="state === 'loading'" class="flex flex-1 items-center justify-center text-sm text-txt3" role="status">{{ t('pages.artifactFiles.loading') }}</div>
     <div v-else-if="state === 'error'" class="flex flex-1 flex-col items-center justify-center gap-3 py-8" role="status" data-testid="artifact-file-error">
