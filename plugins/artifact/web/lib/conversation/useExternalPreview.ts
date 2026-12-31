@@ -14,12 +14,14 @@ function matches(preview: ArtifactPreviewRegistration, file: PreviewFile) {
   }
 }
 
+/** Resolve a registration without downloading its renderer. */
+export function findExternalPreview(file: PreviewFile | null) {
+  return file ? getFeatures().artifactPreviews.find(entry => matches(entry, file)) : undefined
+}
+
 /** Don't start built-in reads while the selected plugin is loading. */
 export function useExternalPreview(file: () => PreviewFile | null) {
-  const selected = computed(() => {
-    const current = file()
-    return current ? getFeatures().artifactPreviews.find(entry => matches(entry, current)) : undefined
-  })
+  const selected = computed(() => findExternalPreview(file()))
   const component = shallowRef<Component>()
   const failed = shallowRef<ArtifactPreviewRegistration>()
   watch(selected, async (entry, _, onCleanup) => {
