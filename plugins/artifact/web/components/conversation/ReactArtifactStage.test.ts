@@ -418,6 +418,38 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it.each([true, false])('keeps the open editor while a pin resolves and releases it on removal (available: %s)', async available => {
+    const a = art({ id: 'draft', name: 'plan.draw', kind: 'file', local: true, revision: 2 })
+    let finish!: () => void
+    vi.mocked(api.artifactVersions).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve(available ? [{ artifactId: a.id, revision: 1, createdAt: a.createdAt, sizeBytes: 5 }] : [])
+    }))
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], sessionId: testSessionId, remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    const open = () => wrapper.get('[data-testid="react-artifact-card-plan.draw"]').trigger('click')
+    await open()
+    const editor = () => wrapper.getComponent(stubs.ArtifactPreview)
+    const original = editor().vm
+    await wrapper.setProps({ previewArtifact: { artifactId: a.id, revision: 1 } })
+    // No stale live content may be visible under the pinned revision's label.
+    expect(wrapper.find('[data-testid="artifact-preview"]').exists()).toBe(false)
+    finish()
+    await flushPromises()
+    if (available) expect(editor().props('artifact')).toMatchObject({ revision: 1 })
+    else expect(wrapper.find('[data-testid="artifact-preview"]').exists()).toBe(false)
+    await wrapper.setProps({ previewArtifact: null })
+    await flushPromises()
+    expect(editor().props('artifact')).toMatchObject({ revision: 2 })
+    expect(editor().vm === original).toBe(true)
+    await wrapper.setProps({ artifacts: [] })
+    await wrapper.setProps({ artifacts: [a] })
+    await open()
+    expect(editor().vm === original).toBe(false)
+    wrapper.unmount()
+  })
+
   it('opens the exact pinned file when another name differs only by a leading space', async () => {
     const name = ' report.html'
     const wrapper = mount(ReactArtifactStage, {
