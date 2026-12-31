@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => {
     base: '/',
     plugins: [vue(), pluginModules(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
-      dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
+      dedupe: ['react', 'react-dom', 'vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
       alias: {
         '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -32,7 +32,7 @@ export default defineConfig(({ command }) => {
     },
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts', '../plugins/*/web/**/*.test.ts'],
+      include: ['src/**/*.test.ts', '../plugins/*/web/**/*.test.{ts,tsx}'],
       // Vitest 4: happy-dom omits window.confirm/alert/prompt; stub so vi.spyOn(window, ...) works.
       setupFiles: ['./src/test/vitest-window-stubs.ts', './vitest.setup.ts'],
       coverage: {

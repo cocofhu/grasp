@@ -37,7 +37,7 @@ function boundaryProblem(file, imported, node) {
     if (inside(path.join(entry, 'contracts'), imported)) {
       // A public contract can expose a component or client, not only types.
       // Runtime dependencies enter the shell through its selected registry.
-      if (inside(src, file) && !file.endsWith('.test.ts') && !inside(path.join(src, 'test'), file) && !typeOnly(node)) {
+      if (inside(src, file) && !/\.test\.tsx?$/.test(file) && !inside(path.join(src, 'test'), file) && !typeOnly(node)) {
         return 'Use registered capabilities or pass a component through its owner. The Web core can only import plugin contract types.'
       }
       return undefined
@@ -45,7 +45,7 @@ function boundaryProblem(file, imported, node) {
     if (file === registry && (imported === path.join(entry, 'plugin') || path.dirname(imported) === path.join(entry, 'parts'))) return undefined
     return 'Import feature plugins through the generated registry.'
   }
-  if (file.endsWith('.test.ts') && ['test', 'locales'].some(dir => inside(path.join(src, dir), imported))) return undefined
+  if (/\.test\.tsx?$/.test(file) && ['test', 'locales'].some(dir => inside(path.join(src, dir), imported))) return undefined
   if (owner && inside(web, imported) && !inside(path.join(src, 'plugins/api'), imported) && !inside(path.join(src, 'components/ui'), imported)) {
     return 'A feature plugin may only import the public plugin API and common UI components from the Web core.'
   }

@@ -66,7 +66,7 @@ export default defineConfigWithVueTs(
   // Dead-symbol anti-churn: warn only under src/lib (not views). Keep as warn —
   // do not promote to error or enable for views/knip.
   {
-    files: ['src/lib/**/*.{ts,vue}', 'plugins/*/web/lib/**/*.{ts,vue}', 'plugins/*/web/contracts/**/*.ts'],
+    files: ['src/lib/**/*.{ts,vue}', 'plugins/*/web/lib/**/*.{ts,tsx,vue}', 'plugins/*/web/contracts/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'warn',

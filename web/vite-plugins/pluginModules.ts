@@ -32,6 +32,23 @@ export function pluginModules(): Plugin {
     apply: 'build',
     generateBundle(_, bundle) {
       checkModules(Object.values(bundle).flatMap(chunk => chunk.type === 'chunk' ? Object.keys(chunk.modules) : []))
+      checkLazyReact(new Map(Object.values(bundle).filter(chunk => chunk.type === 'chunk').map(chunk => [chunk.fileName, chunk])))
     },
   }
+}
+
+// Follow static imports only. Frameworks used by optional editors must not
+// become part of a product's startup graph through shared chunks.
+export function checkLazyReact(chunks: Map<string, { imports: string[]; moduleIds: string[]; isEntry: boolean }>) {
+  const visited = new Set<string>()
+  function check(name: string) {
+    const chunk = chunks.get(name)
+    if (!chunk || visited.has(name)) return
+    visited.add(name)
+    if (chunk.moduleIds.some(id => /\/node_modules\/react(?:-dom)?\//.test(normalizePath(id)))) {
+      throw new Error(`React is eagerly loaded by ${name}. Import the editor dynamically.`)
+    }
+    chunk.imports.forEach(check)
+  }
+  for (const [name, chunk] of chunks) if (chunk.isEntry) check(name)
 }

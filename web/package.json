@@ -35,6 +35,8 @@
     "mermaid": "^11.17.0",
     "monaco-editor": "^0.52.2",
     "pinia": "^2.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "vue": "^3.5.43",
     "vue-echarts": "^8.2.0",
     "vue-i18n": "^11.4.25",
@@ -43,6 +45,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vitest/coverage-v8": "^4.1.12",
     "@vue/eslint-config-typescript": "^14.9.0",

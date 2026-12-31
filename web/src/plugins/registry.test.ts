@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { checkModules } from '../../vite-plugins/pluginModules'
+import { checkModules, checkLazyReact } from '../../vite-plugins/pluginModules'
 import { createFeatureRegistry } from './api/registry'
 import { pageKey, startWebPlugins, type WebPage, type WebPlugin } from './api/web'
 
@@ -118,9 +118,9 @@ it('checks emitted modules and lazy chunks for absent plugins, missing entries a
   const entry = path('demo/web/plugin.ts')
   const source = path('demo/web/parts/first.ts')
   const selected = new Map([['demo', ['first']]])
-  checkModules([entry, source, path('demo/web/card.vue?vue&type=style')], selected)
+  checkModules([entry, source, path('demo/web/editor.tsx'), path('demo/web/card.vue?vue&type=style')], selected)
   expect(() => checkModules([entry], selected)).toThrow(/Missing browser modules: demo\/web\/parts\/first/)
-  for (const extra of ['other/web/card.vue?vue&type=script', 'demo/web/parts/unselected.ts']) {
+  for (const extra of ['other/web/editor.tsx', 'other/web/card.vue?vue&type=script', 'demo/web/parts/unselected.ts']) {
     expect(() => checkModules([entry, source, path(extra)], selected)).toThrow(/Unselected browser module/)
   }
 })
@@ -145,4 +145,14 @@ describe('widget ownership', () => {
     expect(ui.plugins.map(p => p.owner)).toEqual(['extra', 'demo'])
     expect(ui.widgets('extra.resources')).toEqual([capacity])
   })
+})
+
+it('keeps React out of the entry and all of its transitive static chunks', () => {
+  const entry = { isEntry: true, imports: ['common'], moduleIds: ['main.ts'] }
+  const common = { isEntry: false, imports: ['main'], moduleIds: ['vue.js'] }
+  const editor = { isEntry: false, imports: [], moduleIds: ['/app/node_modules/react-dom/client.js'] }
+  const chunks = new Map([['main', entry], ['common', common], ['editor', editor]])
+  checkLazyReact(chunks)
+  common.imports.push('editor')
+  expect(() => checkLazyReact(chunks)).toThrow('React is eagerly loaded')
 })

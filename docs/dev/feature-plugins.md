@@ -385,6 +385,31 @@ python3 scripts/build-profile.py web-without-artifact --output /tmp/grasp-chat -
 python3 scripts/build-profile.py web-without-artifact-with-reference --output /tmp/grasp-chat-ref --verify --smoke
 ```
 
+### 注册可选的产物预览器
+
+在插件的 `plugin.yaml` 声明依赖 `artifact`，在 `web/plugin.ts` 声明浏览器能力并注册异步入口。下面的插件只在用户打开图表时才下载编辑器。
+
+```ts
+export default defineWebPlugin({
+  requires: ['artifact.preview'],
+  register(registry) {
+    registry.registerArtifactPreview({
+      id: 'diagram.canvas',
+      extensions: ['.draw'],
+      mimeTypes: ['application/x-diagram'],
+      priority: 10,
+      load: () => import('./Canvas.vue'),
+    })
+  },
+})
+```
+
+扩展名和 MIME 类型忽略大小写。文件名可匹配多段后缀。也可以提供同步的 `match(file)`。任意条件成立就匹配，优先级高的先试，同分按 ID 升序。没有匹配或模块加载失败时回到内置预览。插件负责处理自身读取和渲染错误。
+
+组件接收 [ArtifactPreviewContext](../../web/src/plugins/api/artifact.ts)。使用带版本的 `source` 和当前身份读取文件。消息附件、分享、引用和历史版本只读。保存时从编辑开始时的 `file` 取得 ID 和版本，使用自己的受权路由。后端仍须独立鉴权。预览隐藏时 `active` 为假，卸载时需要释放挂载的资源。
+
+使用 React 的插件可以在异步组件内部引入 `.tsx`，显式导入 React，在 Vue 卸载时调用 `root.unmount()`。插件的类型检查、测试、覆盖率和导入边界检查包含 TSX。构建会检查实际产物，拒绝入口静态加载 React 或引入未选插件。
+
 ### 在 IDE 中开发插件
 
 用 IDE 打开仓库根目录，在 `web/` 下执行 `npm ci`。编辑 Vue 组件时启用 Vue 语言支持。若编辑器在安装依赖前已打开，可以重启 TypeScript 和 Vue 语言服务。

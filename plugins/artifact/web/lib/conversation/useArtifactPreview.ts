@@ -15,6 +15,7 @@ import {
   artifactKey,
   type ArtifactVersionChoice,
 } from './reactArtifactPreview'
+import { useExternalPreview } from './useExternalPreview'
 import { useArtifactVersions } from './useArtifactVersions'
 import { parseJsonState } from '@/plugins/api/shared/highlightJson'
 import { fmtTime } from '@/plugins/api/shared/format'
@@ -28,6 +29,7 @@ export interface ArtifactPreviewProps {
   emptyHint?: string
   /** Session-bound cards may only fetch the selected revision. */
   readSession?: string
+  readOnly?: boolean
   hideDelete?: boolean
   hideCopy?: boolean
   hideZoom?: boolean
@@ -100,6 +102,29 @@ const viewingHistorical = computed(() => {
   return !!sel && !sel.latest
 })
 
+const mediaFile = computed(() => {
+  const file = displayArtifact.value
+  return file ? {
+    artifactId: file.id, revision: props.fixedRevision ?? file.revision ?? 1,
+    name: file.name, kind: file.kind, mimeType: file.mimeType, sizeBytes: file.sizeBytes,
+  } : null
+})
+const { external, component: externalComponent } = useExternalPreview(() => mediaFile.value)
+const externalContext = computed(() => {
+  const file = mediaFile.value
+  const a = displayArtifact.value
+  if (!external.value || !file || !a) return
+  const sessionId = props.readSession || a.sessionId
+  return {
+    file, sessionId,
+    source: props.readSession ? api.sessionArtifactUrl(props.readSession, file.artifactId, file.revision)
+      : api.artifactRawUrl(file.artifactId, file.revision),
+    readOnly: !!(props.readOnly || props.fixedRevision || viewingHistorical.value || a.shared || a.referenced ||
+      !a.revision || !sessionId || (props.readSession && !a.local)),
+    active: props.previewActive !== false,
+  }
+})
+
 // The personal library refreshes a live body in place. A session card or
 // fixed selection must never reuse the content of a different revision.
 function cacheKey(a: Artifact) {
@@ -156,11 +181,11 @@ const activeContent = computed(() => {
   if (viewingHistorical.value && typeof a.content === 'string') return a.content
   return contentCache.value[cacheKey(a)] ?? (typeof a.content === 'string' ? a.content : '')
 })
-const activeIsHtml = computed(() => displayArtifact.value?.kind === 'html')
+const activeIsHtml = computed(() => !external.value && displayArtifact.value?.kind === 'html')
 
 const preview = computed(() => {
   const a = displayArtifact.value
-  if (!a) return emptyArtifactPreview
+  if (!a || external.value) return emptyArtifactPreview
   return resolveArtifactPreview({
     name: a.name,
     kind: a.kind,
@@ -339,7 +364,7 @@ watch(
     const a = displayArtifact.value
     if (!a) return ''
     const sel = selectedChoice.value
-    return `${artifactFingerprint(a)}:${props.fixedRevision ?? (sel && !sel.latest ? sel.revision : 'live')}`
+    return `${artifactFingerprint(a)}:${external.value}:${props.fixedRevision ?? (sel && !sel.latest ? sel.revision : 'live')}`
   },
   (fp, prev) => {
     // Same content/version fingerprint: keep mounted previews intact.
@@ -347,7 +372,13 @@ watch(
     const id = displayArtifact.value?.id
     const sameId = !!prev && !!fp && prev.split(':')[0] === fp.split(':')[0]
     if (!sameId) resetImageDownloadState()
-    if (displayArtifact.value) {
+    if (external.value) {
+      contentLoadAbort?.abort()
+      contentLoadGen++
+      resetImageDownloadState()
+      loading.value = false
+      loadErr.value = ''
+    } else if (displayArtifact.value) {
       const cached = sameId && contentCache.value[cacheKey(displayArtifact.value)] !== undefined
       void loadContent(displayArtifact.value, { force: sameId, silent: cached })
       if (isImagePreviewArtifact(displayArtifact.value.name, displayArtifact.value.kind)) {
@@ -398,6 +429,9 @@ onBeforeUnmount(() => {
     jsonState,
     previewBranch,
     previewComponent,
+    mediaFile,
+    externalComponent,
+    externalContext,
     isImageBranch,
     showDelete,
     retryImageDownload,

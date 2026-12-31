@@ -1191,6 +1191,7 @@ onBeforeUnmount(() => {
         :artifact="resolvedArtifact(a)"
         :fixed-revision="fixedRevision(a)"
         :read-session="readSession(a)"
+        :read-only="inlineContent || hideAppPreview || isIncoming(a)"
         hide-delete
         hide-version-chip
         hide-file-row

@@ -2,6 +2,7 @@
 import { htmlPreviewHost } from '@plugins/conversation/web/contracts/htmlPreviewHost'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useExternalPreview } from '../../lib/conversation/useExternalPreview'
 import { api } from '../../lib/api/api'
 import type { ArtifactAttachment, ArtifactKind } from '@/plugins/api/shared/types'
 import { attachmentKind } from '@/plugins/api/shared/attachments'
@@ -13,8 +14,9 @@ import AppButton from '@/components/ui/AppButton.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 
 type PreviewFile = Pick<ArtifactAttachment, 'artifactId' | 'revision' | 'name' | 'caption'> &
-  Partial<Pick<ArtifactAttachment, 'kind' | 'sizeBytes'>>
-const props = defineProps<{ file: PreviewFile; readSession?: string }>()
+  Partial<Pick<ArtifactAttachment, 'kind' | 'sizeBytes' | 'mimeType'>>
+const props = defineProps<{ file: PreviewFile; readSession?: string; builtInOnly?: boolean }>()
+const { external, component: externalComponent } = useExternalPreview(() => props.builtInOnly ? null : props.file)
 const { t } = useI18n()
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const text = ref('')
@@ -97,13 +99,20 @@ async function load() {
   }
 }
 
-watch(() => `${props.file.artifactId}:${props.file.revision}`, () => void load(), { immediate: true })
+watch([source, external], () => {
+  if (!external.value) return void load()
+  generation++
+  abort?.abort()
+  releasePdf()
+  state.value = 'loading'
+}, { immediate: true })
 onBeforeUnmount(() => { generation++; abort?.abort(); releasePdf() })
 </script>
 
 <template>
   <div class="flex h-full min-h-64 min-w-0 flex-col gap-3" data-testid="artifact-file-preview">
-    <div v-if="state === 'loading'" class="flex flex-1 items-center justify-center text-sm text-txt3" role="status">{{ t('pages.artifactFiles.loading') }}</div>
+    <component v-if="externalComponent" :is="externalComponent" :key="file.artifactId" :file="file" :source="source" read-only active />
+    <div v-else-if="state === 'loading'" class="flex flex-1 items-center justify-center text-sm text-txt3" role="status">{{ t('pages.artifactFiles.loading') }}</div>
     <div v-else-if="state === 'error'" class="flex flex-1 flex-col items-center justify-center gap-3 py-8" role="status" data-testid="artifact-file-error">
       <p class="text-sm text-txt2">{{ t('pages.artifactFiles.unavailable') }}</p>
       <AppButton size="sm" variant="outline" @click="load">{{ t('pages.artifactFiles.retry') }}</AppButton>

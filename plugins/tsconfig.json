@@ -4,5 +4,5 @@
     "typeRoots": ["../web/node_modules/@types"],
     "types": ["node", "chai"]
   },
-  "include": ["*/web/**/*.ts", "*/web/**/*.vue", "../web/env.d.ts"]
+  "include": ["*/web/**/*.ts", "*/web/**/*.tsx", "*/web/**/*.vue", "../web/env.d.ts"]
 }
