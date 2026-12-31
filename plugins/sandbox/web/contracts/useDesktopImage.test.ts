@@ -12,19 +12,19 @@ import { DESKTOP_IMAGE_MAX_TRIES, DESKTOP_IMAGE_RETRY_MS, useDesktopImage } from
 
 const status = (mode: string) => ({ mode, shellReady: false, agentActive: false, holder: 'agent', apps: [] })
 
-function harness(id = ref<number | null>(7)) {
+function harness(id = ref<number | null>(7), rememberMode = false) {
   const onBrowser = vi.fn()
   const onUnavailable = vi.fn()
   let out!: ReturnType<typeof useDesktopImage>
   const w = mount(
     defineComponent({
       setup() {
-        out = useDesktopImage(() => id.value, { onBrowser, onUnavailable })
+        out = useDesktopImage(() => id.value, { onBrowser, onUnavailable, rememberMode })
         return () => h('div')
       },
     }),
   )
-  return { w, id, onBrowser, onUnavailable, desktopImage: () => out.desktopImage.value }
+  return { w, id, onBrowser, onUnavailable, desktopImage: () => out.desktopImage.value, pending: out.pending }
 }
 
 describe('useDesktopImage', () => {
@@ -39,8 +39,10 @@ describe('useDesktopImage', () => {
     const h = harness()
     await flushPromises()
     expect(h.desktopImage()).toBe(false)
+    expect(h.pending.value).toBe(true)
     await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * 2)
     expect(h.desktopImage()).toBe(true)
+    expect(h.pending.value).toBe(false)
     expect(sandboxDesktop).toHaveBeenCalledTimes(3)
     await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * 3)
     expect(sandboxDesktop).toHaveBeenCalledTimes(3)
@@ -51,6 +53,7 @@ describe('useDesktopImage', () => {
     const h = harness()
     await flushPromises()
     expect(h.desktopImage()).toBe(false)
+    expect(h.pending.value).toBe(false)
     expect(h.onBrowser).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * 3)
     expect(sandboxDesktop).toHaveBeenCalledTimes(1)
@@ -64,6 +67,7 @@ describe('useDesktopImage', () => {
     await vi.advanceTimersByTimeAsync(DESKTOP_IMAGE_RETRY_MS * 7)
     expect(sandboxDesktop).toHaveBeenCalledTimes(DESKTOP_IMAGE_MAX_TRIES)
     expect(h.onUnavailable).toHaveBeenCalledTimes(1)
+    expect(h.pending.value).toBe(false)
     expect(h.onBrowser).not.toHaveBeenCalled()
     h.w.unmount()
   })
@@ -87,6 +91,42 @@ describe('useDesktopImage', () => {
     await flushPromises()
     expect(sandboxDesktop).toHaveBeenCalledTimes(2)
     expect(out.desktopImage.value).toBe(true)
+  })
+
+  it('keeps the new sandbox pending when the previous answer arrives late', async () => {
+    let answer!: (value: ReturnType<typeof status>) => void
+    sandboxDesktop.mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+      .mockRejectedValue(new Error('502'))
+    const h = harness()
+    h.id.value = 8
+    await nextTick()
+    answer(status('desktop'))
+    await flushPromises()
+    expect(h.pending.value).toBe(true)
+    expect(h.desktopImage()).toBe(false)
+    h.id.value = null
+    await nextTick()
+    expect(h.pending.value).toBe(false)
+    h.w.unmount()
+  })
+
+  it('rechecks the remembered browser mode without carrying it to another sandbox', async () => {
+    const id = ref<number | null>(81)
+    sandboxDesktop.mockResolvedValueOnce(status('browser')).mockResolvedValueOnce(status('desktop'))
+      .mockRejectedValue(new Error('502'))
+    const first = harness(id, true)
+    await flushPromises()
+    first.w.unmount()
+    const again = harness(id, true)
+    expect(again.pending.value).toBe(false)
+    expect(again.desktopImage()).toBe(false)
+    await flushPromises()
+    expect(again.desktopImage()).toBe(true)
+    id.value = 82
+    await flushPromises()
+    expect(again.pending.value).toBe(true)
+    expect(again.desktopImage()).toBe(false)
+    again.w.unmount()
   })
 
   it('restarts for a new sandbox id and drops the old retry', async () => {

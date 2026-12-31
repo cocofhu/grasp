@@ -21,7 +21,7 @@ import { api, type PreviewPort } from '../../lib/api/api'
 import { fileBadge } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
-import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
+import { DESKTOP_IMAGE_RETRY_MS, useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
 import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { AppPreviewPickPayload } from '@plugins/conversation/web/contracts/previewPickUrl'
 import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
@@ -142,12 +142,8 @@ const sandboxId = computed(() => {
   return Number.isFinite(n) && n > 0 ? n : null
 })
 /** Desktop image: a 电脑 tab shows the whole desktop in place of the browser tab. */
-const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => sandboxId.value, {
-  refreshKey: () => props.sandbox?.id,
-  onBrowser: () => {
-    removeFixed('computer')
-    fixedMounted.value = { ...fixedMounted.value, computer: false }
-  },
+const { desktopImage, pending: desktopPending, panel: NovncPreviewPanel } = useDesktopImage(() => sandboxId.value, {
+  rememberMode: true,
 })
 let summaryThumbGen = 0
 let summaryThumbAbort: AbortController | null = null
@@ -211,6 +207,12 @@ const showGridCards = computed(() => showFixedCards.value || stageArtifacts.valu
 const showNoArtifactHint = computed(
   () => showFixedCards.value && stageArtifacts.value.length === 0,
 )
+const waitingForDesktop = computed(() => {
+  if (!NovncPreviewPanel || !showFixedCards.value) return false
+  if (sandboxId.value) return desktopPending.value
+  const kind = props.sandboxUnavailable?.kind
+  return sandboxLoadingState.value || kind === 'preparing' || kind === 'waking'
+})
 const fixedCards = computed(() => {
   if (!showFixedCards.value) return []
   const cards: { id: string; icon: string; title: string; meta: string }[] = [
@@ -227,19 +229,17 @@ const fixedCards = computed(() => {
       meta: t('pages.reactArtifactStage.fixedTerminalMeta'),
     },
   ]
-  if (NovncPreviewPanel && !desktopImage.value) {
-    cards.push({
-      id: 'browser',
-      icon: 'stage-browser',
-      title: t('pages.sandboxStage.fixedBrowserTitle'),
-      meta: t('pages.reactArtifactStage.novncCardMeta'),
-    })
-  } else if (NovncPreviewPanel) {
-    cards.push({
+  if (NovncPreviewPanel && !waitingForDesktop.value) {
+    cards.push(desktopImage.value ? {
       id: 'computer',
       icon: 'monitor',
       title: t('pages.sandboxStage.fixedComputerTitle'),
       meta: t('pages.reactArtifactStage.computerCardMeta'),
+    } : {
+      id: 'browser',
+      icon: 'stage-browser',
+      title: t('pages.sandboxStage.fixedBrowserTitle'),
+      meta: t('pages.reactArtifactStage.novncCardMeta'),
     })
   }
   if (showAppCard.value) {
@@ -556,14 +556,16 @@ function closeFixed(id: string) {
   removeFixed(id)
 }
 
-watch(desktopImage, (desktop) => {
-  if (!desktop) return
-  const wasActive = activeTab.value === 'browser'
-  if (!wasActive && !fixedOpen.value.includes('browser')) return
-  fixedOpen.value = [...new Set([...fixedOpen.value.filter((x) => x !== 'browser'), 'computer'])]
-  fixedMounted.value = { ...fixedMounted.value, browser: false, computer: true }
-  if (wasActive) activeTab.value = 'computer'
-})
+// A recheck can correct a remembered mode after the user has opened the panel.
+watch([browserPanel, desktopPending, sandboxId], ([panel, pending, id]) => {
+  if (!NovncPreviewPanel || !id || pending) return
+  const other = panel === 'computer' ? 'browser' : 'computer'
+  const wasActive = activeTab.value === other
+  if (!wasActive && !fixedOpen.value.includes(other)) return
+  fixedOpen.value = [...new Set([...fixedOpen.value.filter(x => x !== other), panel])]
+  fixedMounted.value = { ...fixedMounted.value, [other]: false, [panel]: true }
+  if (wasActive) activeTab.value = panel
+}, { immediate: true })
 
 function removeFixed(id: FixedPanelId) {
   if (!fixedOpen.value.includes(id)) return
@@ -601,6 +603,21 @@ const activePreviewId = computed(() => previewTabArtifactId(activeTab.value))
 const drawer = computed(() => peekConversationDrawer(props.sessionId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
+
+// The drawer stays mounted when closed. Give the visible grid one retry
+// interval, then keep the other tools available even if the user returns.
+const slowDesktop = ref(false)
+const loadingTools = computed(() => waitingForDesktop.value && !slowDesktop.value)
+watch(
+  [waitingForDesktop, () => showingGrid.value && (!splitActive.value || !!drawerMode.value)],
+  ([waiting, visible], _, onCleanup) => {
+    if (!waiting) slowDesktop.value = false
+    if (!waiting || !visible || slowDesktop.value) return
+    const timer = setTimeout(() => { slowDesktop.value = true }, DESKTOP_IMAGE_RETRY_MS)
+    onCleanup(() => clearTimeout(timer))
+  },
+  { immediate: true },
+)
 
 const showResourceCards = computed(() => showFixedCards.value && !splitActive.value)
 const showArtifactCards = computed(() => !splitActive.value || !!drawerMode.value)
@@ -1016,7 +1033,7 @@ onBeforeUnmount(() => {
     <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" :class="{ 'sidebar-home': splitActive }" data-testid="react-artifact-grid">
       <div :class="{ 'sidebar-inner': splitActive }">
       <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="launcherQuery" v-model:source="source" v-model:list="listView"
-        :tools="fixedCards" :can-open-url="canOpenUrl"
+        :tools="fixedCards" :loading="loadingTools" :can-open-url="canOpenUrl"
         :count="filtered ? gridArtifacts.length : stageArtifacts.length" :has-sources="!!gridSession"
         @open="onFixedCard" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
       <div
@@ -1047,7 +1064,11 @@ onBeforeUnmount(() => {
         v-if="(showResourceCards && fixedCards.length) || (showArtifactCards && gridArtifacts.length)"
         :class="compactList ? 'file-list' : 'grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3'"
       >
-        <template v-if="showResourceCards">
+        <template v-if="showResourceCards && loadingTools">
+          <div v-for="n in fixedCards.length + 1" :key="n" class="app-skeleton__block h-[163px] rounded-lg"
+            aria-hidden="true" data-testid="resource-card-skeleton" />
+        </template>
+        <template v-else-if="showResourceCards">
         <button
           v-for="card in fixedCards"
           :key="card.id"
