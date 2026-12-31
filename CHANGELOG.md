@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 嵌入产物页可使用当前会话的授权打开扩展预览，无需另行登录主站。
+
 - 修改平台工具授权或定义后，Codex 会保留原对话并更新可用工具，避免恢复聊天时出现重复或已撤销的工具。
 - Agent Studio 按整个 Agent 校验文件总量，避免保存后无法启动聊天。新技能会带有可编辑的说明，修改跨行说明时保留其他 YAML 字段和注释。
 

@@ -48,6 +48,7 @@ const {
   previewBranch,
   previewComponent,
   mediaFile,
+  embedded,
   externalComponent,
   externalContext,
   isImageBranch,
@@ -113,7 +114,7 @@ const htmlCanvasOverlay = computed(
           <slot name="share" :file="displayArtifact" :revision="selectedChoice?.revision || displayArtifact.revision || 1" />
           <button v-if="!hideZoom && !downloadOnly && !externalContext" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
           <button v-if="!hideCopy && !downloadOnly && !externalContext" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
-          <button v-if="!downloadOnly" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
+          <button v-if="!downloadOnly && (!externalContext || externalContext.source)" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
           <button v-if="showDelete" type="button" class="artifact-preview-icon-action artifact-preview-delete-action" :title="t('pages.artifactPreview.delete')" :aria-label="t('pages.artifactPreview.delete')" data-testid="artifact-preview-delete" @click="openDeleteConfirm"><Icon name="trash" :size="15" /></button>
         </div>
       </div>
@@ -123,7 +124,11 @@ const htmlCanvasOverlay = computed(
       :class="activeIsHtml || externalContext ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
     >
       <template v-if="externalContext">
-        <component v-if="externalComponent" :is="externalComponent" :key="externalContext.file.artifactId" v-bind="externalContext" />
+        <div v-if="embedded?.failed.value" class="m-auto text-center text-sm text-err" role="alert">
+          {{ t('pages.artifactPreview.loadFailed') }}
+          <AppButton size="sm" variant="outline" @click="embedded.retry">{{ t('pages.artifactFiles.retry') }}</AppButton>
+        </div>
+        <component v-else-if="externalComponent && externalContext.source" :is="externalComponent" :key="externalContext.file.artifactId" v-bind="externalContext" />
         <div v-else role="status" class="m-auto text-sm text-txt3">{{ t('pages.artifactPreview.loading') }}</div>
       </template>
       <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" built-in-only />

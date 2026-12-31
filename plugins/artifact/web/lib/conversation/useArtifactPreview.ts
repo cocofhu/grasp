@@ -15,7 +15,7 @@ import {
   artifactKey,
   type ArtifactVersionChoice,
 } from './reactArtifactPreview'
-import { useExternalPreview } from './useExternalPreview'
+import { useEmbeddedPreview, useExternalPreview } from './useExternalPreview'
 import { useArtifactVersions } from './useArtifactVersions'
 import { parseJsonState } from '@/plugins/api/shared/highlightJson'
 import { fmtTime } from '@/plugins/api/shared/format'
@@ -110,6 +110,7 @@ const mediaFile = computed(() => {
   } : null
 })
 const { external, component: externalComponent } = useExternalPreview(() => mediaFile.value)
+const embedded = useEmbeddedPreview(() => external.value && externalComponent.value ? mediaFile.value : null)
 const externalContext = computed(() => {
   const file = mediaFile.value
   const a = displayArtifact.value
@@ -117,9 +118,9 @@ const externalContext = computed(() => {
   const sessionId = props.readSession || a.sessionId
   return {
     file, sessionId,
-    source: props.readSession ? api.sessionArtifactUrl(props.readSession, file.artifactId, file.revision)
+    source: embedded ? embedded.source.value : props.readSession ? api.sessionArtifactUrl(props.readSession, file.artifactId, file.revision)
       : api.artifactRawUrl(file.artifactId, file.revision),
-    readOnly: !!(props.readOnly || props.fixedRevision || viewingHistorical.value || a.shared || a.referenced ||
+    readOnly: !!(embedded || props.readOnly || props.fixedRevision || viewingHistorical.value || a.shared || a.referenced ||
       !a.revision || !sessionId || (props.readSession && !a.local)),
     active: props.previewActive !== false,
   }
@@ -316,6 +317,13 @@ async function copyContent() {
 function download() {
   const a = displayArtifact.value
   if (!a) return
+  if (embedded && externalContext.value) {
+    const link = document.createElement('a')
+    link.href = embedded.source.value
+    link.download = a.name
+    if (embedded.source.value) link.click()
+    return
+  }
   window.open(downloadUrl(a), '_blank')
 }
 
@@ -430,6 +438,7 @@ onBeforeUnmount(() => {
     previewBranch,
     previewComponent,
     mediaFile,
+    embedded,
     externalComponent,
     externalContext,
     isImageBranch,

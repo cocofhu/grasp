@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch, type Component } from 'vue'
+import { computed, inject, shallowRef, watch, type InjectionKey, type Component } from 'vue'
 import type { ArtifactPreviewRegistration, PreviewFile } from '@/plugins/api/artifact'
 import { getFeatures } from '@/plugins/api/features'
 
@@ -36,4 +36,38 @@ export function useExternalPreview(file: () => PreviewFile | null) {
     }
   }, { immediate: true, flush: 'sync' })
   return { component, external: computed(() => !!selected.value && selected.value !== failed.value) }
+}
+
+// Only the drawer knows its credential. Renderers get a temporary URL, just
+// like any other source, and cannot redirect the authorized request.
+type EmbeddedReader = (id: string, revision: number, signal: AbortSignal) => Promise<Blob>
+export const embeddedPreviewReader: InjectionKey<EmbeddedReader> = Symbol('embeddedPreviewReader')
+
+export function useEmbeddedPreview(file: () => PreviewFile | null) {
+  const read = inject(embeddedPreviewReader, null)
+  if (!read) return
+  const source = shallowRef('')
+  const failed = shallowRef(false)
+  const attempt = shallowRef(0)
+  // List polls replace metadata objects even if the file has not changed.
+  watch([() => file()?.artifactId, () => file()?.revision, () => attempt.value], async ([id, revision], _, cleanup) => {
+    source.value = ''
+    failed.value = false
+    if (!id || !revision) return
+    const controller = new AbortController()
+    let url = ''
+    cleanup(() => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    })
+    try {
+      const blob = await read(id, revision, controller.signal)
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      source.value = url
+    } catch {
+      if (!controller.signal.aborted) failed.value = true
+    }
+  }, { immediate: true })
+  return { source, failed, retry() { attempt.value++ } }
 }

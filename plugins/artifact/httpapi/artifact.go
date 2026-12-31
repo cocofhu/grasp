@@ -220,11 +220,33 @@ func (h Config) SessionArtifacts(c *gin.Context) {
 	c.JSON(http.StatusOK, rows)
 }
 
-// EmbeddedArtifacts lists a session already authorized by the embed middleware.
+// EmbeddedArtifacts exposes only the current files in this drawer's own list.
+// A changed head must never redirect a pinned preview to a different revision.
 func (h Config) EmbeddedArtifacts(c *gin.Context) {
-	if rows, ok := h.sessionRows(c); ok {
-		c.JSON(http.StatusOK, gin.H{"artifacts": rows})
+	id, byID := c.GetQuery("artifactId")
+	raw, byRevision := c.GetQuery("revision")
+	revision, err := strconv.Atoi(raw)
+	if (byID || byRevision) && (id == "" || err != nil || revision < 1) {
+		h.WriteError(c, apperr.New(http.StatusBadRequest, artifactcodes.ArtifactRevisionInvalid, "expected artifact ID and revision", nil))
+		return
 	}
+	rows, ok := h.sessionRows(c)
+	if !ok {
+		return
+	}
+	if !byID {
+		c.JSON(http.StatusOK, gin.H{"artifacts": rows})
+		return
+	}
+	for _, row := range rows {
+		if row.ID == id && row.Revision == revision {
+			if err := serveRevision(c, h.Artifacts, attachments.FileRef{ID: id, Revision: revision}, true); err != nil {
+				h.lookupFailed(c, err)
+			}
+			return
+		}
+	}
+	h.WriteError(c, errArtifactRecordNotFound)
 }
 
 func (h Config) sessionRows(c *gin.Context) ([]attachments.Artifact, bool) {

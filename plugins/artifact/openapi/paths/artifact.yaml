@@ -344,13 +344,16 @@
   get:
     operationId: listConversationEmbedArtifacts
     tags: [artifact]
-    summary: List artifact metadata for the embedded Conversation drawer
-    description: The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
+    summary: List embedded Conversation artifacts or read one listed revision
+    description: Omit both parameters for metadata. Pass both to read an exact current revision from this drawer's session. A stale or unlisted version is not available.
+    parameters:
+      - {name: artifactId, in: query, schema: {type: string, minLength: 1}}
+      - $ref: '#/components/parameters/ArtifactRevision'
     security:
       - ConversationEmbedBearer: []
     responses:
       '200':
-        description: Artifacts in creation order
+        description: Artifacts in creation order, or file bytes for an exact match
         headers:
           Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
         content:
@@ -362,6 +365,10 @@
                 artifacts:
                   type: array
                   items: { $ref: '#/components/schemas/ArtifactMetadata' }
+          '*/*':
+            schema: {type: string, format: binary}
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
       '401':
         description: Embedded session expired, invalid or out of scope
         headers:
