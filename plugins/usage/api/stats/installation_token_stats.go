@@ -132,7 +132,10 @@ func fillHourBucketKeys(nowLocal, windowStart time.Time, hasStart bool, present 
 	end := truncateLocalHour(nowLocal)
 	var keys []string
 	for t := start; !t.After(end); t = t.Add(time.Hour) {
-		keys = append(keys, bucketKey(t, TokenStatsBucketHour))
+		// A DST fall-back repeats a wall-clock hour; both share one bucket.
+		if k := bucketKey(t, TokenStatsBucketHour); len(keys) == 0 || keys[len(keys)-1] != k {
+			keys = append(keys, k)
+		}
 	}
 	return keys
 }

@@ -274,3 +274,42 @@ func TestFillBucketKeysHourCrossMidnight(t *testing.T) {
 		t.Fatal("missing 2026-07-24T23 (zero-fill hour across midnight)")
 	}
 }
+
+func TestHourTrendFallBackCountsRepeatedHourOnce(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 01:00-02:00 happens twice on 2026-11-01, so both events share one bucket.
+	buckets := map[string]*tokenBucketAgg{}
+	for at, input := range map[time.Time]int64{
+		time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC): 10,
+		time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC): 20,
+	} {
+		key := bucketKey(at.In(loc), TokenStatsBucketHour)
+		if buckets[key] == nil {
+			buckets[key] = &tokenBucketAgg{}
+		}
+		buckets[key].input += input
+	}
+	now := time.Date(2026, 11, 1, 23, 30, 0, 0, loc)
+	win := windowSlice{hasStart: true, start: time.Date(2026, 11, 1, 0, 0, 0, 0, loc)}
+
+	trend := bucketsFromAgg(buckets, now, win, TokenStatsBucketHour)
+
+	var sum int64
+	seen := map[string]bool{}
+	for _, b := range trend {
+		if seen[b.Bucket] {
+			t.Errorf("duplicate hour bucket %s", b.Bucket)
+		}
+		seen[b.Bucket] = true
+		sum += b.Total
+	}
+	if sum != 30 {
+		t.Errorf("trend sum=%d want 30", sum)
+	}
+	if len(trend) != 24 {
+		t.Errorf("len=%d want 24", len(trend))
+	}
+}
