@@ -184,3 +184,27 @@ func TestRedisRecovery(t *testing.T) {
 		t.Fatal("subscriber leak")
 	}
 }
+
+func TestPeerOnlyWakeSkipsPublisherAndKeepsQueueEcho(t *testing.T) {
+	const key = "artifact:chat"
+	newNode := func() (*Service, chan struct{}) {
+		ch := make(chan struct{}, 2)
+		return &Service{node: rand.Text(), wake: make(chan string, 2), viewers: map[string]map[chan struct{}]struct{}{key: {ch: {}}}}, ch
+	}
+	a, local := newNode()
+	b, remote := newNode()
+	a.NotifyPeers(key)
+	payload := <-a.wake
+	a.deliver(payload)
+	b.deliver(payload)
+	if len(local) != 0 || len(remote) != 1 {
+		t.Fatalf("unexpected peer delivery: local=%d remote=%d", len(local), len(remote))
+	}
+	a.Notify(key)
+	payload = <-a.wake
+	a.deliver(payload)
+	b.deliver(payload)
+	if payload != key || len(local) != 1 || len(remote) != 2 {
+		t.Fatal("ordinary queue hints must still reach all observers")
+	}
+}

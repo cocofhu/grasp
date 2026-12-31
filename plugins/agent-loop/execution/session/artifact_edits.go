@@ -43,7 +43,7 @@ func (s *Service) ArtifactWriteScope(ctx context.Context, id, actor string) (att
 // ArtifactChanged refreshes subscribers even when no reply is in progress.
 // No synthetic delivery or new worker is needed for an editor save.
 func (s *Service) ArtifactChanged(id, artifact string, revision int) {
-	s.runtime.PendingStore().Notify(conversationops.ArtifactWakeKey(id))
+	s.runtime.PendingStore().NotifyPeers(conversationops.ArtifactWakeKey(id))
 	if chat := s.lookup(id); chat != nil {
 		chat.publish(turnqueue.EventArtifact, map[string]any{"action": "changed", "artifactId": artifact, "artifactRevision": revision})
 	}

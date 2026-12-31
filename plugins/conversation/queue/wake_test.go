@@ -11,7 +11,8 @@ type testHints struct {
 	released bool
 }
 
-func (h *testHints) Notify(string) { h.events <- struct{}{} }
+func (h *testHints) NotifyPeers(string) {}
+func (h *testHints) Notify(string)      { h.events <- struct{}{} }
 func (h *testHints) Watch(string) (<-chan struct{}, func()) {
 	return h.events, func() { h.released = true }
 }

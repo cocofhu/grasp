@@ -206,6 +206,8 @@ func (h artifactWakeups) Watch(key string) (<-chan struct{}, func()) {
 	return h.hints, func() { close(h.stopped) }
 }
 
+func (h artifactWakeups) NotifyPeers(key string) { h.Notify(key) }
+
 func (h artifactWakeups) Notify(key string) {
 	if key == ArtifactWakeKey("chat") {
 		h.hints <- struct{}{}
@@ -223,7 +225,7 @@ func TestPeerArtifactInvalidation(t *testing.T) {
 	}
 	defer stop()
 	<-events
-	store.Notify(ArtifactWakeKey("chat"))
+	store.NotifyPeers(ArtifactWakeKey("chat"))
 	select {
 	case e := <-events:
 		if e.Event != turnqueue.EventArtifact || len(e.Payload) != 1 || e.Payload["action"] != "changed" {

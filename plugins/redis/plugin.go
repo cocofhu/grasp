@@ -15,6 +15,7 @@ type Inputs struct {
 // Signals exposes only lossy notifications. The service owns the connection.
 type Signals interface {
 	Notify(string)
+	NotifyPeers(string)
 	Watch(string) (<-chan struct{}, func())
 }
 

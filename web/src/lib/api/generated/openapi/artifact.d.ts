@@ -315,8 +315,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List artifact metadata for the embedded Conversation drawer
-         * @description The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
+         * List embedded Conversation artifacts or read one listed revision
+         * @description Omit both parameters for metadata. Pass both to read an exact current revision from this drawer's session. A stale or unlisted version is not available.
          */
         get: operations["listConversationEmbedArtifacts"];
         put?: never;
@@ -1228,7 +1228,11 @@ export interface operations {
     };
     listConversationEmbedArtifacts: {
         parameters: {
-            query?: never;
+            query?: {
+                artifactId?: string;
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
             header?: never;
             path: {
                 sessionId: components["parameters"]["ArtifactSessionID"];
@@ -1237,18 +1241,20 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Artifacts in creation order */
+            /** @description Artifacts in creation order, or file bytes for an exact match */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["ArtifactNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
+                    "*/*": string;
                     "application/json": {
                         artifacts: components["schemas"]["ArtifactMetadata"][];
                     };
                 };
             };
+            400: components["responses"]["ArtifactBadFileRevision"];
             /** @description Embedded session expired, invalid or out of scope */
             401: {
                 headers: {
@@ -1267,6 +1273,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            404: components["responses"]["ArtifactFileNotFound"];
             /** @description Artifact storage is temporarily unavailable */
             503: {
                 headers: {
