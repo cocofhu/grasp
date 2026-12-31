@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
@@ -81,27 +82,38 @@ func withoutDescriptions(v any) any {
 
 func checkToolGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
+	want, err := os.ReadFile(path)
+	var entries map[string][]map[string]any
+	if err == nil {
+		if err := json.Unmarshal(want, &entries); err != nil {
+			t.Fatal(err)
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
 	if *updateToolGolden && grantsapi.IsGrantable("get_artifact") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, got, 0o644); err != nil {
+		if err := os.WriteFile(path, updatedToolGoldens(t, got, entries), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	want, err := os.ReadFile(path)
-	// The base and file groups can have independent optional providers.
-	if err == nil {
-		var entries map[string][]map[string]any
-		if err := json.Unmarshal(want, &entries); err != nil {
-			t.Fatal(err)
-		}
-		for group, decls := range entries {
-			entries[group] = selectedToolGoldens(t, path, decls)
-		}
-		want, err = json.MarshalIndent(entries, "", "  ")
+	if err != nil {
+		t.Fatal(err)
 	}
+	// The base and file groups can have independent optional providers.
+	for group, decls := range entries {
+		var selected []map[string]any
+		for _, decl := range decls {
+			if !unselectedTool(decl) {
+				selected = append(selected, decl)
+			}
+		}
+		entries[group] = selected
+	}
+	want, err = json.MarshalIndent(entries, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,15 +122,29 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 	}
 }
 
-func selectedToolGoldens(t *testing.T, path string, decls []map[string]any) []map[string]any {
+func unselectedTool(decl map[string]any) bool {
+	name, _ := decl["name"].(string)
+	return !grantsapi.IsGrantable(name)
+}
+
+// Regenerating from the default product must preserve optional providers
+// absent from this build, including their relative position in the group.
+func updatedToolGoldens(t *testing.T, got []byte, previous map[string][]map[string]any) []byte {
 	t.Helper()
-	var selected []map[string]any
-	for _, decl := range decls {
-		name, _ := decl["name"].(string)
-		if !grantsapi.IsGrantable(name) {
-			continue
-		}
-		selected = append(selected, decl)
+	var current map[string][]map[string]any
+	if err := json.Unmarshal(got, &current); err != nil {
+		t.Fatal(err)
 	}
-	return selected
+	for group, decls := range previous {
+		for i, decl := range decls {
+			if unselectedTool(decl) {
+				current[group] = slices.Insert(current[group], min(i, len(current[group])), decl)
+			}
+		}
+	}
+	next, err := json.MarshalIndent(current, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
 }

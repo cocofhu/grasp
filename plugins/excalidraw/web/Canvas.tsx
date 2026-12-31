@@ -23,9 +23,11 @@ export function mountCanvas(element: HTMLElement, scene: ExcalidrawInitialDataSt
       handleKeyboardGlobally={false}
       UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false } }}
       onChange={(elements, state) => {
+        const initial = previous === undefined
         const next = [getSceneVersion(elements), elements.length, state.viewBackgroundColor, state.gridSize].join(':')
-        if (previous !== undefined && next !== previous && !readOnly) changed()
+        if (!initial && next !== previous && !readOnly) changed()
         previous = next
+        if (initial && elements.length) api?.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.88, maxZoom: 1 })
       }}
     />,
   )
