@@ -19,6 +19,7 @@ const state = ref<'loading' | 'ready' | 'error'>('loading')
 let canvas: ReturnType<typeof mountCanvas> | undefined
 let pending: AbortController | undefined
 let edits = 0
+let discardThrough: number | undefined
 
 function dispose() {
   pending?.abort()
@@ -34,6 +35,7 @@ async function open() {
   const { file, source, readOnly } = props
   state.value = 'loading'
   notice.value = undefined
+  discardThrough = undefined
   dirty.value = false
   try {
     if ((file.sizeBytes ?? 0) > limit) throw new Error('Diagram too large')
@@ -54,7 +56,7 @@ watch([() => props.source, () => props.readOnly], ([, readOnly], previous) => {
   if (previous.length && readOnly === previous[1] && !readOnly) {
     if (props.file.revision <= base.value) return
     if (saving.value) return
-    if (dirty.value) {
+    if (dirty.value && discardThrough !== edits) {
       notice.value = 'conflict'
       return
     }
@@ -106,9 +108,10 @@ function downloadDraft() {
 }
 function reload() {
   if (dirty.value && !window.confirm(t('pages.diagram.discard'))) return
-  if (notice.value === 'conflict' && props.file.revision === base.value) {
-    // Ask the host to refresh its list. Never relabel this old snapshot as current.
-    dirty.value = false
+  if (notice.value === 'conflict' && props.file.revision <= base.value) {
+    // Keep the draft downloadable until the host actually supplies a newer
+    // snapshot. Edits made after this confirmation require fresh consent.
+    discardThrough = edits
     emit('saved')
     return
   }

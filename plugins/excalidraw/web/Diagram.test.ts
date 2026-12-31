@@ -29,7 +29,10 @@ function editor() {
     },
   })
 }
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.restoreAllMocks()
+})
 
 it('does not discard an open draft when another writer advances the live head', async () => {
   const wrapper = editor()
@@ -65,5 +68,26 @@ it('keeps edits made during an in-flight save and advances the next editing base
   await flushPromises()
   expect(JSON.parse(hooks.save.mock.calls[1]![1].body).base_revision).toBe(2)
   expect(wrapper.get('[role=alert]').text()).toContain('newer version')
+  wrapper.unmount()
+})
+
+it.each([false, true])('retains the draft while waiting for a fresh head after a 409 (edited again: %s)', async editedAgain => {
+  const wrapper = editor()
+  await flushPromises()
+  hooks.changed()
+  hooks.save.mockRejectedValueOnce({ status: 409 })
+  await flushPromises()
+  await wrapper.get('[data-testid=diagram-save]').trigger('click')
+  await flushPromises()
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await wrapper.findAll('button').find(button => button.text() === 'Reload latest')!.trigger('click')
+  expect(wrapper.emitted('saved')).toHaveLength(1)
+  expect(wrapper.text()).toContain('Download draft')
+  expect(wrapper.text()).toContain('Unsaved changes')
+  if (editedAgain) hooks.changed()
+  await wrapper.setProps(version(2))
+  await flushPromises()
+  expect(hooks.load).toHaveBeenCalledTimes(editedAgain ? 1 : 2)
+  expect(wrapper.get('[role=status]').text()).toContain(editedAgain ? 'v1 · Unsaved changes' : 'v2 · Saved')
   wrapper.unmount()
 })
