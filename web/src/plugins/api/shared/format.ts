@@ -42,6 +42,13 @@ export function wallClockSec(start?: string | null, end?: string | null): number
   return (b - a) / 1000
 }
 
+/** Use the same measured duration in the timeline and the statistics panel. */
+export function fmtReplyDuration(ms?: number, start?: string, end?: string): string {
+  if (ms === 0) return '0s'
+  const sec = ms != null && Number.isFinite(ms) && ms > 0 ? ms / 1000 : wallClockSec(start, end)
+  return sec == null ? '' : fmtTurnElapsed(sec)
+}
+
 /**
  * Compact duration for usage KPI main values (Demo-aligned).
  * 0 → "0s"; ≥1h → two decimals + "h" (3703→1.03h); else one decimal + "m" (3458→57.6m).

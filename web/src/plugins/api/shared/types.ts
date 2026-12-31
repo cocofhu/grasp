@@ -240,6 +240,7 @@ export interface ChatExecution {
 
 /** Message-local facts shared by chat views. */
 export interface ChatMessageMetadata {
+  isSubagent?: boolean
   contextCommand?: ContextCommand
   compaction?: Compaction
   createdAt?: string

@@ -16,6 +16,11 @@ type SubagentEvent struct {
 	ID, RunID, Name, Status                   string
 	Prompt, Result                            string
 	ToolID, ToolTitle, ToolStatus, ToolOutput string
+	Backend                                   Name
+	ModelID, ReasoningEffort                  string
+	StartedAt, EndedAt                        time.Time
+	DurationMs                                *int64
+	Usage                                     *TokenUsage
 }
 
 func subagentID(id string) bool {
@@ -58,6 +63,28 @@ func SubagentUpdate(e SubagentEvent, env ...string) map[string]any {
 	publicField(child, "name", e.Name, 256, env)
 	publicField(child, "prompt", e.Prompt, 2048, env)
 	publicField(child, "result", e.Result, 16384, env)
+	if e.Backend != "" {
+		child["backend"] = string(e.Backend)
+	}
+	publicField(child, "modelId", e.ModelID, 256, env)
+	publicField(child, "reasoningEffort", e.ReasoningEffort, 64, env)
+	if !e.StartedAt.IsZero() {
+		child["startedAt"] = e.StartedAt.UTC().Format(time.RFC3339Nano)
+	}
+	if !e.EndedAt.IsZero() && !e.EndedAt.Before(e.StartedAt) {
+		child["endedAt"] = e.EndedAt.UTC().Format(time.RFC3339Nano)
+	}
+	if e.DurationMs != nil && *e.DurationMs >= 0 {
+		child["durationMs"] = *e.DurationMs
+	}
+	// Keep a measured zero distinct from a missing report. These counters
+	// describe only the child and never enter prompt_done accounting.
+	if u := e.Usage; u != nil && u.InputTokens >= 0 && u.OutputTokens >= 0 && u.CacheReadTokens >= 0 && u.CacheWriteTokens >= 0 {
+		child["usage"] = map[string]int64{
+			"inputTokens": u.InputTokens, "outputTokens": u.OutputTokens,
+			"cacheReadTokens": u.CacheReadTokens, "cacheWriteTokens": u.CacheWriteTokens,
+		}
+	}
 	publicStatus(child, "status", e.Status)
 	if subagentID(e.ToolID) {
 		child["toolId"] = e.ToolID

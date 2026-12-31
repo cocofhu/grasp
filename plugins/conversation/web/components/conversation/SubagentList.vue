@@ -74,6 +74,7 @@ onActivated(() => {
             <Icon v-else name="chevron-right" :size="14" class="text-txt3" />
           </span>
           <span v-if="agent.summary" class="truncate text-[13px] text-txt2">{{ agent.summary }}</span>
+          <span v-else-if="agent.status === 'completed'" class="truncate text-[13px] text-txt3">{{ t('pages.conversation.subagents.noReply') }}</span>
         </span>
       </button>
       <button

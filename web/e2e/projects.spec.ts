@@ -1575,9 +1575,13 @@ test('subagents reuse chat history without creating sessions or replacing a side
     if (path.endsWith('/messages')) {
       const events = id === 'parent' ? [
         chunk('[guide](https://example.'),
-        task('check', { name: 'Build', status: 'running', prompt: 'Check the build' }),
+        task('check', { name: 'Build', status: 'running', prompt: 'Check the build', backend: 'codex',
+          modelId: 'child-model', updatedAt: '2026-01-01T08:59:00Z' }),
         task('check', { toolId: 'build', toolTitle: 'Build project', toolStatus: 'completed', toolOutput: 'exit=0' }),
-        task('check', { status: 'completed', result: 'Build verified. All checks passed.\n\n'.repeat(130) }),
+        task('check', { status: 'completed', updatedAt: '2026-01-01T08:59:43Z', durationMs: 42000,
+          usage: { inputTokens: 104, outputTokens: 32, cacheReadTokens: 24, cacheWriteTokens: 0 },
+          result: 'Build verified. All checks passed.\n\n'.repeat(130) }),
+        task('prs', { name: 'prs', status: 'completed' }),
         task('lint', { name: 'Lint', status: 'failed', result: 'Missing import' }),
         ...Array.from({ length: 35 }, (_, i) => task('check-' + i, { name: 'Check ' + i, status: 'unknown' })),
         chunk('org/guide)'),
@@ -1614,11 +1618,27 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await expect(sideInput).toHaveValue('Side draft')
   await t(small ? 'side-chat-back' : 'conversation-panel-toggle').first().click()
   await t('subagents-inline').first().click()
-  await expect(t('subagent-row')).toHaveCount(7)
+  await expect(t('subagent-row')).toHaveCount(8)
+  const statusOnly = t('subagent-row').filter({ hasText: 'prs' })
+  await expect(statusOnly).toContainText('未收到公开回复')
+  await statusOnly.click()
+  await expect(child).toContainText('未收到公开回复')
+  await child.getByTestId('chat-message-info').click()
+  await expect(t('chat-message-token-total')).toHaveText('未单独上报')
+  await t('subagent-back').click()
   await t('subagent-row').filter({ hasText: 'Build' }).click()
   await expect(child.locator('textarea, input, [contenteditable=true], .chat-pane-composer')).toHaveCount(0)
   await expect(child).not.toContainText('Independent result')
   await expect(child).toContainText('Check the build')
+  await expect(child.getByTestId('agent-timeline-elapsed-time')).toHaveText('用时 42s')
+  await child.getByTestId('chat-message-info').click()
+  const panel = t('chat-message-info-panel')
+  await expect(panel.locator('[data-info-row="agent"] dd')).toHaveText('Build')
+  await expect(panel.locator('[data-info-row="tool"] dd')).toHaveText('Codex')
+  await expect(panel.locator('[data-info-row="model"] dd')).toHaveText('child-model')
+  await expect(panel.locator('[data-info-row="duration"] dd')).toHaveText('42s')
+  await expect(t('chat-message-token-total')).toHaveText('160')
+  await child.getByTestId('chat-message-info').press('Escape')
   await child.getByTestId('agent-timeline-elapsed').click()
   await child.getByTestId('agent-tool-row-toggle').click()
   await expect(child.getByTestId('agent-tool-output')).toHaveText('exit=0')
@@ -1628,7 +1648,7 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(650)
   await t('side-chat-tab-side').click()
   await expect(sideInput).toHaveValue('Side draft')
-  await t('subagent-tab').click()
+  await page.getByRole('tab', { name: 'Build', exact: true }).click()
   await expect(child.getByTestId('agent-tool-output')).toBeVisible()
   await expect.poll(() => reader.evaluate(el => el.scrollTop)).toBe(650)
   await t('subagent-switch-trigger').click()
@@ -1638,7 +1658,7 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await t('subagent-back').click()
   const list = t('subagents-list')
   await list.getByTestId('subagents-more').click()
-  await expect(list.getByTestId('subagent-row')).toHaveCount(37)
+  await expect(list.getByTestId('subagent-row')).toHaveCount(38)
   await list.evaluate(el => { el.scrollTop = 320 })
   await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(320)
   await t('side-chat-tab-side').click()
@@ -1650,7 +1670,7 @@ test('subagents reuse chat history without creating sessions or replacing a side
   await page.reload()
   await t('side-chat-trigger').click()
   await t('subagents-open').click()
-  await expect(t('subagent-row')).toHaveCount(7)
+  await expect(t('subagent-row')).toHaveCount(8)
   expect([...opened].sort()).toEqual(['parent', 'side'])
   expect(submitted).toEqual([])
 })

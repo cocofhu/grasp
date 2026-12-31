@@ -5,7 +5,8 @@ import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
 import { useChatTailScroll } from '../../lib/chat/chatScroll'
-import type { Subagent } from '../../lib/conversation/subagents'
+import { subagentMetadata, type Subagent } from '../../lib/conversation/subagents'
+import ChatMessageMeta from '../chat/ChatMessageMeta.vue'
 import ConversationTurns from './ConversationTurns.vue'
 import { subagentAvatar } from './subagentDisplay'
 
@@ -13,6 +14,7 @@ const props = defineProps<{ agent: Subagent; agents: readonly Subagent[]; online
 const emit = defineEmits<{ back: []; change: [key: string] }>()
 const { t } = useI18n()
 const name = computed(() => props.agent.name || t('pages.conversation.subagents.unnamed'))
+const reply = computed(() => props.agent.turns.find(turn => turn.role === 'agent'))
 const { scroller, followBottom, onScroll, scrollDown } = useChatTailScroll()
 let position = 0
 let active = false
@@ -85,7 +87,11 @@ watch(() => props.agent.turns, () => { if (active) scrollDown() }, { deep: true 
     >
       <div class="chat-pane-column space-y-6">
         <ConversationTurns v-if="agent.turns.length" :turns="agent.turns" :online="online" />
-        <p v-else class="text-sm text-txt2">{{ agent.summary || t('pages.conversation.subagents.empty') }}</p>
+        <div v-if="agent.status === 'completed' && !reply?.text" class="text-sm text-txt2">
+          {{ t('pages.conversation.subagents.noReply') }}
+          <ChatMessageMeta v-if="!reply" :metadata="subagentMetadata(agent)" />
+        </div>
+        <p v-else-if="!agent.turns.length" class="text-sm text-txt2">{{ agent.summary || t('pages.conversation.subagents.empty') }}</p>
       </div>
     </div>
   </section>

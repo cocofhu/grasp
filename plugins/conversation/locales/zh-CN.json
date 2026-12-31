@@ -512,6 +512,8 @@
         "switch": "切换子智能体",
         "back": "返回子智能体列表",
         "empty": "暂无可显示的消息。",
+        "noReply": "任务已完成，未收到公开回复。",
+        "noUsage": "未单独上报",
         "status": {
           "running": "运行中",
           "completed": "已完成",

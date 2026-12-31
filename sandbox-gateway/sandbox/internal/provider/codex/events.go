@@ -52,9 +52,11 @@ type threadItem struct {
 		Message string `json:"message"`
 	} `json:"agentsStates"`
 	// subAgentActivity (multi-agent v2): a subagent thread started or ended.
-	Kind          string `json:"kind"`
-	AgentPath     string `json:"agentPath"`
-	AgentThreadID string `json:"agentThreadId"`
+	Kind            string `json:"kind"`
+	AgentPath       string `json:"agentPath"`
+	AgentThreadID   string `json:"agentThreadId"`
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoningEffort"`
 }
 
 // currentTurn returns the active turn when ref belongs to it. A notification
@@ -144,7 +146,7 @@ func (s *session) applyNotification(n notification) {
 			Thread childThread `json:"thread"`
 		}
 		if json.Unmarshal(n.Params, &p) == nil {
-			s.noteChildName(p.Thread)
+			s.noteChildThread(p.Thread)
 		}
 	case "turn/started":
 		// thread/compact/start returns an empty receipt, unlike turn/start.
@@ -202,6 +204,10 @@ func (s *session) applyNotification(n notification) {
 				t.usage.observe(p.TokenUsage.Total, p.TokenUsage.Last)
 			}
 			s.mu.Unlock()
+		} else if err == nil && p.ThreadID != "" && p.ThreadID != s.threadID && p.TurnID != "" {
+			if t := s.currentTurn(turnRef{}); t != nil {
+				t.observeChildUsage(p.turnRef, p.TokenUsage.Total, p.TokenUsage.Last)
+			}
 		}
 	case "turn/plan/updated":
 		var p struct {
