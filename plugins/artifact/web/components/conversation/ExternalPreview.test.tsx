@@ -9,6 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ArtifactPreviewRegistration } from '@/plugins/api/artifact'
 import ArtifactPreview from './ArtifactPreview.vue'
 import ArtifactFilePreview from './ArtifactFilePreview.vue'
+import { embeddedPreviewReader } from '../../lib/conversation/useExternalPreview'
 
 const previews = vi.hoisted(() => [] as ArtifactPreviewRegistration[])
 vi.mock('@/plugins/api/features', async importOriginal => {
@@ -70,4 +71,31 @@ it('uses built-ins on a failed lazy import and does not load unrelated editors',
   expect(wrapper.find('[data-testid="artifact-download-only"]').exists()).toBe(true)
   expect(load).not.toHaveBeenCalled()
   wrapper.unmount()
+})
+
+it('binds a read-only object URL to the embedded revision and releases it on change', async () => {
+  previews.push({ id: 'demo', extensions: ['draw'], load })
+  const read = vi.fn(async () => new Blob(['sample']))
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:preview-3').mockReturnValueOnce('blob:preview-4')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  const wrapper = mount(ArtifactPreview, {
+    props: { artifact, hideVersionChip: true },
+    global: { ...global, provide: { [embeddedPreviewReader]: read } },
+  })
+  await flushPromises()
+  expect(read).toHaveBeenCalledWith('a', 3, expect.any(AbortSignal))
+  expect(wrapper.get('output').text()).toBe('pinned blob:preview-3')
+  await wrapper.setProps({ artifact: { ...artifact } })
+  expect(read).toHaveBeenCalledOnce()
+  await wrapper.setProps({ artifact: { ...artifact, revision: 4 } })
+  await flushPromises()
+  expect(revoke).toHaveBeenCalledWith('blob:preview-3')
+  expect(wrapper.get('output').text()).toBe('pinned blob:preview-4')
+  expect(fetcher).not.toHaveBeenCalled()
+  wrapper.unmount()
+  expect(revoke).toHaveBeenCalledWith('blob:preview-4')
+  create.mockRestore()
+  revoke.mockRestore()
 })

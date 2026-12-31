@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { codedErrorMessage } from '@/plugins/api/transport/apiErrors'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -16,6 +16,7 @@ import {
 } from '@plugins/conversation/web/contracts/artifact-host'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { setThemeOverride } from '@/plugins/api/shared/theme'
+import { embeddedPreviewReader } from '../lib/conversation/useExternalPreview'
 import { artifactEmbedClient } from '../lib/api/embed'
 import type { Artifact } from '@/plugins/api/shared/types'
 
@@ -35,6 +36,9 @@ let pollTimer: ReturnType<typeof setInterval> | null = null
 let previewAbort: AbortController | null = null
 
 const previewPin = computed(() => artifacts.value[0] ? { artifactId: artifacts.value[0].id } : null)
+
+provide(embeddedPreviewReader, (id, revision, signal) =>
+  artifactEmbedClient(sessionId, token.value, expire).readFile(id, revision, signal))
 
 function takeHash(): string {
   const hash = window.location.hash

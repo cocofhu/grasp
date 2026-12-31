@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
@@ -162,6 +163,45 @@ func TestProjectArtifactReadsReauthorizeEachRevision(t *testing.T) {
 	for _, path := range []string{"/raw", "/download?revision=1", "/versions"} {
 		if w := request(http.MethodGet, path); w.Code != http.StatusNotFound || w.Body.Len() != 0 {
 			t.Fatalf("revoked read %s: %d %q", path, w.Code, w.Body)
+		}
+	}
+}
+
+func TestDrawerReadsOnlyItsListedHead(t *testing.T) {
+	out, otherID := sharedCatalog(t)
+	rows, err := out.Service.BySession(t.Context(), "chat-alice")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("artifacts = %v, %v", rows, err)
+	}
+	id := rows[0].ID
+	engine := gin.New()
+	httpapi.RegisterEmbeddedArtifacts(engine.Group("/sessions/:id"), httpapi.Config{
+		Artifacts: checkedFiles{out.Service, otherID, t},
+		WriteError: func(c *gin.Context, err error) {
+			var e *apperr.Error
+			if !errors.As(err, &e) {
+				t.Fatal(err)
+			}
+			c.AbortWithStatus(e.Status)
+		},
+	})
+	for _, tc := range []struct {
+		query  string
+		status int
+		want   string
+	}{
+		{"", 200, id},
+		{"?artifactId=" + id + "&revision=2", 200, "alice current"},
+		{"?artifactId=" + id + "&revision=1", 404, ""},
+		{"?artifactId=" + otherID + "&revision=2", 404, ""},
+		{"?artifactId=" + id, 400, ""},
+		{"?revision=2", 400, ""},
+		{"?artifactId=" + id + "&revision=0", 400, ""},
+	} {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sessions/chat-alice/artifacts"+tc.query, nil))
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.want) || strings.Contains(w.Body.String(), "bob") {
+			t.Errorf("%q got %d %q", tc.query, w.Code, w.Body.String())
 		}
 	}
 }
