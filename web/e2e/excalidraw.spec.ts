@@ -18,6 +18,13 @@ async function drawRectangle(page: Page, offset = 0) {
   await page.mouse.up()
 }
 
+async function draftElements(page: Page) {
+  const download = page.waitForEvent('download')
+  await page.getByTestId('diagram').getByRole('button', { name: '下载草稿' }).click()
+  const draft = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  return draft.elements as { id: string; type: string }[]
+}
+
 test('a diagram saves the editing base and preserves the draft on conflict', async ({ page }) => {
   const saves: any[] = []
   await page.route('**/api/artifacts/art-plan/raw?revision=*', route =>
@@ -64,10 +71,67 @@ test('browsing an older version keeps the actual unsaved drawing', async ({ page
   await expect(diagram.getByTestId('diagram-save')).toHaveCount(0)
   await select(2)
   await expect(diagram.getByTestId('diagram-save')).toBeEnabled()
-  const download = page.waitForEvent('download')
-  await diagram.getByRole('button', { name: '下载草稿' }).click()
-  const draft = JSON.parse(await readFile(await (await download).path(), 'utf8'))
-  expect(draft.elements).toMatchObject([{ type: 'rectangle' }])
+  expect(await draftElements(page)).toMatchObject([{ type: 'rectangle' }])
+})
+
+test('a chat keeps the draft across server pins and saves to the owning chat', async ({ page }) => {
+  const file = {
+    id: 'plan', name: 'plan.excalidraw', sessionId: 'side', local: true,
+    revision: 2, kind: 'text', sizeBytes: 64, createdAt: '2026-12-01T12:00:00Z',
+  }
+  let pin: number | null = null
+  const saves: { path: string; body: unknown }[] = []
+  await page.route('**/api/conversations/current/resources', route => route.fulfill({ json: {
+    sessionId: 'current', artifacts: [file], preview: null,
+    previewArtifact: pin ? { artifactId: file.id, revision: pin } : null,
+  } }))
+  await page.route('**/api/conversations/current/artifacts/plan/versions', route =>
+    route.fulfill({ json: [{ artifactId: file.id, revision: 1, sizeBytes: 64, createdAt: file.createdAt }] }))
+  await page.route('**/api/conversations/current/artifacts/plan/versions/*/download', route =>
+    route.fulfill({ json: scene }))
+  await page.route('**/api/conversations/*/artifacts/excalidraw', route => {
+    const request = route.request()
+    expect(request.method()).toBe('PUT')
+    saves.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
+    return route.fulfill({ json: { artifact_id: file.id, revision: 3 } })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  await page.getByTestId('react-artifact-card-plan.excalidraw').click()
+  const diagram = page.getByTestId('diagram')
+  const save = diagram.getByTestId('diagram-save')
+  await drawRectangle(page)
+  const original = await draftElements(page)
+  expect(original).toMatchObject([{ id: expect.any(String), type: 'rectangle' }])
+
+  // An Agent may pin an older revision or explicitly pin the current head.
+  for (const revision of [1, 2]) {
+    pin = revision
+    await page.getByTestId('refresh-resources').click()
+    await expect(diagram.locator('[role=status]').first()).toHaveText(`v${pin} · 只读`)
+    await expect(save).toHaveCount(0)
+    if (revision === 1) {
+      await page.getByTestId('react-artifact-tab-grid').click()
+      await page.getByTestId('react-artifact-version-chip-btn-plan.excalidraw').click()
+      await page.getByTestId('react-artifact-version-option-v2').click()
+    } else {
+      pin = null
+      await page.getByTestId('refresh-resources').click()
+    }
+    await expect(save).toBeEnabled()
+    expect(await draftElements(page)).toEqual(original)
+  }
+  expect(saves).toHaveLength(0)
+  await diagram.getByTestId('button-undo').click()
+  await expect(diagram.getByTestId('button-redo')).toBeEnabled()
+  expect(await draftElements(page)).toEqual([])
+  await diagram.getByTestId('button-redo').click()
+  await expect(diagram.getByTestId('button-undo')).toBeEnabled()
+  await save.click()
+  await expect(diagram.locator('[role=status]').first()).toHaveText('v3 · 已保存')
+  expect(saves).toMatchObject([{
+    path: '/api/conversations/side/artifacts/excalidraw',
+    body: { artifact_id: file.id, base_revision: 2, scene: { elements: [{ id: original[0]!.id }] } },
+  }])
 })
 
 test('the embedded drawer opens the diagram using its own grant without a main session', async ({ page }) => {
