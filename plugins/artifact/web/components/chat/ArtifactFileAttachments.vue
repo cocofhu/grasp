@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ArtifactAttachment } from '@/plugins/api/shared/types'
 import { api } from '../../lib/api/api'
+import { findExternalPreview } from '../../lib/conversation/useExternalPreview'
 import { fileBadge, sizeLabel } from '@/plugins/api/shared/artifactBadge'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -10,7 +11,10 @@ import LazyMedia from '@/components/ui/LazyMedia.vue'
 import ArtifactFilePreview from '../conversation/ArtifactFilePreview.vue'
 import { FileTypeIcon, startReferenceDrag } from '@plugins/conversation/web/contracts/artifact-host'
 
-defineProps<{ files?: ArtifactAttachment[] }>()
+const props = defineProps<{ files?: ArtifactAttachment[] }>()
+const chips = computed(() => props.files?.map(file => ({
+  file, downloadOnly: file.kind === 'file' && !findExternalPreview(file),
+})))
 const { t } = useI18n()
 const selected = ref<ArtifactAttachment | null>(null)
 const open = computed(() => selected.value !== null)
@@ -37,9 +41,9 @@ function imageStyle(file: ArtifactAttachment) {
 </script>
 
 <template>
-  <div v-if="files?.length" class="flex min-w-0 flex-wrap gap-1.5" data-testid="artifact-file-attachments">
+  <div v-if="chips?.length" class="flex min-w-0 flex-wrap gap-1.5" data-testid="artifact-file-attachments">
     <div
-      v-for="(file, index) in files"
+      v-for="({ file, downloadOnly }, index) in chips"
       :key="file.deliveryId || `legacy:${keyOf(file)}:${index}`"
       class="artifact-chip"
       :title="tooltip(file)"
@@ -51,8 +55,8 @@ function imageStyle(file: ArtifactAttachment) {
       <button
         type="button"
         class="artifact-chip__body"
-        :disabled="file.kind === 'file'"
-        :aria-label="file.kind === 'file' ? file.name : t('pages.artifactFiles.previewName', { name: file.name })"
+        :disabled="downloadOnly"
+        :aria-label="downloadOnly ? file.name : t('pages.artifactFiles.previewName', { name: file.name })"
         data-testid="artifact-file-chip-preview"
         @click="selected = file"
       >
@@ -95,7 +99,7 @@ function imageStyle(file: ArtifactAttachment) {
         :href="api.artifactDownloadUrl(file.artifactId, file.revision)"
         class="artifact-chip__download"
         draggable="false"
-        :class="{ 'artifact-chip__download--always': file.kind === 'file' }"
+        :class="{ 'artifact-chip__download--always': downloadOnly }"
         :aria-label="t('pages.artifactFiles.download')"
         :title="t('pages.artifactFiles.download')"
         data-testid="artifact-file-chip-download"
