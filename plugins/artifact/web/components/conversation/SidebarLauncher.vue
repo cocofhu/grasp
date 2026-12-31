@@ -6,7 +6,7 @@ import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue
 import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
 
 type Tool = { id: string; icon: string; title: string }
-const props = defineProps<{ tools: Tool[]; canOpenUrl: boolean; count: number; hasSources: boolean }>()
+const props = defineProps<{ tools: Tool[]; loading: boolean; canOpenUrl: boolean; count: number; hasSources: boolean }>()
 const emit = defineEmits<{ open: [id: string]; url: [url: string]; first: [] }>()
 const search = defineModel<string>('search', { required: true })
 const source = defineModel<string>('source', { required: true })
@@ -39,6 +39,12 @@ const query = computed(() => search.value.trim().toLowerCase())
 const shown = computed(() => sorted.value.filter(tool => editing.value || (query.value
   ? (tool.id + ' ' + tool.title).toLowerCase().includes(query.value)
   : !hidden.value.includes(tool.id))))
+const loadingCount = computed(() => {
+  if (!props.loading || editing.value || query.value) return 0
+  // Either mode can still fill the same slot until the sandbox answers.
+  if (hidden.value.includes('browser') && hidden.value.includes('computer')) return 0
+  return shown.value.length + 1
+})
 const url = computed(() => {
   const raw = search.value.trim()
   if (!props.canOpenUrl || !/^https?:\/\/\S+$/i.test(raw)) return ''
@@ -111,7 +117,14 @@ defineExpose({ focus: () => field.value?.focus() })
         </template>
       </ConversationPickerShell>
     </div>
-    <div class="tools" :class="{ 'tools-four': shown.length === 4 }">
+    <div v-if="loadingCount" class="tools" :class="{ 'tools-four': loadingCount === 4 }"
+      role="status" aria-busy="true" :aria-label="t('common.loading.label')" data-testid="sidebar-tools-loading">
+      <div v-for="n in loadingCount" :key="n" class="tool" aria-hidden="true">
+        <span class="app-skeleton__block size-4" />
+        <span class="app-skeleton__block h-3 w-10" />
+      </div>
+    </div>
+    <div v-else class="tools" :class="{ 'tools-four': shown.length === 4 }">
       <button v-for="(tool, index) in shown" :key="tool.id" type="button" class="tool"
         :data-testid="'react-artifact-card-' + tool.id" :draggable="editing"
         :aria-pressed="editing ? !hidden.includes(tool.id) : undefined"
@@ -129,7 +142,7 @@ defineExpose({ focus: () => field.value?.focus() })
       {{ t('pages.reactArtifactStage.reorder') }}
       <button class="shrink-0 text-accent" type="button" @click="order = []; hidden = []">{{ t('pages.reactArtifactStage.defaults') }}</button>
     </div>
-    <button v-else-if="!shown.length" type="button" class="text-xs text-txt2" @click="editing = true">{{ t('pages.reactArtifactStage.manage') }}</button>
+    <button v-else-if="!loadingCount && !shown.length" type="button" class="text-xs text-txt2" @click="editing = true">{{ t('pages.reactArtifactStage.manage') }}</button>
   </section>
   <div class="section-title">
     <h3>{{ t('pages.reactArtifactStage.libraryTab') }} <span class="ml-1 text-xs font-normal text-txt3">{{ count }}</span></h3>
@@ -152,7 +165,12 @@ h3 { margin-right: auto; }
 @container (min-width: 515px) { .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 315px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tool { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 78px; padding: 14px; border-radius: 14px; background: rgb(var(--c-txt) / .045); color: rgb(var(--c-txt)); font-size: 13px; }
-.tool:hover { background: rgb(var(--c-txt) / .08); }
+button.tool:hover { background: rgb(var(--c-txt) / .08); }
+.tool .app-skeleton__block { background: rgb(var(--c-txt) / .07); border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  button.tool > span { animation: tool-in 140ms ease-out; }
+}
+@keyframes tool-in { from { opacity: 0; } }
 .tool[aria-pressed="false"] { opacity: .55; }
 .manage :deep(.conversation-picker__chev) { display: none; }
 .manage :deep(.conversation-picker__trigger), .view { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: rgb(var(--c-txt3)); padding: 0; }
