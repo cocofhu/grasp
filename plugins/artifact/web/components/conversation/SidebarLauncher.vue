@@ -39,9 +39,10 @@ const query = computed(() => search.value.trim().toLowerCase())
 const shown = computed(() => sorted.value.filter(tool => editing.value || (query.value
   ? (tool.id + ' ' + tool.title).toLowerCase().includes(query.value)
   : !hidden.value.includes(tool.id))))
-// The unresolved shortcut isn't in tools yet. Search and customization stay usable.
 const loadingCount = computed(() => {
-  if (!props.loading || editing.value || query.value || hidden.value.some(id => id === 'browser' || id === 'computer')) return 0
+  if (!props.loading || editing.value || query.value) return 0
+  // Either mode can still fill the same slot until the sandbox answers.
+  if (hidden.value.includes('browser') && hidden.value.includes('computer')) return 0
   return shown.value.length + 1
 })
 const url = computed(() => {

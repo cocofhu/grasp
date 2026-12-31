@@ -1546,8 +1546,27 @@ describe('ReactArtifactStage split drawer', () => {
     }
   })
 
+  it.runIf(hasDesktop).each([
+    { id: 146, hidden: 'browser', mode: 'desktop', shortcut: 'computer' },
+    { id: 147, hidden: 'computer', mode: 'browser', shortcut: 'browser' },
+  ])('reserves the $shortcut slot when only $hidden is hidden', async ({ id, hidden, mode, shortcut }) => {
+    localStorage.setItem('grasp.conversation.shortcuts', JSON.stringify({ hidden: [hidden] }))
+    const answer = delayMode()
+    const wrapper = mountSplit('resources', { artifacts: [] })
+    try {
+      await wrapper.setProps({ sandbox: { id } })
+      expect(wrapper.get(loadingRow).findAll('.tool')).toHaveLength(4)
+      expect(cardTestIds(wrapper)).toEqual([])
+      answer(mode)
+      await flushPromises()
+      expect(cardTestIds(wrapper)).toEqual(shortcuts(shortcut))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it.runIf(hasDesktop)('keeps search and hidden shortcut preferences usable during startup', async () => {
-    for (const hidden of [['log'], ['computer']]) {
+    for (const hidden of [['log'], ['computer', 'browser']]) {
       localStorage.setItem('grasp.conversation.shortcuts', JSON.stringify({ order: ['computer', 'log'], hidden }))
       const wrapper = mountSplit('resources', { artifacts: [] })
       try {
