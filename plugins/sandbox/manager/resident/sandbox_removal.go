@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
+
+	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -20,20 +23,52 @@ func (s *Service) Destroy(ctx context.Context, id uint) error {
 
 func (s *Service) removeResident(ctx context.Context, id uint, discard *sandboxrecord.Resident) error {
 	remover := sandboxops.Remover{
-		LockResident: s.lockRemoval, Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
+		Gateway: s.Manager, WorkloadReleased: workloadReleasedStatus,
+		LockResident: func(ctx context.Context, id uint) (context.Context, string, func(), error) {
+			return s.lockRemoval(ctx, id, discard)
+		},
 		Load: func(id uint, owner string) (sandboxops.Removal, error) {
-			return s.loadRemoval(ctx, id, owner, discard)
+			return s.loadRemoval(id, owner, discard)
 		},
 	}
 	return remover.Remove(ctx, id)
 }
 
-func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, string, func(), error) {
+// A peer may be finishing a save or restore. Wait for its exclusive
+// lease while new project use is fenced, then revoke any remaining readers.
+func (s *Service) holdProjectRemoval(ctx context.Context, target *sandboxrecord.Resident) (context.Context, string, func(), error) {
+	records := sandboxrecords.NewRecords(s.db)
+	owner := uuid.NewString()
+	for delay := 50 * time.Millisecond; ; delay = min(2*delay, time.Second) {
+		err := records.AcquireProjectRemoval(ctx, target, owner, workspaceLease)
+		if err == nil {
+			work, cancel := context.WithCancel(ctx)
+			release := keepLease(work, records, target.ID, owner, cancel, nil, workspaceLease)
+			return work, owner, func() { cancel(); release() }, nil
+		}
+		if !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			return nil, "", nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, "", nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
+func (s *Service) lockRemoval(ctx context.Context, id uint, discard *sandboxrecord.Resident) (context.Context, string, func(), error) {
 	unlock, err := s.lockSandboxRecovery(ctx, id)
 	if err != nil {
 		return nil, "", nil, err
 	}
-	ctx, owner, release, err := s.holdWriter(ctx, id)
+	var owner string
+	var release func()
+	if discard != nil {
+		ctx, owner, release, err = s.holdProjectRemoval(ctx, discard)
+	} else {
+		ctx, owner, release, err = s.holdWriter(ctx, id)
+	}
 	if err != nil {
 		unlock()
 		if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
@@ -44,7 +79,7 @@ func (s *Service) lockRemoval(ctx context.Context, id uint) (context.Context, st
 	return ctx, owner, func() { release(); unlock() }, nil
 }
 
-func (s *Service) loadRemoval(ctx context.Context, id uint, owner string, discard *sandboxrecord.Resident) (sandboxops.Removal, error) {
+func (s *Service) loadRemoval(id uint, owner string, discard *sandboxrecord.Resident) (sandboxops.Removal, error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return sandboxops.Removal{}, err
@@ -52,22 +87,17 @@ func (s *Service) loadRemoval(ctx context.Context, id uint, owner string, discar
 	if row.WorkspaceLeases.Writer != owner {
 		return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
 	}
-	// A direct deletion is valid only for the same inactive allocation.
-	// Recheck after taking both the recovery lock and the shared writer.
-	if discard != nil {
-		if !row.MatchesProject(discard.ProjectID, discard.ProjectOwner) || row.Name != discard.Name || row.Status != discard.Status {
-			return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
-		}
-		if model, err := s.checkProjectDiscard(ctx, row); err != nil || model {
-			return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
-		}
+	if discard != nil && (!row.MatchesProject(discard.ProjectID, discard.ProjectOwner) || row.Name != discard.Name) {
+		return sandboxops.Removal{}, sandboxapi.ErrWorkspaceBusy
 	}
 	records := sandboxrecords.NewRecords(s.db)
 	return sandboxops.Removal{
 		Name: row.Name,
-		Busy: func() bool { return s.modelBusy(row) },
+		Busy: func() bool { return discard == nil && s.modelBusy(row) },
 		ArchiveWorkspace: func(ctx context.Context) {
-			s.beforeWorkspaceRelease(ctx, row, nil)
+			if discard == nil {
+				s.beforeWorkspaceRelease(ctx, row, nil)
+			}
 		},
 		BeginCleanup: func() error { return records.BeginOwnedRemoval(id, owner, row.Name) },
 		CloseAndArchive: func(ctx context.Context) {

@@ -32,6 +32,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -61,6 +62,130 @@ func (p integrationRepos) Snapshot(choices []reporef.RepoChoice) ([]reporef.Sess
 		repos[i] = reporef.SessionRepo{Position: i, RepositoryID: r.ID, Name: r.Name, RepoURL: r.RepoURL, RepoDirName: r.RepoDirName, Branch: "main"}
 	}
 	return repos, nil
+}
+
+type emptyProjectSessions struct{}
+
+func (emptyProjectSessions) OtherProjectSessions(context.Context, string, string) (int, error) {
+	return 0, nil
+}
+
+func (emptyProjectSessions) PreviewWorkspaceSessions(context.Context, string, string, []string) ([]projectapi.RemovalSession, error) {
+	return nil, nil
+}
+
+func (emptyProjectSessions) CheckWorkspaceSessions(context.Context, string, string, []string) error {
+	return nil
+}
+
+func (emptyProjectSessions) CloseWorkspaceSessions(_ context.Context, _, _ string, _, ids []string) error {
+	if ids == nil || len(ids) != 0 {
+		return errors.New("expected an empty session batch")
+	}
+	return nil
+}
+
+func (emptyProjectSessions) RetireWorkspaceSessions(context.Context, string, string, []string, bool) error {
+	return nil
+}
+
+func (f *stopFixture) projectForDeletion(t *testing.T) (*projects.Service, projectapi.Project, string) {
+	t.Helper()
+	fs := projects.New(f.db, nil, nil, nil)
+	t.Cleanup(fs.Stop)
+	fs.SetWorkspaceSessions(emptyProjectSessions{})
+	fs.SetLifecycle(f.sbx.InspectProject, f.sbx.ApplyProject, func(context.Context, string, []string, bool) error { return nil })
+	p, err := fs.CreateProject(t.Context(), "alice", projectapi.ProjectInput{Name: "shop", RequestID: uuid.NewString()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := f.recovery(t)
+	row.ProjectID = p.ID
+	if err := f.db.Save(row).Error; err != nil {
+		t.Fatal(err)
+	}
+	return fs, p, row.Name
+}
+
+func TestProjectDeleteLinkedWorktree(t *testing.T) {
+	t.Run("clean", func(t *testing.T) { checkDeleteLinkedWorktree(t, false) })
+	t.Run("changed", func(t *testing.T) { checkDeleteLinkedWorktree(t, true) })
+}
+
+func checkDeleteLinkedWorktree(t *testing.T, changed bool) {
+	ctx := t.Context()
+	f := newStopFixture(t)
+	fs, p, guest := f.projectForDeletion(t)
+	live, _, draft := f.installArchiveGuest(t)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_OPTIONAL_LOCKS", "1")
+	source := filepath.Join(filepath.Dir(live), "source", "demo")
+	tree := filepath.Join(live, filepath.Dir(draft), "demo")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = source
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(path, value string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-b", "main")
+	write(filepath.Join(source, "tracked"), "base")
+	git("add", "tracked")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "base")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("worktree", "add", "-b", "topic", tree)
+	tracked := filepath.Join(tree, "tracked")
+	index := filepath.Join(source, ".git", "worktrees", "demo", "index")
+	before, err := os.Stat(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force a stat refresh even on Git versions without the FSMN rewrite.
+	if err := os.Chtimes(tracked, time.Unix(1, 0), time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	preview := func(warnings ...string) projectstate.LifecycleRequest {
+		t.Helper()
+		in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Cascade: true}
+		v, err := fs.Lifecycle(ctx, "alice", p.ID, "", in)
+		if err != nil || !v.Running || len(v.Blockers) > 0 || !slices.Equal(v.Warnings, warnings) || v.Confirmation == "" {
+			t.Fatal(v, err)
+		}
+		in.Name, in.Confirmation, in.Expires = p.Name, v.Confirmation, v.Expires
+		return in
+	}
+	first := preview()
+	preview()
+	if changed {
+		write(filepath.Join(live, draft), "outside the checkout")
+		write(tracked, "local edit")
+		preview("changes")
+		write(tracked, "base")
+		git("update-ref", "-d", "refs/remotes/origin/main")
+		preview("changes")
+		f.fg.Activity = func() (gateway.GuestActivity, error) { return gateway.GuestActivity{Background: true}, nil }
+		preview("runtime", "changes")
+		write(tracked, "edited again after preview")
+	}
+	after, err := os.Stat(index)
+	if err != nil || !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime()) {
+		t.Fatal("preflight rewrote the linked worktree index", err)
+	}
+	done, err := fs.Lifecycle(ctx, "alice", p.ID, "", first)
+	if err != nil || !done.Complete || done.Direct || f.fg.Has(guest) {
+		t.Fatal("checkout rejected the original confirmation", done, err)
+	}
 }
 
 // ProjectIntegration starts two real CLI providers through a dedicated Docker

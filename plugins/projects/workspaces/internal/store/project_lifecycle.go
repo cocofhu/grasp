@@ -63,6 +63,18 @@ func (s *Store) MemberCount(ctx context.Context, id string) (int, error) {
 
 func (s *Store) BeginLifecycle(ctx context.Context, p Project, record *ProjectLifecycle, prior string, check func(context.Context) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		if record.Action.IsDeletion() {
+			// Refresh mutable revisions under the lock, but never transfer a
+			// confirmation across a rename or a change of project identity.
+			var current Project
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", p.ID).Take(&current).Error; err != nil {
+				return err
+			}
+			if current.ID != p.ID || current.Owner != p.Owner || current.Name != p.Name || current.RequestID != p.RequestID {
+				return changed()
+			}
+			p.Revision = current.Revision
+		}
 		result := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", p.ID, p.Owner, p.Revision).UpdateColumn("revision", p.Revision+1)
 		if err := requireChanged(result, 1); err != nil {
 			return err

@@ -67,7 +67,7 @@ func checkProjectLifecycle(t *testing.T, db *gorm.DB) {
 	}
 	sessions.foreign = 1
 	restricted, err := a.Lifecycle(ctx, "owner", p.ID, "", projectstate.LifecycleRequest{Action: projectstate.DeleteProject})
-	if err != nil || restricted.OtherSessions != 1 || len(restricted.Blockers) == 0 {
+	if err != nil || restricted.OtherSessions != 1 || len(restricted.Blockers) != 0 || len(restricted.Warnings) != 1 || restricted.Warnings[0] != "team" {
 		t.Fatal(restricted, err)
 	}
 	sessions.foreign = 0
@@ -148,8 +148,8 @@ func TestProjectLifecycleRevalidatesBeforeRelease(t *testing.T) {
 		_, err = a.Lifecycle(ctx, "owner", p.ID, "", in)
 		return err
 	}
-	if err := run(projectstate.DeleteProject); err == nil || applied != 0 || !b.ProjectActive(ctx, "owner", p.ID) {
-		t.Fatal("changed deletion scope", err, applied)
+	if err := run(projectstate.ArchiveProject); err == nil || applied != 0 || !b.ProjectActive(ctx, "owner", p.ID) {
+		t.Fatal("changed archive scope", err, applied)
 	}
 	change = false
 	if err := run(projectstate.ArchiveProject); err != nil || applied != 1 {
@@ -169,15 +169,16 @@ func TestProjectLifecycleRevalidatesBeforeRelease(t *testing.T) {
 	}
 }
 
-func TestDeleteProjectRequiresCheckoutOnlyForAllocatedSandbox(t *testing.T) {
+func TestDeleteProjectWarnsWithoutRequiringCheckout(t *testing.T) {
 	f := newFixture(t, "web")
 	ctx := t.Context()
 	sessions := &sessionRemoval{}
 	f.service.SetWorkspaceSessions(sessions)
 	var resources projectstate.ResourceImpact
+	var probeErr error
 	removed := 0
 	f.service.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
-		return resources, nil
+		return resources, probeErr
 	}, func(context.Context, string, string, projectstate.LifecycleAction) error {
 		removed++
 		return nil
@@ -191,26 +192,27 @@ func TestDeleteProjectRequiresCheckoutOnlyForAllocatedSandbox(t *testing.T) {
 		return v
 	}
 	initial := review()
-	if len(initial.Blockers) != 0 {
+	if len(initial.Blockers) != 0 || len(initial.Warnings) != 0 {
 		t.Fatal(initial.Blockers)
 	}
 	req := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name, Confirmation: initial.Confirmation, Expires: initial.Expires}
 	resources = projectstate.ResourceImpact{Allocated: true, Points: 1, Stamp: "saved"}
 	stopped := review()
-	if len(stopped.Blockers) != 1 || stopped.Blockers[0] != "checkout" {
+	if len(stopped.Blockers) != 0 || len(stopped.Warnings) != 1 || stopped.Warnings[0] != "checkout" {
 		t.Fatal(stopped)
-	}
-	if _, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", req); err == nil || removed != 0 {
-		t.Fatal("allocation after review bypassed verification", err)
 	}
 	resources.Running = true
 	resources.Unverified = true
-	if blocked := review(); len(blocked.Blockers) != 1 || blocked.Blockers[0] != "unknown" {
-		t.Fatal("unverified changes must block deletion", blocked)
+	if v := review(); len(v.Blockers) != 0 || len(v.Warnings) != 1 || v.Warnings[0] != "unknown" {
+		t.Fatal("missing local data warning", v)
 	}
 	resources = projectstate.ResourceImpact{}
+	probeErr = errors.New("guest offline")
+	if v := review(); len(v.Blockers) != 0 || len(v.Warnings) != 1 || v.Warnings[0] != "unknown" {
+		t.Fatal("missing inspection warning", v)
+	}
 	done, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", req)
 	if err != nil || !done.Complete || removed != 1 || !sessions.remove {
-		t.Fatal("never-allocated project was not deleted", done, err)
+		t.Fatal("checkout or inspection failure blocked deletion", done, err)
 	}
 }

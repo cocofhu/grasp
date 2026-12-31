@@ -225,21 +225,16 @@ func TestTeamProjectLifecycle(t *testing.T) {
 	if _, err := s.ExecutionOwner(ctx, "admin", p.ID); err != nil {
 		t.Fatal(err)
 	}
-	stale := request(projectstate.DeleteProject)
+	confirmed := request(projectstate.DeleteProject)
 	if err := grant(t, s, "owner", p.ID, "admin", membership.Developer, true); err != nil {
 		t.Fatal(err)
 	}
-	run(stale, false)
-	stale = request(projectstate.DeleteProject)
 	sessions.foreign = 1
-	run(stale, false)
-	sessions.foreign = 0
-	if attempts != 2 {
-		t.Fatal("invalid confirmation started cleanup")
+	run(confirmed, true)
+	run(confirmed, true)
+	if len(sessions.closed) != 1 || sessions.closed[0] != "project-chat" {
+		t.Fatal("cleanup exceeded the project owner's chats", sessions.closed)
 	}
-	valid := request(projectstate.DeleteProject)
-	run(valid, true)
-	run(valid, true)
 	if attempts != 3 || !sessions.remove {
 		t.Fatal(attempts, sessions.remove)
 	}
@@ -355,18 +350,18 @@ func TestTeamDeletionRecoversAcrossNodes(t *testing.T) {
 		return s.Lifecycle(ctx, "alice", f.root.ID, "", in)
 	}
 	review, err := submit(peer)
-	if err != nil || review.Spaces != 3 || review.IsolatedSpaces != 1 || review.Sessions != 1 || len(review.Blockers) != 1 || review.Blockers[0] != "sessions" {
+	if err != nil || review.Spaces != 3 || review.IsolatedSpaces != 1 || review.Sessions != 1 || len(review.Blockers) != 0 || len(review.Warnings) != 1 || review.Warnings[0] != "sessions" {
 		t.Fatal(review, err)
 	}
 	sessions.busy = ""
 	// Working trees store checkout deadlines in seconds, while catalog
-	// leases use milliseconds. An active checkout must block deletion.
-	for _, offset := range []time.Duration{time.Minute, -time.Minute} {
+	// leases use milliseconds. Only active checkouts should produce a warning.
+	for _, offset := range []time.Duration{-time.Minute, time.Minute} {
 		if err := f.db.Model(&store.TaskSpace{}).Where("id = ?", copySpace.ID).UpdateColumn("checkout_until", time.Now().Add(offset).Unix()).Error; err != nil {
 			t.Fatal(err)
 		}
 		v, err := submit(peer)
-		if err != nil || (v.BusySpaces == 1) != (offset > 0) || (len(v.Blockers) > 0) != (offset > 0) {
+		if err != nil || (v.BusySpaces == 1) != (offset > 0) || len(v.Blockers) > 0 || (len(v.Warnings) > 0) != (offset > 0) {
 			t.Fatalf("checkout offset=%s review=%+v err=%v", offset, v, err)
 		}
 	}

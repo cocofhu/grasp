@@ -1478,10 +1478,10 @@ export interface components {
         ProjectLifecycleRequest: {
             /** @enum {string} */
             action: "archive" | "restore" | "delete";
-            /** @description For delete only. Include in both preview and confirmation to close project chats and cancel queued turns. */
+            /** @description Legacy delete option. Keep consistent across preview and confirmation. Project deletion always closes project chats and cancels queued turns. */
             cascade?: boolean;
             confirmation?: string;
-            /** @description Acknowledge loss of unverified local data. Requires delete, cascade and the direct confirmation or its recorded operation. */
+            /** @description Legacy direct deletion. Requires delete, cascade and the direct confirmation or its recorded operation. */
             direct?: boolean;
             /** Format: int64 */
             expires?: number;
@@ -1498,7 +1498,7 @@ export interface components {
             confirmation: string;
             /** @description This operation was authorized without restoring the sandbox. */
             direct?: boolean;
-            /** @description Separate confirmation for discarding the stopped or failed sandbox without waking it. */
+            /** @description Optional confirmation for legacy direct deletion clients. */
             directConfirmation?: string;
             /** Format: int64 */
             expires: number;
@@ -1517,6 +1517,8 @@ export interface components {
             services: number;
             sessions: number;
             spaces: number;
+            /** @description Risks that do not prevent project deletion. */
+            warnings?: string[];
         };
         ProjectMemberChange: {
             /** @description Check whether the exact account name can be added without changing membership. Omit role and all mutation fields. */
