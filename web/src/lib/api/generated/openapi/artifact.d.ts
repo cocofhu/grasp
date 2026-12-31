@@ -1230,8 +1230,8 @@ export interface operations {
         parameters: {
             query?: {
                 artifactId?: string;
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: components["parameters"]["ArtifactRevision"];
+                /** @description Required together with artifactId. Must match the current listed revision. */
+                revision?: number;
             };
             header?: never;
             path: {
