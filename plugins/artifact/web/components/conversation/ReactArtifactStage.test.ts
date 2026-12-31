@@ -1251,6 +1251,21 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it('does not fetch main-site version history for an embedded drawer', async () => {
+    vi.mocked(api.artifactVersions).mockClear()
+    const wrapper = mount(ReactArtifactStage, {
+      props: {
+        sessionId: testSessionId, remoteKind: 'off', inlineContent: true,
+        artifacts: [art({ id: 'file', name: 'plan.draw', revision: 3, kind: 'file' })],
+      },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="react-artifact-card-plan.draw"]').exists()).toBe(true)
+    expect(api.artifactVersions).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it.each(['research.json', 'clarified_requirement.json', 'constructor', 'toString', '__proto__'])(
     'shows the original name %s on the card and tab', async (name) => {
       const wrapper = mount(ReactArtifactStage, {
