@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import { api } from '@plugins/projects/web/contracts/client'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
@@ -18,6 +18,17 @@ const selection = ref('')
 const loading = ref(false)
 const error = ref('')
 const manager = shallowRef<Manager>()
+// The POST can outlive the dialog. Keep its immutable request for a retry
+// after a disconnect and discard it with the rest of the account state.
+export type ProjectCreation = {
+  request: Parameters<typeof api.createProject>[0]
+  names: Map<string, string>
+  startedAt: number
+  progress: ShallowRef<Awaited<ReturnType<typeof api.projectCreationProgress>>['creation']>
+  error?: string
+  resultId?: string
+}
+const creation = shallowRef<ProjectCreation>()
 const collapsed = ref(new Set<string>())
 const home = computed(() => projects.value.find((row) => row.id === selection.value))
 const loaded = ref(false)
@@ -42,6 +53,7 @@ export function resetProjects() {
   editingIcon.value = undefined
   selection.value = ''
   manager.value = undefined
+  creation.value = undefined
   collapsed.value = new Set()
 }
 
@@ -212,6 +224,7 @@ export function useProjects() {
     spaces,
     selection,
     manager,
+    creation,
     error,
     collapsed,
     refresh,

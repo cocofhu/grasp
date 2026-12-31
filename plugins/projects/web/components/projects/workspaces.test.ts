@@ -65,8 +65,9 @@ const repositories = ['api', 'web', 'docs'].map((id) => ({
 }))
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => { resolve = done })
-  return { promise, resolve }
+  let reject!: (cause: unknown) => void
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail })
+  return { promise, resolve, reject }
 }
 const session = {
   id: 'source',
@@ -163,6 +164,68 @@ describe('renaming tasks and workspaces', () => {
 describe('default workspace checkout', () => {
   const repo = { ...root.repos[0]!, branch: 'typo', ready: false, error: 'cloneFailed' as const }
   const incomplete = { ...root, ready: false, repos: [repo] }
+
+  it('retains selected branches across search, bulk selection, and a background disconnect', async () => {
+    const catalog = [...repositories, ...repositories.map(row => ({ ...row, id: row.id + '2', name: row.name + '2' }))]
+    vi.mocked(projectsApi.listRepositories).mockResolvedValue(catalog)
+    const pending = deferred<Project>()
+    const create = vi.spyOn(projectsApi, 'createProject').mockReturnValueOnce(pending.promise).mockResolvedValue(project)
+    tree.manager.value = { kind: 'project' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    const field = (id: string) => w.get<HTMLInputElement>(`[data-testid="${id}"]`)
+    const byText = (key: string) => w.findAll('button').find(button => button.text() === t(key))!
+    await field('workspace-name').setValue('Shop')
+    await byText('creation.selectAll').trigger('click')
+    await field('repository-branch-web').setValue('feature/ui')
+    await byText('creation.clear').trigger('click')
+    const search = w.get('input[type=search]')
+    await search.setValue('WEB')
+    expect(w.findAll('[role=switch]')).toHaveLength(2)
+    await field('repository-switch-web').trigger('click')
+    expect(field('repository-branch-web').element.value).toBe('feature/ui')
+    await search.trigger('keydown', { key: 'Enter' })
+    await search.setValue('no match')
+    expect(w.find('[role=switch]').exists()).toBe(false)
+    expect(create).not.toHaveBeenCalled()
+    await search.setValue('')
+    await field('workspace-create').trigger('click')
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      repos: [{ repositoryId: 'web', branch: 'feature/ui' }],
+    }))
+    await field('project-background').trigger('click')
+    expect(tree.manager.value).toBeUndefined()
+    w.unmount()
+    pending.reject(new Error('offline'))
+    await flushPromises()
+    const reopened = mount(ProjectManager, { global })
+    await reopened.get('[data-testid=project-creation-notice]').trigger('click')
+    await flushPromises()
+    expect(reopened.get('[role=alert]').text()).toContain('offline')
+    expect(reopened.get<HTMLInputElement>('[data-testid=repository-branch-web]').element.value).toBe('feature/ui')
+    await reopened.get('[data-testid=workspace-create]').trigger('click')
+    await flushPromises()
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
+    expect(tree.creation.value).toBeUndefined()
+    reopened.unmount()
+  })
+
+  it('ignores a pending creation after switching accounts', async () => {
+    const pending = deferred<Project>()
+    vi.spyOn(projectsApi, 'createProject').mockReturnValueOnce(pending.promise)
+    tree.manager.value = { kind: 'project' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    await w.get('[data-testid=workspace-name]').setValue('Shop')
+    await w.get('[data-testid=workspace-create]').trigger('click')
+    resetProjects()
+    pending.resolve(project)
+    await flushPromises()
+    expect(tree.projects.value).toEqual([])
+    expect(tree.creation.value).toBeUndefined()
+    expect(router.currentRoute.value.path).toBe('/conversations/source')
+    w.unmount()
+  })
 
   it('prefills registered branches for root checkouts and lets users edit or clear them', async () => {
     const create = vi.spyOn(projectsApi, 'createProject').mockResolvedValue(project)

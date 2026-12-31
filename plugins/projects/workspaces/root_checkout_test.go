@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -148,6 +149,57 @@ func (c rootCheckoutHook) PrepareWorktree(ctx context.Context, in worktree.Check
 
 func (c rootCheckoutHook) acquire(_ context.Context, _, _ string, _ []reporef.SessionRepo) (worktree.Client, func(), error) {
 	return c, func() {}, nil
+}
+
+func TestProjectCreationProgressByOwnerAndRequest(t *testing.T) {
+	f := newProjectFixture(t, projectDB(t))
+	f.repositories["web"].CredentialID = "first"
+	f.repositories["api"].CredentialID = "second"
+	in := rootInput(reporef.RepoChoice{RepositoryID: "web"}, reporef.RepoChoice{RepositoryID: "api", Branch: "typo"})
+	path := "/projects?creationRequestId=" + in.RequestID
+	type progress struct {
+		ProjectID, ActiveRepositoryID string
+		Ready, Failed                 []string
+	}
+	read := func(actor string) progress {
+		t.Helper()
+		var result struct {
+			Projects []api.Project
+			Creation *progress
+		}
+		request(t, f.router, actor, "GET", path, nil, 200, &result)
+		if result.Projects == nil || len(result.Projects) != 0 || result.Creation == nil {
+			t.Fatalf("expected only creation status, got %+v", result)
+		}
+		return *result.Creation
+	}
+	request(t, f.router, "alice", "GET", "/projects?creationRequestId=invalid", nil, 400, nil)
+	request(t, f.router, "", "GET", path, nil, 401, nil)
+	request(t, f.router, "alice", "POST", "/projects", rootInput(), 200, nil)
+	if got := read("alice"); got.ProjectID != "" {
+		t.Fatalf("matched another request with the same name: %+v", got)
+	}
+	calls := 0
+	client := rootCheckoutHook{Client: &checkoutCatalog{Sandbox: f.sb}, before: func() {
+		got := read("alice")
+		if got.ProjectID == "" || len(got.Ready) != calls || len(got.Failed) != 0 || got.ActiveRepositoryID != in.Repos[calls].RepositoryID {
+			t.Fatalf("checkout %d progress: %+v", calls, got)
+		}
+		calls++
+	}}
+	creator := projects.New(f.db, f.repositories, client.acquire, func(id string) (envauth.GitCredentialValue, bool) {
+		return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Host: "https://example.invalid", Secret: "fixture-" + id}, true
+	})
+	t.Cleanup(creator.Stop)
+	request(t, httpHandler(creator), "alice", "POST", "/projects", in, 200, &f.root)
+	got := read("alice")
+	if calls != 2 || got.ProjectID != f.root.ID || got.ActiveRepositoryID != "" || len(got.Ready) != 1 || got.Ready[0] != "web" ||
+		len(got.Failed) != 1 || got.Failed[0] != "api" {
+		t.Fatalf("final progress: %+v", got)
+	}
+	if other := read("bob"); other.ProjectID != "" || len(other.Ready)+len(other.Failed) != 0 {
+		t.Fatalf("another owner saw progress: %+v", other)
+	}
 }
 
 func TestRootCheckoutReservationRejectsConcurrentCorrection(t *testing.T) {

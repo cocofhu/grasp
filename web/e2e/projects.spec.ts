@@ -159,6 +159,148 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   await expect(page.getByTestId('workspace-name')).toBeEditable()
 })
 
+async function holdProjectCreation(page: Page) {
+  await mockInstallationApi(page)
+  const repositories = ['api', 'web', 'docs'].map(id => ({ id, name: id, defaultBranch: 'main' }))
+  const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
+  const created = { id: 'new', name: '多仓项目', defaultSpaceId: 'new-root', spaces: [{ ...root, id: 'new-root', projectId: 'new' }] }
+  const projects = [shop, notes]
+  const requests: { requestId: string }[] = []
+  let finish!: () => void
+  const checkout = new Promise<void>(resolve => { finish = resolve })
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: repositories }))
+  await routeApi(page, '**/api/projects', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { projects } })
+    requests.push(route.request().postDataJSON())
+    await checkout
+    projects.unshift(created)
+    await route.fulfill({ json: created })
+  })
+  await routeApi(page, '**/api/projects?creationRequestId=*', route => {
+    expect(new URL(route.request().url()).searchParams.get('creationRequestId')).toBe(requests[0]?.requestId)
+    return route.fulfill({ json: { projects: [], creation: { projectId: 'new', ready: ['api'], activeRepositoryId: 'web' } } })
+  })
+  return { finish, requests, repositories }
+}
+
+test('a multi-repository creation can run in the background without switching drafts', { tag: '@mobile-ci' }, async ({ page }) => {
+  const { finish, requests, repositories } = await holdProjectCreation(page)
+  await page.goto('/installation-config.html?view=/dashboard')
+  const composer = page.getByTestId('home-input')
+  await composer.fill('保留在原项目')
+  await page.getByTestId('home-create-project').click()
+  const name = page.getByTestId('workspace-name')
+  await expect(name).toBeFocused()
+  const intro = page.getByRole('dialog', { name: /新建项目/ })
+  await expect(intro).toBeVisible()
+  await expect(intro.getByText('给项目起个名字，仓库可稍后添加。')).toBeVisible()
+  await expect(page.getByTestId('workspace-create')).toBeDisabled()
+  await name.fill('多仓项目')
+  await name.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await page.getByTestId('project-icon-trigger').click()
+  const picker = page.getByRole('dialog', { name: '选择项目图标' })
+  await picker.getByRole('button', { name: '图标库' }).click()
+  await picker.locator('button:has([data-icon="flask"])').click()
+  await picker.getByRole('button', { name: '应用' }).click()
+  await expect(page.getByTestId('new-project-mark')).toHaveAttribute('data-mark', 'flask')
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  const branch = page.getByTestId('repository-branch-web')
+  const repo = page.getByTestId('repository-switch-web')
+  const row = intro.getByRole('group', { name: 'web', exact: true })
+  await expect(repo).toHaveRole('switch')
+  await expect(repo).toHaveAccessibleName('web')
+  const switchBox = await repo.boundingBox()
+  const branchBox = await branch.boundingBox()
+  expect(switchBox!.x).toBeGreaterThan(branchBox!.x + branchBox!.width)
+  await branch.fill('feature')
+  await row.getByText('web', { exact: true }).click()
+  await expect(repo).toHaveAttribute('aria-checked', 'false')
+  await expect(branch).toBeDisabled()
+  await repo.click()
+  await expect(repo).toHaveAttribute('aria-checked', 'true')
+  await expect(branch).toHaveValue('feature')
+  await expect(intro.getByText('已选 3 个')).toBeVisible()
+  expect(await intro.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByRole('button', { name: '取消全选', exact: true }).click()
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  await name.press('Enter')
+  const progress = page.getByTestId('project-creation-progress')
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await expect(progress.getByRole('listitem').filter({ hasText: 'feature' })).toContainText('检出中')
+  await expect(page.getByTestId('workspace-create')).toHaveCount(0)
+  const minimize = page.getByTestId('project-background')
+  await expect(minimize).toHaveAccessibleName('收起到后台')
+  await minimize.click()
+  const notice = page.getByTestId('project-creation-notice')
+  await expect(notice).toContainText('查看进度')
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  await composer.fill('继续写草稿')
+  await notice.click()
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await page.keyboard.press('Escape')
+  await expect(notice).toBeVisible()
+  finish()
+  await expect(notice).toContainText('打开项目')
+  await expect(composer).toHaveValue('继续写草稿')
+  await expect(page.getByTestId('home-project-trigger')).toContainText('Shop')
+  await notice.click()
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('')
+  expect(requests).toEqual([{
+    requestId: expect.any(String), name: '多仓项目', icon: expect.objectContaining({ type: 'icon', name: 'flask' }),
+    repos: repositories.map(({ id }) => ({ repositoryId: id, branch: id === 'web' ? 'feature' : 'main' })),
+  }])
+})
+
+test('foreground project creation follows motion preferences and confirms checkout before opening', { tag: '@mobile-ci' }, async ({ page }) => {
+  const { finish } = await holdProjectCreation(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/installation-config.html?view=/dashboard')
+  await page.getByTestId('home-create-project').click()
+  await page.getByTestId('workspace-name').fill('多仓项目')
+  const form = page.getByRole('dialog', { name: /新建项目/ })
+  expect(await form.evaluate(el => el.getAnimations({ subtree: true }).some(a =>
+    a.effect?.getTiming().iterations === Infinity))).toBe(false)
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  await page.getByTestId('workspace-create').click()
+  const progress = page.getByTestId('project-creation-progress')
+  const hasLoop = () => progress.evaluate(el => el.getAnimations({ subtree: true }).some(animation =>
+    animation.effect?.getTiming().iterations === Infinity))
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await expect(page.getByTestId('project-background')).toBeFocused()
+  await expect(progress.getByRole('listitem').last()).toBeInViewport()
+  expect(await hasLoop()).toBe(false)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(hasLoop).toBe(true)
+  await expect(progress).toContainText('检出中')
+  finish()
+  await expect(page.getByRole('dialog', { name: '项目已创建' })).toContainText('3 / 3 已就绪')
+  await expect(progress).toHaveCount(0)
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+  await expect(page.getByTestId('home-input')).toBeFocused()
+})
+
+test('adding a repository inside project creation keeps the project draft', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
+  await routeApi(page, '**/api/repositories', route => route.fulfill({
+    json: route.request().method() === 'POST' ? { ...route.request().postDataJSON(), id: 'repo' } : [],
+  }))
+  await routeApi(page, '**/api/installation/credentials', route => route.fulfill({ json: { items: [] } }))
+  await page.goto('/installation-config.html?view=/dashboard')
+  await page.getByTestId('home-new-project').click()
+  await page.getByTestId('workspace-name').fill('Shop')
+  await page.getByRole('button', { name: '添加仓库' }).click()
+  const form = page.getByTestId('repository-form')
+  await form.getByTestId('repository-form-name').fill('Backend')
+  await form.getByTestId('repository-form-repo').fill('https://example.org/backend.git')
+  await form.getByTestId('repository-form-save').click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId('repository-switch-repo')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('workspace-name')).toHaveValue('Shop')
+})
+
 test('clearing a failed default checkout retries the remote branch before enabling chat', async ({ page }) => {
   await mockInstallationApi(page)
   const repo = { repositoryId: 'api', repoDirName: 'api', name: 'API', branch: 'typo', ready: false, error: 'cloneFailed' }
