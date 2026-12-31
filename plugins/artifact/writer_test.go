@@ -18,7 +18,7 @@ import (
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
@@ -48,10 +48,10 @@ func editor(t *testing.T, db *gorm.DB) (artifact.Outputs, *editProject) {
 	if err := db.Create(&conversationschema.Conversation{ID: "left", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	sessions := records.NewRecords(db)
+	sessions := conversation.NewRecords(db)
 	p := &editProject{}
 	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, Project: p, Replies: records.NewFileDeliveryReplies(db), MaxFileBytes: 512,
+		DB: db, Project: p, Replies: conversation.NewFileDeliveryReplies(db), MaxFileBytes: 512,
 		ArtifactSessions: sessions.ArtifactSessions, LockSession: sessions.LockSession, ArtifactPins: sessions,
 	})
 	if err != nil {
