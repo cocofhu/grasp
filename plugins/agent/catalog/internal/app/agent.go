@@ -29,6 +29,7 @@ import (
 type AgentService struct {
 	root     string
 	versions *store.Versions
+	checkout bool
 
 	vcs                       *WorkspaceVcsService
 	validateCapabilities      func(string, *grants.AgentCapabilities) error
@@ -95,7 +96,7 @@ func (s *AgentService) List() ([]Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := lockCheckout(s.root)
+	unlock, err := s.lockCatalog()
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +153,7 @@ func (s *AgentService) Lookup(name string) (Agent, bool, error) {
 }
 
 func (s *AgentService) readProfile(name string) (Agent, bool, error) {
-	unlock, err := lockCheckout(s.root)
+	unlock, err := s.lockCatalog()
 	if err != nil {
 		return Agent{}, false, err
 	}
@@ -441,20 +442,35 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 		return agentWrite{}, err
 	}
 	dir := filepath.Join(s.root, name)
+	files, err := prepareAgentFiles(dir, a.Files, len(b))
+	if err != nil {
+		return agentWrite{}, err
+	}
+	return agentWrite{dir: dir, cfg: b, files: files}, nil
+}
+
+func prepareAgentFiles(dir string, input []AgentFile, metadataBytes int) ([]agentWriteFile, error) {
+	budget := agentConfigBudget{}
+	if err := budget.addMetadata(metadataBytes); err != nil {
+		return nil, err
+	}
 	work := filepath.Join(dir, profile.WorkDirName)
-	paths := make(map[string]bool, len(a.Files))
-	files := make([]agentWriteFile, 0, len(a.Files))
-	for _, f := range a.Files {
+	paths := make(map[string]bool, len(input))
+	files := make([]agentWriteFile, 0, len(input))
+	for _, f := range input {
 		rel := safeRel(f.Path)
 		if rel == "" {
 			continue
 		}
 		_, err := underRoot(work, rel)
 		if err != nil {
-			return agentWrite{}, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
+			return nil, fmt.Errorf("%w: file %q: %w", profile.ErrInvalidAgent, f.Path, err)
 		}
 		if paths[rel] {
-			return agentWrite{}, fmt.Errorf("%w: duplicate file %q", profile.ErrInvalidAgent, rel)
+			return nil, fmt.Errorf("%w: duplicate file %q", profile.ErrInvalidAgent, rel)
+		}
+		if err := budget.addFile(rel, len(f.Content)); err != nil {
+			return nil, err
 		}
 		paths[rel] = true
 		files = append(files, agentWriteFile{rel: rel, content: []byte(f.Content)})
@@ -462,11 +478,11 @@ func (s *AgentService) prepareSave(a Agent) (agentWrite, error) {
 	for _, f := range files {
 		for parent := path.Dir(f.rel); parent != "."; parent = path.Dir(parent) {
 			if paths[parent] {
-				return agentWrite{}, fmt.Errorf("%w: %q is both a file and directory", profile.ErrInvalidAgent, parent)
+				return nil, fmt.Errorf("%w: %q is both a file and directory", profile.ErrInvalidAgent, parent)
 			}
 		}
 	}
-	return agentWrite{dir: dir, cfg: b, files: files}, nil
+	return files, nil
 }
 
 func (s *AgentService) prepareAgentBindings(a *Agent) error {

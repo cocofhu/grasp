@@ -269,6 +269,7 @@ export interface operations {
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
             409: components["responses"]["AgentCatalogFailure"];
+            413: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
             503: components["responses"]["AgentCatalogDraining"];
         };
@@ -313,7 +314,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The ZIP exceeds the upload, extraction, metadata, or entry budget (agent_zip_budget_exceeded). */
+            /** @description The archive exceeds the import limits (agent_zip_budget_exceeded) or the Agent exceeds the chat configuration limits (agent_config_too_large). */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -377,6 +378,7 @@ export interface operations {
             400: components["responses"]["AgentCatalogFailure"];
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
+            413: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
             503: components["responses"]["AgentCatalogDraining"];
         };

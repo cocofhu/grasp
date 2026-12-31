@@ -183,6 +183,12 @@ type Capabilities struct {
 	TurnScopedTools bool
 }
 
+// SessionContinuation reports a successful native continuation that assigned
+// a new session ID while preserving the previous dialogue.
+type SessionContinuation interface {
+	ContinuedFrom() string
+}
+
 // SessionProber checks a resumable native session before sending new work.
 // Probe must be read-only and respect the deadline even if the agent hangs.
 type SessionProber interface {

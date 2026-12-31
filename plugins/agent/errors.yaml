@@ -11,6 +11,7 @@ AgentNotFound: {code: agent_not_found, kind: NotFound}
 AgentServiceUnavailable: {code: agent_service_unavailable, kind: Unavailable}
 AgentTargetNameRequired: {code: agent_target_name_required, kind: InvalidArgument}
 AgentToolUngrantable: {code: agent_tool_ungrantable, kind: PermissionDenied}
+AgentConfigTooLarge: {code: agent_config_too_large, kind: ResourceExhausted}
 AgentZIPBudgetExceeded: {code: agent_zip_budget_exceeded, kind: ResourceExhausted}
 AliasTaken: {code: alias_taken, kind: AlreadyExists}
 BundleAgentMissing: {code: bundle_agent_missing, kind: InvalidArgument}

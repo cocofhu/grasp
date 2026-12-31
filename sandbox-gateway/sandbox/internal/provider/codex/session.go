@@ -43,6 +43,7 @@ type session struct {
 	// thread reported.
 	model       string
 	threadID    string
+	forkedFrom  string
 	nativeTools bool
 
 	// turnMu serializes Prompt; one turn runs on the thread at a time.
@@ -112,7 +113,8 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 	if err := s.conn.Notify("initialized", nil); err != nil {
 		return fmt.Errorf("codex initialized: %w", err)
 	}
-	supported := s.supportsPlatform(ctx, init)
+	modern := supportsDynamicTools(init)
+	supported := modern && s.supportsPlatform(ctx)
 	params := map[string]any{"cwd": s.cwd, "approvalPolicy": "never", "sandbox": sandboxMode(opts.AutoPermission)}
 	if s.model == "" && opts.Model != "" && opts.Model != "auto" {
 		params["model"] = opts.Model
@@ -124,9 +126,8 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 		// in one JSON-RPC line can exceed the ACP reader's size limit.
 		resume["excludeTurns"] = true
 		s.applyProcessSettings(ctx, resume)
-		err := s.openPlatformThread(ctx, "thread/resume", resume, supported)
-		var rpcErr *acp.RPCError
-		if err == nil || !errors.As(err, &rpcErr) || rpcErr.Code != rpcInvalidRequest {
+		err := s.resumePlatformThread(ctx, resume, modern, supported)
+		if !missingThread(err, opts.ResumeSessionID) {
 			return err
 		}
 		// The thread is gone (e.g. its rollout did not survive a cold restore);
@@ -137,6 +138,20 @@ func (s *session) handshake(ctx context.Context, opts provider.OpenOptions) erro
 	// Codex usage analytics group threads by source; an unset one counts as unknown.
 	params["threadSource"] = "user"
 	return s.openPlatformThread(ctx, "thread/start", params, supported)
+}
+
+// thread/read and thread/resume report a missing rollout differently.
+// An invalid request while importing a fork must never reset a conversation.
+func missingThread(err error, id string) bool {
+	var rpcErr *acp.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != rpcInvalidRequest {
+		return false
+	}
+	switch rpcErr.Message {
+	case "no rollout found for thread id " + id, "thread not loaded: " + id, "thread not found: " + id:
+		return true
+	}
+	return false
 }
 
 // applyProcessSettings makes a resumed thread run with this process's
@@ -373,13 +388,18 @@ func (s *session) Done() <-chan struct{} { return s.conn.Done() }
 
 // ConfigFiles: the app-server reads its login and config once at start.
 func (s *session) ConfigFiles() []string {
+	home := s.configHome()
+	return []string{filepath.Join(home, "auth.json"), filepath.Join(home, "config.toml")}
+}
+
+func (s *session) configHome() string {
 	home := configRoot
 	for _, kv := range s.env {
 		if v, ok := strings.CutPrefix(kv, "CODEX_HOME="); ok && v != "" {
 			home = v
 		}
 	}
-	return []string{filepath.Join(home, "auth.json"), filepath.Join(home, "config.toml")}
+	return home
 }
 
 // ExitInfo reaps the app-server and composes the operator-facing banner.

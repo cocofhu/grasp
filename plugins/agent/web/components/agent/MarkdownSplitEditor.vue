@@ -7,6 +7,7 @@ import Icon from '@/components/ui/Icon.vue'
 import MarkdownViewToggle, { type MarkdownViewMode } from './MarkdownViewToggle.vue'
 import { renderMarkdown } from '@/plugins/api/shared/markdown'
 import {
+  hasFrontmatter,
   parseFrontmatter,
   updateFrontmatterField,
   isSkillMarkdown,
@@ -190,7 +191,10 @@ function startEditing() {
   if (hasMetadata.value) {
     sourceMode.value = false
     fmCollapsed.value = false
-    void nextTick(() => descriptionInput.value?.focus({ preventScroll: true }))
+    void nextTick(() => {
+      descriptionInput.value?.focus({ preventScroll: true })
+      descriptionInput.value?.select()
+    })
   }
   relayoutEditor()
 }
@@ -229,6 +233,12 @@ onBeforeUnmount(() => {
       </button>
     </SlidingTabs>
 
+    <p v-if="editing && isSkill && !hasMetadata && hasFrontmatter(modelValue)" role="status" class="px-3 py-2 text-xs text-txt2">
+      {{ t('pages.agentStudio.library.invalidMetadata') }}
+    </p>
+    <p v-if="editing && hasMetadata && !description.trim()" role="status" class="px-3 py-2 text-xs text-txt2">
+      {{ t('pages.agentStudio.library.descriptionNeeded') }}
+    </p>
     <div v-if="editing && hasMetadata" class="skill-info shrink-0 border-b border-line bg-base/50">
       <div class="flex min-w-0 items-center gap-2 px-3">
         <button

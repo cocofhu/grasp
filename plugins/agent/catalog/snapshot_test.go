@@ -159,3 +159,48 @@ func checkCatalogRevision(t *testing.T, agents *agentcatalog.Service) {
 		t.Fatalf("partially published agent: %+v %v", a, err)
 	}
 }
+
+func TestCatalogCloseDrainsProfileRead(t *testing.T) {
+	v, err := store.New(databasetest.TemporarySQLite(t), "profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := v.View()
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	_, _, err = v.ReadProfile("editor", func(path string) (agentapi.Agent, bool, error) {
+		go func() {
+			close(started)
+			done <- v.Close()
+		}()
+		<-started
+		if _, err := os.Stat(path); err != nil {
+			return agentapi.Agent{}, false, err
+		}
+		return agentapi.Agent{}, false, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("scratch tree retained after shutdown")
+	}
+	if _, err := v.View(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late view: %v", err)
+	}
+	if _, _, err := v.ReadProfile("editor", nil); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late read: %v", err)
+	}
+	if err := v.Edit(nil); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("late edit: %v", err)
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

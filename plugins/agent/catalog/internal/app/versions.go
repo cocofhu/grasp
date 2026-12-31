@@ -36,6 +36,7 @@ func (s *AgentService) Close(context.Context) error {
 func (s *AgentService) at(root string) *AgentService {
 	copy := *s
 	copy.versions = nil
+	copy.checkout = true
 	copy.root = root
 	copy.vcs = NewWorkspaceVcsService(root)
 	return &copy
@@ -75,12 +76,15 @@ func editProfile[T any](s *AgentService, change func(*AgentService) (T, error)) 
 var checkoutLocks [128]sync.Mutex
 var checkoutSeed = maphash.MakeSeed()
 
-func lockCheckout(root string) (func(), error) {
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return nil, err
+func (s *AgentService) lockCatalog() (func(), error) {
+	// Versions owns the lifetime of its checkouts. A delayed reader must
+	// never recreate a released tree after the service has shut down.
+	if !s.checkout {
+		if err := os.MkdirAll(s.root, 0700); err != nil {
+			return nil, err
+		}
 	}
-	mu := &checkoutLocks[maphash.String(checkoutSeed, root)%uint64(len(checkoutLocks))]
+	mu := &checkoutLocks[maphash.String(checkoutSeed, s.root)%uint64(len(checkoutLocks))]
 	mu.Lock()
 	return mu.Unlock, nil
 }
-func (s *AgentService) lockCatalog() (func(), error) { return lockCheckout(s.root) }

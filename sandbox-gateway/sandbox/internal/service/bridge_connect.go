@@ -324,7 +324,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	if spec.refreshPlatform {
 		b.platformGeneration = b.agentGeneration
 	}
-	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
+	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && continuedSession(sess, spec.resumeID)
 	b.sessConfig = configStamp(sess)
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
 	if len(mcp) > 0 && string(mcp) != "null" {
@@ -340,6 +340,14 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	go b.watchAgentConn(sess)
 	b.BroadcastQueueState()
 	return sess, nil
+}
+
+func continuedSession(sess provider.Session, id string) bool {
+	if sess.SessionID() == id {
+		return true
+	}
+	continuation, ok := sess.(provider.SessionContinuation)
+	return ok && continuation.ContinuedFrom() == id
 }
 
 // watchAgentConn 在会话不可用（长驻子进程退出 / one-shot 显式关闭）后清理会话。

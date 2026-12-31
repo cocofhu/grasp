@@ -36,6 +36,7 @@ describe('Agent creation data contract', () => {
   d.skills = [{ name: 'git', content: '' }]
   d.commands = [{ name: 'ship', content: '' }]
   const files = assembleCreatePayload(d).files ?? []
+  expect(files[0].content).toContain('description: "Use when the user asks for the git skill."')
   expect(files.map(f => f.content).join('\n')).not.toMatch(/\p{Script=Han}/u)
   expect(files.map(f => f.path)).toEqual(['skills/git/SKILL.md', 'commands/ship.md'])
  })

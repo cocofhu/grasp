@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -436,6 +437,9 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 	if reuse {
 		count = 12 // Ten warm prompts and two after a Worker restart.
 	}
+	if agent == "codex" {
+		count += 5
+	}
 	spec := historySpec(t, root, bin, agent, count)
 	if reuse {
 		recordAgentStarts(t, spec.Env, agent)
@@ -492,19 +496,18 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 			t.Fatal("expected a new worker on the original conversation")
 		}
 		readWarmHistory(t, run, resumed, bin, &calls, 11, 12, open)
-	} else {
-		readNativeHistory(t, run, client, &calls, 1)
-		if agent != "deepseek_harness" {
-			session := client.SessionID()
-			if agent == "claude_code" || agent == "codebuddy" {
-				// The first receipt predates the one-shot CLI's session ID.
-				session = savedSession(t, bin, agent)
-			}
-			readNativeHistory(t, run, client, &calls, 2)
-			if client.SessionID() != session {
-				t.Fatal("lost native conversation on the second prompt")
-			}
+		if agent == "codex" {
+			checkCodexCatalog(t, run, resumed, &calls, spec.Env["GRASP_MODEL_CONNECTION"], func(prior *gateway.ACPClient, names []string, edit bool) *gateway.ACPClient {
+				caps = &grants.AgentCapabilities{Tools: names}
+				spec.PlatformTools = h.PlatformTools(caps)
+				if edit {
+					spec.PlatformTools[0]["description"] = "Read prior conversation messages."
+				}
+				return open(prior)
+			})
 		}
+	} else {
+		checkLegacyHistory(t, run, client, bin, agent, &calls)
 	}
 	checkAgentFiles(t, spec.ConfigHome)
 	if err := sandbox.CloseChat(ctx, agent); err != nil {
@@ -513,13 +516,116 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 	checkAgentFiles(t, filepath.Join(filepath.Dir(bin), ".grasp", "chats", agent))
 }
 
+func checkLegacyHistory(t *testing.T, run context.Context, client *gateway.ACPClient, bin, agent string, calls *atomic.Int32) {
+	t.Helper()
+	readNativeHistory(t, run, client, calls, 1)
+	if agent != "deepseek_harness" {
+		session := client.SessionID()
+		if agent == "claude_code" || agent == "codebuddy" {
+			// The first receipt predates the one-shot CLI's session ID.
+			session = savedSession(t, bin, agent)
+		}
+		readNativeHistory(t, run, client, calls, 2)
+		if client.SessionID() != session {
+			t.Fatal("lost native conversation on the second prompt")
+		}
+	}
+}
+
+// Assert the actual tools sent to the model, including duplicate stdio entries
+// that would go unnoticed if the model happened to select a working alias.
+func checkCodexCatalog(t *testing.T, ctx context.Context, client *gateway.ACPClient, calls *atomic.Int32, connection string, bind func(*gateway.ACPClient, []string, bool) *gateway.ACPClient) {
+	t.Helper()
+	for i, names := range [][]string{{"get_history", "ask_question"}, {"get_history"}, {"get_history"}, {"get_history"}} {
+		prev := client
+		client = bind(prev, names, i >= 2)
+		if (client == prev) != (i == 3) {
+			t.Fatal("unexpected channel reuse on catalog update")
+		}
+		readNativeHistory(t, ctx, client, calls, int64(13+i))
+	}
+	client = bind(client, nil, false)
+	const op = "codex-read17"
+	run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), op, 17)
+	var frames []json.RawMessage
+	result, err := client.StartTurn(gateway.WithPlatformToken(run, fixtureTurn(op)), "[GRASP_MOCK run=history turn=read17] Verify history only.", nil, func(raw json.RawMessage) { frames = append(frames, bytes.Clone(raw)) })
+	if err != nil || result == nil || result.SessionReset || !strings.Contains(result.VisibleText(), "HISTORY_SUCCESS_17") {
+		t.Fatal("lost conversation after revoking all tools", err)
+	}
+	if err := client.ConfirmTurn(run, "reply:"+op, gateway.FinalPosition(op, frames)); err != nil {
+		t.Fatal(err)
+	}
+	checkModelTools(t, ctx, connection)
+}
+
+func checkModelTools(t *testing.T, ctx context.Context, connection string) {
+	t.Helper()
+	var model struct{ BaseURL string }
+	if json.Unmarshal([]byte(connection), &model) != nil || !strings.HasPrefix(model.BaseURL, "http://127.0.0.1:") {
+		t.Fatal("expected local model")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(model.BaseURL, "/v1")+"/__mock/report", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var report struct {
+		Requests []struct {
+			Turn           string
+			AvailableTools []string
+		}
+	}
+	if err := json.NewDecoder(res.Body).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string][]string{
+		"read13": {"grasp-tool_ask_question", "grasp-tool_get_history"},
+		"read14": {"grasp-tool_get_history"},
+		"read15": {"grasp-tool_get_history"},
+		"read16": {"grasp-tool_get_history"},
+		"read17": nil,
+	}
+	seen := map[string]bool{}
+	for _, r := range report.Requests {
+		want, ok := expected[r.Turn]
+		if !ok {
+			continue
+		}
+		seen[r.Turn] = true
+		var got []string
+		for _, name := range r.AvailableTools {
+			if strings.HasSuffix(name, "get_history") || strings.HasSuffix(name, "ask_question") {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: model saw %v, want %v", r.Turn, got, want)
+		}
+	}
+	if len(seen) != len(expected) {
+		t.Fatalf("incomplete tool evidence: %v", seen)
+	}
+}
+
 func historySpec(t *testing.T, root, bin, agent string, count int) gateway.Spec {
 	t.Helper()
 	turns := make([]string, count)
 	for i := range turns {
-		turns[i] = fmt.Sprintf(`{"id":"read%d","actions":[{"kind":"history","paginate":true,"expectRole":"user",
+		prior := ""
+		if agent == "codex" && i >= 12 {
+			prior = fmt.Sprintf(`"assert":[{"source":"prior_context","contains":"HISTORY_SUCCESS_%d"}],`, i)
+		}
+		turns[i] = fmt.Sprintf(`{"id":"read%d",%s"actions":[{"kind":"history","paginate":true,"expectRole":"user",
 			"arguments":{"view":"messages","limit":50},"expect":["original-local-requirement"]}],
-			"reply":"HISTORY_SUCCESS_%d"}`, i+1, i+1)
+			"reply":"HISTORY_SUCCESS_%d"}`, i+1, prior, i+1)
+	}
+	if agent == "codex" {
+		turns[16] = `{"id":"read17","assert":[{"source":"prior_context","contains":"HISTORY_SUCCESS_16"}],"reply":"HISTORY_SUCCESS_17"}`
 	}
 	scenario := `{"id":"history","turns":[` + strings.Join(turns, ",") + `]}`
 	protocol := "openai-chat-completions"

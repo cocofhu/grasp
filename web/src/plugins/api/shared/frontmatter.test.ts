@@ -25,6 +25,40 @@ describe('frontmatter', () => {
     expect(parseFrontmatter(edited).fm).toEqual({ name: 'demo', description })
   })
 
+  it.each([
+    'Use when reviewing changes\r\n  that affect APIs.',
+    '"Use when reviewing changes\r\n  that affect APIs."',
+    "'Use when reviewing changes\r\n  that affect APIs.'",
+    '>-\r\n  Use when reviewing changes\r\n  that affect APIs.',
+  ])('replaces the full YAML scalar %s and keeps neighboring fields', old => {
+    const prefix = '---\r\nname: review\r\ndescription: '
+    const suffix = '\r\n# keep\r\nmetadata:\r\n  author: test\r\n---\r\n# Review'
+    const text = prefix + old + suffix
+    expect(parseFrontmatter(text).fm?.description).toBe('Use when reviewing changes that affect APIs.')
+    const edited = updateFrontmatterField(text, 'description', 'Edited description.')
+    expect(edited).toBe(prefix + '"Edited description."' + suffix)
+    expect(parseFrontmatter(edited).fm?.description).toBe('Edited description.')
+  })
+
+  it.each(['old # keep', '|- # keep\n  old', '# keep'])('preserves comments in %s', old => {
+    const header = '---\nname: demo\ndescription: '
+    const end = '\nallowed-tools: Read\n---\n'
+    const edited = updateFrontmatterField(header + old + end, 'description', 'new')
+    expect(edited).toBe(header + '"new" # keep' + end)
+  })
+
+  it.each(['description: [a, b]', 'description: "broken', 'description: a\ndescription: b'])('leaves unsupported YAML to source editing', field => {
+    const text = '---\nname: demo\n' + field + '\n---\nbody'
+    expect(parseFrontmatter(text)).toEqual({ fm: null, body: text })
+    expect(updateFrontmatterField(text, 'description', 'new')).toBe(text)
+  })
+
+  it('adds missing fields and supplies a discoverable description for new skills', () => {
+    const text = '---\nname: demo\n---\n'
+    expect(updateFrontmatterField(text, 'description', 'new')).toBe('---\nname: demo\ndescription: "new"\n---\n')
+    expect(parseFrontmatter(buildFrontmatter({ name: 'demo' })).fm?.description).toContain('demo')
+  })
+
   it('detects path types', () => {
     expect(isSkillMarkdown('rules/foo.md')).toBe(false)
     expect(isSkillMarkdown('skills/commit/SKILL.md')).toBe(true)

@@ -29,8 +29,8 @@ Use **Instructions** to edit and preview the current agent’s instructions, the
 
 1. Open the agent’s **Skills** tab and choose **New skill**. If you already have skills, the button is at the top right.
 2. Enter a folder name such as `code-review`. The folder name determines the command `/skill code-review`. Avoid spaces and slashes.
-3. Press Enter or choose **Create and edit** to open `skills/code-review/SKILL.md`. Enter a description in **Skill details** and write instructions in the Markdown body. Choose **Edit source** to edit the entire file including the YAML header.
-4. To add a file, select **+** above the file tree, choose **New file** and enter a relative path such as `scripts/check.py`. You can also use **Quick add** to pick a folder for scripts, references or assets before entering the filename. **Import text file** accepts one UTF-8 text file up to 512 KB.
+3. Press Enter or choose **Create and edit** to open `skills/code-review/SKILL.md`. In **Skill details**, replace the suggested description with a short explanation of when to use the skill. Codex needs a nonempty description to discover it. Then write instructions in the Markdown body. Choose **Edit source** to edit the entire file including the YAML header.
+4. To add a file, select **+** above the file tree, choose **New file** and enter a relative path such as `scripts/check.py`. You can also use **Quick add** to pick a folder for scripts, references or assets before entering the filename. **Import text file** accepts one UTF-8 text file up to 512 KiB.
 5. Choose **Save** in the top right to save all changes together.
 
 To import an existing skill, select **Upload folder** in the **Skills** list or drop the folder onto the list. Choose the folder that directly contains `SKILL.md`, such as `code-review/`. Importing a single skill opens it in the editor.
@@ -41,7 +41,7 @@ The count on a card includes the entry file and files in subfolders. On desktop,
 
 Select **+** above the file tree, then choose **Upload files** to select one or more files or **Upload folder** to import a directory. Drop items onto a highlighted folder to add them there. The editor and empty space in the file tree target the skill root. Uploading `assets/` preserves paths such as `assets/samples/request.json`.
 
-Use UTF-8 text files up to 512 KB each, with at most 4096 files and 64 MB per batch. A conflict, invalid path or unreadable file cancels the batch and leaves existing files intact. **Back to skills** at the bottom keeps your draft. Choose **Save** at the top right to apply the changes.
+Use UTF-8 text files up to 512 KiB each, with a total of up to 4,096 files and 64 MiB per Agent, including existing files and instructions. Other settings can use up to 2 MiB. A conflict, invalid path or unreadable file cancels the batch and leaves existing files intact. **Back to skills** at the bottom keeps your draft. Choose **Save** at the top right to apply the changes.
 
 Add `[Checklist](references/checklist.md)` in `SKILL.md` to open that file from the preview. Update links when you move or rename a file. You can edit the entry file. The skill editor keeps its name and prevents individual deletion. **Delete skill** removes the entire folder when you save.
 

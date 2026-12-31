@@ -1,3 +1,5 @@
+import { isMap, isScalar, parseDocument } from 'yaml'
+
 export type FrontmatterFields = {
   description?: string
   name?: string
@@ -8,60 +10,62 @@ type ParsedFrontmatter = {
   body: string
 }
 
-const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/
+const FM_RE = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))([\s\S]*)$/
 
-function parseValue(raw: string): string {
-  const v = raw.trim()
-  if (v.startsWith('"') && v.endsWith('"')) {
-    try { return JSON.parse(v) } catch { return v.slice(1, -1) }
+// Keep the exact source ranges. Never expand aliases or serialize the whole
+// document just to change one field. Unsupported headers stay in source mode.
+function readHeader(text: string) {
+  const match = text.match(FM_RE)
+  if (!match) return null
+  const [, opening, header, , body] = match
+  const doc = parseDocument(header, { schema: 'failsafe', prettyErrors: false })
+  const map = doc.contents
+  if (doc.errors.length || !isMap(map) || map.flow) return null
+  const fm: FrontmatterFields = {}
+  const ranges: Partial<Record<keyof FrontmatterFields, [number, number]>> = {}
+  for (const field of ['name', 'description'] as const) {
+    if (!map.has(field)) continue
+    const node: unknown = map.get(field, true)
+    if (!isScalar(node) || !node.range || node.tag || node.anchor || typeof node.value !== 'string') return null
+    const [start, end] = node.range
+    ranges[field] = [start, end]
+    fm[field] = node.type === 'BLOCK_FOLDED' || node.type === 'BLOCK_LITERAL'
+      ? node.value.replace(/\n$/, '') : node.value
   }
-  if (v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1).replaceAll("''", "'")
-  return v
+  return { fm, body, header, opening, ranges }
 }
 
 export function parseFrontmatter(text: string): ParsedFrontmatter {
-  const m = text.match(FM_RE)
-  if (!m) return { fm: null, body: text }
-  const fm: FrontmatterFields = {}
-  const lines = m[1].split(/\r?\n/)
-  for (let i = 0; i < lines.length; i++) {
-    const kv = lines[i].match(/^(name|description):\s*(.*)$/)
-    if (!kv) continue
-    const block = /^[|>]/.test(kv[2])
-    const val = block
-      ? lines.slice(i + 1, blockEnd(lines, i)).map(line => line.trim()).join(kv[2][0] === '>' ? ' ' : '\n')
-      : parseValue(kv[2])
-    if (kv[1] === 'description') fm.description = val
-    else if (kv[1] === 'name') fm.name = val
-  }
-  return { fm, body: m[2] }
-}
-
-function blockEnd(lines: string[], start: number) {
-  let end = start + 1
-  while (end < lines.length && (lines[end] === '' || /^\s/.test(lines[end]))) end++
-  while (end > start + 1 && !lines[end - 1].trim()) end--
-  return end
+  const parsed = readHeader(text)
+  if (!parsed) return { fm: null, body: text }
+  return { fm: parsed.fm, body: parsed.body }
 }
 
 export function buildFrontmatter(fm: FrontmatterFields): string {
-  return ['---', 'name: ' + JSON.stringify(fm.name || ''), 'description: ' + JSON.stringify(fm.description || ''), '---', ''].join('\n')
+  const name = fm.name || ''
+  const description = fm.description ?? (name ? `Use when the user asks for the ${name} skill.` : '')
+  return ['---', 'name: ' + JSON.stringify(name), 'description: ' + JSON.stringify(description), '---', ''].join('\n')
 }
 
-// Keep provider-specific metadata, comments and Markdown intact when using the form.
+// Preserve neighboring metadata, comments and the original line endings.
 export function updateFrontmatterField(text: string, field: keyof FrontmatterFields, value: string): string {
-  const match = text.match(FM_RE)
-  if (!match) return text
-  const newline = text.startsWith('---\r\n') ? '\r\n' : '\n'
-  const lines = match[1].split(/\r?\n/)
-  const next = field + ': ' + JSON.stringify(value)
-  const start = lines.findIndex(line => line.startsWith(field + ':'))
-  if (start === -1) lines.push(next)
-  else {
-    const end = /:\s*[|>]/.test(lines[start]) ? blockEnd(lines, start) : start + 1
-    lines.splice(start, end - start, next)
+  const parsed = readHeader(text)
+  if (!parsed) return text
+  const { header, opening, ranges } = parsed
+  const range = ranges[field]
+  const next = JSON.stringify(value)
+  if (!range) {
+    const end = opening.length + header.length
+    return text.slice(0, end) + opening.slice(3) + field + ': ' + next + text.slice(end)
   }
-  return ['---', ...lines, '---', match[2]].join(newline)
+  const [start, end] = range
+  const old = header.slice(start, end)
+  // A block's range includes its header comment and final line break.
+  const comment = old.match(/^[|>][+\d-]*([ \t]+#[^\r\n]*)/)?.[1] ?? ''
+  const suffix = old.match(/(?:\r?\n)+$/)?.[0] ?? ''
+  const before = header[start - 1] === ':' ? ' ' : ''
+  const after = !old && header[end] === '#' ? ' ' : ''
+  return text.slice(0, opening.length + start) + before + next + comment + suffix + after + text.slice(opening.length + end)
 }
 
 export function isSkillMarkdown(path: string): boolean {

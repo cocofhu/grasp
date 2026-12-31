@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 	"unicode/utf8"
 
@@ -52,6 +53,11 @@ func (v *Versions) EnableProfileCache(tenant, url string) {
 // ReadProfile checks Redis first. SQL remains the authority for the current
 // snapshot. A hit skips both restoring the checkout and walking its files.
 func (v *Versions) ReadProfile(name string, read func(string) (agentapi.Agent, bool, error)) (agentapi.Agent, bool, error) {
+	v.lifetime.RLock()
+	defer v.lifetime.RUnlock()
+	if v.closed {
+		return agentapi.Agent{}, false, os.ErrClosed
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	entry, fill := v.profiles.get(ctx, name)

@@ -26,6 +26,9 @@ import (
 const (
 	generationHeader = "X-Grasp-Generation"
 	maxBody          = 64 << 20
+	// Only PUT bindings carry a full Agent snapshot. Allow Base64 expansion
+	// of 64 MiB plus generated settings, environment and tool definitions.
+	maxBindingBody = 96 << 20
 )
 
 var errBusy = errors.New("chat unavailable")
@@ -179,9 +182,9 @@ func (m *Manager) bind(ctx context.Context, id string, body []byte) (*worker, er
 
 // requestBody authenticates platform calls separately from console cookies.
 // The proof covers the full route, payload, chat and process generation.
-func (m *Manager) requestBody(c *gin.Context) ([]byte, bool) {
+func (m *Manager) requestBody(c *gin.Context, limit int64) ([]byte, bool) {
 	r := c.Request
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, r.Body, maxBody))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, r.Body, limit))
 	if err != nil {
 		c.Status(http.StatusRequestEntityTooLarge)
 		return nil, false
@@ -200,7 +203,11 @@ func (m *Manager) requestBody(c *gin.Context) ([]byte, bool) {
 // Binding handles an authenticated PUT (ensure) or DELETE (release). A
 // release retains native history for later continuation of this session.
 func (m *Manager) Binding(c *gin.Context) {
-	body, ok := m.requestBody(c)
+	limit := int64(maxBody)
+	if c.Request.Method == http.MethodPut {
+		limit = maxBindingBody
+	}
+	body, ok := m.requestBody(c, limit)
 	if !ok {
 		return
 	}
@@ -247,7 +254,7 @@ func (m *Manager) Proxy(c *gin.Context) {
 		}
 		return
 	}
-	body, ok := m.requestBody(c)
+	body, ok := m.requestBody(c, maxBody)
 	if !ok {
 		return
 	}

@@ -80,7 +80,7 @@ describe('skill cards', () => {
     await wrapper.get(byId('skill-create')).trigger('click')
     expect(draft.files[2]).toEqual({
       path: 'skills/doc/SKILL.md',
-      content: '---\nname: "doc"\ndescription: ""\n---\n# doc\n\n',
+      content: '---\nname: "doc"\ndescription: "Use when the user asks for the doc skill."\n---\n# doc\n\n',
     })
     await wrapper.get(byId('skills-back')).trigger('click')
     expect(wrapper.get(byId('skill-grid')).text()).toContain('/skill doc')

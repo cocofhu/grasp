@@ -1,4 +1,5 @@
 import type { Agent, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/plugins/api/transport/apiTypes'
+import { buildFrontmatter } from '@/plugins/api/shared/frontmatter'
 import { validateAgentName, normalizeAgentName } from './agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from './secretEnvKeys'
 import {
@@ -113,7 +114,7 @@ const STARTER_TEXT = {
 
 function defaultSkillTemplate(name: string): string {
   const n = name.trim() || 'skill'
-  return `---\nname: ${n}\ndescription: \n---\n\n# ${n}\n\n${STARTER_TEXT.skill}\n`
+  return buildFrontmatter({ name: n }) + `\n# ${n}\n\n${STARTER_TEXT.skill}\n`
 }
 
 function defaultCommandTemplate(name: string): string {

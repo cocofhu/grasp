@@ -4,6 +4,7 @@
   "account_not_found",
   "admin_required",
   "agent_backend_invalid",
+  "agent_config_too_large",
   "agent_invalid",
   "agent_json_duplicate",
   "agent_json_invalid",

@@ -165,7 +165,14 @@ func runFakeAppServer() {
 				}
 			}
 			reply(map[string]any{"config": config})
+		case "thread/fork":
+			f.thread = "fork-" + msg.Params.ThreadID
+			reply(map[string]any{"thread": map[string]any{"id": f.thread}})
 		case "thread/read":
+			if msg.Params.ThreadID == "thread-gone" {
+				f.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32600, "message": "thread not loaded: thread-gone"}})
+				continue
+			}
 			status := "idle"
 			if msg.Params.ThreadID == "gone-1" {
 				f.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32600, "message": "thread not found: gone-1"}})
@@ -185,7 +192,7 @@ func runFakeAppServer() {
 					status = "active"
 				}
 			}
-			reply(map[string]any{"thread": map[string]any{"id": msg.Params.ThreadID, "status": map[string]any{"type": status}}})
+			reply(map[string]any{"thread": map[string]any{"id": msg.Params.ThreadID, "path": filepath.Join(os.Getenv("CODEX_HOME"), "sessions", msg.Params.ThreadID+".jsonl"), "status": map[string]any{"type": status}}})
 		case "model/list":
 			reply(map[string]any{"data": []any{map[string]any{"id": "fake-other"}, map[string]any{"id": "fake-default", "isDefault": true}}})
 		case "thread/compact/start":

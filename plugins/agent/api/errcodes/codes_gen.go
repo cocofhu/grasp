@@ -5,6 +5,7 @@ import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
 	AgentBackendInvalid            apperr.Code = "agent_backend_invalid"
+	AgentConfigTooLarge            apperr.Code = "agent_config_too_large"
 	AgentInvalid                   apperr.Code = "agent_invalid"
 	AgentJSONDuplicate             apperr.Code = "agent_json_duplicate"
 	AgentJSONInvalid               apperr.Code = "agent_json_invalid"
@@ -95,6 +96,7 @@ func init() {
 		kind apperr.Kind
 	}{
 		{AgentBackendInvalid, "Agent.AgentBackendInvalid", apperr.KindInvalidArgument},
+		{AgentConfigTooLarge, "Agent.AgentConfigTooLarge", apperr.KindResourceExhausted},
 		{AgentInvalid, "Agent.AgentInvalid", apperr.KindInvalidArgument},
 		{AgentJSONDuplicate, "Agent.AgentJSONDuplicate", apperr.KindInvalidArgument},
 		{AgentJSONInvalid, "Agent.AgentJSONInvalid", apperr.KindInvalidArgument},

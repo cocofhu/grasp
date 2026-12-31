@@ -4,6 +4,7 @@
   "account_not_found": "Identity.AccountNotFound",
   "admin_required": "Identity.AdminRequired",
   "agent_backend_invalid": "Agent.AgentBackendInvalid",
+  "agent_config_too_large": "Agent.AgentConfigTooLarge",
   "agent_invalid": "Agent.AgentInvalid",
   "agent_json_duplicate": "Agent.AgentJSONDuplicate",
   "agent_json_invalid": "Agent.AgentJSONInvalid",

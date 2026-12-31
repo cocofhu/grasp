@@ -355,6 +355,18 @@ describe('useAgentStudio', () => {
     app.unmount()
   })
 
+  it('refuses to save an oversized draft even when files were added outside the uploader', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor' }])
+    mocks.saveAgent.mockReset()
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    studio.draft.value!.files = Array.from({ length: 4097 }, (_, i) => ({ path: 'skills/docs/' + i, content: '' }))
+    expect(await studio.save()).toBe(false)
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    expect(studio.error.value).toBeTruthy()
+    app.unmount()
+  })
+
   it('save rejects invalid capabilities and opens the capabilities tab', async () => {
     mocks.listAgents.mockResolvedValue([
       {

@@ -21,9 +21,13 @@ import (
 var ErrConflict = errors.New("agent catalog changed during edit, reload and retry")
 
 type Versions struct {
-	db       database.Handle
-	files    *filestore.Store
-	name     string
+	db    database.Handle
+	files *filestore.Store
+	name  string
+	// Keep concurrent reads and private edits independent, but drain both
+	// before removing the scratch tree or closing the profile cache.
+	lifetime sync.RWMutex
+	closed   bool
 	mu       sync.Mutex
 	scratch  string
 	cached   string
@@ -56,6 +60,12 @@ func New(db *gorm.DB, name string) (*Versions, error) {
 }
 
 func (v *Versions) Close() error {
+	v.lifetime.Lock()
+	defer v.lifetime.Unlock()
+	if v.closed {
+		return nil
+	}
+	v.closed = true
 	if v.profiles != nil {
 		return errors.Join(v.profiles.client.Close(), os.RemoveAll(v.scratch))
 	}
@@ -71,6 +81,11 @@ func (v *Versions) current(ctx context.Context) (schema.CatalogHead, error) {
 // View checks SQL on every read. Previously returned paths may still be in use
 // by a sandbox builder, so they are immutable until shutdown.
 func (v *Versions) View() (string, error) {
+	v.lifetime.RLock()
+	defer v.lifetime.RUnlock()
+	if v.closed {
+		return "", os.ErrClosed
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	h, err := v.current(ctx)
@@ -103,6 +118,11 @@ func (v *Versions) viewAt(ctx context.Context, h schema.CatalogHead) (string, er
 // Edit never exposes an uncommitted tree. Work on a private checkout, upload
 // all bytes first, then make a single conditional SQL change.
 func (v *Versions) Edit(change func(root string) error) error {
+	v.lifetime.RLock()
+	defer v.lifetime.RUnlock()
+	if v.closed {
+		return os.ErrClosed
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	h, err := v.current(ctx)

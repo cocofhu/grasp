@@ -50,6 +50,16 @@ describe('skill uploads', () => {
     expect(() => upload('code/SKILL.md', 'doc/intro.txt')).toThrow('needSkillFolder')
   })
 
+  it('counts prior uploads, instructions and UTF-8 bytes toward the Agent limit', () => {
+    const content = 'é'.repeat(256 * 1024)
+    const files = Array.from({ length: 127 }, (_, i) => ({ path: 'skills/docs/file-' + i, content }))
+    const next = [{ path: 'skills/docs/last', content }]
+    expect(validateSkillFiles(next, files, true)).toEqual([])
+    expect(() => validateSkillFiles(next, [...files, { path: 'AGENTS.md', content: 'a' }], true)).toThrow('uploadLimit')
+    const many = Array.from({ length: 4096 }, (_, i) => ({ path: 'skills/docs/file-' + i, content: '' }))
+    expect(() => validateSkillFiles(next, many, true)).toThrow('uploadLimit')
+  })
+
   it('detects file/directory collisions in either order and prevents replacing existing content', () => {
     const check = (...paths: string[]) => validateSkillFiles(draft(...paths), draft('doc/SKILL.md', 'doc/tools/a'), true)
     expect(check('doc/tools/b', 'doc/tools/c')).toEqual([])

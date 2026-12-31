@@ -12,6 +12,7 @@ import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
 import { useInstallationContext } from '@plugins/identity/web/contracts/useInstallationContext'
 import { downloadZip } from '@/plugins/api/shared/downloadZip'
 import { validateAgentName, normalizeAgentName } from './agentIO'
+import { fitsAgentFiles } from './skillUploads'
 import { useAgentImport } from './useAgentImport'
 import {
   fromDraft, hydrateStudioDraft, draftPayloadJson,
@@ -403,6 +404,10 @@ function chooseAgentFromSheet(name: string) {
 
 async function save() {
   if (!dirty.value) return false
+  if (draft.value && !fitsAgentFiles(draft.value.files)) {
+    error.value = t('pages.agentStudio.library.uploadLimit')
+    return false
+  }
   const capsIssue = draft.value?.capabilities ? validateCapabilities(draft.value.capabilities) : null
   if (capsIssue) {
     error.value = t('pages.agentStudio.capabilities.invalid', {

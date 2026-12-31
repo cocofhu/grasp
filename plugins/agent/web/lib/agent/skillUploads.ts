@@ -1,9 +1,20 @@
 import type { DraftFile } from './agentStudioDraft'
 import { invalidSkillPath, skillNameError } from './agentSkills'
 
-// Stay within the agent import entry budget and the HTTP request body limit.
+// Match the aggregate Agent file budget checked again before publishing.
 const maxEntries = 4096
 const maxBytes = 64 * 1024 * 1024
+
+export function fitsAgentFiles(files: DraftFile[]) {
+  if (files.length > maxEntries) return false
+  const encoder = new TextEncoder()
+  let total = 0
+  for (const file of files) {
+    total += encoder.encode(file.content).byteLength
+    if (total > maxBytes) return false
+  }
+  return true
+}
 
 export type SkillUpload = { path: string; file: File }
 
@@ -85,6 +96,7 @@ export function validateSkillFiles(files: DraftFile[], existing: DraftFile[], in
   for (const name of names) {
     if (!paths.has('skills/' + name + '/SKILL.md')) throw new SkillUploadError('needSkillFolder', name)
   }
+  if (!fitsAgentFiles([...existing, ...files])) throw new SkillUploadError('uploadLimit')
   return [...names]
 }
 

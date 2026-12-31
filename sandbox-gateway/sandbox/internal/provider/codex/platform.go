@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -16,16 +15,21 @@ import (
 
 const platformPrefix = "grasp-tool_"
 
+func supportsDynamicTools(init json.RawMessage) bool {
+	var hello struct{ UserAgent string }
+	var minor, patch int
+	if json.Unmarshal(init, &hello) != nil {
+		return false
+	}
+	n, _ := fmt.Sscanf(hello.UserAgent, "grasp/0.%d.%d", &minor, &patch)
+	return n == 2 && (minor > 177 || minor == 177 && patch >= 4)
+}
+
 // Only opt in for the typed dynamicTools protocol and the unmodified
 // managed MCP server. Native policy (e.g. disabled_tools) must still be
 // enforced by Codex itself, so keep stdio for any additional settings.
-func (s *session) supportsPlatform(ctx context.Context, init json.RawMessage) bool {
-	var hello struct{ UserAgent string }
-	var minor, patch int
-	if len(s.opts.PlatformTools) == 0 || json.Unmarshal(init, &hello) != nil {
-		return false
-	}
-	if n, _ := fmt.Sscanf(hello.UserAgent, "grasp/0.%d.%d", &minor, &patch); n != 2 || minor < 177 || minor == 177 && patch < 4 {
+func (s *session) supportsPlatform(ctx context.Context) bool {
+	if len(s.opts.PlatformTools) == 0 {
 		return false
 	}
 	raw, err := s.conn.Call(ctx, "config/read", map[string]any{})
@@ -52,9 +56,16 @@ func (s *session) supportsPlatform(ctx context.Context, init json.RawMessage) bo
 	return true
 }
 
-// Codex persists dynamic tools with the thread. Resume cannot add them to
-// legacy threads or replace stale schemas. Remember only a fingerprint, and
-// fall back to the managed MCP server when either part no longer matches.
+func (s *session) dynamicTools() []map[string]any {
+	tools := make([]map[string]any, 0, len(s.opts.PlatformTools))
+	for _, tool := range s.opts.PlatformTools {
+		tools = append(tools, map[string]any{"type": "function", "name": platformPrefix + tool.Name,
+			"description": tool.Description, "inputSchema": tool.InputSchema})
+	}
+	return tools
+}
+
+// A matching fingerprint skips reading the on-disk catalog after a Worker restart.
 func (s *session) platformStamp(thread string) string {
 	raw, _ := json.Marshal(s.opts.PlatformTools)
 	return fmt.Sprintf("%x", sha256.Sum256(append(raw, thread...)))
@@ -62,22 +73,10 @@ func (s *session) platformStamp(thread string) string {
 
 func (s *session) openPlatformThread(ctx context.Context, method string, params map[string]any, supported bool) error {
 	path := filepath.Join(s.opts.StateDir, "codex-platform")
-	if supported && method == "thread/resume" {
-		supported = false
-		if s.opts.StateDir != "" {
-			data, err := os.ReadFile(path)
-			supported = err == nil && string(data) == s.platformStamp(s.opts.ResumeSessionID)
-		}
-	}
 	if supported {
 		params["config"] = map[string]any{"mcp_servers.grasp-tool.enabled": false}
 		if method == "thread/start" {
-			var tools []map[string]any
-			for _, tool := range s.opts.PlatformTools {
-				tools = append(tools, map[string]any{"type": "function", "name": platformPrefix + tool.Name,
-					"description": tool.Description, "inputSchema": tool.InputSchema})
-			}
-			params["dynamicTools"] = tools
+			params["dynamicTools"] = s.dynamicTools()
 		}
 	}
 	if err := s.openThread(ctx, method, params); err != nil {
@@ -93,7 +92,10 @@ func (s *session) openPlatformThread(ctx context.Context, method string, params 
 		return s.openThread(ctx, method, params)
 	}
 	s.nativeTools = supported
-	if supported && method == "thread/start" && s.opts.StateDir != "" {
+	if method == "thread/fork" {
+		s.forkedFrom = s.opts.ResumeSessionID
+	}
+	if supported && method != "thread/resume" && s.opts.StateDir != "" {
 		// Failure only costs reuse on the next process restart.
 		_ = provider.WriteFileAtomic(path, []byte(s.platformStamp(s.threadID)))
 	}
