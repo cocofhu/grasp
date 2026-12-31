@@ -253,6 +253,8 @@ func (admissionWake) Watch(string) (<-chan struct{}, func()) {
 	return nil, func() {}
 }
 
+func (admissionWake) NotifyPeers(string) {}
+
 func (admissionWake) Notify(id string) {
 	if id == chatID {
 		haltReplica(afterCommit)

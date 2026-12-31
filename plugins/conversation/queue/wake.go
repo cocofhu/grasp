@@ -10,6 +10,7 @@ import (
 // even when every publication was missed or arrived out of order.
 type Wakeups interface {
 	Notify(session string)
+	NotifyPeers(key string)
 	Watch(session string) (<-chan struct{}, func())
 }
 
@@ -23,6 +24,13 @@ func (p *PendingStore) WithWakeups(w Wakeups) *PendingStore {
 func (p *PendingStore) Notify(session string) {
 	if p != nil && p.wake != nil {
 		p.wake.Notify(session)
+	}
+}
+
+// NotifyPeers excludes this node when the caller already published locally.
+func (p *PendingStore) NotifyPeers(key string) {
+	if p != nil && p.wake != nil {
+		p.wake.NotifyPeers(key)
 	}
 }
 
