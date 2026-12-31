@@ -116,7 +116,8 @@ const externalContext = computed(() => {
   const file = mediaFile.value
   const a = displayArtifact.value
   if (!external.value || !file || !a) return
-  const sessionId = props.readSession || a.sessionId
+  // Group files are readable from sibling chats, but versions belong to the producer.
+  const sessionId = a.sessionId
   return {
     file, sessionId,
     source: embedded ? embedded.source.value : props.readSession ? api.sessionArtifactUrl(props.readSession, file.artifactId, file.revision)

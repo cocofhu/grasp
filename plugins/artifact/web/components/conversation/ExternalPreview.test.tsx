@@ -8,7 +8,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ArtifactPreviewRegistration } from '@/plugins/api/artifact'
 import ArtifactPreview from './ArtifactPreview.vue'
-import ArtifactFilePreview from './ArtifactFilePreview.vue'
+import ArtifactFileAttachments from '../chat/ArtifactFileAttachments.vue'
 import { embeddedPreviewReader } from '../../lib/conversation/useExternalPreview'
 
 const previews = vi.hoisted(() => [] as ArtifactPreviewRegistration[])
@@ -19,7 +19,7 @@ vi.mock('@/plugins/api/features', async importOriginal => {
 const global = { plugins: [createI18n({ legacy: false, missingWarn: false, fallbackWarn: false })] }
 const artifact = { id: 'a', sessionId: 's', name: 'plan.DRAW', revision: 3, kind: 'file' as const, sizeBytes: 4, createdAt: '' }
 const editor = defineComponent({
-  props: { source: String, readOnly: Boolean },
+  props: { source: String, readOnly: Boolean, sessionId: String },
   setup(props) {
     const el = ref<HTMLElement>()
     let root: ReturnType<typeof createRoot>
@@ -49,14 +49,39 @@ it('hands file previews to a TSX island before built-in reads and pins versioned
   pinned.unmount()
 })
 
+it('reads a group file through the viewing chat and edits it in the owning chat only', async () => {
+  previews.push({ id: 'demo', extensions: ['draw'], load })
+  const local = { ...artifact, local: true, sessionId: 'side' }
+  const wrapper = mount(ArtifactPreview, {
+    props: { artifact: local, hideVersionChip: true, readSession: 'main' }, global,
+  })
+  await flushPromises()
+  expect(wrapper.get('output').text()).toBe('live /api/conversations/main/artifacts/a/versions/3/download')
+  expect(wrapper.getComponent(editor).props('sessionId')).toBe('side')
+  for (const overrides of [{ sessionId: '' }, { local: false }, { shared: true }, { referenced: true }]) {
+    await wrapper.setProps({ artifact: { ...local, ...overrides } })
+    expect(wrapper.getComponent(editor).props('readOnly')).toBe(true)
+  }
+  wrapper.unmount()
+})
+
 it.each([
+  { extensions: ['.draw'] },
   { mimeTypes: ['application/x-plan'] },
   { match: (file: { sizeBytes?: number }) => file.sizeBytes === 4 },
-])('keeps message files read-only for MIME and custom selectors', async selector => {
+])('opens a registered binary attachment read-only and only loads on click (%j)', async selector => {
   previews.push({ id: 'demo', ...selector, load })
   const file = { ...artifact, artifactId: 'a', mimeType: 'Application/X-plan; charset=utf-8' }
-  const wrapper = mount(ArtifactFilePreview, { props: { file }, global })
+  const wrapper = mount(ArtifactFileAttachments, {
+    props: { files: [file] },
+    global: { ...global, stubs: { AppModal: { props: ['open'], template: '<div v-if="open"><slot /></div>' } } },
+  })
+  const body = wrapper.get('[data-testid="artifact-file-chip-preview"]')
+  expect(body.attributes('disabled')).toBeUndefined()
+  expect(load).not.toHaveBeenCalled()
+  await body.trigger('click')
   await flushPromises()
+  expect(load).toHaveBeenCalledOnce()
   expect(wrapper.get('output').text()).toContain(`pinned ${location.origin}/api/artifacts/a/raw?revision=3`)
   wrapper.unmount()
 })

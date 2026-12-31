@@ -406,7 +406,7 @@ export default defineWebPlugin({
 
 扩展名和 MIME 类型忽略大小写。文件名可匹配多段后缀。也可以提供同步的 `match(file)`。任意条件成立就匹配，优先级高的先试，同分按 ID 升序。没有匹配或模块加载失败时回到内置预览。插件负责处理自身读取和渲染错误。
 
-组件接收 [ArtifactPreviewContext](../../web/src/plugins/api/artifact.ts)。使用带版本的 `source` 和当前身份读取文件。消息附件、分享、引用和历史版本只读。保存时从编辑开始时的 `file` 取得 ID 和版本，使用自己的受权路由。后端仍须独立鉴权。预览隐藏时 `active` 为假，卸载时需要释放挂载的资源。
+组件接收 [ArtifactPreviewContext](../../web/src/plugins/api/artifact.ts)。使用带版本的 `source` 和当前身份读取文件。消息附件、分享、引用和历史版本只读。保存时使用产物所属会话的 `sessionId`，从编辑开始时的 `file` 取得 ID 和版本。同组聊天可以互相读取产物，读取地址中的会话可能与所属会话不同。插件的保存路由仍须按所属会话独立鉴权。预览隐藏时 `active` 为假，卸载时需要释放挂载的资源。
 
 使用 React 的插件可以在异步组件内部引入 `.tsx`，显式导入 React，在 Vue 卸载时调用 `root.unmount()`。插件的类型检查、测试、覆盖率和导入边界检查包含 TSX。构建会检查实际产物，拒绝入口静态加载 React 或引入未选插件。
 

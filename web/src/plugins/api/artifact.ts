@@ -24,6 +24,7 @@ export type PreviewFile = Readonly<Pick<Artifact, 'name' | 'mimeType'> &
 export interface ArtifactPreviewContext {
   file: PreviewFile
   source: string
+  /** Owning session for authorized saves. Always use source for reads. */
   sessionId?: string
   readOnly: boolean
   active: boolean
