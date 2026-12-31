@@ -900,9 +900,10 @@ watch(
 )
 // A split drawer stays mounted while hidden. Avoid a request per artifact
 // until its cards are opened, and reuse the list across drawer toggles.
+// Embedded drawers only list current revisions. Their credential cannot read main-site history.
 let loadedRevisions = ''
 watch(
-  () => showArtifactCards.value ? gridArtifacts.value.filter(a => !isIncoming(a)).map(artifactKey).join('|') : null,
+  () => !props.inlineContent && showArtifactCards.value ? gridArtifacts.value.filter(a => !isIncoming(a)).map(artifactKey).join('|') : null,
   (revisions) => {
     if (revisions === null || revisions === loadedRevisions) return
     loadedRevisions = revisions
