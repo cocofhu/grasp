@@ -348,7 +348,10 @@
     description: Omit both parameters for metadata. Pass both to read an exact current revision from this drawer's session. A stale or unlisted version is not available.
     parameters:
       - {name: artifactId, in: query, schema: {type: string, minLength: 1}}
-      - $ref: '#/components/parameters/ArtifactRevision'
+      - name: revision
+        in: query
+        description: Required together with artifactId. Must match the current listed revision.
+        schema: {type: integer, minimum: 1}
     security:
       - ConversationEmbedBearer: []
     responses:

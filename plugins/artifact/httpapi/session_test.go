@@ -196,6 +196,7 @@ func TestDrawerReadsOnlyItsListedHead(t *testing.T) {
 		{"?artifactId=" + otherID + "&revision=2", 404, ""},
 		{"?artifactId=" + id, 400, ""},
 		{"?revision=2", 400, ""},
+		{"?artifactId=" + id + "&revision=", 400, ""},
 		{"?artifactId=" + id + "&revision=0", 400, ""},
 	} {
 		w := httptest.NewRecorder()
