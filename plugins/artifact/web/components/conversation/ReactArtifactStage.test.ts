@@ -12,6 +12,7 @@ import { getFeatures } from '@/plugins/api/features'
 import type { Artifact } from '@/plugins/api/shared/types'
 import { ensureConversationDrawer, resetConversationDrawers, stageLinksFor } from '@plugins/conversation/web/contracts/artifact-host'
 import ReactArtifactStage from './ReactArtifactStage.vue'
+import ArtifactCardThumbnail from './ArtifactCardThumbnail.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { api } from '../../lib/api/api'
 
@@ -19,6 +20,8 @@ vi.mock('../../lib/api/api', () => ({
   api: {
     sessionArtifactPage: vi.fn(),
     sessionArtifactText: vi.fn(),
+    sessionArtifactUrl: (session: string, id: string, revision: number) => `/session/${session}/${id}/${revision}`,
+    artifactRawUrl: (id: string, revision: number) => `/raw/${id}/${revision}`,
     artifactContent: vi.fn(async () => ({
       id: 'thumb',
       name: 'thumb.html',
@@ -1455,6 +1458,50 @@ describe('ReactArtifactStage', () => {
 
 })
 
+describe('ArtifactCardThumbnail', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const loading = '[data-testid="artifact-thumbnail-loading"]'
+
+  it('defers both the spinner and the raw image until the row approaches the viewport', async () => {
+    let intersect!: (entries: { isIntersecting: boolean }[]) => void
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof intersect) { intersect = callback }
+      observe() {}
+      disconnect() {}
+    })
+    const file = art({ id: 'screen', name: 'screen.png', kind: 'image', revision: 3 })
+    const wrapper = mount(ArtifactCardThumbnail, {
+      props: { file, compact: true, readSession: '', pending: false }, global: { stubs },
+    })
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find(loading).exists()).toBe(false)
+    intersect([{ isIntersecting: true }])
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('img').attributes('src')).toBe('/raw/screen/3')
+    expect(wrapper.find(loading).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('ignores late errors and first frames from a previous revision', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const file = art({ id: 'demo', name: 'demo.mp4', kind: 'video' })
+    const wrapper = mount(ArtifactCardThumbnail, {
+      props: { file, compact: false, readSession: 'run-1', pending: false }, global: { stubs },
+    })
+    const old = wrapper.get('video').element
+    await wrapper.setProps({ file: { ...file, revision: 2 } })
+    old.dispatchEvent(new Event('loadeddata'))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find(loading).exists()).toBe(true)
+    old.dispatchEvent(new Event('error'))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('video').attributes('src')).toBe('/session/run-1/demo/2')
+    await wrapper.get('video').trigger('loadeddata')
+    expect(wrapper.find(loading).exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('ReactArtifactStage split drawer', () => {
   function mountSplit(mode: 'resources' | 'artifacts' | null, extra: { locale?: 'zh-CN' | 'en'; artifacts?: ReturnType<typeof art>[] } = {}) {
     const entry = ensureConversationDrawer(testSessionId)
@@ -1609,6 +1656,21 @@ describe('ReactArtifactStage split drawer', () => {
     }
   })
 
+  it('keeps the view icons steady and exactly one view selected even in an empty drawer', async () => {
+    const wrapper = mountSplit('artifacts', { artifacts: [] })
+    const group = wrapper.get('[role="group"][aria-label="产物"]')
+    const list = group.get('button[aria-label="列表视图"]')
+    const cards = group.get('button[aria-label="卡片视图"]')
+    expect(list.getComponent(Icon).props()).toMatchObject({ name: 'stage-log', interactive: false })
+    expect(cards.getComponent(Icon).props()).toMatchObject({ name: 'stage-resources', interactive: false })
+    expect(list.attributes('aria-pressed')).toBe('true')
+    expect(cards.attributes('aria-pressed')).toBe('false')
+    await cards.trigger('click')
+    expect(list.attributes('aria-pressed')).toBe('false')
+    expect(cards.attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('restores both artifact views after remounting the drawer', async () => {
     const file = '[data-testid="react-artifact-card-notes.md"]'
     const first = mountSplit('artifacts')
@@ -1626,6 +1688,117 @@ describe('ReactArtifactStage split drawer', () => {
     expect(list.get('[data-testid="sidebar-view-list"]').attributes('aria-pressed')).toBe('true')
     expect(list.get(file).classes()).toContain('file-row')
     list.unmount()
+  })
+
+  it('keeps scoped thumbnails across list and card views and recovers from an unavailable revision', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const local = art({ id: 'screen', name: 'screen.png', kind: 'image', local: true, sizeBytes: 1536 })
+    const shared = art({ id: 'other', name: 'photo.webp', kind: 'image', shared: true, sessionId: 'producer', revision: 4 })
+    const wrapper = mountSplit('artifacts', { artifacts: [local, shared] })
+    try {
+      const screen = () => wrapper.get('[data-testid="react-artifact-card-screen.png"]')
+      const loading = '[data-testid="artifact-thumbnail-loading"]'
+      const firstImage = screen().get('.file-row-cover img').element
+      expect(firstImage.getAttribute('src')).toBe(`/session/${testSessionId}/screen/1`)
+      expect(screen().find('[data-testid="file-type-icon"]').exists()).toBe(false)
+      expect(wrapper.findAll(loading)).toHaveLength(2)
+      const photo = wrapper.get('[data-testid="react-artifact-card-photo.webp"]')
+      const sharedImage = photo.get('.file-row-cover img').element
+      expect(sharedImage.getAttribute('src')).toBe(`/session/${testSessionId}/other/4`)
+      await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
+      expect(screen().get('.artifact-card-cover img').element).toBe(firstImage)
+      expect(wrapper.findAll(loading)).toHaveLength(2)
+      expect(screen().get('img').attributes('src')).toBe(`/session/${testSessionId}/screen/1`)
+      expect(screen().text().match(/screen\.png/g)).toHaveLength(1)
+      expect(screen().text()).toContain('1.5 KB')
+      expect(screen().text()).not.toContain('v1')
+      expect(screen().find('[data-testid="react-artifact-kind-badge"]').exists()).toBe(false)
+      expect(photo.get('img').attributes('src')).toBe(`/session/${testSessionId}/other/4`)
+      expect(photo.get('[data-testid="artifact-card-source"]').text()).toContain('分享')
+      let finish!: () => void
+      const decode = new Promise<void>(resolve => { finish = resolve })
+      vi.spyOn(photo.get('img').element, 'decode').mockReturnValueOnce(decode)
+      await photo.get('img').trigger('load')
+      expect(photo.find(loading).exists()).toBe(true)
+      finish()
+      await flushPromises()
+      expect(photo.find(loading).exists()).toBe(false)
+      expect(photo.find('[aria-busy="false"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="sidebar-view-list"]').trigger('click')
+      expect(photo.get('.file-row-cover img').element).toBe(sharedImage)
+      expect(photo.find(loading).exists()).toBe(false)
+      expect(screen().find(loading).exists()).toBe(true)
+      await screen().get('img').trigger('error')
+      expect(screen().find(loading).exists()).toBe(false)
+      expect(screen().get('[data-testid="file-type-icon"]').text()).toBe('PNG')
+      await wrapper.setProps({ artifacts: [{ ...local, revision: 2 }] })
+      expect(screen().find(loading).exists()).toBe(true)
+      expect(screen().get('img').attributes('src')).toBe(`/session/${testSessionId}/screen/2`)
+      expect(wrapper.find('[data-testid="react-artifact-card-photo.webp"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reveals video thumbnails on the first frame and skips loading for unsupported files', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const wrapper = mountSplit('artifacts', { artifacts: [
+      art({ id: 'demo', name: 'demo.mp4', kind: 'video', local: true }),
+      art({ id: 'archive', name: 'docs.zip', kind: 'file' }),
+    ] })
+    try {
+      const video = wrapper.get('.file-row-cover video')
+      expect(wrapper.get('[data-testid="react-artifact-card-demo.mp4"]').text()).toContain('视频')
+      expect(video.attributes('src')).toBe(`/session/${testSessionId}/demo/1`)
+      expect(video.attributes('preload')).toBe('metadata')
+      expect(video.attributes('autoplay')).toBeUndefined()
+      expect(wrapper.get('[data-testid="file-type-icon"]').text()).toBe('ZIP')
+      expect(wrapper.findAll('[data-testid="artifact-thumbnail-loading"]')).toHaveLength(1)
+      await video.trigger('loadeddata')
+      expect(wrapper.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(false)
+      expect(wrapper.get('.thumbnail').attributes('aria-busy')).toBe('false')
+      await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
+      expect(wrapper.get('.artifact-card-cover video').element).toBe(video.element)
+      expect(wrapper.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reveals each summary as soon as it arrives and stops loading on failure', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    let fail!: () => void
+    const slow = new Promise<never>((_, reject) => { fail = () => reject(new Error('Unavailable')) })
+    vi.mocked(api.sessionArtifactText)
+      .mockResolvedValueOnce('<title>Ready</title>')
+      .mockReturnValueOnce(slow)
+    const wrapper = mountSplit('artifacts', { artifacts: [
+      art({ id: 'page', name: 'page.html', kind: 'html', local: true }),
+      art({ id: 'data', name: 'data.json', local: true }),
+    ] })
+    try {
+      await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="react-artifact-card-summary"]').text()).toBe('Ready')
+      const data = wrapper.get('[data-testid="react-artifact-card-data.json"]')
+      expect(data.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(true)
+      expect(data.find('[data-testid="file-type-icon"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="sidebar-view-list"]').trigger('click')
+      expect(wrapper.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="react-artifact-card-summary"]').exists()).toBe(false)
+      expect(data.get('[data-testid="file-type-icon"]').text()).toBe('JSON')
+      vi.mocked(api.sessionArtifactText).mockReturnValueOnce(slow)
+      await wrapper.get('[data-testid="sidebar-view-cards"]').trigger('click')
+      fail()
+      await flushPromises()
+      expect(data.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(false)
+      expect(data.get('[data-testid="file-type-icon"]').text()).toBe('JSON')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('filters tools and files, pins the list locally and keeps keyboard shortcut settings', async () => {

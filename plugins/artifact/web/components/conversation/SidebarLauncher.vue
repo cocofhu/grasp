@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
+import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
 
 type Tool = { id: string; icon: string; title: string }
@@ -11,6 +12,11 @@ const emit = defineEmits<{ open: [id: string]; url: [url: string]; first: [] }>(
 const search = defineModel<string>('search', { required: true })
 const source = defineModel<string>('source', { required: true })
 const list = defineModel<boolean>('list', { required: true })
+// The list drawing has wider viewBox margins. Both glyphs occupy about 14px.
+const views = [
+  { mode: 'list', list: true, icon: 'stage-log', size: 24 },
+  { mode: 'cards', list: false, icon: 'stage-resources', size: 18 },
+] as const
 const { t } = useI18n()
 const field = ref<HTMLInputElement>()
 const editing = ref(false)
@@ -144,13 +150,20 @@ defineExpose({ focus: () => field.value?.focus() })
     </div>
     <button v-else-if="!loadingCount && !shown.length" type="button" class="text-xs text-txt2" @click="editing = true">{{ t('pages.reactArtifactStage.manage') }}</button>
   </section>
-  <div class="section-title">
-    <h3>{{ t('pages.reactArtifactStage.libraryTab') }} <span class="ml-1 text-xs font-normal text-txt3">{{ count }}</span></h3>
-    <ArtifactSourcePicker v-if="hasSources" v-model="source" />
-    <button v-for="mode in ['list', 'cards']" :key="mode" type="button" :aria-pressed="list === (mode === 'list')"
-      :aria-label="t('pages.reactArtifactStage.' + mode)" class="view" :data-testid="'sidebar-view-' + mode" @click="list = mode === 'list'">
-      <Icon :name="mode === 'list' ? 'menu' : 'dashboard'" :size="15" />
-    </button>
+  <div class="section-title flex-wrap">
+    <h3 class="whitespace-nowrap">{{ t('pages.reactArtifactStage.libraryTab') }} <span class="ml-1 text-xs font-normal text-txt3">{{ count }}</span></h3>
+    <div class="ml-auto flex min-w-0 items-center gap-[5px]">
+      <ArtifactSourcePicker v-if="hasSources" v-model="source" />
+      <SlidingTabs :value="list" role="group" :aria-label="t('pages.reactArtifactStage.libraryTab')"
+        class="view-switch" indicator-class="view-highlight">
+        <button v-for="view in views" :key="view.mode" type="button" class="view"
+          :aria-pressed="list === view.list" :aria-label="t('pages.reactArtifactStage.' + view.mode)"
+          :title="t('pages.reactArtifactStage.' + view.mode)" :data-testid="'sidebar-view-' + view.mode"
+          @click="list = view.list">
+          <Icon :name="view.icon" :size="view.size" :interactive="false" />
+        </button>
+      </SlidingTabs>
+    </div>
   </div>
 </template>
 
@@ -173,6 +186,33 @@ button.tool:hover { background: rgb(var(--c-txt) / .08); }
 @keyframes tool-in { from { opacity: 0; } }
 .tool[aria-pressed="false"] { opacity: .55; }
 .manage :deep(.conversation-picker__chev) { display: none; }
-.manage :deep(.conversation-picker__trigger), .view { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: rgb(var(--c-txt3)); padding: 0; }
-.view:hover, .view[aria-pressed=true] { color: rgb(var(--c-txt)); background: rgb(var(--c-txt) / .07); }
+.manage :deep(.conversation-picker__trigger) { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: rgb(var(--c-txt3)); padding: 0; }
+.view-switch { display: flex; flex: none; padding: 3px; border-radius: 10px; background: rgb(var(--c-txt) / .055); }
+.view-switch :deep(.view-highlight) {
+  border-radius: 7px;
+  background: light-dark(rgb(var(--c-surface)), rgb(var(--c-txt) / .14));
+  box-shadow: 0 0 0 1px rgb(var(--c-txt) / .04), 0 1px 3px var(--ra-shadow-deep);
+}
+.view {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 26px;
+  border-radius: 7px;
+  color: light-dark(rgb(var(--c-txt3) / .9), rgb(var(--c-txt2)));
+}
+.view[aria-pressed=true], .view:focus-visible { color: rgb(var(--c-txt)); }
+.view:focus-visible { outline: 2px solid rgb(var(--c-accent)); }
+@media (hover: hover) {
+  .view:hover { color: rgb(var(--c-txt)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .view { transition: color var(--dur-ui) ease; }
+}
+@media (pointer: coarse) {
+  .view { width: 40px; height: 40px; }
+}
+@media (forced-colors: active) {
+  .view[aria-pressed=true] { border: 1px solid ButtonText; }
+}
 </style>
