@@ -562,6 +562,82 @@ test('sidebar usage and running counts fit in a narrow drawer', { tag: '@mobile-
   await expect(page.getByTestId('token-analytics-page')).toBeVisible()
 })
 
+test('project chat search previews on selection and keeps the draft', { tag: '@mobile-ci' }, async ({ page }, testInfo) => {
+  await mockInstallationApi(page)
+  const compact = testInfo.project.name.startsWith('mobile')
+  const current = {
+    id: 'first', title: 'Configure preview', agentName: 'Builder', projectId: shop.id, spaceId: mobile.id, taskId: mobile.taskId,
+    workspaceKind: 'default', status: 'running', updatedAt: '2026-12-20T18:04:00Z',
+  }
+  const other = { ...current, id: 'second', title: 'Release notes', status: 'closed', updatedAt: '2026-12-19T18:04:00Z' }
+  const sessions = [current, other, { ...current, id: 'hidden', projectId: 'other' }]
+  const previews: string[] = []
+  let release!: () => void
+  let releaseList!: () => void
+  const waitPreview = new Promise<void>(resolve => { release = resolve })
+  const waitList = new Promise<void>(resolve => { releaseList = resolve })
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions } }))
+  await routeApi(page, '**/api/conversations/search', async route => {
+    expect(route.request().postDataJSON()).toEqual({ projectId: 'shop', query: 'preview' })
+    await waitList
+    await route.fulfill({ json: { matches: [{ sessionId: 'second', messageId: 'a2', snippet: 'Check preview' }] } })
+  })
+  await routeApi(page, '**/api/conversations/*/messages*', async route => {
+    const url = new URL(route.request().url())
+    const id = url.pathname.split('/')[3]
+    previews.push(id + (url.searchParams.get('around') || ''))
+    if (id === 'first') await waitPreview
+    await route.fulfill({ json: { messages: [
+      { id: 'u1', role: 'user', content: id === 'first' ? 'First prompt' : 'Second prompt' },
+      { id: 'a2', role: 'assistant', content: '**Check preview**' },
+    ], hasMore: false } })
+  })
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
+  const draft = page.getByTestId('home-input')
+  await draft.fill('Unsent draft')
+  const sidebar = await openSidebar(page)
+  const trigger = sidebar.getByTestId('nav-find-chat')
+  await trigger.click()
+  const input = page.getByTestId('chat-search-input')
+  const preview = page.getByTestId('chat-search-preview')
+  const options = page.getByTestId('chat-search').getByRole('option')
+  await expect(input).toBeFocused()
+  await expect(options).toHaveCount(2)
+  if (compact) {
+    await expect(preview).toHaveCount(0)
+    await options.first().click()
+  }
+  await expect(preview.getByTestId('chat-search-loading')).toBeVisible()
+  release()
+  await expect(preview.locator('.chat-user-message')).toContainText('First prompt')
+  if (compact) {
+    await preview.getByRole('button', { name: 'Back to results' }).click()
+  } else {
+    await options.last().hover()
+    await expect(options.last()).toHaveClass(/is-hover-ink/)
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+    expect(previews).toEqual(['first'])
+    await input.press('ArrowDown')
+    await expect(preview).toContainText('Second prompt')
+  }
+  await input.fill('preview')
+  await expect(page.getByTestId('chat-results-loading')).toBeVisible()
+  releaseList()
+  await expect(options).toHaveCount(2)
+  await options.last().click()
+  await expect(preview.locator('.chat-prose strong')).toHaveText('Check preview')
+  expect(previews).toContain('seconda2')
+  await page.keyboard.press('Escape')
+  await expect(input).toHaveCount(0)
+  await expect(draft).toHaveValue('Unsent draft')
+  if (!compact) {
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press('Control+k')
+    await expect(input).toBeFocused()
+  }
+})
+
 test('the sidebar shows tasks directly and filters chats from the running count', { tag: '@mobile-ci' }, async ({ page }) => {
   await mockInstallationApi(page)
   const chat = { id: 'abc', projectId: shop.id, spaceId: mobile.id, taskId:mobile.taskId,workspaceKind:'default', title: 'Current chat', agentName: 'Builder', status: 'running', busy: true }

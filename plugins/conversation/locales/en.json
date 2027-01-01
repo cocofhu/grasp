@@ -730,6 +730,7 @@
     }
   },
   "nav": {
+    "findChat": "Find tasks and chats",
     "dashboard": "New request",
     "stats": "Usage",
     "notifications": "Notifications",
@@ -761,6 +762,26 @@
     }
   },
   "shell": {
+    "chatSearch": {
+      "placeholder": "Task, chat, message or ID",
+      "recent": "Recent chats",
+      "titles": "Tasks and chats",
+      "messages": "Messages",
+      "none": "No matches in this project",
+      "noneYet": "No matches in the messages checked so far",
+      "empty": "No chats in this project yet",
+      "clear": "Clear query",
+      "back": "Back to results",
+      "switch": "Preview",
+      "scope": "Current project",
+      "open": "Open chat",
+      "previous": "Previous matching message",
+      "next": "Next matching message",
+      "more": "Find older messages",
+      "noHistory": "No messages yet",
+      "preview": "Chat preview",
+      "messageFailure": "Could not load messages"
+    },
     "statusMetrics": {
       "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
       "aria": "Platform status metrics",

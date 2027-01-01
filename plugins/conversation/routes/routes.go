@@ -33,6 +33,7 @@ type SessionHandlers interface {
 	DeleteConversation(*gin.Context)
 	GetConversation(*gin.Context)
 	ListConversationMessages(*gin.Context)
+	SearchConversationMessages(*gin.Context)
 	ListConversations(*gin.Context)
 	PatchConversation(*gin.Context)
 }
@@ -56,6 +57,7 @@ func Mount(g Groups, h Handlers, in Inputs) {
 	})
 	api.GET("/conversations", h.ListConversations)
 	api.POST("/conversations", h.CreateConversation)
+	api.POST("/conversations/search", h.SearchConversationMessages)
 	session.GET("", h.GetConversation)
 	session.PATCH("", h.PatchConversation)
 	session.DELETE("", h.DeleteConversation)

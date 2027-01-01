@@ -12,6 +12,12 @@
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 
+## 项目内查找
+
+侧栏放大镜使用当前项目的会话列表匹配任务名、标题和编号。浏览器通过 `POST /api/conversations/search` 提交 `projectId`、`query` 和可选的 `cursor`。服务端按当前用户的会话列表权限重新确定范围，读取已发布的用户和助手消息正文。每页最多查找 100 条消息，返回命中片段和下一页游标。空结果也可能带有游标。
+
+预览通过 `GET /api/conversations/:id/messages?around=<messageId>` 读取命中消息附近的记录。它沿用会话历史的鉴权逻辑，不发起聊天订阅，也不启动沙箱。
+
 ## 从请求到恢复
 
 1. [New](service.go) 从 Storage 取得数据库，按 `cfg.Engine.MaxConcurrentTurns` 打开待处理队列，创建记录和通知服务。

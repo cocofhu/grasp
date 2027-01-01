@@ -730,6 +730,7 @@
     }
   },
   "nav": {
+    "findChat": "查找任务和会话",
     "dashboard": "新需求",
     "stats": "用量统计",
     "notifications": "通知",
@@ -761,6 +762,26 @@
     }
   },
   "shell": {
+    "chatSearch": {
+      "placeholder": "任务、会话、消息或编号",
+      "recent": "最近会话",
+      "titles": "任务与会话",
+      "messages": "聊天记录",
+      "none": "当前项目中没有匹配项",
+      "noneYet": "已查找的消息中没有匹配项",
+      "empty": "当前项目还没有会话",
+      "clear": "清空关键词",
+      "back": "返回结果",
+      "switch": "切换预览",
+      "scope": "当前项目",
+      "open": "打开会话",
+      "previous": "上一条匹配消息",
+      "next": "下一条匹配消息",
+      "more": "查找更早的消息",
+      "noHistory": "还没有历史消息",
+      "preview": "聊天预览",
+      "messageFailure": "聊天记录加载失败"
+    },
     "statusMetrics": {
       "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前仅显示已记录的 Token。",
       "aria": "平台状态指标",

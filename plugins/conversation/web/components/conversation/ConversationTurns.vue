@@ -78,7 +78,7 @@ const displayed = computed(() => {
           :created-at="turn.createdAt" :references="turn.references" :default-repo="defaultRepo" :shared-chat-links-only="sharedChatLinksOnly" />
       </div>
     </div>
-    <div v-else class="min-w-0 space-y-3">
+    <div v-else class="min-w-0 space-y-3" :data-reply-id="turn.id">
       <slot name="before-reply" :turn="turn" />
       <AgentTimeline
         v-if="turn.steps.length || (!turn.streaming && !turn.subagents?.length)"

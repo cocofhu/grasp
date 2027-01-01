@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/usage/api/stats"
 )
@@ -44,7 +45,8 @@ type ConversationTranscript interface {
 	TurnStates(ctx context.Context, id, user string, ids []string) (map[string]conversationapi.TurnState, error)
 	Env(id string, user string) ([]conversationapi.EnvEntry, error)
 	MessageHasAttachment(sessionID string, messageID string, ref string) bool
-	MessagePage(id string, user string, before string, limit int) (conversationapi.MessagePage, error)
+	MessageWindow(ctx context.Context, id, user, before, around string, limit int) (conversationapi.MessagePage, error)
+	SearchMessages(ctx context.Context, user, project, query, cursor string) (transcript.SearchPage, error)
 	Subscribe(id string, user string, afterSeq int, streamID string) (<-chan turnqueue.Event, func(), error)
 }
 
