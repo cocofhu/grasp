@@ -5,7 +5,7 @@ import { useProjects } from '../../contracts/useProjects'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
-import ProjectIcon, { marks, original, type Choice } from '../../contracts/ProjectIcon.vue'
+import ProjectIcon, { colors, marks, original, type Choice } from '../../contracts/ProjectIcon.vue'
 import ProjectIconPanel from './ProjectIconPanel.vue'
 
 const { saved } = defineProps<{ saved?: Choice }>()
@@ -17,7 +17,9 @@ const busy = ref(false)
 // Keep the suggested mark stable while the user types, including across a failed creation.
 const assigned = new Set(projects.value.map((p) => (p.icon ?? original(p.id)).name))
 const sample = original('project-' + projects.value.length)
-const initial: Choice = { ...sample, name: marks.find((name) => !assigned.has(name)) ?? sample.name }
+const initial: Choice = assigned.has('petals')
+  ? { ...sample, name: marks.find((name) => !assigned.has(name)) ?? sample.name }
+  : { type: 'preset', name: 'petals', color: 0 }
 const icon = ref<Choice>(saved ?? initial)
 const draft = ref<Choice>()
 function snapshot() {
@@ -37,14 +39,15 @@ defineExpose({ snapshot, focus: () => input.value?.focus() })
       <button
         type="button"
         class="identity-icon"
+        :style="{ '--mark-color': colors[icon.color] }"
         data-testid="project-icon-trigger"
         aria-haspopup="dialog"
         :aria-label="t('projects.chooseIcon')"
         :title="t('projects.chooseIcon')"
         @click="edit"
       >
-        <ProjectIcon :key="icon.name + icon.color" :draft="icon" :size="23" data-testid="new-project-mark" class="mark" />
-        <Icon name="chevron-down" :size="13" :interactive="false" class="text-txt3" />
+        <ProjectIcon :key="icon.name + icon.color" :draft="icon" :size="27" data-testid="new-project-mark" class="mark" />
+        <span class="edit-mark"><Icon name="edit" :size="11" :interactive="false" /></span>
       </button>
       <input
         id="new-project-name"
@@ -84,52 +87,64 @@ defineExpose({ snapshot, focus: () => input.value?.focus() })
   line-height: 20px;
 }
 .identity-field {
-  display: flex;
-  align-items: center;
-  height: 50px;
-  gap: 6px;
-  padding: 5px;
-  border: 1px solid light-dark(#dfdfe9, #3a3943);
-  border-radius: 13px;
-  background: rgb(var(--c-surface));
-  box-shadow: 0 1px 3px rgb(41 34 94 / .045);
-}
-.identity-field:focus-within {
-  border-color: light-dark(#9783fc, #a290ff);
-  box-shadow: 0 0 0 3px rgb(var(--c-accent) / .105);
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 13px;
 }
 .identity-name {
-  flex: 1;
-  min-width: 0;
-  padding: 0 10px 0 6px;
-  height: 100%;
-  background: transparent;
+  height: 46px;
+  width: 100%;
+  padding: 0 14px;
+  border: 1px solid light-dark(#dfdfe9, #3a3943);
+  border-radius: 12px;
+  background: rgb(var(--c-surface));
+  box-shadow: 0 1px 3px rgb(41 34 94 / .045);
   color: rgb(var(--c-txt));
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   outline: none;
 }
+.identity-name:focus {
+  border-color: light-dark(#a08bf9, #a290ff);
+  box-shadow: 0 0 0 3px rgb(var(--c-accent) / .1);
+}
 .identity-name::placeholder { color: light-dark(#858592, #9695a3); font-weight: 400; }
 .identity-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 57px;
-  height: 100%;
-  border-radius: 8px;
-  background: light-dark(#f5f5fa, #2a2932);
-  padding: 0;
-  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--mark-color) 7%, transparent),
+    color-mix(in srgb, var(--mark-color) 17%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-color) 15%, transparent);
 }
-.identity-icon:hover { background: rgb(var(--c-accent) / .12); }
+.edit-mark {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  color: rgb(var(--c-txt2));
+  background: rgb(var(--c-surface));
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(35 25 67 / .15), 0 0 0 1px rgb(var(--c-line) / .75);
+}
+.identity-icon:hover .edit-mark { color: var(--mark-color); }
 .identity-icon:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / 0.35);
   outline-offset: 2px;
 }
+@media (pointer: coarse) {
+  .identity-name { font-size: 16px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .identity-field, .identity-icon { transition: background-color .2s, box-shadow .2s, border-color .2s; }
-  .mark { animation: appear .32s var(--ease-out-expo); }
+  .identity-name { transition: box-shadow .2s, border-color .2s; }
+  .mark { animation: appear .32s var(--ease-out-expo); transition: transform .22s var(--ease-out-expo); }
+  .identity-icon:hover .mark { transform: rotate(-8deg) scale(1.07); }
+  .edit-mark { transition: color .16s, transform .22s var(--ease-out-expo); }
+  .identity-icon:hover .edit-mark { transform: translate(1px, 1px); }
 }
 @keyframes appear {
   from { transform: scale(.6) rotate(-12deg); }

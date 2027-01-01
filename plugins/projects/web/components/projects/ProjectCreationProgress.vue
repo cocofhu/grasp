@@ -76,7 +76,7 @@ onBeforeUnmount(stop)
       </div>
       <span class="flex items-center gap-1.5 text-xs"><Icon name="clock" :size="14" />{{ duration }}</span>
     </div>
-    <div class="track" aria-hidden="true">
+    <div class="track" :class="{ continuous: repos.length > 40 }" aria-hidden="true">
       <span v-for="repo in repos" :key="repo.id" :class="repo.state" />
       <span v-if="!repos.length" :class="complete ? 'ready' : 'active'" />
     </div>
@@ -144,6 +144,8 @@ onBeforeUnmount(stop)
   border-radius: 3px;
   background: var(--track);
 }
+.track.continuous { gap: 0; }
+.track.continuous span { border-radius: 0; }
 .track .failed { background: rgb(var(--c-err)); }
 .track .active { background: light-dark(#e0d9ff, #554787); }
 .track :is(.ready, .active)::after {

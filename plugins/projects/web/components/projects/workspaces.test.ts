@@ -165,6 +165,68 @@ describe('default workspace checkout', () => {
   const repo = { ...root.repos[0]!, branch: 'typo', ready: false, error: 'cloneFailed' as const }
   const incomplete = { ...root, ready: false, repos: [repo] }
 
+  it('filters a large catalog by URL and applies bulk changes to all matches without losing other selections', async () => {
+    const catalog = Array.from({ length: 100 }, (_, index) => ({
+      ...repositories[1]!, id: 'id-' + index, name: 'lib-' + index, repoUrl: 'git@example.org:Studio/lib-' + index + '.git',
+    }))
+    vi.mocked(projectsApi.listRepositories).mockResolvedValue([...repositories, ...catalog])
+    const create = vi.spyOn(projectsApi, 'createProject').mockResolvedValue(project)
+    tree.manager.value = { kind: 'project', repositoryId: 'api' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    const field = (id: string) => w.get<HTMLInputElement>(`[data-testid="${id}"]`)
+    const search = field('repository-search')
+    const bulk = () => field('repository-bulk').trigger('click')
+    await field('workspace-name').setValue('Shop')
+    await field('repository-branch-api').setValue('feature/shop')
+    expect(w.findAll('[role=switch]').length).toBeLessThan(catalog.length)
+    expect(w.find('[data-testid=repository-switch-id-99]').exists()).toBe(false)
+    await search.setValue('EXAMPLE.ORG/studio/')
+    expect(w.text()).toContain('example.org/Studio/lib-0')
+    await bulk()
+    await search.setValue('lib-99')
+    expect(field('repository-switch-id-99').attributes('aria-checked')).toBe('true')
+    await field('repository-branch-id-99').setValue('topic')
+    await search.setValue('studio/')
+    await bulk()
+    await search.setValue('lib-99')
+    await field('repository-switch-id-99').trigger('click')
+    await search.trigger('keydown', { key: 'Escape' })
+    expect(search.element.value).toBe('')
+    await field('repository-selected-only').trigger('click')
+    expect(w.findAll('[role=switch]')).toHaveLength(2)
+    await field('workspace-create').trigger('click')
+    await flushPromises()
+    expect(create.mock.calls[0]![0].repos).toEqual([
+      { repositoryId: 'api', branch: 'feature/shop' },
+      { repositoryId: 'id-99', branch: 'topic' },
+    ])
+    w.unmount()
+  })
+
+  it('identifies same-name repositories and keeps rapid selections when leaving selected-only mode', async () => {
+    const repos = ['design', 'docs'].map(org => ({
+      ...repositories[1]!, id: org, name: 'web', repoUrl: `https://example.org/${org}/web.git`,
+    }))
+    vi.mocked(projectsApi.listRepositories).mockResolvedValue([...repos, repositories[0]!])
+    tree.manager.value = { kind: 'project' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    expect(w.get('[data-testid=repository-search]').isVisible()).toBe(true)
+    for (const { id } of repos) {
+      expect(w.text()).toContain('example.org/' + id + '/web')
+      w.get<HTMLButtonElement>(`[data-testid=repository-switch-${id}]`).element.click()
+    }
+    await flushPromises()
+    const selected = w.get('[data-testid=repository-selected-only]')
+    await selected.trigger('click')
+    expect(w.findAll('[role=switch]')).toHaveLength(2)
+    await w.get('[data-testid=repository-bulk]').trigger('click')
+    expect(selected.attributes('aria-pressed')).toBe('false')
+    expect(w.findAll('[role=switch]')).toHaveLength(3)
+    w.unmount()
+  })
+
   it('retains selected branches across search, bulk selection, and a background disconnect', async () => {
     const catalog = [...repositories, ...repositories.map(row => ({ ...row, id: row.id + '2', name: row.name + '2' }))]
     vi.mocked(projectsApi.listRepositories).mockResolvedValue(catalog)

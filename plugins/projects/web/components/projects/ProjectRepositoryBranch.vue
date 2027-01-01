@@ -26,7 +26,7 @@ const { t } = useI18n()
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 82px;
+  min-width: 106px;
   max-width: 42cqi;
   padding: 0 9px;
   height: 30px;
@@ -72,14 +72,17 @@ const { t } = useI18n()
 }
 .editor input:focus { opacity: 1; }
 .editor input::placeholder { color: inherit; opacity: .7; }
-.edit { opacity: 0; }
+.edit { opacity: 0; margin-left: auto; }
 .selected .edit { opacity: .7; }
+@container (max-width: 400px) {
+  .branch { min-width: 88px; }
+}
 @container (max-width: 365px) {
-  .branch { padding-inline: 6px; gap: 4px; height: 34px; min-width: 66px; max-width: 41cqi; }
+  .branch { padding-inline: 6px; gap: 4px; height: 34px; min-width: 76px; max-width: 41cqi; }
   .edit { display: none; }
 }
-@container (max-width: 305px) {
-  .branch { padding-inline: 5px; }
+@container (max-width: 280px) {
+  .branch { padding-inline: 5px; min-width: 60px; }
   .branch :deep(svg) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
