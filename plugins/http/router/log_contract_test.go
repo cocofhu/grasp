@@ -32,9 +32,8 @@ func (s *ciConflictDecision) Create(_ context.Context, _ string, _ execapi.Creat
 	return nil, apperr.New(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable", nil)
 }
 
-// TestCIConflictHTTPLog checks ONE explicitly scoped contract.
-// It does not test a real workspace, a collector, or ingestion.
-// Use the normal serial Go test mode. This test temporarily swaps log.Logger.
+// Use the mounted endpoint and a controlled rejection. Keep this test serial
+// because it temporarily captures the process logger.
 func TestCIConflictHTTPLog(t *testing.T) {
 	prev, mode := log.Logger, gin.Mode()
 	t.Cleanup(func() { log.Logger = prev; gin.SetMode(mode) })
@@ -70,31 +69,39 @@ func TestCIConflictHTTPLog(t *testing.T) {
 		if strings.Contains(sink.String(), marker) {
 			t.Errorf("attempt %d: application data appeared in logs", i)
 		}
-		count := 0
-		for _, line := range bytes.Split(bytes.TrimSpace(sink.Bytes()), []byte("\n")) {
-			if len(bytes.TrimSpace(line)) == 0 {
-				continue
-			}
-			var event map[string]any
-			if err := json.Unmarshal(line, &event); err != nil {
-				t.Fatalf("attempt %d: invalid structured log", i)
-			}
-			if event["event"] != "http.request" {
-				continue
-			}
-			count++
-			if id == "" || event["request_id"] != id {
-				t.Errorf("attempt %d: log and response request IDs differ", i)
-			}
-			if event["path"] != path || event["method"] != http.MethodPost || event["status"] != float64(rec.Code) || event["error_code"] != string(reply.Code) || event["outcome"] != "rejected" {
-				t.Errorf("attempt %d: incorrect or incomplete rejection event", i)
-			}
+		event := singleRequestEvent(t, sink.Bytes())
+		if event["request_id"] != id {
+			t.Errorf("attempt %d: log and response request IDs differ", i)
 		}
-		t.Logf("attempt %d: HTTP %d, code %s, http.request events %d", i, rec.Code, reply.Code, count)
-		if count != 1 {
-			t.Errorf("attempt %d: want exactly 1 http.request event, got %d", i, count)
+		if event["path"] != path || event["method"] != http.MethodPost || event["status"] != float64(rec.Code) || event["error_code"] != string(reply.Code) || event["outcome"] != "rejected" {
+			t.Errorf("attempt %d: incorrect or incomplete rejection event", i)
 		}
 	}
+}
+
+func singleRequestEvent(t *testing.T, output []byte) map[string]any {
+	t.Helper()
+	var request map[string]any
+	for line := range bytes.SplitSeq(bytes.TrimSpace(output), []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var event map[string]any
+		if err := json.Unmarshal(line, &event); err != nil {
+			t.Fatal("invalid structured log")
+		}
+		if event["event"] != "http.request" {
+			continue
+		}
+		if request != nil {
+			t.Fatal("duplicate http.request event")
+		}
+		request = event
+	}
+	if request == nil {
+		t.Fatal("missing http.request event")
+	}
+	return request
 }
 
 type previewProbe struct{ previewapi.Access }
