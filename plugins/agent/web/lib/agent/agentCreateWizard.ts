@@ -75,7 +75,14 @@ export function freshDraft(): WizardDraft {
     acpBackend: INITIAL_BACKEND,
     modelBinding: { kind: 'configuration', configurationId: '' },
     configRoot: configRootFor(INITIAL_BACKEND),
-    env: [],
+    // Seed only new drafts so edits and deletions survive subsequent saves.
+    env: recToKV({
+      GOCACHE: '/root/.cache/go-build',
+      GOMODCACHE: '/root/go/pkg/mod',
+      PIP_CACHE_DIR: '/root/.cache/pip',
+      UV_CACHE_DIR: '/root/.cache/uv',
+      PNPM_CONFIG_STORE_DIR: '/root/.cache/pnpm/store',
+    }),
     mcp: [],
     skills: [],
     commands: [],

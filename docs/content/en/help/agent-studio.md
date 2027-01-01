@@ -80,6 +80,10 @@ For the tools `grasp-tool` provides and when they are available, see the [built-
 
 ## Environment variables {#env}
 
+When you create an agent in Studio, the **Env vars** tab includes cache paths for Go builds (`GOCACHE`), Go modules (`GOMODCACHE`), pip (`PIP_CACHE_DIR`), uv (`UV_CACHE_DIR`) and pnpm 12 (`PNPM_CONFIG_STORE_DIR`). Chats in the same project sandbox can read and write these directories. Share caches only between trusted chats.
+
+Edit or remove a variable and select **Save**. Removing a variable leaves cached files in place and lets the platform or tool choose the path. Existing agents keep their settings.
+
 Keep only ordinary values in the agent environment. Manage API keys, Git tokens and SSH keys in Settings → Credentials or Settings → Repositories.
 
 ## Grant platform tools {#capabilities}
