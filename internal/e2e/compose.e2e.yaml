@@ -1,5 +1,8 @@
 # Overlay on compose.release.yaml with isolated volumes for restart tests.
 services:
+  grasp:
+    volumes:
+      - "${GRASP_LOCALDATA_DIR}/config.yaml:/app/config.yaml:ro"
   postgres:
     volumes:
       - e2e-postgres:/var/lib/postgresql/data
