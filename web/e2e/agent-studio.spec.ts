@@ -460,20 +460,39 @@ test('old file links open instructions, and editing on a small desktop keeps the
   await expect(page.getByTestId('history-file-filter')).toBeVisible()
 })
 
-test('removing the last cache variable in Studio survives saving and reloading', async ({ page }) => {
-  let persisted = { ...AGENTS[0], env: { GOCACHE: '/root/.cache/go-build' } }
-  await openStudio(page, '/agents?agent=alpha&studioTab=env', 1100, undefined, () => [persisted])
-  await routeApi(page, '**/api/agents/alpha', async route => {
+test('new agents expose removable cache paths in the existing environment editor', async ({ page }) => {
+  let persisted = AGENTS[0]
+  await openStudio(page, '/agents', 1280, undefined, () => [persisted])
+  await routeApi(page, '**/api/agents', async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    persisted = route.request().postDataJSON()
+    await route.fulfill({ json: persisted })
+  })
+  await routeApi(page, '**/api/agents/cache-agent', async route => {
     persisted = route.request().postDataJSON()
     await route.fulfill({ json: { status: 'saved' } })
   })
-  await page.getByRole('button', { name: '移除变量 GOCACHE' }).click()
+  await openSwitcher(page)
+  await page.getByTestId('agent-tree-create-agent').click()
+  await page.locator('#wiz-name-input').fill('cache-agent')
+  const next = page.getByRole('button', { name: /^下一步/ })
+  await next.click()
+  await page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]').click()
+  await page.locator('[data-test="app-select-option-opencode-team-model"]').click()
+  await next.click()
+  await page.getByRole('button', { name: /创建并进入 Studio/ }).click()
+  await expect(page.getByTestId('agent-switcher-trigger')).toHaveText('cache-agent')
+  await studioTab(page, /^环境变量/).click()
+  for (const key of ['GOCACHE', 'GOMODCACHE', 'PIP_CACHE_DIR', 'UV_CACHE_DIR', 'PNPM_CONFIG_STORE_DIR']) {
+    await page.getByRole('button', { name: `移除变量 ${key}`, exact: true }).click()
+  }
   const save = page.locator('[data-test="studio-save"]')
   await save.click()
   await expect(save).toHaveText('已保存')
   expect(persisted.env).toEqual({})
-  await page.reload()
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=cache-agent&studioTab=env')}`)
   await waitForStudio(page)
+  await expect(page.getByTestId('agent-switcher-trigger')).toHaveText('cache-agent')
   await expect(page.getByRole('button', { name: '添加环境变量' })).toBeVisible()
   await expect(page.locator('[data-test="env-key"]')).toHaveCount(0)
 })

@@ -6,18 +6,19 @@ describe('Agent creation data contract', () => {
   expect(freshDraft()).toMatchObject({ acpBackend: 'cursor', modelBinding: { kind: 'configuration', configurationId: '' } })
   expect(freshDraft()).not.toHaveProperty('gitBindings')
  })
- it('seeds each new draft once and keeps cache opt-outs across tool changes', () => {
+ it('includes editable cache paths in each new draft alongside tool settings', () => {
   const draft = freshDraft()
+  applyAcpBackend(draft, 'codebuddy')
   expect(assembleCreatePayload(draft).env).toEqual({
+   GRASP_CODEBUDDY_REGION: 'public',
    GOCACHE: '/root/.cache/go-build',
    GOMODCACHE: '/root/go/pkg/mod',
    PIP_CACHE_DIR: '/root/.cache/pip',
    UV_CACHE_DIR: '/root/.cache/uv',
    PNPM_CONFIG_STORE_DIR: '/root/.cache/pnpm/store',
   })
-  draft.env.splice(0, draft.env.length, { k: 'FEATURE', v: 'on' })
-  applyAcpBackend(draft, 'codebuddy')
-  expect(assembleCreatePayload(draft).env).toEqual({ FEATURE: 'on', GRASP_CODEBUDDY_REGION: 'public' })
+  draft.env.length = 0
+  expect(assembleCreatePayload(draft).env).toEqual({ GRASP_CODEBUDDY_REGION: 'public' })
   expect(freshDraft().env).toHaveLength(5)
  })
  it.each(ACP_BACKENDS)('changes to $id with a matching layout and an empty explicit model selection', backend => {

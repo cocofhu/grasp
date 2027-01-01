@@ -2,13 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import AgentRuntimeBindings from './AgentRuntimeBindings.vue'
 import AgentIconPicker from './AgentIconPicker.vue'
 import AgentIdentityGlyph from '../../contracts/AgentIdentityGlyph.vue'
 import { identityTint } from '../../contracts/identityIcons'
 
-import { DEFAULT_CACHE_ENV } from '../../lib/agent/agentCreateWizard'
 import { useAgentCreateWizard } from '../../lib/agent/useAgentCreateWizard'
 import type { AgentCreateWizardProps, AgentCreateWizardEmit } from '../../lib/agent/useAgentCreateWizard'
 
@@ -43,10 +41,6 @@ function resetModelSelection() {
   draft.value.modelBinding = { kind: 'configuration', configurationId: '' }
 }
 watch(draft, resetModelSelection, { immediate: true })
-function toggleCache(key: keyof typeof DEFAULT_CACHE_ENV, enabled: boolean) {
-  const rest = draft.value.env.filter(row => row.k !== key)
-  draft.value.env = enabled ? [...rest, { k: key, v: DEFAULT_CACHE_ENV[key] }] : rest
-}
 function proceed() {
   if ((currentStep.value.id === 'acp' || currentStep.value.id === 'review') && !canUseSelectedModel.value) return
   goNext()
@@ -177,21 +171,6 @@ function proceed() {
                       <template v-else-if="item.detail"> · {{ item.detail }}</template>
                     </span>
                   </div>
-                  <fieldset class="mt-5 min-w-0">
-                    <legend class="text-sm font-semibold text-txt">{{ t('pages.agentStudio.wizard.caches.title') }}</legend>
-                    <p class="mt-1 text-xs leading-5 text-txt2">{{ t('pages.agentStudio.wizard.caches.hint') }}</p>
-                    <div class="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
-                      <AppSwitchRow
-                        v-for="(path, key) in DEFAULT_CACHE_ENV"
-                        :key="key"
-                        :label="t('pages.agentStudio.wizard.caches.' + key)"
-                        :description="`${key}=${path}`"
-                        :model-value="draft.env.some(row => row.k === key)"
-                        :disabled="creating"
-                        @update:model-value="toggleCache(key, $event)"
-                      />
-                    </div>
-                  </fieldset>
                   <div
                     v-if="showAuthReminder"
                     class="rounded-lg mt-4 border border-warn/35 bg-warn/10 px-3 py-2.5 text-[12px] leading-5 text-txt2"
