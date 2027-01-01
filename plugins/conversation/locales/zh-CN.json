@@ -560,6 +560,7 @@
       },
       "phase": {
         "preparing": "正在准备回复…",
+        "queued": "已排队，等待处理…",
         "waitingSandbox": "等待沙箱就绪…",
         "running": "Agent 正在处理"
       },
@@ -606,6 +607,7 @@
         "reconnecting": "连接已断开，正在重连…"
       },
       "startup": {
+        "pullDuration": "首次拉取镜像可能需要几分钟。",
         "hint": "你可以先发消息，沙箱就绪后会自动执行。",
         "hintPulling": "首次拉取镜像可能需要几分钟。你可以先发消息，沙箱就绪后会自动执行。"
       },

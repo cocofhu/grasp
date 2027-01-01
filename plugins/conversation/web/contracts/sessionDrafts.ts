@@ -1,9 +1,10 @@
-import { ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
-import type { ConversationCreateBody } from '@/plugins/api/transport/apiTypes'
+import { nextTick, ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
+import type { Conversation, ConversationCreateBody } from '@/plugins/api/transport/apiTypes'
 import type { ChatComposerDraft } from '../lib/chat/useChatComposerDraft'
 import type { ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import type { ReferenceToken } from './referenceTokens'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { newClientMessageId } from './clientMessageId'
 
 export interface Draft {
   text: string
@@ -33,9 +34,77 @@ export interface HomeSubmission {
   pending: boolean
   workspace?: { name: string; requestId: string }
   attempt?: { body: ConversationCreateBody; modelRoute: string }
+  session?: Conversation
+  navigation?: Promise<unknown>
+  userMsgId?: string
   error?: string
 }
 export const homeSubmissions = shallowReactive(new Map<string, HomeSubmission>())
+// A new request can use the same home composer while an earlier one finishes.
+// Keep failed background submissions separate from any newer draft.
+export const failedHomeSubmissions = shallowReactive(new Map<string, { key: string; request: HomeSubmission }>())
+
+export function detachSubmission(key: string) {
+  const request = homeSubmissions.get(key)
+  if (!request?.pending) return
+  if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
+  homeSubmissions.delete(key)
+}
+
+export function failSubmission(key: string, request: HomeSubmission, error: string) {
+  const failed = { ...request, pending: false, error }
+  if (homeSubmissions.get(key) === request) homeSubmissions.set(key, failed)
+  else failedHomeSubmissions.set(request.id, { key, request: failed })
+}
+
+export function beginSubmission(key: string, draft: Draft): HomeSubmission {
+  const previous = homeSubmissions.get(key)
+  // File reads have finished. Copy the entries without serializing large base64 strings.
+  const request: HomeSubmission = previous && previous.id === draft.restoredId
+    ? { ...previous, pending: true, error: '' }
+    : {
+        id: newClientMessageId(),
+        snapshot: {
+          ...draft,
+          tokens: draft.tokens.map(token => ({ ...token, ref: { ...token.ref } })),
+          images: draft.images.map(image => ({ ...image })),
+          picks: draft.picks.map(pick => ({ ...pick })),
+        },
+        pending: true,
+      }
+  homeSubmissions.set(key, request)
+  return request
+}
+
+// Keep the snapshot through the route change or side-tab replacement. The
+// old composer saves its last revision on unmount, before the new pane mounts.
+export async function finishSubmission(key: string, request: HomeSubmission, session: Conversation) {
+  if (homeSubmissions.get(key) !== request) return
+  const ready: HomeSubmission = { ...request, session }
+  homeSubmissions.set(key, ready)
+  try {
+    // The active view (possibly a different mount) takes over on this tick.
+    await nextTick()
+    if (ready.navigation) {
+      await ready.navigation
+      await nextTick()
+    }
+  } finally {
+    if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
+    if (homeSubmissions.get(key) === ready) homeSubmissions.delete(key)
+  }
+}
+
+// Only an acknowledged send can seed a transcript. Never post it again.
+export function takeFirstTurn(sessionId: string) {
+  for (const request of homeSubmissions.values()) {
+    if (request.session?.id !== sessionId || !request.userMsgId) continue
+    const { session, userMsgId, snapshot, id } = request
+    delete request.userMsgId
+    return { session, userMsgId, snapshot, id }
+  }
+}
+
 let epoch = 0
 // Clear only the deleted chats after their composers have unmounted.
 export function discardChatDrafts(ids: string[]) {
@@ -51,6 +120,7 @@ export function discardDrafts() {
   epoch++
   drafts.clear()
   homeSubmissions.clear()
+  failedHomeSubmissions.clear()
   deliveries.value.clear()
 }
 const { user } = useAuth()

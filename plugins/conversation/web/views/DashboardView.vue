@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SessionAvatarIcon from '../contracts/SessionAvatarIcon.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
+import { loadRouteLocation, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '../components/dashboard/HomeYumeCharacter.vue'
 import HomeProjectPicker from '../components/dashboard/HomeProjectPicker.vue'
@@ -14,13 +14,17 @@ import ComposerPrimaryAction from '../components/conversation/ComposerPrimaryAct
 import ConversationAgentSelect from '../components/conversation/ConversationAgentSelect.vue'
 import ConversationModelSelect from '../components/conversation/ConversationModelSelect.vue'
 import ConversationLimitModal from '../components/conversation/ConversationLimitModal.vue'
+import LaunchingConversation from '../components/conversation/LaunchingConversation.vue'
 import { useChatComposerDraft } from '../lib/chat/useChatComposerDraft'
 import { newClientMessageId } from '../contracts/clientMessageId'
 import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
 import { useConversationLauncher } from '../lib/conversation/useConversationLauncher'
-import { useConversations } from '../contracts/useConversations'
-import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '../contracts/sessionDrafts'
+import { provisionalTitle, useConversations } from '../contracts/useConversations'
+import {
+  beginSubmission, detachSubmission, failSubmission, failedHomeSubmissions,
+  finishSubmission, homeSubmissions, useSessionDraft, type HomeSubmission,
+} from '../contracts/sessionDrafts'
 import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 
 const { t } = useI18n()
@@ -29,7 +33,9 @@ const route = useRoute()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
 const { mainChats, sessions, loaded, error: chatError, refresh: refreshChats } = useConversations()
-const launcher = useConversationLauncher()
+const launcher = useConversationLauncher({
+  isCurrentSubmission: request => mounted && current() && submission.value === request,
+})
 const {
   agents,
   agentName,
@@ -38,13 +44,11 @@ const {
   serviceTier,
   reasoningEffort,
   error,
-  creating,
   limitOpen,
   loading,
 } = launcher
 const attentive = ref(false)
 const typingTick = ref(0)
-const cheerTick = ref(0)
 const { newRequestPending } = useSidebarNavigation()
 // Keep the active draft's original destination while leaving the dashboard.
 const targetId = ref('')
@@ -110,6 +114,25 @@ function confirmAudience() {
   }
 }
 const submission = computed(() => homeSubmissions.get(draftKey.value))
+const creating = computed(() => !!submission.value?.pending)
+const launching = computed(() => submission.value?.pending && submission.value.id === restored.value ? submission.value : undefined)
+const occupied = computed(() => !!(draft.input.value || draft.attach.attachments.value.length || draft.mention.refs.value.length))
+const failedDrafts = computed(() => [...failedHomeSubmissions.values()]
+  .filter(row => row.key === draftKey.value).map(row => row.request))
+function recover(request: HomeSubmission) {
+  if (creating.value || occupied.value || failedHomeSubmissions.get(request.id)?.key !== draftKey.value) return
+  failedHomeSubmissions.delete(request.id)
+  homeSubmissions.set(draftKey.value, request)
+  restore({ ...request.snapshot, restoredId: request.id })
+  launcher.restoreAttempt(request.attempt)
+  draft.textarea.value?.focus()
+}
+// Only the dashboard currently displaying this submission may navigate.
+// Returning to the same task remounts the view while the original POST runs.
+watch(launching, request => {
+  if (!request?.session || !current() || route.path !== '/dashboard') return
+  request.navigation = router.push('/conversations/' + request.session.id)
+}, { immediate: true })
 watch(
   draftKey,
   () => {
@@ -129,7 +152,12 @@ watchPostEffect(() => {
   if ((!input || !ready.value) && !empty.value && !projectError.value) return
   newRequestPending.value = false
   if (empty.value && !route.query?.new) manager.value = { kind: 'project' }
-  else input?.focus()
+  else if (!targetId.value && launching.value) {
+    detachSubmission(draftKey.value)
+    restore()
+    launcher.restoreAttempt(undefined)
+    void nextTick(() => draft.textarea.value?.focus())
+  } else input?.focus()
 })
 const canSubmit = computed(
   () =>
@@ -137,7 +165,6 @@ const canSubmit = computed(
     !audienceChanged.value &&
     (!shared.value || loaded.value) &&
     !creating.value &&
-    !submission.value?.pending &&
     !!(draft.input.value.trim() || draft.attach.attachments.value.length || draft.mention.refs.value.length),
 )
 const counts = computed(() => {
@@ -154,20 +181,17 @@ let mounted = true
 async function submit() {
   if (!canSubmit.value || !space.value || draft.attach.blockSendIfOversized()) return
   const key = draftKey.value
-  const previous = submission.value
-  const request: HomeSubmission =
-    previous && previous.id === restored.value
-      ? { ...previous, pending: true, error: '' }
-      : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  const request = beginSubmission(key, capture())
+  restored.value = request.id
+  // Load just the route component alongside creation. Only the real session
+  // ID will be used for navigation, which can retry a failed module load.
+  const pageReady = loadRouteLocation(router.resolve('/conversations/' + request.id)).catch(() => undefined)
   if (!targetId.value && !request.workspace) {
     // A workspace and its branches can become visible before chat creation
     // succeeds. Keep the draft out of project metadata, even on a retry.
     const requestId = newClientMessageId()
     request.workspace = { name: `${t('projects.newTask')} ${requestId.slice(0, 8)}`, requestId }
   }
-  restored.value = request.id
-  homeSubmissions.set(key, request)
-  cheerTick.value++
   // Reuse the first attempt's placement even if a refresh saw a successful POST before its response.
   const used = shared.value && sessions.value.some(row =>
     row.projectId === shared.value?.projectId && row.spaceId === shared.value?.id && !row.workspaceDeleted,
@@ -179,18 +203,14 @@ async function submit() {
     request,
     request.attempt ? request.attempt.body.workspaceMode : used ? 'isolated' : undefined,
   )
-  if (!current() || homeSubmissions.get(key) !== request) return
+  if (!current()) return
   if (!row) {
-    homeSubmissions.set(key, { ...request, pending: false, error: error.value })
+    failSubmission(key, request, request.error || error.value)
     return
   }
-  if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
-  homeSubmissions.delete(key)
   if (row.workspaceKind === 'isolated') void refresh()
-  if (mounted && key === draftKey.value && restored.value === request.id) {
-    restore()
-    void router.push('/conversations/' + row.id)
-  }
+  await pageReady
+  await finishSubmission(key, request, row)
 }
 onMounted(() => {
   void refresh()
@@ -210,7 +230,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="fd-home scroll-area" data-testid="dashboard">
+  <LaunchingConversation v-if="launching" :request="launching" @preview="openChatImagePreview" />
+  <section v-show="!launching" class="fd-home scroll-area" data-testid="dashboard">
     <div
       class="home-content"
       :class="{ 'in-workspace': shared && home, 'with-chats': shared && workspaceChats.length }"
@@ -231,11 +252,11 @@ onBeforeUnmount(() => {
           <h1 data-testid="home-workspace-name" :title="workspaceName">{{ workspaceName }}</h1>
         </div>
         <div class="workspace-yume">
-          <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
+          <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" />
         </div>
       </header>
       <div v-else class="mascot">
-        <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
+        <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" />
         <h1>{{ home ? t('projects.newInProject', { name: home.name }) : t('projects.newTask') }}</h1>
       </div>
       <div v-if="empty" class="flex flex-col items-center gap-4 text-center">
@@ -273,7 +294,7 @@ onBeforeUnmount(() => {
           <button
             class="ml-1 underline"
             data-testid="confirm-chat-audience"
-            :disabled="creating || submission?.pending"
+            :disabled="creating"
             @click="confirmAudience"
           >
             {{ audience ? t('pages.conversation.confirmShared') : t('pages.conversation.confirmPrivate') }}
@@ -317,7 +338,7 @@ onBeforeUnmount(() => {
               :label="t('pages.conversation.chat.send')"
               testid="home-send"
               :disabled="!canSubmit"
-              :busy="creating || !!submission?.pending"
+              :busy="creating"
               @click="submit"
             />
           </template>
@@ -342,6 +363,15 @@ onBeforeUnmount(() => {
         {{ error || submission?.error || projectError }}
         <button v-if="projectError" @click="refresh()">{{ t('common.buttons.retry') }}</button>
       </p>
+      <div v-for="failed in failedDrafts" :key="failed.id" class="mt-2 flex w-full min-w-0 items-center gap-2 text-[13px]" data-testid="home-failed-draft">
+        <span class="truncate">{{ provisionalTitle(failed.snapshot) || t('pages.conversation.chat.unsent') }}</span>
+        <span class="truncate text-err" role="alert">{{ failed.error }}</span>
+        <AppButton size="sm" variant="outline" :disabled="occupied || creating"
+          :title="occupied ? t('pages.conversation.chat.recoverWhenEmpty') : undefined"
+          @click="recover(failed)">{{ t('pages.conversation.chat.recover') }}</AppButton>
+        <AppButton size="sm" variant="ghost" icon="close" :aria-label="t('common.buttons.close')"
+          @click="failedHomeSubmissions.delete(failed.id)" />
+      </div>
       <div v-if="shared && !loaded && chatError" class="flex items-center gap-2 text-sm text-err" role="alert">
         {{ chatError }}
         <button type="button" @click="refreshChats()">{{ t('common.buttons.retry') }}</button>
