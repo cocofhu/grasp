@@ -15,8 +15,8 @@ defineEmits<{ preview: [src: string, label: string]; remove: [index: number] }>(
 </script>
 
 <template>
-  <div v-if="images.length" class="mb-2 flex flex-wrap gap-1.5" :class="{ 'justify-end': sent }">
-    <div v-for="(image, index) in images" :key="index" class="relative">
+  <div v-if="images.length" class="flex flex-wrap gap-1.5" :class="sent ? 'justify-end' : 'mb-2'">
+    <div v-for="(image, index) in images" :key="index" :class="sent ? 'contents' : 'relative'">
       <ChatImageThumb
         v-if="isImageAttachment(image) && image.readState !== 'reading'"
         mode="previewable"

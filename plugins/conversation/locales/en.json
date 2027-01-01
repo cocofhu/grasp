@@ -563,6 +563,7 @@
       },
       "phase": {
         "preparing": "Preparing the reply…",
+        "queued": "Queued, waiting to start…",
         "waitingSandbox": "Waiting for the sandbox…",
         "running": "Agent is working"
       },
@@ -609,6 +610,7 @@
         "reconnecting": "Connection lost, reconnecting…"
       },
       "startup": {
+        "pullDuration": "The first image pull can take a few minutes.",
         "hint": "You can send a message now; it runs once the sandbox is ready.",
         "hintPulling": "The first image pull can take a few minutes. You can send a message now; it runs once the sandbox is ready."
       },

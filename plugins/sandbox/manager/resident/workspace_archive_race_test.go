@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -53,6 +54,19 @@ func (f *stopFixture) installArchiveGuest(t *testing.T) (live, restored, rel str
 			args = append(args, gateway.WorkspaceArchiveExcludes...)
 			cmd = exec.CommandContext(ctx, "bash", args...)
 		case strings.Contains(command, "'python3' '-s'"):
+			script, err := io.ReadAll(stdin)
+			if err != nil {
+				return nil, err
+			}
+			body := string(script)
+			if body == projectGitSafety {
+				// Never run the deletion probe against the host workspace.
+				body = strings.Replace(body, `root="/root/workspace"`, "root="+strconv.Quote(live), 1)
+				if body == projectGitSafety {
+					return nil, errors.New("missing guest root in deletion probe")
+				}
+			}
+			stdin = strings.NewReader(body)
 			cmd = exec.CommandContext(ctx, "python3", "-I", "-")
 		case strings.Contains(command, "-xzf"):
 			cmd = exec.CommandContext(ctx, "tar", "-C", filepath.Dir(restored), "-xzf", "-")

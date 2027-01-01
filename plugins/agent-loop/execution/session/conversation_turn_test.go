@@ -14,6 +14,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
@@ -221,11 +222,11 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	}
 	ctx := t.Context()
 	spaces := []string{row.SpaceID}
-	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces); err == nil {
+	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, projectapi.RemovalScope{SpaceIDs: spaces}); err == nil {
 		t.Error("peer preflight missed the reply writer")
 	}
 	for _, remove := range []bool{false, true} {
-		if err := peer.RetireWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces, remove); err == nil {
+		if err := peer.RetireWorkspaceSessions(ctx, row.UserID, row.ProjectID, projectapi.RemovalScope{SpaceIDs: spaces}, remove); err == nil {
 			t.Fatal("peer retired workspace with unfinished reply")
 		}
 	}
@@ -245,7 +246,7 @@ func TestPermanentDeleteWaitsForReplyWriter(t *testing.T) {
 	if err != nil || len(msgs) != 2 || msgs[1].Status != messageapi.ConversationMessageStatusStopped || msgs[1].Content != "partial answer" {
 		t.Fatalf("lost partial reply during close: %+v %v", msgs, err)
 	}
-	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, spaces); err != nil {
+	if err := peer.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, projectapi.RemovalScope{SpaceIDs: spaces}); err != nil {
 		t.Fatal(err)
 	}
 	if err := peer.Delete(t.Context(), row.ID, row.UserID); err != nil {

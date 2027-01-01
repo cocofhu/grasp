@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { api } from '@plugins/projects/web/contracts/client'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
@@ -8,7 +8,7 @@ export function spacePath(project: Project, space: Space) {
 }
 
 type Manager =
-  | { kind: 'project'; repositoryId?: string }
+  | { kind: 'project'; repositoryId?: string; requestId?: string }
   | { kind: 'workspace'; projectId: string }
   | { kind: 'inspect' | 'delete'; projectId: string; spaceId: string }
 
@@ -18,6 +18,22 @@ const selection = ref('')
 const loading = ref(false)
 const error = ref('')
 const manager = shallowRef<Manager>()
+// The POST can outlive the dialog. Keep its immutable request for a retry
+// after a disconnect and discard it with the rest of the account state.
+export type ProjectCreation = {
+  request: Parameters<typeof api.createProject>[0]
+  names: Map<string, string>
+  startedAt: number
+  progress: ShallowRef<Awaited<ReturnType<typeof api.projectCreationProgress>>['creation']>
+  error?: string
+  resultId?: string
+}
+// Only a submission or its own notice binds the dialog to an existing request.
+const creations = shallowReactive(new Map<string, ProjectCreation>())
+const creation = computed(() => {
+  const target = manager.value
+  return target?.kind === 'project' && target.requestId ? creations.get(target.requestId) : undefined
+})
 const collapsed = ref(new Set<string>())
 const home = computed(() => projects.value.find((row) => row.id === selection.value))
 const loaded = ref(false)
@@ -42,6 +58,7 @@ export function resetProjects() {
   editingIcon.value = undefined
   selection.value = ''
   manager.value = undefined
+  creations.clear()
   collapsed.value = new Set()
 }
 
@@ -123,8 +140,9 @@ async function configureSetup(projectId: string, repositoryId: string, script: s
 
   if (project.revision > result.revision) return project.setupScripts?.[repositoryId] ?? ''
 
-  // Only this repository's script belongs to the write. Other fields can already be newer.
+  // A newer project revision can include a rename. Merge only this repository's script.
   invalidateRefresh()
+  if (result.revision > project.revision) project.name = result.name
   project.revision = result.revision
   const value = result.setupScripts?.[repositoryId]
   if (value === undefined) delete project.setupScripts?.[repositoryId]
@@ -152,6 +170,19 @@ async function retrySetup(space: Space, repo: SpaceRepo) {
   latest.name = result.name
   latest.revision = result.revision
   current.setup = updated.setup
+}
+
+async function renameProject(...args: Parameters<typeof api.renameProject>) {
+  const [id] = args
+  const account = accountGeneration
+  const result = await api.renameProject(...args)
+  if (account !== accountGeneration || result.id !== id) return
+  const current = projects.value.find(row => row.id === id && !row.shared)
+  if (!current || current.revision > result.revision) return
+  // Workspaces have their own revisions and may already be newer.
+  invalidateRefresh()
+  current.name = result.name
+  current.revision = result.revision
 }
 
 async function renameSpace(...args: Parameters<typeof api.renameSpace>) {
@@ -189,6 +220,7 @@ async function setProjectIcon(id: string, icon: NonNullable<Project['icon']>) {
   const target = projects.value.find((row) => row.id === id)
   if (!target || !result || target.revision > result.revision) return
   invalidateRefresh()
+  if (result.revision > target.revision) target.name = result.name
   target.icon = result.icon
   target.revision = result.revision
 }
@@ -212,12 +244,15 @@ export function useProjects() {
     spaces,
     selection,
     manager,
+    creation,
+    creations,
     error,
     collapsed,
     refresh,
     save,
     configureSetup,
     retrySetup,
+    renameProject,
     renameSpace,
     retrySpace,
     setProjectIcon,

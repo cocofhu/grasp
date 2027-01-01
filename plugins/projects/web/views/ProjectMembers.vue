@@ -154,7 +154,6 @@ async function save(username: string, next?: string, run = false) {
         </table>
         <div v-if="!filtered?.length" class="empty-row">{{ t('projects.members.none') }}</div>
       </div>
-      <p class="mt-3 text-xs text-txt3">{{ t('projects.members.note') }}</p>
       <AppModal :open="dialog" :title="t('projects.members.' + action)" :width="460"
         trap-focus close-on-esc :close-label="t('projects.members.cancel')" @close="dialog = false">
         <p v-if="operation === 'remove'">{{ t('projects.members.confirm', { name }) }}</p>
@@ -175,7 +174,6 @@ async function save(username: string, next?: string, run = false) {
           <AppSelect v-model="role" :options="options" :aria-label="t('projects.members.role')" />
           <AppSwitchRow v-if="canGrant" v-model="execution" class="rounded-lg border border-line"
             :label="t('projects.members.enable')" :description="t('projects.members.risk')" :disabled="saving" test-id="grant-execution" />
-          <p v-else class="text-xs text-txt3">{{ t('projects.members.note') }}</p>
         </div>
         <template #footer>
           <AppButton variant="ghost" @click="dialog = false">{{ t('projects.members.cancel') }}</AppButton>

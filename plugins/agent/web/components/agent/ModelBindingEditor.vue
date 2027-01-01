@@ -28,7 +28,9 @@ let manualConfigurationIds: string[] | undefined
 watch(() => props.modelValue, (value) => {
   if (!value?.allConfigurations) manualConfigurationIds = value ? boundConfigurationIds(value) : undefined
 })
-const extraOptions = computed(() => configurations.value.filter(row => row.state === 'active' && !configurationIds.value.includes(row.id)).map(row => ({ value: row.id, label: `${row.name} · ${ACP_BACKENDS.find(tool => tool.id === row.backend)?.label || row.backend}` })))
+const extraOptions = computed(() => configurations.value
+  .filter(row => row.state === 'active' && !configurationIds.value.includes(row.id))
+  .map(row => ({ value: row.id, label: [row.name, toolLabel(row.backend)].filter(Boolean).join(' · ') })))
 const available = computed(() => configurations.value.filter((row) => (!props.backend || row.backend === props.backend) && row.state === 'active'))
 const selected = computed(() => configurations.value.find((row) => row.id === configurationId.value))
 const options = computed(() => available.value.map((row) => ({ value: row.id, label: row.name })))
@@ -36,8 +38,7 @@ const extraIds = computed(() => configurationIds.value.filter(id => id !== confi
 const selectedMeta = computed(() => {
   const row = selected.value
   if (!row) return ''
-  const model = row.binding?.modelId
-  return model ? `${toolLabel(row.backend)} · ${model}` : toolLabel(row.backend)
+  return [toolLabel(row.backend), row.binding?.modelId].filter(Boolean).join(' · ')
 })
 const primaryProblem = computed(() => bindingProblem(props.modelValue, props.backend || selected.value?.backend || '', connections.value, credentials.value, capabilities.value, configurations.value))
 const problem = computed(() => {
@@ -111,7 +112,19 @@ function onScopeKeydown(event: KeyboardEvent) {
 }
 function backendOf(id: string) { return configurations.value.find((row) => row.id === id)?.backend || props.backend }
 function nameOf(id: string) { return configurations.value.find(row => row.id === id)?.name || id }
-function toolLabel(backend: string) { return ACP_BACKENDS.find(tool => tool.id === backend)?.label || backend }
+function toolLabel(backend: string) {
+  if (backend === 'opencode') return ''
+  return ACP_BACKENDS.find(tool => tool.id === backend)?.label || backend
+}
+function logoProvider(id: string) {
+  const row = configurations.value.find(item => item.id === id)
+  const backend = row?.backend || props.backend
+  if (backend !== 'opencode') return backend
+  const binding = row?.binding
+  return binding?.kind === 'connection'
+    ? connections.value.find(item => item.id === binding.connectionId)?.providerId || ''
+    : ''
+}
 onMounted(load)
 ensureModelCatalogEvents()
 watch(modelCatalogRevision, load)
@@ -126,9 +139,9 @@ watch(modelCatalogRevision, load)
         <div :data-testid="allowAllConfigurations ? 'model-binding-startup-default' : undefined">
           <div v-if="allowAllConfigurations" class="mb-2 text-xs font-medium text-txt">{{ c.startupDefault }}</div>
           <AppSelect :model-value="configurationId" :options="options" :aria-label="allowAllConfigurations ? c.startupDefault : c.configuration" :placeholder="configurationId && primaryProblem ? `${selected?.name || configurationId} · ${c.configurationUnavailable}` : available.length ? c.selectConfiguration : c.noConfigurations" :empty-text="c.noConfigurations" :invalid="!!configurationId && !!primaryProblem" :disabled="disabled" searchable data-testid="model-binding-configuration-select" @update:model-value="select">
-            <template #leading><CredentialProviderLogo :provider="selected?.backend || backend" match="provider" aria-hidden="true" /></template>
+            <template #leading><CredentialProviderLogo :provider="logoProvider(configurationId)" match="provider" aria-hidden="true" /></template>
             <template v-if="selectedMeta && !primaryProblem" #trailing><span class="model-binding-configuration-meta min-w-0 max-w-[45%] shrink truncate text-[11px] text-txt3" data-testid="model-binding-configuration-meta">{{ selectedMeta }}</span></template>
-            <template #option-leading="{ option }"><CredentialProviderLogo :provider="backendOf(option.value)" match="provider" aria-hidden="true" /></template>
+            <template #option-leading="{ option }"><CredentialProviderLogo :provider="logoProvider(option.value)" match="provider" aria-hidden="true" /></template>
           </AppSelect>
           <p v-if="configurationId && primaryProblem" role="status" class="mb-0 mt-2 flex items-start gap-1.5 text-xs leading-5 text-warn" data-testid="model-binding-problem"><Icon name="warning" :size="13" :interactive="false" class="mt-1 shrink-0" /><span>{{ c[primaryProblem as keyof typeof c] || primaryProblem }}</span></p>
         </div>
@@ -152,14 +165,14 @@ watch(modelCatalogRevision, load)
           <p v-else-if="!configurationId" class="m-0 px-3.5 py-3 text-[11px] text-txt3" data-testid="model-binding-no-default">{{ c.noDefaultPanel }}</p>
           <div v-else data-testid="model-binding-groups">
             <div class="flex min-w-0 items-center gap-2.5 py-2 pl-3 pr-2.5 text-xs text-txt3" data-testid="model-binding-default-row">
-              <CredentialProviderLogo :provider="backendOf(configurationId)" match="provider" class="shrink-0" aria-hidden="true" />
+              <CredentialProviderLogo :provider="logoProvider(configurationId)" match="provider" class="shrink-0" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ nameOf(configurationId) }}</span>
               <span class="shrink-0 rounded-full bg-accent-dim px-1.5 py-px text-[10px] text-accent-2" data-testid="model-binding-startup-tag">{{ c.startupTag }}</span>
             </div>
             <div v-for="id in extraIds" :key="id" class="model-binding-row group flex min-w-0 items-center gap-2.5 border-t border-line py-2 pl-3 pr-2.5 text-xs text-txt" :data-testid="`model-binding-row-${id}`">
-              <CredentialProviderLogo :provider="backendOf(id)" match="provider" class="shrink-0" aria-hidden="true" />
+              <CredentialProviderLogo :provider="logoProvider(id)" match="provider" class="shrink-0" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ nameOf(id) }}</span>
-              <span class="shrink-0 text-[11px] text-txt3">{{ toolLabel(backendOf(id)) }}</span>
+              <span v-if="toolLabel(backendOf(id))" class="shrink-0 text-[11px] text-txt3">{{ toolLabel(backendOf(id)) }}</span>
               <span class="model-binding-row-actions flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <button type="button" class="rounded px-1.5 py-0.5 text-[11px] text-txt3 hover:bg-elevated hover:text-txt disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-default-${id}`" @click="makeDefault(id)">{{ c.makeDefault }}</button>
                 <button type="button" class="rounded px-1.5 py-0.5 text-[11px] text-txt3 hover:bg-elevated hover:text-err disabled:cursor-not-allowed" :disabled="disabled" :data-testid="`model-binding-remove-${id}`" @click="remove(id)">{{ c.removeModel }}</button>
@@ -168,7 +181,7 @@ watch(modelCatalogRevision, load)
             <div v-if="extraOptions.length" class="border-t border-line bg-base p-1">
               <AppSelect model-value="" :options="extraOptions" :disabled="disabled" :placeholder="c.addGroup" :aria-label="c.addGroup" variant="ghost" size="sm" searchable data-testid="model-binding-add-select" @update:model-value="add">
                 <template #leading><Icon name="plus" :size="14" :interactive="false" class="shrink-0" /></template>
-                <template #option-leading="{ option }"><CredentialProviderLogo :provider="backendOf(option.value)" match="provider" aria-hidden="true" /></template>
+                <template #option-leading="{ option }"><CredentialProviderLogo :provider="logoProvider(option.value)" match="provider" aria-hidden="true" /></template>
               </AppSelect>
             </div>
           </div>

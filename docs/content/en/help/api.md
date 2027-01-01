@@ -17,6 +17,7 @@ These endpoints serve the signed-in Grasp client. Requests use the current accou
 | `POST /repositories` | Register a repository with `name` and `repoUrl`. Include `credentialId` if authentication is required. |
 | `GET /projects` | List this account’s projects and workspaces, newest project first. New accounts receive an empty list. |
 | `POST /projects` | Create a project and its default workspace. Repositories are optional. |
+| `PATCH /projects/{projectId}` | As the owner, send `name` and the current project `revision` to rename the project. On 409, fetch the project list and review the latest name before retrying. |
 | `POST /projects/{projectId}/spaces` | Create a task and its default workspace. Check the returned `taskId`, `id` and `ready`. |
 | `PATCH /projects/{projectId}/icon` | Update the project icon with `type`, `name` and `color`. Use `preset`, `icon` or `image`. Images are PNG data URLs up to 128 × 128. |
 | `PATCH /projects/{projectId}/setup` | Use `repositoryId` to select a repository in this project and set its initialization `script`. An empty script disables future runs. |

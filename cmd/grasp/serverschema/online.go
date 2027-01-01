@@ -7,8 +7,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-// Products and schema fingerprints vary independently. The last two
-// sources differ only in whether conversation_auto_titles already exists.
+// Products and schema fingerprints vary independently. The shared Agent
+// product shipped both with and without conversation_auto_titles.
 func onlinePlan() database.OnlineUpgradePlan {
 	const (
 		schema46 = "440e59db010304e0a4a34baccd49ba1fe9da9db7e412b4d4aa5b4affde175dd7"
@@ -17,12 +17,14 @@ func onlinePlan() database.OnlineUpgradePlan {
 	)
 	additions := ProjectUpgradeSources()
 	return database.OnlineUpgradePlan{
-		TargetProduct:     independentAgentProduct,
+		TargetProduct:     projectRenameProduct,
 		TargetFingerprint: schema56,
 		Sources: map[database.OnlineUpgradeSource][]string{
-			{ProductID: rc1, Fingerprint: schema46}:                additions[rc1],
-			{ProductID: sharedAgentProduct, Fingerprint: schema55}: additions[sharedAgentProduct],
-			{ProductID: sharedAgentProduct, Fingerprint: schema56}: {},
+			{ProductID: rc1, Fingerprint: schema46}:                     additions[rc1],
+			{ProductID: sharedAgentProduct, Fingerprint: schema55}:      additions[sharedAgentProduct],
+			{ProductID: sharedAgentProduct, Fingerprint: schema56}:      {},
+			{ProductID: independentAgentProduct, Fingerprint: schema56}: {},
+			{ProductID: previewRemovalProduct, Fingerprint: schema56}:   {},
 		},
 	}
 }

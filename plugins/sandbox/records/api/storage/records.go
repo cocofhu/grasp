@@ -84,6 +84,7 @@ type WorkspaceLeases interface {
 	LockWorkspaceAdmission(ctx context.Context, id uint) error
 	AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	AcquireWorkspace(ctx context.Context, id uint, owner string, exclusive bool, ttl time.Duration) error
+	AcquireProjectRemoval(ctx context.Context, target *sandboxrecord.Resident, owner string, ttl time.Duration) error
 	CheckWorkspace(ctx context.Context, id uint, owner string) error
 	RenewWorkspace(ctx context.Context, id uint, owner string, ttl time.Duration) error
 	ReleaseWorkspace(ctx context.Context, id uint, owner string) error

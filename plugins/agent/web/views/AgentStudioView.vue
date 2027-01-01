@@ -4,6 +4,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AgentSwitcher from '../components/agent/AgentSwitcher.vue'
+import AgentChoice from '../components/agent/AgentChoice.vue'
 import StudioTabStrip from '../components/agent/StudioTabStrip.vue'
 import ResourceList from '@/components/ui/ResourceList.vue'
 import MarkdownViewToggle from '../components/agent/MarkdownViewToggle.vue'
@@ -11,7 +12,6 @@ import AgentInstructionsPanel from '../components/agent/AgentInstructionsPanel.v
 import AgentSkillsPanel from '../components/agent/AgentSkillsPanel.vue'
 import AgentWorkspaceHistoryPanel from '../components/agent/AgentWorkspaceHistoryPanel.vue'
 import { STUDIO_TABS } from '../lib/agent/agentStudioTabs'
-import { ACP_BACKENDS } from '@/plugins/api/shared/regionPolicy'
 import AgentMcpPanel from '../components/agent/AgentMcpPanel.vue'
 import AgentEnvPanel from '../components/agent/AgentEnvPanel.vue'
 import AgentCapabilitiesPanel from '../components/agent/AgentCapabilitiesPanel.vue'
@@ -82,6 +82,10 @@ const {
   confirmBatchRename,
   confirmBatchOverwrite,
   dirty,
+  changed,
+  autoError,
+  retrySettings,
+  invalidJson,
   studioTabLabel,
   showToast,
   discardUnsavedChanges,
@@ -91,6 +95,7 @@ const {
   leaveConfirmCancel,
   load,
   save,
+  saveMcp,
   reloadAgentFromServer,
   triggerExport,
   cancelUnsavedExport,
@@ -112,8 +117,14 @@ const {
 const showHistory = ref(false)
 const instructions = ref<InstanceType<typeof AgentInstructionsPanel>>()
 const instructionEditor = computed(() => instructions.value?.editor)
-const backend = computed(() => ACP_BACKENDS.find(item => item.id === draft.value?.acpBackend)?.label)
 watch([activeName, isMobile], () => { showHistory.value = false })
+function onSaveShortcut(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return
+  event.preventDefault()
+  if (event.repeat || event.isComposing || !dirty.value) return
+  if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+  void save()
+}
 function confirmDiscard() {
   confirmCfg.value = {
     title: t('pages.agentStudio.dialogs.discardTitle'),
@@ -141,9 +152,14 @@ const switcherEvents = {
     class="agent-studio-document flex h-full min-h-0 w-full flex-col overflow-hidden"
     data-testid="agent-studio-panel"
     :aria-busy="loading ? 'true' : 'false'"
+    @keydown.capture="onSaveShortcut"
   >
+    <div v-if="autoError" role="alert" data-test="studio-autosave-error" class="mb-2 flex shrink-0 items-center gap-3 rounded-lg border border-err/30 bg-err/5 px-3 py-2 text-[13px] text-err">
+      <span class="min-w-0 flex-1 break-words">{{ autoError }}</span>
+      <AppButton size="sm" icon="refresh" :disabled="saving" data-test="studio-retry" @click="retrySettings">{{ t('common.buttons.retry') }}</AppButton>
+    </div>
     <div
-      v-if="error && !loadFailed && !loadDenied && agents.length"
+      v-if="error && !loadFailed && !loadDenied && agents.length && !leaveConfirmCfg" role="alert"
       class="mb-3 shrink-0 border-l-2 border-err/40 px-3 py-2 text-[13px] text-err"
     >{{ t('pages.agentStudio.errorPrefix') }}{{ error }}</div>
 
@@ -226,69 +242,72 @@ const switcherEvents = {
       >
       <div v-if="draft" class="flex min-h-0 min-w-0 flex-col overflow-hidden">
         <header data-test="studio-name-bar" class="toolbar-inline-row flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
-          <AgentIconPicker
-            :key="activeName" v-model="draft.icon" :name="activeName"
-            :size="isMobile ? 'sm' : 'lg'" purpose="change"
-          />
-          <template v-if="isMobile">
-            <button
-              ref="agentNameEl" type="button" data-test="agent-name"
-              class="min-w-0 truncate text-left text-sm font-semibold text-txt"
-              :title="activeName"
-              :aria-label="agentNameTruncated ? t('pages.agentStudio.mobile.fullNameAria') : undefined"
-              @click="onAgentNameClick"
-            >{{ activeName }}</button>
-            <button
-              type="button" data-test="sidebar-switch"
-              class="grid min-h-11 min-w-9 shrink-0 place-items-center rounded-lg text-txt2 hover:bg-overlay"
-              :title="t('pages.agentStudio.mobile.switchTitle')" :aria-label="t('pages.agentStudio.mobile.switchAria')"
-              @click="openSidebarSheet"
-            ><Icon name="chevron-down" :size="16" /></button>
-          </template>
-          <template v-else>
-            <AgentSwitcher :label="activeName" v-bind="switcherProps" v-on="switcherEvents" />
-            <span v-if="backend" class="studio-wide shrink-0 rounded-md bg-elevated px-2 py-1 text-xs font-medium text-txt2">{{ backend }}</span>
-          </template>
+          <div class="studio-identity relative flex min-w-0 items-center gap-1.5">
+            <AgentIconPicker :key="activeName" v-model="draft.icon" :name="activeName" size="studio" purpose="change" />
+            <template v-if="isMobile">
+              <button
+                ref="agentNameEl" type="button" data-test="agent-name"
+                class="agent-studio-emphasis min-h-11 min-w-0 truncate rounded-md text-left text-lg font-medium leading-6 tracking-[0.015em] text-txt"
+                :title="activeName"
+                :aria-label="agentNameTruncated ? t('pages.agentStudio.mobile.fullNameAria') : undefined"
+                @click="onAgentNameClick"
+              >{{ activeName }}</button>
+              <button
+                type="button" data-test="sidebar-switch"
+                class="grid min-h-11 w-8 shrink-0 place-items-center rounded-lg text-txt2/85"
+                :title="t('pages.agentStudio.mobile.switchTitle')" :aria-label="t('pages.agentStudio.mobile.switchAria')"
+                @click="openSidebarSheet"
+              >
+                <span class="grid size-[22px] place-items-center rounded-lg bg-elevated"><Icon name="chevron-down" :size="16" /></span>
+              </button>
+            </template>
+            <AgentSwitcher v-else :label="activeName" v-bind="switcherProps" v-on="switcherEvents" />
+          </div>
 
-          <div class="studio-actions ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <span v-if="isMobile && justSaved && !dirty" role="status" class="text-xs text-ok">{{ t('pages.agentStudio.saved') }}</span>
-            <span v-if="dirty" role="status" class="studio-wide inline-flex items-center gap-1.5 text-xs text-txt3">
+          <div class="studio-actions ml-auto flex shrink-0 items-center gap-0.5">
+            <span v-if="isMobile && justSaved && !dirty && !saving" role="status" class="inline-flex items-center gap-1 text-xs text-txt2/85">
+              <Icon name="check" :size="14" class="text-ok" :interactive="false" />{{ t('pages.agentStudio.saved') }}
+            </span>
+            <span v-if="dirty && !saving" role="status" class="studio-wide inline-flex items-center gap-1.5 text-xs text-txt3">
               <span class="size-1.5 rounded-full bg-warn" />
               <span :class="{ 'sr-only': isMobile }">{{ t('pages.agentStudio.unsaved') }}</span>
             </span>
             <AppButton
-              v-if="dirty && !isMobile" variant="ghost" icon="refresh" size="sm" class="min-h-9"
+              v-if="dirty && !isMobile && !saving" variant="ghost" icon="refresh" size="sm" class="min-h-9"
               :aria-label="t('pages.agentStudio.dialogs.discard')" :title="t('pages.agentStudio.dialogs.discard')" data-testid="studio-discard"
               :disabled="saving" @click="confirmDiscard"
             >
               <span class="studio-wide">{{ t('pages.agentStudio.dialogs.discard') }}</span>
             </AppButton>
             <AppButton
-              v-if="!isMobile" variant="ghost" icon="history" size="sm" class="min-h-9"
+              v-if="!isMobile" variant="ghost" icon="history" size="sm" class="studio-utility min-h-9"
               :aria-label="t('pages.agentStudio.workspaceHistory.title')" :title="t('pages.agentStudio.workspaceHistory.title')"
               data-testid="studio-history" :disabled="saving" @click="showHistory = true"
             >
               <span class="studio-wide">{{ t('pages.agentStudio.workspaceHistory.title') }}</span>
             </AppButton>
             <AppButton
-              data-test="studio-export" variant="ghost" icon="download" size="sm" :disabled="exporting || saving"
+              data-test="studio-export" class="studio-utility" variant="ghost" icon="download" size="sm" :disabled="exporting || saving"
               :class="isMobile ? 'min-h-11 min-w-10' : 'min-h-9'"
               :aria-label="t('pages.agentStudio.exportImport.export')" :title="t('pages.agentStudio.exportImport.export')" @click="triggerExport"
             >
               <span class="studio-wide">{{ t('pages.agentStudio.exportImport.export') }}</span>
             </AppButton>
+            <span v-if="!isMobile" aria-hidden="true" class="mx-2 h-4 w-px bg-line" />
             <AppButton
-              v-if="!isMobile || dirty" data-test="studio-save"
-              :variant="dirty ? 'primary' : 'subtle'" :glow="false"
-              :icon="!dirty && !isMobile ? 'check' : undefined"
-              :size="isMobile ? 'sm' : 'md'" :class="isMobile ? 'min-h-11' : 'min-w-24'"
+              v-if="!isMobile || dirty || saving" data-test="studio-save" aria-live="polite" aria-keyshortcuts="Control+S Meta+S"
+              :variant="dirty && !saving ? 'primary' : 'ghost'" :glow="false" :loading="saving"
+              :class="{ 'studio-save-state': !dirty || saving, 'min-h-11': isMobile, 'min-w-[72px]': !isMobile }"
+              :icon="!dirty && !saving ? 'check' : undefined"
+              :title="dirty && !saving ? t('pages.agentStudio.saveShortcut') : undefined"
+              :size="isMobile ? 'sm' : 'md'"
               :disabled="!dirty || saving" @click="save"
             >{{ saving ? t('common.buttons.saving') : dirty ? t('common.buttons.save') : t('pages.agentStudio.saved') }}</AppButton>
           </div>
         </header>
 
         <div data-test="studio-tabs" class="flex min-w-0 shrink-0 items-center gap-3 border-b border-line">
-          <StudioTabStrip :model-value="tab" :tabs="STUDIO_TABS" :draft="draft" :touch="isMobile" @update:model-value="requestStudioTab" />
+          <StudioTabStrip :model-value="tab" :tabs="STUDIO_TABS" :draft="draft" :touch="isMobile" :changed="changed" @update:model-value="requestStudioTab" />
           <MarkdownViewToggle
             v-if="!isMobile && tab === 'instructions' && instructionEditor?.viewMode"
             class="shrink-0"
@@ -338,12 +357,17 @@ const switcherEvents = {
             v-else-if="tab === 'mcp' && draft"
             key="mcp"
             :draft="draft"
+            :save-mcp="saveMcp"
+            :invalid-json="invalidJson.mcp"
+            @invalid-json="invalidJson.mcp = $event"
           />
 
           <AgentEnvPanel
             v-else-if="tab === 'env' && draft && !isMobile"
             key="env"
             :draft="draft"
+            :invalid-json="invalidJson.env"
+            @invalid-json="invalidJson.env = $event"
             @toast="showToast"
           />
 
@@ -368,7 +392,7 @@ const switcherEvents = {
       >
         <Icon name="robot" :size="24" class="opacity-50" />
         <span>{{ t('pages.agentStudio.tree.noSelection') }}</span>
-        <AgentSwitcher v-if="!isMobile" :label="t('pages.agentStudio.switcher.choose')" v-bind="switcherProps" v-on="switcherEvents" />
+        <AgentSwitcher v-if="!isMobile" class="relative" :label="t('pages.agentStudio.switcher.choose')" v-bind="switcherProps" v-on="switcherEvents" />
       </div>
     </div>
     </div>
@@ -425,7 +449,7 @@ const switcherEvents = {
         >
           <div class="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line-strong/70" aria-hidden="true" />
           <div class="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2.5">
-            <h3 class="min-w-0 flex-1 truncate text-[14px] font-semibold text-txt">
+            <h3 class="agent-studio-emphasis min-w-0 flex-1 truncate text-sm font-medium text-txt">
               {{ t('pages.agentStudio.mobile.sheetTitle') }}
             </h3>
             <button
@@ -468,7 +492,9 @@ const switcherEvents = {
               :empty-text="t('pages.agentStudio.tree.empty')"
               storage-key="agent-studio-sheet-tree"
               @select="onSheetTreeSelect"
-            />
+            >
+              <template #item="{ node, selected }"><AgentChoice :node="node" :selected="selected" /></template>
+            </ResourceList>
           </div>
         </div>
       </div>
@@ -482,6 +508,7 @@ const switcherEvents = {
       @close="leaveConfirmCancel"
     >
       <p class="text-[13px] leading-6 text-txt2">{{ leaveConfirmCfg?.message }}</p>
+      <p v-if="error" role="alert" class="mt-2 break-words text-[13px] text-err">{{ error }}</p>
       <template #footer>
         <div class="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
           <AppButton
@@ -495,12 +522,14 @@ const switcherEvents = {
             size="sm"
             variant="outline"
             class="min-h-11 border-warn/40 text-warn sm:min-h-0"
+            :disabled="saving"
             @click="leaveConfirmDiscard"
           >{{ leaveConfirmCfg?.discardText }}</AppButton>
           <AppButton
             size="sm"
             variant="ghost"
             class="min-h-11 sm:min-h-0"
+            :disabled="saving"
             @click="leaveConfirmCancel"
           >{{ t('common.buttons.cancel') }}</AppButton>
         </div>
@@ -680,14 +709,50 @@ const switcherEvents = {
   </div>
 </template>
 
+<style>
+@font-face {
+  font-family: 'Grasp Studio Medium';
+  src: url('/fonts/grasp-studio-sc-medium.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
+/* Shared with the switcher in the mobile sheet, which is mounted under body. */
+.agent-studio-emphasis {
+  font-family: Inter, 'Grasp Studio Medium', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  font-synthesis-weight: none;
+}
+</style>
+
 <style scoped>
 .agent-studio-document {
   container: studio / inline-size;
 }
+.studio-utility {
+  color: rgb(var(--c-txt2) / 0.85);
+  font-size: 13px;
+  font-weight: 400;
+}
+.studio-utility :deep(.app-icon) {
+  width: 16px;
+  height: 16px;
+}
+.studio-save-state:disabled {
+  cursor: default;
+  justify-content: flex-end;
+  padding-inline: 0 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: rgb(var(--c-txt2) / 0.85);
+  opacity: 1;
+}
+.studio-save-state :deep([data-icon="check"]) {
+  color: rgb(var(--c-ok));
+}
 @container studio (max-width: 740px) {
   .studio-wide { display: none; }
   header.toolbar-inline-row { gap: 4px; }
-  .studio-actions { gap: 2px; }
+  .studio-save-state:disabled { min-width: 62px; }
 }
 
 .studio-toast-enter-active,

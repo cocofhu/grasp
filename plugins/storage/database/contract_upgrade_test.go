@@ -16,10 +16,13 @@ import (
 // Agent routes. Keep the fixture independent of the production migration plan.
 const sharedAgentProduct = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
 
-func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.DatabaseConfig {
+const beforePreviewRemoval = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
+const beforeProjectRename = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
+
+func contractInstallation(t *testing.T, driver config.DatabaseDriver, product string) config.DatabaseConfig {
 	t.Helper()
-	if serverschema.ProductID != "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04" {
-		t.Skip("requires the full product without the shared Agent routes")
+	if serverschema.ProductID != "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40" {
+		t.Skip("requires the full product with project rename")
 	}
 	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "main.db"))
 	switch driver {
@@ -28,7 +31,7 @@ func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.
 	case config.DatabaseDriverPostgres:
 		cfg = config.DatabaseConfig{Driver: driver, DSN: databasetest.PostgresDSN(t)}
 	}
-	old := database.NewSchema(sharedAgentProduct, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	old := database.NewSchema(product, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 	db, err := old.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +46,7 @@ func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.
 	return cfg
 }
 
-func verifyAgentContract(t *testing.T, cfg config.DatabaseConfig, want string) {
+func verifyContract(t *testing.T, cfg config.DatabaseConfig, want string) {
 	t.Helper()
 	db, err := serverschema.New().Open(cfg)
 	if err != nil {
@@ -68,23 +71,49 @@ func verifyAgentContract(t *testing.T, cfg config.DatabaseConfig, want string) {
 }
 
 func TestSharedAgentContractUpgrade(t *testing.T) {
+	checkContractUpgrade(t, sharedAgentProduct)
+}
+
+func TestPreviewRemovalContractUpgrade(t *testing.T) {
+	checkContractUpgrade(t, beforePreviewRemoval)
+}
+
+func TestProjectRenameContractUpgrade(t *testing.T) {
+	checkContractUpgrade(t, beforeProjectRename)
+}
+
+func checkContractUpgrade(t *testing.T, source string) {
+	t.Helper()
 	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
-			cfg := sharedAgentInstallation(t, driver)
-			verifyAgentContract(t, cfg, sharedAgentProduct)
+			cfg := contractInstallation(t, driver, source)
+			verifyContract(t, cfg, source)
 			for range 2 {
 				if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err != nil {
 					t.Fatal(err)
 				}
-				verifyAgentContract(t, cfg, serverschema.ProductID)
+				verifyContract(t, cfg, serverschema.ProductID)
 			}
 		})
 	}
 }
 
 func TestSharedAgentContractUpgradeOnline(t *testing.T) {
-	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
-	verifyAgentContract(t, cfg, sharedAgentProduct)
+	checkContractUpgradeOnline(t, sharedAgentProduct)
+}
+
+func TestPreviewRemovalContractUpgradeOnline(t *testing.T) {
+	checkContractUpgradeOnline(t, beforePreviewRemoval)
+}
+
+func TestProjectRenameContractUpgradeOnline(t *testing.T) {
+	checkContractUpgradeOnline(t, beforeProjectRename)
+}
+
+func checkContractUpgradeOnline(t *testing.T, source string) {
+	t.Helper()
+	cfg := contractInstallation(t, config.DatabaseDriverPostgres, source)
+	verifyContract(t, cfg, source)
 	db, err := serverschema.New().OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -106,11 +135,11 @@ func TestSharedAgentContractUpgradeOnline(t *testing.T) {
 	if err := serverschema.UpgradeOnline(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	verifyAgentContract(t, cfg, serverschema.ProductID)
+	verifyContract(t, cfg, serverschema.ProductID)
 }
 
 func TestSharedAgentContractRejectsDrift(t *testing.T) {
-	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
+	cfg := contractInstallation(t, config.DatabaseDriverPostgres, sharedAgentProduct)
 	db, err := serverschema.New().OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)

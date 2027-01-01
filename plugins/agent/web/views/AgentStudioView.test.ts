@@ -109,7 +109,7 @@ function removeStudioToasts() {
   document.querySelectorAll('[data-test="studio-toast"]').forEach((el) => el.remove())
 }
 
-async function mountStudio(query: Record<string, string> = {}) {
+async function mountStudio(query: Record<string, string> = {}, { stubSidebar = true } = {}) {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
@@ -128,7 +128,7 @@ async function mountStudio(query: Record<string, string> = {}) {
           MarkdownSplitEditor: true,
           AgentGitGuide: true,
           AgentCreateWizard: true,
-          AgentSidebar: true,
+          AgentSidebar: stubSidebar,
         },
       },
     }),
@@ -155,6 +155,78 @@ afterEach(() => {
     mountedWrappers.pop()?.unmount()
   }
   removeStudioToasts()
+})
+
+describe('Agent Studio save feedback', () => {
+  it('focuses new environment rows and keeps incomplete and duplicate rows out of saves', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agent(), acpBackend: 'codex', env: { FLAG: 'saved' } }])
+    const wrapper = await mountStudio({ agent: 'legacy', studioTab: 'env' })
+    await flushPromises()
+    await wrapper.get('[data-test="env-add"]').trigger('click')
+    const name = wrapper.findAll('[data-test="env-key"]')[1]!
+    await wrapper.findAll('input[placeholder="value"]')[1]!.setValue('saved')
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    expect(wrapper.text()).toContain('补上变量名')
+    await name.setValue(' FLAG ')
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    expect(wrapper.text()).toContain('变量名重复')
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    await name.setValue('NEW_FLAG')
+    expect(wrapper.text()).not.toContain('变量名重复')
+    await name.trigger('keydown', { key: 's', metaKey: true })
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].env).toEqual({ FLAG: 'saved', NEW_FLAG: 'saved' })
+  })
+
+  it.each(['mcp', 'env'])('retains invalid %s JSON across tabs and blocks saving stale values', async tab => {
+    mocks.listAgents.mockResolvedValue([agent()])
+    const wrapper = await mountStudio({ agent: 'legacy', studioTab: tab })
+    await flushPromises()
+    await wrapper.get(`[data-test="${tab}-toggle-raw"]`).trigger('click')
+    const editor = () => wrapper.get('[data-test="code-editor"]')
+    const valid = tab === 'env' ? '{"EXAMPLE":"value"}' : '[{"name":"docs","url":"https://docs.example.test"}]'
+    await editor().setValue(valid)
+    await editor().setValue(valid.slice(0, -1))
+    await wrapper.get('[data-studio-tab="instructions"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find(`[data-studio-tab="${tab}"] [data-test="tab-unsaved"]`).exists()).toBe(true)
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('请先修正')
+    expect(editor().element).toMatchObject({ value: valid.slice(0, -1) })
+    await editor().setValue(valid)
+    await editor().trigger('keydown', { key: 's', ctrlKey: true })
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+    expect(mocks.saveAgent.mock.calls[0][0][tab]).toMatchObject(JSON.parse(valid))
+    expect(wrapper.find('[data-test="tab-unsaved"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="studio-save"]').text()).toBe('已保存')
+  })
+
+  it('retries a failed permission without sending the environment draft', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agent(), capabilities: {} }])
+    mocks.saveAgent.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountStudio()
+    await flushPromises()
+    await editCustomEnvironment(wrapper, 'not ready')
+    await wrapper.get('[data-studio-tab="capabilities"]').trigger('click')
+    await flushPromises()
+    const toggle = wrapper.get('[data-testid="caps-tool-send_message"]')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('[data-test="studio-autosave-error"]').text()).toContain('offline')
+    expect(wrapper.findAll('[data-test="tab-unsaved"]')).toHaveLength(2)
+    await wrapper.get('[data-test="studio-retry"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(2)
+    expect(mocks.saveAgent.mock.calls[1][0].env).not.toHaveProperty('STUDIO_FEATURE')
+    expect(mocks.saveAgent.mock.calls[1][0].capabilities.tools).toEqual(['send_message'])
+    expect(wrapper.find('[data-test="studio-autosave-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-studio-tab="env"]').find('[data-test="tab-unsaved"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-test="tab-unsaved"]')).toHaveLength(1)
+  })
 })
 
 describe('AgentStudio region UI', () => {
@@ -233,6 +305,107 @@ describe('AgentStudio MCP tab', () => {
     await wrapper.findAll('button').find((item) => item.text().startsWith('MCP'))!.trigger('click')
     await flushPromises()
   }
+
+  it('saves the preset alone and keeps other tabs dirty until their own save', async () => {
+    mocks.listAgents.mockResolvedValue([agent()])
+    const wrapper = await mountStudio()
+    await flushPromises()
+    await editCustomEnvironment(wrapper, 'draft')
+    await openMcpTab(wrapper)
+
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
+    await wrapper.get('[data-test="mcp-add-browser"]').trigger('click')
+    await flushPromises()
+    const browser = { name: 'chrome-devtools', command: 'chrome-devtools-mcp' }
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+    expect(mocks.saveAgent.mock.calls[0][0].mcp).toMatchObject([browser])
+    expect(mocks.saveAgent.mock.calls[0][0].env).not.toHaveProperty('STUDIO_FEATURE')
+    expect(wrapper.get('[data-test="studio-save"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="studio-save"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({
+      env: { STUDIO_FEATURE: 'draft' }, mcp: [browser],
+    })
+    expect(wrapper.get('[data-test="studio-save"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('waits for a confirmed write and retains the custom form on failure for retry', async () => {
+    mocks.listAgents.mockResolvedValue([agent()])
+    let rejectSave!: (error: Error) => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject }))
+    const wrapper = await mountStudio()
+    await flushPromises()
+    await openMcpTab(wrapper)
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
+    await wrapper.get('[data-test="mcp-mode-custom"]').trigger('click')
+    await wrapper.get('[data-test="mcp-custom-name"]').setValue('docs')
+    await wrapper.get('[data-test="mcp-url"]').setValue('https://docs.example.test/mcp')
+    const apply = wrapper.get('[data-test="mcp-apply"]')
+    expect(apply.text()).toBe('添加并保存')
+    await apply.trigger('click')
+    expect(apply.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-mcp-name="docs"]').exists()).toBe(false)
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+
+    rejectSave(new Error('write denied'))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('write denied')
+    expect(wrapper.find('[data-mcp-name="docs"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="mcp-url"]').element).toMatchObject({ value: 'https://docs.example.test/mcp' })
+    await apply.trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-test="mcp-apply"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-mcp-name="docs"]')).toHaveLength(1)
+    expect(wrapper.get('[data-test="studio-save"]').text()).toBe('已保存')
+  })
+
+  it('preserves exact pasted command arguments and rejects invalid array edits', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agent(), mcp: [] }])
+    const wrapper = await mountStudio({ agent: 'legacy', studioTab: 'mcp' })
+    await flushPromises()
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
+    await wrapper.get('[data-test="mcp-mode-custom"]').trigger('click')
+    const args = ['--name', '  spaced  ', '', '--text', 'line1\nline2']
+    const text = JSON.stringify({ mcpServers: { demo: { command: 'example', args } } })
+    await wrapper.get('[data-test="mcp-custom-name"]').trigger('paste', { clipboardData: { getData: () => text } })
+    const field = wrapper.get('[data-test="mcp-args"]')
+    const apply = wrapper.get('[data-test="mcp-apply"]')
+    expect(JSON.parse((field.element as HTMLTextAreaElement).value)).toEqual(args)
+    await field.setValue('["bad", 1]')
+    expect(apply.attributes('disabled')).toBeDefined()
+    await field.setValue(JSON.stringify(args))
+    await apply.trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp[0].args).toEqual(args)
+    expect(wrapper.get('[data-mcp-name="demo"]').text()).toContain('5 个参数')
+  })
+
+  it('previews pasted mcpServers JSON in the custom form before saving alongside existing servers', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agent(), mcp: [{ name: 'existing', command: 'existing' }] }])
+    const wrapper = await mountStudio({ agent: 'legacy', studioTab: 'mcp' })
+    await flushPromises()
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
+    await wrapper.get('[data-test="mcp-mode-custom"]').trigger('click')
+    const name = wrapper.get('[data-test="mcp-custom-name"]')
+    const paste = (text: string) => name.trigger('paste', { clipboardData: { getData: () => text } })
+    const logs = { url: 'https://logs.example.test/mcp', headers: { Authorization: 'Bearer demo' } }
+    await paste(JSON.stringify({ mcpServers: { one: logs, two: logs } }))
+    expect(wrapper.text()).toContain('只包含一个')
+    expect(name.element).toMatchObject({ value: '' })
+    await paste(JSON.stringify({ mcpServers: { logs } }))
+    expect(name.element).toMatchObject({ value: 'logs' })
+    expect(wrapper.get('[data-test="mcp-url"]').element).toMatchObject({ value: logs.url })
+    expect(wrapper.get('[data-test="mcp-pair"] input[type="password"]').element).toMatchObject({ value: logs.headers.Authorization })
+    expect(wrapper.text()).not.toContain('Bearer demo')
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    await paste(JSON.stringify({ mcpServers: { other: logs } }))
+    expect(name.element).toMatchObject({ value: 'logs' })
+    await wrapper.get('[data-test="mcp-apply"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp).toMatchObject([{ name: 'existing' }, { name: 'logs', ...logs }])
+  })
 
   it('offers quick-add services with names and descriptions inside Add', async () => {
     mocks.listAgents.mockResolvedValue([agent()])
@@ -316,6 +489,7 @@ describe('AgentStudio MCP tab', () => {
     expect(wrapper.find('[data-mcp-name="grasp-tool"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="mcp-scope-note"]').exists()).toBe(false)
     expect(wrapper.get('[data-mcp-name="grasp_tool"] [data-test="mcp-display-name"]').text()).toBe('grasp_tool')
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="mcp-help-link"]').exists()).toBe(true)
   })
 
@@ -348,6 +522,7 @@ describe('AgentStudio MCP tab', () => {
 
     expect(wrapper.find('[data-mcp-name="docs"]').exists()).toBe(false)
     expect(wrapper.find('[data-mcp-name="grasp-tool"]').exists()).toBe(true)
+    expect(mocks.saveAgent.mock.calls[0][0].mcp).toMatchObject([{ name: 'grasp-tool' }])
   })
 })
 
@@ -448,6 +623,8 @@ describe('AgentStudio MCP config help', () => {
     await nameInput.setValue('custom-kept')
     expect((nameInput.element as HTMLInputElement).value).toBe('custom-kept')
     await wrapper.get('[data-test="mcp-apply"]').trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp).toMatchObject([{ name: 'custom-kept' }])
 
     await wrapper.findAll('button').find((item) => item.text() === '原始 JSON')!.trigger('click')
     await flushPromises()
@@ -767,7 +944,7 @@ describe('AgentStudio mobile core path', () => {
     }
   })
 
-  it('deep-links to editable tool permissions on mobile and retains changes across tabs', async () => {
+  it('auto-saves tool permissions on mobile and retains changes across tabs', async () => {
     mocks.listAgents.mockResolvedValue([{ ...agentWithFiles(), name: 'alpha', capabilities: { tools: ['send_message'] } }])
     const i18n = createI18n({
       legacy: false,
@@ -797,15 +974,13 @@ describe('AgentStudio mobile core path', () => {
     const handoff = '[data-testid="caps-tool-send_message"]'
     expect(wrapper.get(handoff).attributes('aria-checked')).toBe('true')
     await wrapper.get(handoff).trigger('click')
-    expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(true)
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
     await wrapper.get('[data-studio-tab="instructions"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-studio-tab="capabilities"]').trigger('click')
     await flushPromises()
     expect(wrapper.get(handoff).attributes('aria-checked')).toBe('false')
-    mocks.saveAgent.mockResolvedValueOnce({ ...agentWithFiles(), name: 'alpha', capabilities: {} })
-    await wrapper.get('[data-test="studio-save"]').trigger('click')
-    await flushPromises()
     expect(mocks.saveAgent.mock.calls.at(-1)?.[0]).toMatchObject({ name: 'alpha', capabilities: {} })
     expect(wrapper.find('[data-test="studio-save"]').exists()).toBe(false)
     wrapper.unmount()
@@ -1705,7 +1880,7 @@ describe('AgentStudio agent switching', () => {
           stubs: {
             AppButton: ButtonStub,
             Icon: true,
-            AppModal: true,
+            AppModal: { props: { open: Boolean }, template: '<div v-if="open"><slot /><slot name="footer" /></div>' },
             CodeEditor: CodeEditorStub,
             MarkdownSplitEditor: true,
             AgentGitGuide: true,
@@ -1742,10 +1917,39 @@ describe('AgentStudio agent switching', () => {
     expect(router.currentRoute.value.query).toEqual({ agent: 'beta', studioTab: 'env' })
   })
 
+  it('offers desktop users a save-and-switch choice with a draft', async () => {
+    mocks.listAgents.mockResolvedValue(agents())
+    const { wrapper, router } = await mountSwitcher({ agent: 'alpha', studioTab: 'env' })
+    await wrapper.get('[data-test="env-toggle-raw"]').trigger('click')
+    await wrapper.get('[data-test="code-editor"]').setValue('{"FLAG":"yes"}')
+    await pick(wrapper, 'beta')
+    expect(router.currentRoute.value.query.agent).toBe('alpha')
+    await wrapper.findAll('button').find(button => button.text() === '保存并切换')!.trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0]).toMatchObject({ name: 'alpha', env: { FLAG: 'yes' } })
+    expect(router.currentRoute.value.query).toEqual({ agent: 'beta', studioTab: 'env' })
+  })
+
 })
 
 describe('Agent studio identity icon', () => {
-  it('edits the name-bar mark in the draft and writes it only on save', async () => {
+  it('matches each switcher row to its identity and marks only the current agent', async () => {
+    mocks.listAgents.mockResolvedValue([
+      { ...agent(), name: 'Writer', icon: { iconId: 'book', color: 'blue' } },
+      { ...agent(), name: 'Reviewer' },
+    ])
+    const wrapper = await mountStudio({ agent: 'Writer' }, { stubSidebar: false })
+    await flushPromises()
+    await wrapper.get('[data-testid="agent-switcher-trigger"]').trigger('click')
+    const current = wrapper.get('[data-resource-key="Writer"]')
+    expect(current.attributes('aria-current')).toBe('true')
+    expect(current.find('.identity-glyph').exists()).toBe(true)
+    expect(wrapper.get('[data-resource-key="Reviewer"] [data-letter]').attributes('data-letter')).toBe('R')
+    expect(wrapper.findAll('[data-resource-key][aria-current="true"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('saves the name-bar mark on selection and reset, not while previewing colors', async () => {
     mocks.listAgents.mockResolvedValue([{ ...agent(), icon: { iconId: 'book', color: 'black' } }])
     const wrapper = await mountStudio()
     await flushPromises()
@@ -1756,13 +1960,12 @@ describe('Agent studio identity icon', () => {
     await mark().trigger('click')
     await flushPromises()
     document.querySelector<HTMLButtonElement>('[data-test="agent-identity-color-blue"]')!.click()
-    document.querySelector<HTMLButtonElement>('[data-test="agent-identity-icon-plane"]')!.click()
     await flushPromises()
     expect(mocks.saveAgent).not.toHaveBeenCalled()
-    const save = () => wrapper.findAll('button').find((button) => button.text().trim() === '保存')
-    expect(save()).toBeTruthy()
-    await save()!.trigger('click')
+    document.querySelector<HTMLButtonElement>('[data-test="agent-identity-icon-plane"]')!.click()
     await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="studio-save"]').text()).toBe('已保存')
     expect(mocks.saveAgent).toHaveBeenCalledWith(expect.objectContaining({
       icon: { iconId: 'plane', color: 'blue' },
     }))
@@ -1773,9 +1976,7 @@ describe('Agent studio identity icon', () => {
     document.querySelector<HTMLButtonElement>('[data-test="agent-identity-clear"]')!.click()
     await flushPromises()
     expect(mark().text()).toContain('L')
-    await save()!.trigger('click')
-    await flushPromises()
-    expect(mocks.saveAgent).toHaveBeenCalled()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
     expect(mocks.saveAgent.mock.calls.at(-1)![0]).not.toHaveProperty('icon')
     wrapper.unmount()
   })

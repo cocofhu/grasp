@@ -11,6 +11,7 @@ import type { ConversationQueueItem } from '../../lib/conversation/useConversati
 const box = vi.hoisted(() => ({
   calls: [] as string[],
   busy: true,
+  openingId: '',
   confirmed: undefined as undefined | import('vue').Ref<string>,
   cancel: vi.fn(),
   send: vi.fn(async (..._args: unknown[]) => true),
@@ -46,6 +47,8 @@ vi.mock('../../lib/conversation/useSessionModelCatalog', () => ({
 vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
+    openingTitle: ref(''),
+    openingId: ref(box.openingId),
     session: ref({
       id: 's1', title: 'Conversation', agentName: 'Coder', status: 'running', projectId: 'shop',
       repos: [{ position: 0, repositoryId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],
@@ -83,6 +86,7 @@ vi.mock('../../lib/conversation/useConversationChat', () => ({
 import ConversationPane from './ConversationPane.vue'
 import pages from '@/locales/zh-CN/pages.json'
 import { withoutReference } from '@/test/plugins'
+import { discardDrafts } from '../../contracts/sessionDrafts'
 
 box.queued = ref<ConversationQueueItem[]>([])
 box.displayQueued = ref<ConversationQueueItem[]>([])
@@ -121,8 +125,10 @@ const rows = (w: ReturnType<typeof mountPane>) => w.findAll('[data-testid="conve
 const textarea = (w: ReturnType<typeof mountPane>) => w.find('textarea').element as HTMLTextAreaElement
 
 beforeEach(() => {
+  discardDrafts()
   box.calls = []
   box.busy = true
+  box.openingId = ''
   box.confirmed = ref('active')
   box.cancel.mockClear()
   box.send.mockReset()
@@ -145,6 +151,30 @@ beforeEach(() => {
 })
 
 describe('ConversationPane queue', () => {
+  it.each(['edit', 'cancel'])('offers %s on the queued first message without repeating it in the panel', async action => {
+    box.busy = false
+    box.openingId = qb.id
+    box.confirmed!.value = ''
+    box.queued!.value = [qb]
+    box.displayQueued!.value = [qb]
+    const w = mountPane()
+    try {
+      await flushPromises()
+      expect(w.get('.chat-user-message').text()).toContain(qb.text)
+      expect(w.find('[data-testid="conversation-queue"]').exists()).toBe(false)
+      const queue = w.get('[data-testid="conversation-opening-queued"]')
+      await queue.get('[data-testid="clarify-queue-' + action + '"]').trigger('click')
+      await flushPromises()
+      if (action === 'edit') {
+        expect(box.takeQueued).toHaveBeenCalledWith(qb.id)
+        expect(textarea(w).value).toBe(qb.text)
+      } else expect(box.removeQueued).toHaveBeenCalledWith(qb.id)
+      expect(box.send).not.toHaveBeenCalled()
+    } finally {
+      w.unmount()
+    }
+  })
+
   it.skipIf(withoutReference)('renders the shared queue panel in display order with locked local rows and reference chips', async () => {
     const w = mountPane()
     await flushPromises()

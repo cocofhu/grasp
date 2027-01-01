@@ -17,7 +17,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "8c323ce982b6acb0e2e58ad676ce24576d0573280c69cc3f0c0b194b00c212a2"
     }
   },
   "diff_edit": {
@@ -188,7 +189,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "8c323ce982b6acb0e2e58ad676ce24576d0573280c69cc3f0c0b194b00c212a2"
     }
   },
   "read_restored": {
@@ -209,7 +211,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "8c323ce982b6acb0e2e58ad676ce24576d0573280c69cc3f0c0b194b00c212a2"
     }
   },
   "reject_bad_save": {
@@ -242,7 +245,8 @@
           "workspaceDir": "/root/workspace"
         },
         "mcp": [],
-        "name": "reviewer"
+        "name": "reviewer",
+        "revision": "8c323ce982b6acb0e2e58ad676ce24576d0573280c69cc3f0c0b194b00c212a2"
       },
       "sha": "\u003crestored-sha\u003e",
       "status": "restored"

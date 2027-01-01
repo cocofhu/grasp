@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ModelBinding, ModelConfiguration } from '@/plugins/api/transport/apiTypes'
-import { ACP_BACKENDS, switchBackendRegions, type BackendId } from '@/plugins/api/shared/regionPolicy'
-import { defaultConfigRootFor, kvToRec, recToKV } from '../../lib/agent/agentStudioDraft'
+import { ACP_BACKENDS, isManagedRegionKey, switchBackendRegions, type BackendId } from '@/plugins/api/shared/regionPolicy'
+import { defaultConfigRootFor, recToKV } from '../../lib/agent/agentStudioDraft'
 import ModelBindingEditor from './ModelBindingEditor.vue'
 
 type BindingDraft = {
@@ -17,10 +17,12 @@ const emit = defineEmits<{ modelValidity: [value: boolean] }>()
 function selectModel(configuration: ModelConfiguration) {
   if (props.disabled || !ACP_BACKENDS.some((row) => row.id === configuration.backend)) return
   const backend = configuration.backend as BackendId
+  if (backend === props.draft.acpBackend) return
   const oldRoot = defaultConfigRootFor(props.draft.acpBackend)
   if (props.draft.layout?.configRoot === oldRoot) props.draft.layout.configRoot = defaultConfigRootFor(backend)
   if (props.draft.configRoot === oldRoot) props.draft.configRoot = defaultConfigRootFor(backend)
-  props.draft.env = recToKV(switchBackendRegions(kvToRec(props.draft.env), backend))
+  // Keep unfinished rows intact while changing only the tool-managed region.
+  props.draft.env = [...props.draft.env.filter(row => !isManagedRegionKey(row.k)), ...recToKV(switchBackendRegions({}, backend))]
   props.draft.acpBackend = backend
 }
 </script>

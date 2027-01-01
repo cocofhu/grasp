@@ -166,8 +166,8 @@ onUnmounted(() => stopShutdownPolling())
             </button>
           </div>
           <AppSidebarNav workspace-lists @navigate="closeDrawer" />
-          <div class="mt-auto border-t border-line p-3">
-            <ShellChromeControls layout="sidebar" />
+          <div class="mt-auto px-3 pb-3">
+            <ShellChromeControls layout="sidebar" @navigate="closeDrawer" />
           </div>
         </aside>
       </Transition>

@@ -70,6 +70,7 @@ AgentCatalogAgent:
   required: [name, acpBackend, files, mcp, env, layout]
   properties:
     name: {type: string}
+    revision: {type: string, description: Opaque revision of this Agent's editable content.}
     modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
     credentialBindings:
       type: object
@@ -93,6 +94,7 @@ AgentCatalogSaveInput:
   type: object
   nullable: true
   properties:
+    revision: {type: string, description: Send the revision read with the Agent to reject stale writes. Omit only for legacy unconditional saves.}
     files:
       type: array
       nullable: true
@@ -126,6 +128,7 @@ AgentCatalogSaveResult:
   required: [status]
   properties:
     status: {type: string, enum: [saved]}
+    revision: {type: string, description: Updated revision after a conditional save.}
 AgentCatalogRevision:
   type: object
   required: [sha, createdAt, author, source, reason, changes]

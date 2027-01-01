@@ -14,9 +14,10 @@ interface BootChecklistStep {
 // shared by session startup
 // (ConversationStartupCard). Callers own the step states; nothing here advances on
 // its own.
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   title: string
   steps: BootChecklistStep[]
+  initiallyCollapsed?: boolean
   /** What the backend is doing now. */
   context?: string
   elapsed?: string
@@ -24,7 +25,7 @@ withDefaults(defineProps<{
   testidPrefix?: string
 }>(), { context: '', elapsed: '', hint: '', testidPrefix: 'clarify-boot' })
 
-const open = ref(true)
+const open = ref(!props.initiallyCollapsed)
 </script>
 
 <template>

@@ -1,6 +1,12 @@
 package app
 
-import "strings"
+import (
+	"errors"
+	"strings"
+
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
+)
 
 // ListRevisions reads the Agent's sidecar history in descending commit order.
 func (s *AgentService) ListRevisions(agent string, limit int) ([]VcsCommitMeta, error) {
@@ -43,6 +49,51 @@ func (s *AgentService) RestoreWorkspaceVcs(agent, sha, author, reason string) (s
 	return s.vcs.RestoreRevision(agent, sha, author, strings.TrimSpace(reason))
 }
 
+// SaveStudioAgent checks the editor's snapshot inside the same checkout and
+// critical section as the write. SQL publication also fences concurrent nodes.
+func (s *AgentService) SaveStudioAgent(a Agent, expectedRevision, author, reason string) (string, error) {
+	if s.versions != nil {
+		revision, err := editProfile(s, func(w *AgentService) (string, error) {
+			return w.SaveStudioAgent(a, expectedRevision, author, reason)
+		})
+		if errors.Is(err, store.ErrConflict) {
+			return "", api.ErrStudioConflict
+		}
+		return revision, err
+	}
+	unlock, err := s.lockCatalog()
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	current, ok, err := s.getUnlocked(a.Name)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", api.ErrStudioConflict
+	}
+	if err := profileCompatibility.Run(&current, current.AcpBackend); err != nil {
+		return "", err
+	}
+	if api.StudioRevision(current) != expectedRevision {
+		return "", api.ErrStudioConflict
+	}
+	if _, err := s.saveWithVcsUnlocked(a, author, reason, true, current.Files); err != nil {
+		return "", err
+	}
+	// Read back the normalized profile before releasing the lock. A second
+	// request after publication could accidentally acknowledge another writer.
+	saved, ok, err := s.getUnlocked(a.Name)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", ErrWorkspaceAgentMissing
+	}
+	return api.StudioRevision(saved), nil
+}
+
 // SaveAgentWithVcs saves agent files and records one studio revision for the save.
 func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVcs bool) ([]string, error) {
 	if s.versions != nil {
@@ -53,20 +104,25 @@ func (s *AgentService) SaveAgentWithVcs(a Agent, author, reason string, recordVc
 		return nil, lockErr
 	}
 	defer unlock()
+	return s.saveWithVcsUnlocked(a, author, reason, recordVcs, nil)
+}
+
+func (s *AgentService) saveWithVcsUnlocked(a Agent, author, reason string, recordVcs bool, before []AgentFile) ([]string, error) {
 	// Validate before EnsureBaseline, which commits a baseline revision: a
 	// rejected save must not leave anything behind.
 	w, err := s.prepareSave(a)
 	if err != nil {
 		return nil, err
 	}
-	var before []AgentFile
 	if recordVcs && s.vcs != nil {
 		if err := s.vcs.EnsureBaseline(a.Name); err != nil {
 			return nil, err
 		}
-		before, err = s.readFiles(a.Name, nil)
-		if err != nil {
-			return nil, err
+		if before == nil {
+			before, err = s.readFiles(a.Name, nil)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !recordVcs || s.vcs == nil {

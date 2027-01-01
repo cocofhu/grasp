@@ -175,6 +175,7 @@ defineExpose({ close, show })
       :data-testid="`${testId}-trigger`"
       @click="toggle"
       @keydown.down.prevent="show"
+      @keydown.esc="open && onPanelKeydown($event)"
     >
       <slot name="trigger">
         <Icon v-if="icon" :name="icon" :size="14" class="conversation-picker__glyph" />
