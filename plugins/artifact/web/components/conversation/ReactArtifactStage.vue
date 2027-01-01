@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, inject, nextTick, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import { sidebarKey, type SidebarStage, type StageTab } from '@plugins/conversation/web/contracts/sidebar'
 import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
+import ArtifactCardThumbnail from './ArtifactCardThumbnail.vue'
 import SidebarLauncher from './SidebarLauncher.vue'
 import ArtifactPreview from './ArtifactPreview.vue'
 import ArtifactVersionSelect from '../ui/ArtifactVersionSelect.vue'
@@ -18,9 +19,8 @@ import {
   peekConversationDrawer,
 } from '@plugins/conversation/web/contracts/artifact-host'
 import { api, type PreviewPort } from '../../lib/api/api'
-import { fileBadge } from '@/plugins/api/shared/artifactBadge'
+import { fileBadge, sizeLabel } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
-import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { DESKTOP_IMAGE_RETRY_MS, useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
 import type { UnavailableSandbox } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import type { AppPreviewPickPayload } from '@plugins/conversation/web/contracts/previewPickUrl'
@@ -122,13 +122,20 @@ const userMoved = ref(!!initialOpen)
 const openIds = ref<string[]>(initialOpen?.openIds || [])
 /** Session-local 「新 / 已更新」 marks on non-active preview tabs. */
 const tabUnread = ref<Record<string, StageTabUnreadKind>>({})
-type CachedSummary = { fingerprint: string; thumb: StageCardThumb }
+type CachedSummary = { fingerprint: string; thumb: StageCardThumb | { kind: 'loading' } | null }
 const summaryThumbs = ref<Record<string, CachedSummary>>({})
 const novncOpen = ref(!!initialOpen?.novncOpen)
 const fixedOpen = ref<string[]>([...(initialOpen?.fixedOpen || [])])
 const fixedMounted = ref<Record<string, boolean>>({})
-/** Split drawer only: the 「新页签」 placeholder tab is open and shows the home cards. */
-const newTabOpen = ref(false)
+// Blank tabs share the grid, but each owns its search and source filter.
+let launcherSeq = 0
+function createLauncher() {
+  return { id: `grid:${++launcherSeq}`, query: '', source: '' }
+}
+type LauncherTab = ReturnType<typeof createLauncher>
+const currentLauncher = ref(createLauncher())
+const launcherTabs = ref<LauncherTab[]>([])
+const newTabOpen = computed(() => launcherTabs.value.length > 0)
 /** Latest chat link to open in a new tab of the sandbox browser; seq repeats the same url. */
 const browserOpenRequest = ref<{ url: string; seq: number } | null>(null)
 let browserOpenSeq = 0
@@ -145,8 +152,6 @@ const sandboxId = computed(() => {
 const { desktopImage, pending: desktopPending, panel: NovncPreviewPanel } = useDesktopImage(() => sandboxId.value, {
   rememberMode: true,
 })
-let summaryThumbGen = 0
-let summaryThumbAbort: AbortController | null = null
 const selectedVersionIndex = ref<Record<string, number>>({})
 const versions = useArtifactVersions()
 
@@ -363,7 +368,7 @@ async function selectVersion(a: Artifact, choice: ArtifactVersionChoice) {
     }
   }
   selectedVersionIndex.value = { ...selectedVersionIndex.value, [artifactKey(a)]: choice.index }
-  activatePreview(artifactKey(a))
+  openArtifact(a)
 }
 
 const kindIcon: Record<string, string> = {
@@ -375,22 +380,14 @@ const kindIcon: Record<string, string> = {
   text: 'doc',
 }
 
-function metaLine(a: Artifact): string {
+function metaLine(file: Artifact | null): string {
+  if (!file) return ''
+  if (compactList.value) return t(artifactKindLabelKey(file.kind))
+  const time = relTime(file.updatedAt || file.createdAt)
+  if (splitActive.value) return [sizeLabel(file.sizeBytes), time].filter(Boolean).join(' · ')
   return t('pages.reactArtifactStage.metaNameKindTime', {
-    name: a.name,
-    kind: t(artifactKindLabelKey(a.kind)),
-    time: relTime(a.updatedAt || a.createdAt),
+    name: file.name, kind: t(artifactKindLabelKey(file.kind)), time,
   })
-}
-
-function textThumb(a: Artifact): { title: string; summary: string } | null {
-  const thumb = summaryThumbs.value[artifactKey({ id: a.id, revision: fixedRevision(a) ?? a.revision })]?.thumb
-  return thumb?.kind === 'text' ? thumb : null
-}
-
-function htmlThumbContent(a: Artifact): string | null {
-  const thumb = summaryThumbs.value[artifactKey({ id: a.id, revision: fixedRevision(a) ?? a.revision })]?.thumb
-  return thumb?.kind === 'html' ? thumb.html : null
 }
 
 function persistOpenState() {
@@ -424,7 +421,6 @@ function markUserMoved() {
 
 function activatePreview(id: string) {
   if (!byKey.value.has(id)) return
-  newTabOpen.value = false
   openIds.value = openStagePreviewTab(openIds.value, id)
   if (pinTarget.value && id === artifactKey(pinTarget.value)) dismissedPin.value = undefined
   activeTab.value = previewTabId(id)
@@ -441,6 +437,7 @@ function ensurePreviewTab(id: string, unread?: StageTabUnreadKind) {
 
 function openArtifact(a: Artifact) {
   markUserMoved()
+  leaveLauncher()
   activatePreview(artifactKey(a))
 }
 
@@ -449,22 +446,42 @@ function selectGridTab() {
   activeTab.value = REACT_STAGE_TAB_GRID
 }
 
-/** Split drawer: open a blank 「新页签」 next to the existing tabs and show the home cards in it. */
 const launcher = ref<InstanceType<typeof SidebarLauncher>>()
+function selectLauncher(tab: LauncherTab) {
+  currentLauncher.value = tab
+  selectGridTab()
+}
+
 function openNewTab() {
-  markUserMoved()
-  launcherQuery.value = ''
-  source.value = ''
+  leaveLauncher()
+  selectLauncher(createLauncher())
+  launcherTabs.value.push(currentLauncher.value)
   void nextTick(() => {
     if (!window.matchMedia?.('(pointer: coarse)').matches) launcher.value?.focus()
   })
-  newTabOpen.value = true
-  activeTab.value = REACT_STAGE_TAB_GRID
 }
 
-function closeNewTab() {
+function removeLauncher(tab: LauncherTab) {
+  const index = launcherTabs.value.indexOf(tab)
+  if (index >= 0) launcherTabs.value.splice(index, 1)
+  if (currentLauncher.value === tab) {
+    currentLauncher.value = launcherTabs.value[index] ?? launcherTabs.value.at(-1) ?? createLauncher()
+  }
+}
+
+function leaveLauncher() {
+  if (!splitActive.value || !showingGrid.value) return
+  // The sidebar's first search page is implicit until another tab opens.
+  // The standalone drawer still uses a single, replaceable placeholder.
+  if (!sidebar) removeLauncher(currentLauncher.value)
+  else if (!newTabOpen.value) launcherTabs.value.push(currentLauncher.value)
+}
+
+function closeNewTab(tab: LauncherTab) {
   markUserMoved()
-  newTabOpen.value = false
+  const selected = showingGrid.value && currentLauncher.value === tab
+  removeLauncher(tab)
+  if (!selected || newTabOpen.value) return
   const ids = closableTabIds()
   activeTab.value = ids[ids.length - 1] ?? REACT_STAGE_TAB_GRID
 }
@@ -519,6 +536,7 @@ function closePreview(id: string) {
 
 function openFixed(id: FixedPanelId) {
   markUserMoved()
+  leaveLauncher()
   fixedMounted.value = { ...fixedMounted.value, [id]: true }
   if (!fixedOpen.value.includes(id)) fixedOpen.value = [...fixedOpen.value, id]
   activeTab.value = id
@@ -527,12 +545,12 @@ function openFixed(id: FixedPanelId) {
 function openAppTab() {
   if (!showAppCard.value) return
   markUserMoved()
+  leaveLauncher()
   novncOpen.value = true
   activeTab.value = REACT_STAGE_TAB_NOVNC
 }
 
 function onFixedCard(id: string) {
-  newTabOpen.value = false
   if (id === 'app') {
     openAppTab()
     return
@@ -584,7 +602,6 @@ function closeNovnc() {
 }
 
 function resetSplitHome() {
-  newTabOpen.value = false
   openIds.value = []
   activeTab.value = REACT_STAGE_TAB_GRID
   novncOpen.value = false
@@ -623,6 +640,15 @@ const showResourceCards = computed(() => showFixedCards.value && !splitActive.va
 const showArtifactCards = computed(() => !splitActive.value || !!drawerMode.value)
 const listView = ref(true)
 const compactList = computed(() => splitActive.value && listView.value)
+const cardLayout = computed(() => {
+  if (compactList.value) return { grid: 'file-list', card: 'file-row', caption: 'min-w-0 flex-1' }
+  if (splitActive.value) return { grid: 'file-gallery', card: 'artifact-file-card gallery-card', caption: 'gallery-caption' }
+  return {
+    grid: 'grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3',
+    card: 'artifact-card artifact-file-card rounded-lg border border-line bg-surface transition hover:border-line-strong',
+    caption: 'px-2.5 py-2',
+  }
+})
 const listTarget = computed(() => {
   if (!splitActive.value || listPin.value === undefined) return pinTarget.value
   return byKey.value.get(listPin.value)
@@ -630,16 +656,18 @@ const listTarget = computed(() => {
 function toggleListPin(a: Artifact) {
   listPin.value = listTarget.value === a ? '' : artifactKey(a)
 }
-const { items, search, source, filtered, cursor, loading, failed, load } = useArtifactGrid(stageArtifacts, gridSession, showArtifactCards)
-const address = ref('')
-// Keep browser destinations out of artifact search requests.
-const launcherQuery = computed({
-  get: () => address.value || search.value,
-  set(value: string) {
-    address.value = /^https?:\/\//i.test(value.trim()) ? value : ''
-    search.value = address.value ? '' : value
-  },
+// File arrivals can enable server-side search without changing the conversation.
+watch([() => props.sessionId, () => drawer.value?.resetEpoch ?? 0], () => {
+  launcherTabs.value = []
+  currentLauncher.value = createLauncher()
 })
+// Keep browser destinations out of artifact search requests.
+const search = computed(() => {
+  const query = currentLauncher.value.query
+  return splitActive.value && /^https?:\/\//i.test(query.trim()) ? '' : query
+})
+const source = computed(() => gridSession.value ? currentLauncher.value.source : '')
+const { items, filtered, cursor, loading, failed, load } = useArtifactGrid(stageArtifacts, gridSession, showArtifactCards, search, source)
 const gridArtifacts = computed(() => {
   const pin = listTarget.value
   if (splitActive.value && !gridSession.value && search.value.trim()) {
@@ -658,7 +686,8 @@ const stageTabs = computed(() => {
     const key = artifactKey(a)
     const revision = fixedRevision(a) ?? artifactRevision(a)
     return {
-      id: previewTabId(key), artifactId: a.id, revision,
+      // Owned editors follow the head in place. Shared revisions have distinct tabs.
+      id: isIncoming(a) ? previewTabId(key) : `artifact:${a.id}`, artifactId: a.id, revision,
       name: a.name, label: `${artifactTitle(a)} · v${revision}`, icon: kindIcon[a.kind] || 'doc',
       selected: activePreviewId.value === key, unread: unreadBadge(key),
       select: () => selectPreviewTab(key), close: () => closePreview(key),
@@ -676,11 +705,17 @@ const stageTabs = computed(() => {
     selected: showingNovnc.value, select: selectNovncTab, close: closeNovnc,
   })
   fixedTabsAfterApp.value.forEach(fixed)
-  if (splitActive.value && (newTabOpen.value || (sidebar && showingGrid.value && !tabs.length && !!drawerMode.value))) tabs.push({
-    id: REACT_STAGE_TAB_GRID, name: 'newtab', placeholder: true, icon: 'plus',
-    label: t(sidebar ? 'pages.conversationWorkspace.newTab' : 'pages.reactArtifactStage.newTab'),
-    selected: showingGrid.value, select: selectGridTab, close: closeNewTab,
-  })
+  if (splitActive.value) {
+    const pages = !newTabOpen.value && sidebar && showingGrid.value && drawerMode.value
+      ? [currentLauncher.value] : launcherTabs.value
+    for (const page of pages) tabs.push({
+      id: page.id, name: 'newtab', placeholder: true, icon: 'plus',
+      label: t(sidebar ? 'pages.conversationWorkspace.newTab' : 'pages.reactArtifactStage.newTab'),
+      selected: showingGrid.value && currentLauncher.value === page,
+      select: () => selectLauncher(page),
+      close: () => closeNewTab(page),
+    })
+  }
   return tabs
 })
 const stage: SidebarStage = { get tabs() { return stageTabs.value }, newTab: openNewTab }
@@ -783,54 +818,55 @@ watch(
   },
   { immediate: true },
 )
-const thumbnailArtifacts = computed(() => gridArtifacts.value.flatMap((a) => resolvedArtifact(a) ?? []))
+// Keep row identity across view changes, but always preview the selected revision.
+const resolvedRows = computed(() => gridArtifacts.value.map(a => ({ a, file: resolvedArtifact(a) })))
+const gridCards = computed(() => resolvedRows.value.map(({ a, file }) => ({
+  a, file, thumb: !compactList.value && file ? summaryThumbs.value[artifactKey(file)]?.thumb : null,
+})))
+const summaryArtifacts = computed(() => resolvedRows.value
+  .flatMap(({ file }) => file && wantsTextSummaryThumb(file) ? [file] : []))
+
+function summaryFingerprint(a: Artifact) {
+  return JSON.stringify([readSession(a), props.inlineContent, artifactFingerprint(a)])
+}
 
 watch(
-  () =>
-    !showArtifactCards.value || compactList.value ? null : thumbnailArtifacts.value
-      .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
-      .map((a) => artifactFingerprint(a))
-      .join('|'),
-  async (fingerprint) => {
-    const gen = ++summaryThumbGen
-    summaryThumbAbort?.abort()
+  () => !showArtifactCards.value || compactList.value ? null : summaryArtifacts.value.map(summaryFingerprint).join('|'),
+  async (fingerprint, _, onCleanup) => {
     if (fingerprint === null) return
     const ac = new AbortController()
-    summaryThumbAbort = ac
-    const thumbArts = thumbnailArtifacts.value.filter(
-      (a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a),
-    )
-    // A cancelled batch must never mark a previous summary as the new revision.
+    onCleanup(() => ac.abort())
     const next: Record<string, CachedSummary> = {}
-    for (const a of thumbArts) {
-      const fp = artifactFingerprint(a)
+    const pending: Artifact[] = []
+    for (const a of summaryArtifacts.value) {
+      const fp = summaryFingerprint(a)
       const key = artifactKey(a)
       const cached = summaryThumbs.value[key]
-      let content: string | undefined
       if (typeof a.content === 'string') {
-        content = a.content
-      } else if (props.inlineContent) {
-        continue
-      } else if (cached?.fingerprint === fp) {
+        next[key] = { fingerprint: fp, thumb: buildStageCardThumb(a, a.content) }
+      } else if (cached?.fingerprint === fp && cached.thumb && cached.thumb.kind !== 'loading') {
         next[key] = cached
-        continue
-      } else {
-        try {
-          const session = readSession(a)
-          content = session
-            ? await api.sessionArtifactText(session, a.id, artifactRevision(a), ac.signal)
-            : (await api.artifactContent(a.id, { signal: ac.signal })).content
-          if (gen !== summaryThumbGen) return
-        } catch (e) {
-          if (isAbortError(e) || gen !== summaryThumbGen) return
-          continue
-        }
+      } else if (!props.inlineContent) {
+        next[key] = { fingerprint: fp, thumb: { kind: 'loading' } }
+        pending.push(a)
       }
-      const thumb = buildStageCardThumb(a, content)
-      if (thumb) next[key] = { fingerprint: fp, thumb }
     }
-    if (gen !== summaryThumbGen) return
     summaryThumbs.value = next
+    // Keep requests sequential, but reveal each summary as soon as it arrives.
+    for (const a of pending) {
+      const session = readSession(a)
+      const entry = summaryThumbs.value[artifactKey(a)]
+      try {
+        const content = session
+          ? await api.sessionArtifactText(session, a.id, artifactRevision(a), ac.signal)
+          : (await api.artifactContent(a.id, { signal: ac.signal })).content
+        if (ac.signal.aborted) return
+        entry.thumb = buildStageCardThumb(a, content)
+      } catch {
+        if (ac.signal.aborted) return
+        entry.thumb = null
+      }
+    }
   },
   { immediate: true },
 )
@@ -847,7 +883,6 @@ watch(
   () => props.sessionId,
   (key, prev) => {
     if (key === prev) return
-    address.value = ''
     const next = loadStageOpenState(key)
     dismissedPin.value = next?.dismissedPin
     listPin.value = next?.listPin
@@ -960,17 +995,10 @@ watch(
 const canOpenUrl = computed(() => !!NovncPreviewPanel && showFixedCards.value && !!(sandboxId.value || sandboxLoadingState.value))
 function openBrowserUrl(url: string) {
   if (!canOpenUrl.value) return false
-  address.value = ''
-  newTabOpen.value = false
   openFixed(browserPanel.value)
   browserOpenRequest.value = { url, seq: ++browserOpenSeq }
   return true
 }
-
-onBeforeUnmount(() => {
-  summaryThumbGen++
-  summaryThumbAbort?.abort()
-})
 </script>
 
 <template>
@@ -1032,7 +1060,7 @@ onBeforeUnmount(() => {
 
     <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" :class="{ 'sidebar-home': splitActive }" data-testid="react-artifact-grid">
       <div :class="{ 'sidebar-inner': splitActive }">
-      <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="launcherQuery" v-model:source="source" v-model:list="listView"
+      <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="currentLauncher.query" v-model:source="currentLauncher.source" v-model:list="listView"
         :tools="fixedCards" :loading="loadingTools" :can-open-url="canOpenUrl"
         :count="filtered ? gridArtifacts.length : stageArtifacts.length" :has-sources="!!gridSession"
         @open="onFixedCard" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
@@ -1047,11 +1075,11 @@ onBeforeUnmount(() => {
       <template v-else>
       <div v-if="!splitActive && showArtifactCards && gridSession" class="mb-3 flex flex-wrap items-center gap-2">
         <input
-          v-model="search" type="search" data-testid="artifact-grid-search"
+          v-model="currentLauncher.query" type="search" data-testid="artifact-grid-search"
           :placeholder="t('pages.reactArtifactStage.search')" :aria-label="t('pages.reactArtifactStage.search')"
           class="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px] text-txt"
         />
-        <ArtifactSourcePicker v-model="source" />
+        <ArtifactSourcePicker v-model="currentLauncher.source" />
       </div>
       <p v-if="showArtifactCards && filtered && !gridArtifacts.length && !failed && !loading"
         class="py-6 text-center text-[12px] text-txt3">{{ t('pages.reactArtifactStage.noResults') }}</p>
@@ -1062,7 +1090,7 @@ onBeforeUnmount(() => {
       >{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       <div
         v-if="(showResourceCards && fixedCards.length) || (showArtifactCards && gridArtifacts.length)"
-        :class="compactList ? 'file-list' : 'grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3'"
+        :class="cardLayout.grid"
       >
         <template v-if="showResourceCards && loadingTools">
           <div v-for="n in fixedCards.length + 1" :key="n" class="app-skeleton__block h-[163px] rounded-lg"
@@ -1092,12 +1120,12 @@ onBeforeUnmount(() => {
         </template>
         <template v-if="showArtifactCards">
         <div
-          v-for="a in gridArtifacts"
+          v-for="{ a, file, thumb } in gridCards"
           :key="artifactKey(a)"
           role="button"
           tabindex="0"
           class="relative overflow-hidden text-left"
-          :class="compactList ? 'file-row' : 'artifact-card artifact-file-card rounded-lg border border-line bg-surface transition hover:border-line-strong'"
+          :class="cardLayout.card"
           :data-artifact-id="a.id" :data-revision="artifactRevision(a)"
           :data-testid="'react-artifact-card-' + a.name"
           @click="openArtifact(a)"
@@ -1107,41 +1135,48 @@ onBeforeUnmount(() => {
           <button v-if="splitActive" class="file-pin" type="button" :aria-pressed="listTarget === a"
             :aria-label="t(listTarget === a ? 'pages.reactArtifactStage.unpin' : 'pages.reactArtifactStage.pin', { name: a.name })"
             @click.stop="toggleListPin(a)"><Icon name="pin" :size="14" /></button>
-          <span v-if="compactList" class="flex size-9 shrink-0 items-center justify-center">
-            <FileTypeIcon v-bind="fileBadge(a)" />
-          </span>
-          <div v-else class="artifact-card-cover relative h-[110px] overflow-hidden bg-elevated">
-            <span
-              class="absolute left-2 top-2 z-[1] rounded-[4px] bg-ok/15 px-[5px] py-[3px] text-[10px] font-semibold leading-none text-ok"
-              data-testid="react-artifact-kind-badge"
-            >{{ t('pages.reactArtifactStage.artifactBadge') }}</span>
-            <span class="artifact-paper-corner" aria-hidden="true" />
+          <div class="relative" :class="compactList ? 'file-row-cover' : 'artifact-card-cover h-[110px] overflow-hidden bg-elevated'">
+            <template v-if="!splitActive">
+              <span
+                class="absolute left-2 top-2 z-[1] rounded-[4px] bg-ok/15 px-[5px] py-[3px] text-[10px] font-semibold leading-none text-ok"
+                data-testid="react-artifact-kind-badge"
+              >{{ t('pages.reactArtifactStage.artifactBadge') }}</span>
+              <span class="artifact-paper-corner" aria-hidden="true" />
+            </template>
             <div
-              v-if="textThumb(a)"
+              v-if="thumb?.kind === 'text'"
               class="artifact-card-summary pointer-events-none h-full overflow-hidden border-b border-line px-3 pb-2 pt-7"
               data-testid="react-artifact-card-summary"
             >
               <div
-                v-if="textThumb(a)?.title"
+                v-if="thumb.title"
                 class="line-clamp-2 text-[12px] font-semibold leading-snug text-txt"
-              >{{ textThumb(a)?.title }}</div>
+              >{{ thumb.title }}</div>
               <div
-                v-if="textThumb(a)?.summary"
+                v-if="thumb.summary"
                 class="mt-1.5 line-clamp-4 text-[11px] leading-snug text-txt2"
-              >{{ textThumb(a)?.summary }}</div>
+              >{{ thumb.summary }}</div>
             </div>
             <div
-              v-else-if="htmlThumbContent(a)"
+              v-else-if="thumb?.kind === 'html'"
               class="pointer-events-none h-full w-full"
               inert
             >
-              <HtmlPreview :html="htmlThumbContent(a) || ''" mode="demo" :enlargeable="false" />
+              <HtmlPreview :html="thumb.html" mode="demo" :enlargeable="false" />
             </div>
-            <div v-else class="flex h-full items-center justify-center text-txt3">
-              <Icon :name="kindIcon[a.kind] || 'artifact'" :size="28" class="opacity-50" />
-            </div>
+            <ArtifactCardThumbnail v-else
+              :file="splitActive && !inlineContent ? file : null"
+              :read-session="readSession(a)"
+              :compact="compactList"
+              :pending="thumb?.kind === 'loading' || (!file && !pinLoadError)"
+            >
+              <div class="flex h-full items-center justify-center text-txt3">
+                <FileTypeIcon v-if="splitActive" v-bind="fileBadge(file ?? a)" :class="{ 'h-[51px] w-[42px]': !compactList }" />
+                <Icon v-else :name="kindIcon[a.kind] || 'artifact'" :size="28" class="opacity-50" />
+              </div>
+            </ArtifactCardThumbnail>
           </div>
-          <div :class="compactList ? 'min-w-0 flex-1' : 'px-2.5 py-2'">
+          <div :class="cardLayout.caption">
             <div class="flex items-center gap-1.5">
               <div class="artifact-card-title min-w-0 truncate text-[12px] font-medium text-txt" :title="artifactTitle(a)">{{ artifactTitle(a) }}</div>
               <span
@@ -1152,10 +1187,9 @@ onBeforeUnmount(() => {
             </div>
             <div class="mt-0.5 flex items-center gap-1" :class="{ 'justify-between': !compactList }">
               <div class="artifact-card-meta min-w-0 truncate text-[11px] text-txt3">
-                {{ compactList ? t(artifactKindLabelKey(a.kind)) : metaLine(a) }}
+                {{ metaLine(file) }}
               </div>
               <span v-if="compactList" class="text-txt3">·</span>
-              <span v-if="!showVersionChip(a)" class="shrink-0 text-[11px] text-txt2">v{{ fixedRevision(a) ?? artifactRevision(a) }}</span>
               <ArtifactVersionSelect
                 v-if="showVersionChip(a)"
                 :choices="versionChoices(a)"
@@ -1169,11 +1203,13 @@ onBeforeUnmount(() => {
                 :label-for="versionChipLabel"
                 @select="selectVersion(a, $event)"
               />
+              <span v-else-if="compactList || !splitActive || isIncoming(a) || (fixedRevision(a) ?? artifactRevision(a)) > 1"
+                class="shrink-0 text-[11px] text-txt2">v{{ fixedRevision(a) ?? artifactRevision(a) }}</span>
               <span v-if="compactList" class="truncate text-[11px] text-txt3" data-testid="artifact-card-source" :title="a.sessionId">
                 · {{ isIncoming(a) ? t(a.shared ? 'pages.reactArtifactStage.shared' : 'pages.reactArtifactStage.referenced') : relTime(a.updatedAt || a.createdAt) }}
               </span>
             </div>
-            <div v-if="!compactList" class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-txt2" data-testid="artifact-card-source">
+            <div v-if="!compactList && (!splitActive || a.shared || a.referenced)" class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-txt2" data-testid="artifact-card-source">
               <span v-if="a === listTarget" class="font-medium text-accent">{{ t('pages.reactArtifactStage.pinned') }}</span>
               <span v-if="!isIncoming(a)">{{ t('pages.reactArtifactStage.local') }}</span>
               <span v-if="a.shared">{{ t('pages.reactArtifactStage.shared') }}</span>
@@ -1377,7 +1413,52 @@ onBeforeUnmount(() => {
 }
 .sidebar-home { container-type: inline-size; background: rgb(var(--c-surface)); }
 .sidebar-inner { max-width: 720px; margin: 0 auto; padding: clamp(6px, 4cqi, 30px) clamp(0px, 4cqi, 28px); }
+.file-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 14px;
+  padding-top: 4px;
+}
+@container (max-width: 580px) {
+  .file-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+}
+@container (max-width: 310px) {
+  .file-gallery { grid-template-columns: minmax(0, 1fr); }
+}
+.gallery-card { align-self: start; cursor: pointer; border-radius: 10px; }
+.gallery-caption { padding: 8px 2px 0; }
+.gallery-card .artifact-card-cover {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  background: rgb(var(--c-txt) / .04);
+  box-shadow: none;
+}
+.gallery-card .artifact-card-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid rgb(var(--c-txt) / .09);
+}
+.gallery-card .artifact-card-title { color: rgb(var(--c-txt)); font-size: 13px; line-height: 18px; }
+.gallery-card .artifact-card-meta { color: light-dark(rgb(var(--c-txt3) / .9), rgb(var(--c-txt2))); line-height: 16px; }
+.gallery-card .artifact-card-summary { padding-top: 12px; border: none; }
+.gallery-card:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: 3px; }
+@media (hover: hover) {
+  .gallery-card .file-pin { box-shadow: 0 1px 5px rgb(0 0 0 / .14); color: rgb(var(--c-txt2)); }
+  .gallery-card:hover .artifact-card-cover::after { border-color: rgb(var(--c-txt) / .26); }
+}
+@media (hover: none) {
+  .gallery-caption { padding-right: 32px; }
+  .gallery-card .file-pin { top: auto; right: 0; bottom: 0; width: 32px; height: 36px; background: transparent; }
+}
 .file-row { display: flex; align-items: center; gap: 11px; border-radius: 10px; padding: 8px 40px 8px 8px; cursor: pointer; }
+.file-row-cover { flex: none; width: 68px; height: 42px; }
+@container (max-width: 420px) {
+  .file-row-cover { width: 56px; height: 38px; }
+}
 .file-row:hover { background: rgb(var(--c-txt) / .04); }
 .file-row .artifact-card-title { font-size: 13px; }
 .file-pin { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ra-muted); background: var(--ra-surface); }

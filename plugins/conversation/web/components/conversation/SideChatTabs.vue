@@ -22,17 +22,32 @@ const chatTabs = computed(() => tabs.value.map(id => {
   const label = row ? titles.value.get(id) || t('pages.conversation.untitled') : t('pages.conversation.sideChat.draftTitle')
   return { id, row, label }
 }))
-const stageTabs = computed(() => props.stage?.tabs ?? [])
+// The stage groups panels by kind. Keep the sidebar in opening order so a
+// newly opened tool or file appears to the right without moving the search tab.
+const stageTabs = computed<StageTab[]>((previous) => {
+  const tabs = props.stage?.tabs ?? []
+  if (!previous?.length) return tabs
+  const order = new Map(previous.map((tab, index) => [tab.id, index]))
+  return [...tabs].sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
+})
 const current = computed(() => active.value ? 'chat:' + active.value : stageTabs.value.find(tab => tab.selected)?.id)
 function selectStage(select: () => void) {
   if (active.value) home()
   select()
 }
+function activateTab(tab: StageTab) {
+  if (tab.placeholder && tab.selected && !active.value) props.stage?.newTab()
+  else selectStage(tab.select)
+}
 function closeStage(tab: StageTab) {
-  const last = tab.selected && !active.value && stageTabs.value.length === 1
+  const selected = tab.selected && !active.value
+  const index = stageTabs.value.indexOf(tab)
+  const adjacent = stageTabs.value[index + 1] ?? stageTabs.value[index - 1]
   tab.close()
+  if (!selected) return
+  if (adjacent) return adjacent.select()
   const neighbor = tabs.value.at(-1)
-  if (last && neighbor) open(neighbor)
+  if (neighbor) open(neighbor)
 }
 function navigate(event: KeyboardEvent) {
   if (!(event.target instanceof HTMLElement) || event.target.getAttribute('role') !== 'tab') return
@@ -42,7 +57,7 @@ function navigate(event: KeyboardEvent) {
   const next = list[(list.indexOf(event.target) + step + list.length) % list.length]
   event.preventDefault()
   next?.focus()
-  next?.click()
+  if (next && next.getAttribute('aria-selected') !== 'true') next.click()
 }
 watch(current, async () => {
   await nextTick()
@@ -56,7 +71,7 @@ watch(current, async () => {
       :aria-label="t('pages.conversation.sideChat.backMain')" @click="unified ? emit('back') : home()">
       <Icon name="arrow-left" :size="16" />
     </button>
-    <div class="flex min-w-0 items-center gap-1 overflow-x-auto" role="tablist" data-testid="react-artifact-tabs" @keydown="navigate">
+    <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="tablist" data-testid="react-artifact-tabs" @keydown="navigate">
       <div v-for="{ id, row, agent, label } in chatTabs" :key="'chat:' + id" class="tab" :class="{ selected: active === id }">
         <button type="button" role="tab" :aria-selected="active === id" :data-testid="agent ? 'subagent-tab' : 'side-chat-tab-' + id" :title="label"
           class="tab-body" @click="open(id)">
@@ -80,7 +95,7 @@ watch(current, async () => {
       <div v-for="tab in stageTabs" :key="'stage:' + tab.id" class="tab" :class="{ selected: !active && tab.selected }"
         :data-artifact-id="tab.artifactId" :data-revision="tab.revision">
         <button type="button" role="tab" class="tab-body" :aria-selected="!active && tab.selected" :title="tab.label"
-          :data-testid="'react-artifact-tab-' + tab.name" @click="selectStage(tab.select)">
+          :data-testid="'react-artifact-tab-' + tab.name" @click="activateTab(tab)">
           <Icon :name="tab.icon" :size="14" class="shrink-0" />
           <span class="truncate">{{ tab.label }}</span>
           <span v-if="tab.unread" class="size-1.5 shrink-0 rounded-full bg-accent">
@@ -102,7 +117,7 @@ watch(current, async () => {
       <Icon name="plus" :size="16" />
     </button>
     <div class="flex-1" />
-    <ConversationPickerShell v-if="stage && (chatTabs.length || stageTabs.length)" test-id="sidebar-tabs" class="all-tabs"
+    <ConversationPickerShell v-if="stage && (chatTabs.length || stageTabs.length)" test-id="sidebar-tabs" class="all-tabs shrink-0"
       :label="t('pages.conversationWorkspace.tabs')" :panel-width="260" panel-align="end" content-role="group" compact flat>
       <template #trigger><Icon name="chevron-down" :size="16" /></template>
       <template #label="{ label }"><span class="sr-only">{{ label }}</span></template>
@@ -129,10 +144,19 @@ watch(current, async () => {
 </template>
 
 <style scoped>
-.tab { display: flex; align-items: center; flex: none; max-width: 190px; border-radius: 9px; padding-right: 3px; color: rgb(var(--c-txt3)); }
+.tab { display: flex; align-items: center; border-radius: 9px; color: rgb(var(--c-txt3)); }
+.tab:only-child { flex: none; max-width: 190px; }
+.tab:not(:only-child) { container: sidebar-tab / inline-size; width: 160px; min-width: 112px; }
 .tab:hover { color: rgb(var(--c-txt2)); background: rgb(var(--c-txt) / .035); }
 .tab.selected { background: rgb(var(--c-txt) / .07); color: rgb(var(--c-txt)); }
-.tab-body { display: flex; align-items: center; gap: 7px; min-width: 0; height: 32px; padding: 0 4px 0 10px; }
+.tab-body { display: flex; flex-grow: 1; align-items: center; gap: 7px; min-width: 0; height: 32px; padding: 0 4px 0 10px; }
+.tab-body:only-child { padding-right: 10px; }
+.tab > .tab-action { margin-right: 3px; }
+@container sidebar-tab (width < 152px) {
+  .tab-body { gap: 4px; padding: 0 0 0 6px; font-size: 11px; }
+  .tab-body > svg { width: 12px; height: 12px; }
+  .tab > .tab-action { margin-right: 1px; }
+}
 .tab-status { display: flex; position: absolute; bottom: -2px; right: -3px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(var(--c-bg)); transform: scale(.85); }
 .tab-action, .all-tabs :deep(.conversation-picker__trigger) { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border-radius: 7px; }
 .all-tabs :deep(.conversation-picker__chev) { display: none; }
