@@ -512,6 +512,9 @@
         "switch": "Switch subagent",
         "back": "Back to subagents",
         "empty": "No messages available.",
+        "awaitingReply": "Waiting for the subagent’s reply…",
+        "noReply": "Task completed. No public reply was received.",
+        "noUsage": "Not reported separately",
         "status": {
           "running": "Running",
           "completed": "Completed",

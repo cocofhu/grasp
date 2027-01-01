@@ -11,7 +11,7 @@ import type { AgentPart, AgentTool, ChatMessageMetadata } from '@/plugins/api/sh
 import { timelineBlocks, timelineFolds } from '../../lib/conversation/acpTools'
 import { thoughtParagraphs } from '../../lib/conversation/thoughtParagraphs'
 import { createStreamTextReveal } from '../../lib/conversation/streamTextReveal'
-import { fmtTime, fmtTurnElapsed, wallClockSec } from '@/plugins/api/shared/format'
+import { fmtTime, replyTiming } from '@/plugins/api/shared/format'
 import ChatMessageMeta from '../chat/ChatMessageMeta.vue'
 import ContextCommandNotice from '../chat/ContextCommandNotice.vue'
 import { renderChatMarkdown, renderChatMarkdownBlocks, type MarkdownBlockCache } from '@/plugins/api/shared/markdown'
@@ -133,9 +133,7 @@ watch(liveBody, (el, prev) => {
 const blocks = computed(() => timelineBlocks(replyParts.value).filter((b) => !(props.hideThought && b.kind === 'thought')))
 
 const elapsedTime = computed(() => {
-  const sec = wallClockSec(props.startedAt, props.endedAt)
-  if (sec == null) return ''
-  const compact = fmtTurnElapsed(sec)
+  const { duration: compact } = replyTiming(replyMetadata.value)
   return compact ? t('pages.clarify.turnElapsed', { time: compact }) : ''
 })
 const failedCount = computed(() => {

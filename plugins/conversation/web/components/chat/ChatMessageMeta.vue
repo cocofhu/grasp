@@ -7,7 +7,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ChatMessageMetadata, TokenUsage } from '@/plugins/api/shared/types'
 import { effectiveModelUsageRows, fmtTokenCount, tokenUsageTotal, TOKEN_USAGE_SOURCE_BRIDGE } from '../../contracts/tokenUsage'
-import { fmtTime, fmtTurnElapsed, wallClockSec } from '@/plugins/api/shared/format'
+import { fmtTime, replyTiming } from '@/plugins/api/shared/format'
 import { ACP_BACKENDS } from '@/plugins/api/shared/regionPolicy'
 import Icon from '@/components/ui/Icon.vue'
 import ChatCopyButton from './ChatCopyButton.vue'
@@ -22,9 +22,9 @@ const position = ref({ left: '0px', top: '0px', maxHeight: 'calc(100dvh - 24px)'
 const tipId = `chat-reply-info-${useId().replace(/:/g, '')}`
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 
-const validStamp = (values: (string | undefined)[]) => values.find(value => value && Number.isFinite(Date.parse(value))) || ''
-const endStamp = computed(() => validStamp([props.metadata?.endedAt, props.metadata?.createdAt, props.metadata?.at]))
-const startStamp = computed(() => validStamp([props.metadata?.execution?.startedAt, props.metadata?.startedAt]))
+const timing = computed(() => replyTiming(props.metadata))
+const endStamp = computed(() => timing.value.end)
+const startStamp = computed(() => timing.value.start)
 const stamp = computed(() => endStamp.value || startStamp.value)
 const fullTime = computed(() => endStamp.value ? fmtTime(endStamp.value) : '')
 const startTime = computed(() => {
@@ -48,11 +48,8 @@ const tool = computed(() => {
   const backend = props.metadata?.execution?.backend
   return ACP_BACKENDS.find(row => row.id === backend)?.label || backend || notReported.value
 })
-const duration = computed(() => {
-  const ms = props.metadata?.durationMs
-  const sec = ms != null && Number.isFinite(ms) && ms >= 0 ? ms / 1000 : wallClockSec(props.metadata?.execution?.startedAt || props.metadata?.startedAt, props.metadata?.endedAt || props.metadata?.createdAt || props.metadata?.at)
-  return sec == null ? notReported.value : ms === 0 ? '0s' : fmtTurnElapsed(sec)
-})
+const duration = computed(() => timing.value.duration || notReported.value)
+const missingUsage = computed(() => props.metadata?.isSubagent ? t('pages.conversation.subagents.noUsage') : notReported.value)
 const rows = computed(() => [
   ...(startTime.value ? [{ key: 'started', label: t('pages.chatMessageInfo.started'), value: startTime.value, mono: true }] : []),
   ...(fullTime.value || !startTime.value ? [{ key: 'time', label: t('pages.chatMessageInfo.time'), value: fullTime.value || notReported.value, mono: Boolean(fullTime.value) }] : []),
@@ -137,7 +134,7 @@ onBeforeUnmount(close)
           <div v-for="row in rows" :key="row.key" :data-info-row="row.key"><dt>{{ row.label }}</dt><dd :class="{ 'chat-info-mono': row.mono }">{{ row.value }}</dd></div>
         </dl>
         <div class="chat-info-tokens">
-          <div class="chat-info-token-head"><strong>Tokens</strong><span v-if="usage" class="chat-info-token-total" data-testid="chat-message-token-total">{{ fmtTokenCount(tokenUsageTotal(usage)) }}</span><span v-else data-testid="chat-message-token-total">{{ notReported }}</span></div>
+          <div class="chat-info-token-head"><strong>Tokens</strong><span v-if="usage" class="chat-info-token-total" data-testid="chat-message-token-total">{{ fmtTokenCount(tokenUsageTotal(usage)) }}</span><span v-else data-testid="chat-message-token-total">{{ missingUsage }}</span></div>
           <dl v-if="usage" class="chat-info-token-parts">
             <div v-for="row in tokenRows" :key="row.key" class="chat-info-token-part" :class="{ 'is-zero': row.value === 0 }" :data-token-row="row.key">
               <span class="chat-info-dot" :class="`is-${row.key}`" aria-hidden="true"></span>

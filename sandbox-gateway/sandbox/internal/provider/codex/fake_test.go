@@ -151,6 +151,10 @@ func runFakeAppServer() {
 				thread["turns"] = []any{map[string]any{"id": "old", "items": []any{item}}}
 			}
 			reply(map[string]any{"thread": thread, "model": "fake-model"})
+			if f.thread == "resume-usage" {
+				f.turn = "previous"
+				f.usage(250, 50, 150, 30, 0, 0)
+			}
 		case "config/read":
 			config := map[string]any{"model": nil, "service_tier": nil}
 			if entry := os.Getenv("GRASP_FAKE_CODEX_MCP"); entry != "" {
@@ -279,6 +283,10 @@ func runFakeAppServer() {
 			}
 			reply(map[string]any{"turnId": turn})
 		case "thread/turns/list":
+			if msg.Params.ThreadID == "a-slow" {
+				// Leave the first child pending while its siblings return.
+				continue
+			}
 			if msg.Params.ThreadID == f.thread {
 				items := []any{}
 				for _, id := range f.steered {
@@ -293,6 +301,7 @@ func runFakeAppServer() {
 			}
 			reply(map[string]any{"data": []any{map[string]any{
 				"id": msg.Params.ThreadID + "-turn", "status": status, "rootTurnId": f.lastTurn,
+				"startedAt": 1700000000, "completedAt": 1700000009, "durationMs": 9123,
 				"items": []any{map[string]any{"type": "agentMessage", "text": "checked", "phase": "final_answer"}},
 			}}})
 		case "turn/interrupt":
@@ -405,6 +414,27 @@ func (f *fakeServer) play(text string) {
 		f.send(map[string]any{"id": 97, "method": "execCommandApproval", "params": map[string]any{}})
 	case strings.Contains(text, "unknown-request"):
 		f.send(map[string]any{"id": 96, "method": "item/tool/requestUserInput", "params": map[string]any{}})
+		f.complete("completed", "")
+	case text == "parallel children":
+		f.notify("thread/started", map[string]any{"thread": map[string]any{
+			"id": "queue", "parentThreadId": f.thread, "path": filepath.Join(os.Getenv("CODEX_HOME"), "sessions", "queue.jsonl"),
+		}})
+		for _, id := range []string{"a-slow", "prs", "queue"} {
+			for _, kind := range []string{"started", "interacted", "completed"} {
+				f.item("item/completed", map[string]any{"type": "subAgentActivity", "id": id + kind, "kind": kind,
+					"agentThreadId": id, "agentPath": "/root/" + id, "model": "child-model", "reasoningEffort": "medium"})
+			}
+		}
+		for _, turn := range []string{"stale", "prs-turn", "prs-turn"} {
+			u := map[string]any{"inputTokens": 128, "outputTokens": 32, "cachedInputTokens": 24}
+			f.notify("thread/tokenUsage/updated", map[string]any{"threadId": "prs", "turnId": turn,
+				"tokenUsage": map[string]any{"total": u, "last": u}})
+		}
+		f.notify("thread/tokenUsage/updated", map[string]any{"threadId": "queue", "turnId": "queue-turn",
+			"tokenUsage": map[string]any{
+				"total": map[string]any{"inputTokens": 250, "outputTokens": 50},
+				"last":  map[string]any{"inputTokens": 150, "outputTokens": 30},
+			}})
 		f.complete("completed", "")
 	case strings.Contains(text, "delegate"):
 		kind, child := "started", "child-1"

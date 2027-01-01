@@ -11,6 +11,51 @@ const child = (fields: object) => frame({ sessionUpdate: 'subagent_update', suba
 const chunk = (text: string) => frame({ sessionUpdate: 'agent_message_chunk', content: { text } })
 
 describe('subagent projections', () => {
+  it('uses child lifecycle times even when tools and the public answer arrive later', () => {
+    const end = '2026-09-12T08:30:42Z'
+    const [parent] = turnsFromMessages([{
+      id: 'reply:x', turnId: 'x', sessionId: 's', role: 'assistant', status: 'ok', content: 'Parent', createdAt: stamp,
+      execution: { agentName: 'Parent', backend: 'codex', modelId: 'parent-model' },
+      usage: { inputTokens: 999, outputTokens: 900, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      events: [
+        child({ name: 'deployment', status: 'running', updatedAt: stamp }),
+        child({ status: 'completed', updatedAt: end }),
+        child({ toolId: 't', toolTitle: 'shell', toolStatus: 'failed', updatedAt: '2026-09-12T08:31:01Z' }),
+        child({ status: 'completed', result: 'Done', updatedAt: '2026-09-12T08:31:02Z' }),
+        child({ id: 'prs', status: 'completed', name: 'prs', result: '   ', updatedAt: end }),
+      ],
+    }], label, 'Tool')
+    const [deployment, prs] = parent!.subagents!
+    const turn = deployment!.turns[0]!
+    expect(turn).toMatchObject({ startedAt: stamp, endedAt: end, text: 'Done', execution: { agentName: 'deployment', backend: 'codex' } })
+    expect(turn.execution?.modelId).toBeUndefined()
+    expect(turn.usage).toBeUndefined()
+    expect(deployment!.updatedAt).toBe(end)
+    expect(prs).toMatchObject({ status: 'completed', summary: '', turns: [] })
+    expect(prs!.startedAt).toBeUndefined()
+  })
+
+  it('retains exact child usage through replay, repeated runs and interrupted history', () => {
+    const live = emptyAgentTurn('live:x', false)
+    const usage = { inputTokens: 104, outputTokens: 32, cacheReadTokens: 24, cacheWriteTokens: 0 }
+    const complete = child({ runId: '1', name: 'Check', status: 'completed', result: 'Done', backend: 'codex',
+      startedAt: stamp, endedAt: '2026-09-12T08:30:42Z', durationMs: 42321, modelId: 'child-model', usage })
+    for (const ev of [complete, complete, child({ runId: '1', usage: { ...usage, outputTokens: -1 } }),
+      child({ runId: '2', status: 'completed', result: 'New', usage: {} }),
+      child({ runId: '3', status: 'completed', result: 'Zero', usage: { inputTokens: 0, outputTokens: 0 } })]) {
+      applyAcp(ev, live, label, 'Tool')
+    }
+    expect(live.usage).toBeUndefined()
+    const saved = { ...emptyAgentTurn('a:reply:x', false), turnId: 'x', status: 'stopped', finalized: true }
+    applyAcp(child({ runId: '1', status: 'completed', result: 'Done' }), saved, label, 'Tool')
+    const [row] = reconcileTranscript([saved], [live], [], '', '').turns
+    const [first, second, third] = row!.subagents!
+    expect(first!.turns[0]).toMatchObject({ usage, startedAt: stamp, durationMs: 42321,
+      execution: { agentName: 'Check', modelId: 'child-model', backend: 'codex' } })
+    expect(second!.turns[0]!.usage).toBeUndefined()
+    expect(third!.turns[0]!.usage).toEqual({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })
+  })
+
   it('folds live and historical observations identically without splitting a parent link', () => {
     const live = emptyAgentTurn('live:parent', true)
     const events = [

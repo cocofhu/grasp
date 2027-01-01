@@ -459,6 +459,24 @@ describe('AgentTimeline', () => {
     expect(sub.get('[data-testid="agent-timeline-elapsed"]').text()).toBe('用时 1s')
   })
 
+  it('does not treat a child tool timestamp as completion in the timeline or the statistics panel', async () => {
+    const metadata = { isSubagent: true, startedAt, createdAt: '2026-10-20T00:00:07Z' }
+    const w = mountTimeline({ completed: true, metadata, parts: [{ kind: 'tool', title: 'Shell', status: 'completed' }] })
+    try {
+      expect(w.get('[data-testid="agent-timeline-elapsed-process"]').text()).toBe('本轮过程')
+      await w.get('[data-testid="chat-message-info"]').trigger('click')
+      const info = (key: string) => document.querySelector(`[data-info-row="${key}"] dd`)?.textContent
+      expect(info('duration')).toBe('未提供')
+      expect(info('time')).toBeUndefined()
+      expect(info('started')).toBeTruthy()
+      await w.setProps({ metadata: { ...metadata, endedAt } })
+      expect(info('duration')).toBe('3m 34s')
+      expect(w.get('[data-testid="agent-timeline-elapsed-time"]').text()).toBe('用时 3m 34s')
+    } finally {
+      w.unmount()
+    }
+  })
+
   it('names the fold when the reply has no start/end, instead of a bare chevron', () => {
     const w = mountTimeline({ completed: true })
     const line = w.get('[data-testid="agent-timeline-elapsed"]')
