@@ -10,17 +10,25 @@ import McpConfigHelpModal from './McpConfigHelpModal.vue'
 import type { MCPServer } from '@/plugins/api/transport/apiTypes'
 import { MCP_PRESET_VISUALS, loadMcpPresets, presetDraft, type MCPPreset } from '../../lib/agent/mcpPresets'
 import {
-  GRASP_TOOL, DEFAULT_CONFIG_ROOT, apiMcpToDraft, draftMcpToApi, isPlatformPresetName,
+  GRASP_TOOL, DEFAULT_CONFIG_ROOT, apiMcpToDraft, draftMcpToApi, isPlatformPresetName, mcpArguments, validMcpServer,
   type AgentStudioDraft, type DraftMCP,
 } from '../../lib/agent/agentStudioDraft'
 
-const props = defineProps<{ draft: AgentStudioDraft }>()
+const props = defineProps<{
+  draft: AgentStudioDraft
+  saveMcp: (services: DraftMCP[]) => Promise<boolean>
+  invalidJson?: string
+}>()
+const emit = defineEmits<{ invalidJson: [text?: string] }>()
 const { t } = useI18n()
 const mcpRaw = ref(false)
 const mcpRawText = ref('')
 const rawError = ref('')
 const mcpHelpOpen = ref(false)
 const editing = ref<number>()
+const saveError = ref('')
+const saving = ref(false)
+watch(editing, () => { saveError.value = '' })
 const presets = ref<MCPPreset[]>([])
 const presentNames = computed(() => props.draft.mcp.map(m => m.name.trim()))
 const byName = computed(() => new Map(presets.value.map(p => [p.server.name, p])))
@@ -56,7 +64,7 @@ const cards = computed(() => props.draft.mcp.map(m => {
     desktop: !!preset?.requiresDesktop,
     details: http
       ? [t('pages.agentStudio.mcp.headerCount', m.headers.length)]
-      : [t('pages.agentStudio.mcp.argCount', m.args.split('\n').filter(a => a.trim()).length), t('pages.agentStudio.mcp.envCount', m.env.length)],
+      : [t('pages.agentStudio.mcp.argCount', mcpArguments(m)?.length ?? 0), t('pages.agentStudio.mcp.envCount', m.env.length)],
   }
 }))
 
@@ -72,36 +80,50 @@ function focusCard(index: number) {
   })
 }
 
+async function commit(services: DraftMCP[], focus?: number) {
+  if (saving.value) return
+  saving.value = true
+  const current = props.draft
+  saveError.value = ''
+  try {
+    if (!await props.saveMcp(services) || current !== props.draft) return
+    editing.value = undefined
+    if (focus !== undefined) focusCard(focus)
+  } catch (error) {
+    if (current === props.draft) saveError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    saving.value = false
+  }
+}
+
 function apply(service: DraftMCP) {
   const index = editing.value
   if (index === undefined) return
-  if (index < 0) props.draft.mcp.push(service)
-  else props.draft.mcp.splice(index, 1, service)
-  editing.value = undefined
-  if (index < 0) focusCard(props.draft.mcp.length - 1)
+  const next = props.draft.mcp.slice()
+  if (index < 0) next.push(service)
+  else next[index] = service
+  return commit(next, index < 0 ? next.length - 1 : undefined)
 }
 
 function remove() {
-  if (editing.value !== undefined && editing.value >= 0) props.draft.mcp.splice(editing.value, 1)
-  editing.value = undefined
+  const index = editing.value
+  if (index === undefined || index < 0) return
+  return commit(props.draft.mcp.filter((_, i) => i !== index))
 }
 
 function addPreset(p: MCPPreset) {
   if (presentNames.value.includes(p.server.name)) return
-  if (p.server.name === GRASP_TOOL) props.draft.mcp.unshift(presetDraft(p))
-  else props.draft.mcp.push(presetDraft(p))
-  editing.value = undefined
-  focusCard(p.server.name === GRASP_TOOL ? 0 : props.draft.mcp.length - 1)
+  const next = props.draft.mcp.slice()
+  const index = p.server.name === GRASP_TOOL ? 0 : next.length
+  next.splice(index, 0, presetDraft(p))
+  return commit(next, index)
 }
 
 function toggleMcpRaw() {
   mcpRaw.value = !mcpRaw.value
+  if (rawError.value) emit('invalidJson')
   rawError.value = ''
   if (mcpRaw.value) mcpRawText.value = JSON.stringify(props.draft.mcp.map(draftMcpToApi), null, 2)
-}
-
-function stringMap(value: unknown) {
-  return value == null || (typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(item => typeof item === 'string'))
 }
 
 function onMcpRaw(text: string) {
@@ -109,18 +131,18 @@ function onMcpRaw(text: string) {
   try {
     const arr = JSON.parse(text)
     if (!Array.isArray(arr)) throw new Error(t('pages.agentStudio.dialogs.jsonArray'))
+    const names = new Set<string>()
     const next = (arr as MCPServer[]).map(m => {
-      if (typeof m?.name !== 'string' || !m.name.trim()
-        || (m.url != null && typeof m.url !== 'string') || (m.command != null && typeof m.command !== 'string')
-        || (m.args != null && (!Array.isArray(m.args) || !m.args.every(item => typeof item === 'string')))
-        || !stringMap(m.env) || !stringMap(m.headers)) {
-        throw new Error(t('pages.agentStudio.mcp.invalidService'))
-      }
+      if (!validMcpServer(m)) throw new Error(t('pages.agentStudio.mcp.invalidService'))
+      if (names.has(m.name.trim())) throw new Error(t('pages.agentStudio.mcp.duplicate'))
+      names.add(m.name.trim())
       return apiMcpToDraft(m)
     })
     props.draft.mcp = next
+    if (rawError.value) emit('invalidJson')
     rawError.value = ''
   } catch (error) {
+    emit('invalidJson', text)
     rawError.value = t('pages.agentStudio.mcp.parseError') + (error instanceof Error ? error.message : String(error))
   }
 }
@@ -128,21 +150,26 @@ function onMcpRaw(text: string) {
 watch([() => props.draft, () => props.draft.name], () => {
   editing.value = undefined
   mcpRaw.value = false
+  saving.value = false
   mcpRawText.value = rawError.value = ''
   mcpHelpOpen.value = false
-})
+  if (props.invalidJson !== undefined) {
+    mcpRaw.value = true
+    onMcpRaw(props.invalidJson)
+  }
+}, { immediate: true })
 </script>
 
 <template>
   <section class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="agent-mcp">
     <header class="toolbar-inline-row flex flex-wrap items-center gap-2 justify-end sm:my-1.5">
-      <AppButton v-if="!mcpRaw" size="sm" icon="help" class="min-h-9" data-test="mcp-help-link" @click="mcpHelpOpen = true">
+      <AppButton v-if="!mcpRaw" size="sm" variant="outline" icon="help" class="mcp-utility min-h-9" data-test="mcp-help-link" @click="mcpHelpOpen = true">
         {{ t('pages.agentStudio.mcpHelp.link') }}
       </AppButton>
-      <AppButton size="sm" class="min-h-9" :icon="mcpRaw ? 'layout' : 'terminal'" data-test="mcp-toggle-raw" @click="toggleMcpRaw">
-        {{ t(mcpRaw ? 'pages.agentStudio.mcp.cards' : 'pages.agentStudio.mcp.rawJson') }}
+      <AppButton size="sm" variant="ghost" class="mcp-utility min-h-9" :icon="mcpRaw ? 'layout' : 'terminal'" data-test="mcp-toggle-raw" @click="toggleMcpRaw">
+        {{ t(rawError ? 'pages.agentStudio.discardInvalid' : mcpRaw ? 'pages.agentStudio.mcp.cards' : 'pages.agentStudio.mcp.rawJson') }}
       </AppButton>
-      <AppButton v-if="!mcpRaw && cards.length" class="mcp-add" variant="primary" :glow="false" icon="plus" data-test="mcp-add" aria-haspopup="dialog" @click="editing = -1">
+      <AppButton v-if="!mcpRaw && cards.length" class="agent-studio-emphasis mcp-add" variant="primary" :glow="false" icon="plus" data-test="mcp-add" aria-haspopup="dialog" @click="editing = -1">
         {{ t('pages.agentStudio.mcp.addService') }}
       </AppButton>
     </header>
@@ -164,8 +191,8 @@ watch([() => props.draft, () => props.draft.name], () => {
                 <Icon :name="card.visual.icon" :size="19" :interactive="false" />
               </span>
               <span class="min-w-0 flex-1">
-                <span data-test="mcp-display-name" class="block truncate text-sm font-semibold text-txt" :title="card.title">{{ card.title }}</span>
-                <code class="mt-0.5 block truncate text-xs text-txt3" :data-test="card.platform ? 'mcp-preset-key' : 'mcp-endpoint'">{{ card.location }}</code>
+                <span data-test="mcp-display-name" class="agent-studio-emphasis block truncate text-sm font-semibold tracking-[-0.01em] text-txt" :title="card.title">{{ card.title }}</span>
+                <code class="mt-0.5 block truncate font-sans text-[13px] leading-4 text-txt3" :data-test="card.platform ? 'mcp-preset-key' : 'mcp-endpoint'">{{ card.location }}</code>
               </span>
               <Icon name="edit" :size="16" class="shrink-0 text-txt3 group-hover:text-accent-2" />
             </span>
@@ -183,7 +210,7 @@ watch([() => props.draft, () => props.draft.name], () => {
         </li>
       </AgentCardGrid>
       <button
-        v-else type="button" class="flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-accent/40 bg-accent/[.03] p-4 text-sm font-medium text-accent-2 hover:border-accent hover:bg-accent-dim focus-visible:outline-accent"
+        v-else type="button" class="agent-studio-emphasis flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-accent/40 bg-accent/[.03] p-4 text-sm font-medium text-accent-2 hover:border-accent hover:bg-accent-dim focus-visible:outline-accent"
         data-test="mcp-add" aria-haspopup="dialog" @click="editing = -1"
       >
         <span class="grid size-8 place-items-center rounded-lg bg-accent-dim"><Icon name="plus" :size="19" /></span>
@@ -192,6 +219,7 @@ watch([() => props.draft, () => props.draft.name], () => {
     </div>
     <AgentMcpDialog
       v-if="editing !== undefined" :service="draft.mcp[editing]" :desktop="cards[editing]?.desktop"
+      :saving="saving" :save-error="saveError"
       :presets="presets" :taken="presentNames.filter((_, index) => index !== editing)"
       @preset="addPreset" @apply="apply" @remove="remove" @close="editing = undefined"
     />
@@ -200,6 +228,10 @@ watch([() => props.draft, () => props.draft.name], () => {
 </template>
 
 <style scoped>
+.mcp-utility {
+  font-size: 13px;
+  font-weight: 400;
+}
 .mcp-card {
   @apply flex h-full w-full min-w-0 flex-col rounded-xl border border-line bg-surface text-left transition-[border-color,box-shadow] hover:border-accent/40 hover:shadow-sm focus-visible:outline-accent;
 }

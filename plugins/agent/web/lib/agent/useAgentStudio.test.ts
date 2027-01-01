@@ -135,6 +135,193 @@ describe('useAgentStudio', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps later keystrokes dirty when a manual save waits behind an icon change', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', revision: 'v1' }])
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ revision: 'v2' }) }))
+      .mockResolvedValueOnce({ revision: 'v3' })
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.env = [{ k: 'APP_ENV', v: 'submit-this' }]
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0]).toMatchObject({ revision: 'v1', env: {} })
+    const manual = studio.save()
+    draft.env[0]!.v = 'still typing'
+    finish()
+    expect(await manual).toBe(true)
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({ revision: 'v2', env: { APP_ENV: 'submit-this' } })
+    expect(studio.changed.value).toEqual(new Set(['env']))
+    expect(studio.justSaved.value).toBe(false)
+    await studio.save()
+    expect(mocks.saveAgent.mock.calls[2][0]).toMatchObject({ revision: 'v3', env: { APP_ENV: 'still typing' } })
+    app.unmount()
+  })
+
+  it('coalesces settings only on the same side of a manual save', async () => {
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    draft.icon = { iconId: 'book', color: 'green' }
+    draft.env = [{ k: 'FLAG', v: 'yes' }]
+    await nextTick()
+    const manual = studio.save()
+    draft.icon = { iconId: 'book', color: 'red' }
+    await nextTick()
+    finish()
+    await manual
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls.map(([a]) => [a.icon.color, a.env.FLAG])).toEqual([
+      ['blue', undefined], ['green', undefined], ['green', 'yes'], ['red', 'yes'],
+    ])
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
+  it('keeps drafts and never retries a conflict without the original revision', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', revision: 'old' }])
+    mocks.saveAgent.mockRejectedValue({ status: 409 })
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.files.push({ path: 'AGENTS.md', content: 'keep me' })
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(studio.autoError.value).toBeTruthy()
+    studio.retrySettings()
+    await flushPromises()
+    expect(await studio.save()).toBe(false)
+    expect(studio.dirty.value).toBe(true)
+    expect(draft.files[0]!.content).toBe('keep me')
+    expect(mocks.saveAgent.mock.calls.map(([payload]) => payload.revision)).toEqual(['old', 'old', 'old'])
+    expect(studio.agents.value[0]!.icon).toBeUndefined()
+    app.unmount()
+  })
+
+  it('keeps an existing stdio argument vector intact on an unrelated autosave', async () => {
+    const args = ['--name', '  spaces  ', '', 'one\ntwo', 'line\r\nbreak']
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', mcp: [{ name: 'tools', command: 'example', args }] }])
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    studio.draft.value!.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp[0].args).toEqual(args)
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
+  it('serializes rapid permission changes, including switching back before the first write resolves', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'codex', capabilities: {} }])
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    expect(mocks.saveAgent).not.toHaveBeenCalled()
+    draft.files.push({ path: 'AGENTS.md', content: 'in progress' })
+    draft.capabilities!.tools = ['send_message']
+    await flushPromises()
+    expect(studio.saving.value).toBe(true)
+    draft.capabilities!.tools = ['create_session']
+    await nextTick()
+    draft.capabilities!.tools = []
+    await nextTick()
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+    expect(mocks.saveAgent.mock.calls[0][0]).toMatchObject({ files: [], capabilities: { tools: ['send_message'] } })
+    finish()
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(2)
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({ files: [], capabilities: {}, icon: draft.icon })
+    expect(studio.saving.value).toBe(false)
+    expect([...studio.changed.value]).toEqual(['instructions'])
+    studio.discardUnsavedChanges()
+    await flushPromises()
+    expect(studio.dirty.value).toBe(false)
+    expect(studio.draft.value!.icon).toEqual(draft.icon)
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(2)
+    app.unmount()
+  })
+
+  it('saves the new model, CLI, config directory and managed region without collecting other drafts', async () => {
+    mocks.listAgents.mockResolvedValue([{
+      name: 'agent-a', acpBackend: 'codebuddy', env: { GRASP_CODEBUDDY_REGION: 'ioa', FLAG: 'saved' },
+      layout: { configRoot: '/root/.codebuddy', workspaceDir: '/work' },
+    }])
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.files.push({ path: 'skills/review/SKILL.md', content: 'draft' })
+    draft.modelBinding = { kind: 'configuration', configurationId: 'team' }
+    draft.acpBackend = 'trae'
+    draft.layout.configRoot = '/root/.trae'
+    draft.env = [{ k: 'FLAG', v: 'draft' }, { k: 'GRASP_TRAE_REGION', v: 'intl' }]
+    await flushPromises()
+    expect(mocks.saveAgent).toHaveBeenCalledTimes(1)
+    const payload = mocks.saveAgent.mock.calls[0][0]
+    expect(payload).toMatchObject({
+      acpBackend: 'trae', modelBinding: draft.modelBinding,
+      layout: { configRoot: '/root/.trae', workspaceDir: '/work' }, files: [],
+    })
+    expect(payload.env).toEqual({ FLAG: 'saved', GRASP_TRAE_REGION: 'intl' })
+    expect(studio.changed.value).toEqual(new Set(['env', 'skills']))
+    await studio.save()
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({ env: { FLAG: 'draft' }, modelBinding: draft.modelBinding })
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
+  it('keeps MCP and subsequent choices in order and waits for pending saves before switching', async () => {
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const saved = studio.saveMcp([{ name: 'docs', transport: 'url', url: 'https://example.test', command: '', args: '', env: [], headers: [] }])
+    studio.draft.value!.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    const switching = studio.chooseAgent('agent-b')
+    expect(studio.activeName.value).toBe('agent-a')
+    finish()
+    expect(await saved).toBe(true)
+    await switching
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({ name: 'agent-a', mcp: [{ name: 'docs' }], icon: { iconId: 'book' } })
+    expect(studio.activeName.value).toBe('agent-b')
+    expect(studio.draft.value!.mcp).toEqual([])
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
+  it('protects manual edits on reload and navigation, then removes the guard after saving', async () => {
+    const { studio, app, router } = await withAgentStudio()
+    await flushPromises()
+    const reload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(reload()).toBe(true)
+    studio.draft.value!.env.push({ k: 'LOCAL', v: 'draft' })
+    await flushPromises()
+    expect(reload()).toBe(false)
+    const attempt = router.push('/')
+    await flushPromises()
+    expect(studio.leaveConfirmCfg.value).not.toBeNull()
+    studio.leaveConfirmCancel()
+    await attempt
+    expect(router.currentRoute.value.path).toBe('/agents')
+    expect(studio.dirty.value).toBe(true)
+    const leaving = router.push('/')
+    await flushPromises()
+    await studio.leaveConfirmSave()
+    await leaving
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(mocks.saveAgent.mock.calls[0][0].env).toEqual({ LOCAL: 'draft' })
+    expect(reload()).toBe(true)
+    app.unmount()
+  })
+
   it('loads agents on mount and selects query agent', async () => {
     const { studio, app } = await withAgentStudio()
     await flushPromises()
@@ -217,6 +404,10 @@ describe('useAgentStudio', () => {
     await flushPromises()
     expect(mocks.renameAgent).toHaveBeenCalledWith('agent-a', 'agent-z')
     expect(studio.activeName.value).toBe('agent-z')
+    expect(studio.draft.value?.files[0]?.content).toBe('dirty')
+    studio.draft.value!.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0]).toMatchObject({ name: 'agent-z', files: [] })
     expect(studio.promptCfg.value).toBeNull()
     app.unmount()
   })

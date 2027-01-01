@@ -26,20 +26,29 @@ const MODEL_CONFIGURATION = {
   binding: { kind: 'connection', connectionId: MODEL_CONNECTION.id, modelId: 'deepseek-chat' }, state: 'active', revision: 1,
 }
 
-async function openStudio(page: Page, view: string, width = 1440, extraFile?: { path: string; content: string }) {
+async function waitForStudio(page: Page) {
+  // The settings shell can finish navigation before Studio's async page has mounted.
+  await expect(page.locator('[data-test="studio-name-bar"]')).toBeVisible({ timeout: 15_000 })
+}
+
+async function openStudio(page: Page, view: string, width = 1440, extraFile?: { path: string; content: string }, catalog?: () => unknown[]) {
   await page.setViewportSize({ width, height: 900 })
   await mockInstallationApi(page)
   await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
   await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
   await routeApi(page, '**/api/installation/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
+  await routeApi(page, '**/api/installation/tool-capabilities', route => route.fulfill({ json: { items: [
+    { toolId: MODEL_CONFIGURATION.backend, modes: ['platform', 'connection'], protocols: [MODEL_CONNECTION.protocol], adapterState: 'existing' },
+  ] } }))
   await routeApi(page, '**/api/agents', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({
-      json: extraFile ? AGENTS.map(a => ({ ...a, files: [...a.files, extraFile] })) : AGENTS,
+      json: catalog ? catalog() : extraFile ? AGENTS.map(a => ({ ...a, files: [...a.files, extraFile] })) : AGENTS,
     })
     else await route.continue()
   })
   await page.goto(`/installation-config.html?view=${encodeURIComponent(view)}`)
   await dismissOnboardingIfOpen(page)
+  await waitForStudio(page)
 }
 
 const agentRow = (page: Page, name: string) => page.getByTestId('agent-resource-sidebar').locator(`[data-resource-key="${name}"]`)
@@ -168,6 +177,66 @@ test('wide Studio keeps the skill editor and toolbar aligned with the available 
   }).toBe(true)
 })
 
+test('a custom HTTP MCP server survives reload after confirming the dialog', async ({ page }) => {
+  await openStudio(page, '/agents?agent=alpha&studioTab=mcp')
+  const server = { name: 'logs', url: 'https://logs.example.test/mcp', headers: { Authorization: 'Bearer demo' } }
+  let saved = AGENTS[0]
+  await routeApi(page, '**/api/agents/alpha', async route => {
+    expect(route.request().method()).toBe('PUT')
+    saved = route.request().postDataJSON()
+    await route.fulfill({ json: { status: 'ok' } })
+  })
+  await routeApi(page, '**/api/agents', route => route.fulfill({ json: [saved, AGENTS[1]] }))
+  await page.locator('[data-test="mcp-add"]').click()
+  await page.locator('[data-test="mcp-custom-name"]').fill(server.name)
+  await page.locator('[data-test="mcp-url"]').fill(server.url)
+  await page.locator('[data-test="mcp-add-row"]').click()
+  const pair = page.locator('[data-test="mcp-pair"] input')
+  await pair.first().fill('Authorization')
+  await pair.last().fill(server.headers.Authorization)
+  await page.locator('[data-test="mcp-apply"]').click()
+  const card = page.locator('[data-mcp-name="logs"]')
+  await expect(card).toBeVisible()
+  await expect(page.locator('[data-test="studio-save"]')).toHaveText('已保存')
+  expect(saved.mcp).toContainEqual(server)
+  await page.reload()
+  await waitForStudio(page)
+  await expect(card).toContainText('logs.example.test')
+  await expect(card).not.toContainText('Bearer demo')
+  await expect(page.locator('[data-mcp-name="alpha-fs"]')).toBeVisible()
+})
+
+test('a stale tab cannot remove a newly added MCP service by changing its icon', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const other = await context.newPage()
+  let saved = { ...AGENTS[0]!, revision: 'v1' }
+  const revisions: string[] = []
+  for (const tab of [page, other]) {
+    await openStudio(tab, '/agents?agent=alpha&studioTab=mcp', 1440, undefined, () => [saved])
+    await expect(tab.locator('[data-mcp-name="alpha-fs"]')).toBeVisible()
+    await routeApi(tab, '**/api/agents/alpha', route => {
+      const body = route.request().postDataJSON()
+      revisions.push(body.revision)
+      if (body.revision !== saved.revision) return route.fulfill({ status: 409, json: { code: 'request_conflict' } })
+      saved = { ...body, revision: 'v2' }
+      return route.fulfill({ json: { status: 'saved', revision: saved.revision } })
+    })
+  }
+  await page.locator('[data-test=mcp-add]').click()
+  await page.locator('[data-test=mcp-custom-name]').fill('logs')
+  await page.locator('[data-test=mcp-url]').fill('https://logs.example.test/mcp')
+  await page.locator('[data-test=mcp-apply]').click()
+  await expect(page.locator('[data-mcp-name="logs"]')).toBeVisible()
+  await other.locator('[data-test=agent-identity-mark]').click()
+  await other.locator('[data-test=agent-identity-icon-book]').click()
+  await expect(other.locator('[data-test=studio-autosave-error]')).toContainText('其他页面')
+  await expect(other.locator('[data-test=studio-save]')).toBeEnabled()
+  expect(revisions).toEqual(['v1', 'v1'])
+  await page.reload()
+  await waitForStudio(page)
+  await expect(page.locator('[data-mcp-name="logs"]')).toBeVisible()
+})
+
 test('mobile MCP cards isolate edits, preserve both transports and save the active one', async ({ page }) => {
   await openStudio(page, '/agents?agent=alpha&studioTab=mcp', 390)
   await routeApi(page, '**/api/agents/alpha', route => route.fulfill({ json: { status: 'ok' } }))
@@ -196,11 +265,11 @@ test('mobile MCP cards isolate edits, preserve both transports and save the acti
   await expect(value).toHaveValue('/demo/project')
   const dialog = page.getByRole('dialog')
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
   await mcp('apply').click()
   await expect(mcp('card').last()).toContainText('project-files')
   await expect(mcp('card').last()).not.toContainText('/demo/project')
-  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
-  await page.locator('[data-test="studio-save"]').click()
+  await expect(page.locator('[data-test="studio-save"]')).toHaveCount(0)
   expect((await saved).postDataJSON().mcp).toEqual([
     { name: 'alpha-fs', url: 'https://example.com/mcp', headers: {} },
     { name: 'project-files', command: 'npx', args: ['-y', 'files'], env: { WORKSPACE: '/demo/project' } },
@@ -402,7 +471,9 @@ test('environment and model changes preserve custom files across tabs', async ({
   const toolbar = page.locator('[data-test="studio-name-bar"]')
   await expect(toolbar).toBeVisible()
   await expect(toolbar).toHaveCSS('padding-bottom', '10px')
+  await expect(toolbar).not.toContainText(/opencode/i)
   await add.click()
+  await expect(page.getByPlaceholder('KEY', { exact: true })).toBeFocused()
   await page.getByPlaceholder('KEY', { exact: true }).fill('FEATURE')
   await page.getByPlaceholder('value', { exact: true }).fill('on')
   await page.getByRole('button', { name: '原始 JSON' }).click()
@@ -413,19 +484,66 @@ test('environment and model changes preserve custom files across tabs', async ({
   await routeApi(page, '**/api/installation/model-configurations', route => route.fulfill({ json: { items: [MODEL_CONFIGURATION, replacement] } }))
   await studioTab(page, /^模型组/).click()
   const model = page.getByTestId('model-binding-configuration-select')
-  await expect(model).toContainText('OpenCode team model')
+  await expect(model).toContainText(MODEL_CONFIGURATION.name)
+  await expect(model.getByTestId('model-binding-configuration-meta')).toHaveText('deepseek-chat')
+  await expect(model.locator('[data-provider-logo="deepseek"]')).toBeVisible()
   await model.locator('[data-test="app-select-trigger"]').click()
+  const modelSave = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
   await page.locator('[data-test="app-select-option-review-model"]').click()
   await expect(model).toContainText(replacement.name)
+  const selected = (await modelSave).postDataJSON()
+  expect(selected.env).not.toHaveProperty('FEATURE')
+  expect(selected.modelBinding.configurationId).toBe(replacement.id)
+  expect(selected.acpBackend).toBe('opencode')
+  await expect(studioTab(page, /^环境变量/).locator('[data-test="tab-unsaved"]')).toBeVisible()
   await studioTab(page, /^主指令/).click()
   await expect(page.getByTestId('agent-instructions')).toBeVisible()
   const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
-  await page.locator('[data-test="studio-save"]').click()
+  await page.locator('[data-test="studio-name-bar"] [data-test="studio-export"]').press('ControlOrMeta+s')
   const body = (await saved).postDataJSON()
   expect(body.env.FEATURE).toBe('on')
   expect(body.modelBinding).toMatchObject({ kind: 'configuration', configurationId: replacement.id })
   expect(body.files).toEqual([...AGENTS[0].files, custom])
   await expect(page.locator('[data-test="studio-save"]')).toHaveText('已保存')
+})
+
+test('an automatic icon save retries independently, then switching saves the remaining draft', async ({ page }) => {
+  await openStudio(page, '/agents?agent=alpha&studioTab=env', 1100)
+  const writes: (typeof AGENTS[number])[] = []
+  let persisted = AGENTS[0]
+  await routeApi(page, '**/api/agents/alpha', async route => {
+    const body = route.request().postDataJSON()
+    writes.push(body)
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { message: 'temporarily unavailable' } })
+    persisted = body
+    await route.fulfill({ json: { status: 'saved' } })
+  })
+  await routeApi(page, '**/api/agents', route => route.fulfill({ json: [persisted, AGENTS[1]] }))
+  await page.getByRole('button', { name: '添加环境变量' }).click()
+  await page.getByPlaceholder('KEY', { exact: true }).fill('EXAMPLE_FLAG')
+  await page.getByPlaceholder('value', { exact: true }).fill('draft')
+  await page.locator('[data-test="agent-identity-mark"]').click()
+  await page.locator('[data-test="agent-identity-icon-plane"]').click()
+  const failure = page.locator('[data-test="studio-autosave-error"]')
+  await expect(failure).toContainText('自动保存失败')
+  await failure.getByRole('button', { name: '重试' }).click()
+  await expect(failure).toHaveCount(0)
+  await expect(page.locator('[data-test="studio-save"]')).toBeEnabled()
+  expect(writes).toHaveLength(2)
+  expect(persisted).toMatchObject({ icon: { iconId: 'plane' } })
+  expect(persisted.env).toEqual({})
+  await openSwitcher(page)
+  await agentRow(page, 'beta').click()
+  await page.getByRole('button', { name: '保存并切换' }).click()
+  await expect(page.getByTestId('agent-switcher-trigger')).toHaveText('beta')
+  expect(writes).toHaveLength(3)
+  expect(persisted).toMatchObject({ name: 'alpha', icon: { iconId: 'plane' }, env: { EXAMPLE_FLAG: 'draft' } })
+  await openSwitcher(page)
+  await agentRow(page, 'alpha').click()
+  await expect(page.getByTestId('agent-switcher-trigger')).toHaveText('alpha')
+  await page.reload()
+  await waitForStudio(page)
+  await expect(page.getByPlaceholder('value', { exact: true })).toHaveValue('draft')
 })
 
 test('mobile Studio returns to instructions and keeps the unsaved choices across tabs', async ({ page }) => {
@@ -501,11 +619,11 @@ test('tool permissions stay visible on narrow screens and save only the selected
   await expect(get).not.toBeChecked()
   await panel.getByTestId('caps-enabled').click()
   await expect(panel.getByRole('switch')).toHaveCount(2)
+  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha')
+    && r.postDataJSON().capabilities?.tools?.join() === 'create_session')
   await send.click()
   await expect(panel.getByRole('switch')).toHaveCount(1)
   await expect(panel.getByTestId('caps-tool-create_session')).toBeChecked()
-  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
-  await page.locator('[data-test="studio-save"]').click()
   expect((await saved).postDataJSON().capabilities).toEqual({ tools: ['create_session'] })
   await expect(page.locator('[data-test="studio-save"]')).toHaveCount(0)
 })

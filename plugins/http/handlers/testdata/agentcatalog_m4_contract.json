@@ -28,7 +28,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
     }
   },
   "create_second": {
@@ -44,7 +45,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "analyst"
+      "name": "analyst",
+      "revision": "5e572e7fed9bcb3ad30522c9561a3b21ec6044066498d60c9c2704fdb321a4ae"
     }
   },
   "cross_site_update": {
@@ -111,7 +113,8 @@
           "workspaceDir": "/root/workspace"
         },
         "mcp": [],
-        "name": "analyst"
+        "name": "analyst",
+        "revision": "5e572e7fed9bcb3ad30522c9561a3b21ec6044066498d60c9c2704fdb321a4ae"
       }
     ]
   },
@@ -226,7 +229,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
     }
   },
   "read_renamed": {
@@ -247,7 +251,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "review"
+      "name": "review",
+      "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
     }
   },
   "rename_agent": {
@@ -268,7 +273,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "review"
+      "name": "review",
+      "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
     }
   },
   "rename_missing": {
@@ -314,7 +320,8 @@
         "workspaceDir": "/root/workspace"
       },
       "mcp": [],
-      "name": "reviewer"
+      "name": "reviewer",
+      "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
     }
   },
   "sorted_agents": {
@@ -331,7 +338,8 @@
           "workspaceDir": "/root/workspace"
         },
         "mcp": [],
-        "name": "analyst"
+        "name": "analyst",
+        "revision": "5e572e7fed9bcb3ad30522c9561a3b21ec6044066498d60c9c2704fdb321a4ae"
       },
       {
         "acpBackend": "opencode",
@@ -347,7 +355,8 @@
           "workspaceDir": "/root/workspace"
         },
         "mcp": [],
-        "name": "reviewer"
+        "name": "reviewer",
+        "revision": "44faf744eb68e9d3c7985186a2f60ae03efbc190ce2a55f85e081632d90c4e3d"
       }
     ]
   }

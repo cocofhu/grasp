@@ -37,6 +37,23 @@ describe('named Agent model selector', () => {
     await w.setProps({ modelValue: { kind: 'configuration', configurationId: 'profile' } })
     expect(w.emitted('validity')?.at(-1)).toEqual([true]); w.unmount()
   })
+  it('shows the model and service without adding the OpenCode runtime to configuration names', async () => {
+    const profile = { ...configuration, name: 'Development', backend: 'opencode' }
+    mocks.listModelConfigurations.mockResolvedValue({ items: [profile, { ...profile, name: 'Review', id: 'review' }] })
+    mocks.listModelConnections.mockResolvedValue({ items: [{ ...connection, providerId: 'deepseek', protocol: 'openai-chat-completions' }] })
+    mocks.listToolCapabilities.mockResolvedValue({ items: [{ toolId: 'opencode', modes: ['connection'], protocols: ['openai-chat-completions'], adapterState: 'existing' }] })
+    const w = setup('', { kind: 'configuration', configurationId: 'profile' })
+    await flushPromises()
+    expect(w.get('[data-testid="model-binding-configuration-meta"]').text()).toBe('vendor/main')
+    expect(w.find('[data-provider-logo="deepseek"]').exists()).toBe(true)
+    await w.get('[data-testid="model-binding-add-select"] [data-test="app-select-trigger"]').trigger('click')
+    expect(w.get('[data-test="app-select-option-review"]').text()).toBe('Review')
+    await w.setProps({ modelValue: { kind: 'configuration', configurationId: 'profile', configurationIds: ['profile', 'review'] } })
+    expect(w.find('[data-provider-logo="opencode"]').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/opencode/i)
+    w.unmount()
+  })
+
   it('offers models across tools when onboarding has not chosen a tool', async () => {
     const w = setup(''); await flushPromises()
     await w.get('[data-test="app-select-trigger"]').trigger('click')
