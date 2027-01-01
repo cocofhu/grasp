@@ -70,22 +70,22 @@ func (emptyProjectSessions) OtherProjectSessions(context.Context, string, string
 	return 0, nil
 }
 
-func (emptyProjectSessions) PreviewWorkspaceSessions(context.Context, string, string, []string) ([]projectapi.RemovalSession, error) {
+func (emptyProjectSessions) PreviewWorkspaceSessions(context.Context, string, string, projectapi.RemovalScope) ([]projectapi.RemovalSession, error) {
 	return nil, nil
 }
 
-func (emptyProjectSessions) CheckWorkspaceSessions(context.Context, string, string, []string) error {
+func (emptyProjectSessions) CheckWorkspaceSessions(context.Context, string, string, projectapi.RemovalScope) error {
 	return nil
 }
 
-func (emptyProjectSessions) CloseWorkspaceSessions(_ context.Context, _, _ string, _, ids []string) error {
+func (emptyProjectSessions) CloseWorkspaceSessions(_ context.Context, _, _ string, _ projectapi.RemovalScope, ids []string) error {
 	if ids == nil || len(ids) != 0 {
 		return errors.New("expected an empty session batch")
 	}
 	return nil
 }
 
-func (emptyProjectSessions) RetireWorkspaceSessions(context.Context, string, string, []string, bool) error {
+func (emptyProjectSessions) RetireWorkspaceSessions(context.Context, string, string, projectapi.RemovalScope, bool) error {
 	return nil
 }
 

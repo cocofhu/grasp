@@ -253,6 +253,11 @@ func TestCascadeProjectDeletesRetainedAndActiveChats(t *testing.T) {
 }
 
 func TestDeleteProjectPreservesPrivateChats(t *testing.T) {
+	t.Run("with workspace", func(t *testing.T) { checkProjectChatRemoval(t, false) })
+	t.Run("missing workspace", func(t *testing.T) { checkProjectChatRemoval(t, true) })
+}
+
+func checkProjectChatRemoval(t *testing.T, missing bool) {
 	ctx := t.Context()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "private.db"))
 	if err != nil {
@@ -266,23 +271,35 @@ func TestDeleteProjectPreservesPrivateChats(t *testing.T) {
 		return projectstate.ResourceImpact{}, errors.New("sandbox offline")
 	}, func(context.Context, string, string, projectstate.LifecycleAction) error { return nil },
 		func(_ context.Context, _ string, ids []string, _ bool) error {
-			if !slices.Equal(ids, []string{"alice-chat"}) {
+			if !slices.Equal(ids, []string{"alice-chat", "orphan"}) {
 				t.Fatal("unexpected preview removal", ids)
 			}
 			return nil
 		})
-	for _, owner := range []string{"alice", "bob"} {
-		row := conversationapi.Session{ID: owner + "-chat", SpaceID: f.root.DefaultSpaceID, UserID: owner, ProjectID: f.root.ID, Status: sessionstate.Closed}
+	for _, row := range []conversationapi.Session{
+		{ID: "alice-chat", SpaceID: f.root.DefaultSpaceID, UserID: "alice", ProjectID: f.root.ID, Status: sessionstate.Closed},
+		{ID: "orphan", SpaceID: "missing", UserID: "alice", ProjectID: f.root.ID, Status: sessionstate.Running},
+		{ID: "bob-chat", SpaceID: f.root.DefaultSpaceID, UserID: "bob", ProjectID: f.root.ID, Status: sessionstate.Closed},
+		{ID: "other", SpaceID: "missing", UserID: "alice", ProjectID: "elsewhere", Status: sessionstate.Closed},
+	} {
 		if err := chats.CreateSession(&row); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&conversationschema.ConversationMessage{ID: "msg-" + owner, SessionID: row.ID, Content: "private"}).Error; err != nil {
+		if err := db.Create(&conversationschema.ConversationMessage{ID: "msg-" + row.ID, SessionID: row.ID, Content: "private"}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
+	if missing {
+		if err := db.Unscoped().Where("project_id = ?", f.root.ID).Delete(&store.TaskSpace{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, err := chats.PreviewWorkspaceSessions(ctx, "alice", f.root.ID, api.RemovalScope{}); err != nil || len(rows) != 0 {
+		t.Fatal("empty workspace selection included project chats", rows, err)
+	}
 	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name, Cascade: true}
 	review, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", in)
-	if err != nil || review.OtherSessions != 1 || review.Sessions != 1 || len(review.Blockers) != 0 ||
+	if err != nil || review.OtherSessions != 1 || review.Sessions != 2 || len(review.Blockers) != 0 || !slices.Contains(review.Warnings, "sessions") ||
 		!slices.Contains(review.Warnings, "team") || !slices.Contains(review.Warnings, "unknown") {
 		t.Fatal(review, err)
 	}
@@ -291,10 +308,18 @@ func TestDeleteProjectPreservesPrivateChats(t *testing.T) {
 	if err != nil || !done.Complete {
 		t.Fatal(done, err)
 	}
-	if _, err := chats.Load("alice-chat"); err == nil {
-		t.Fatal("project chat survived deletion")
+	for _, id := range []string{"alice-chat", "orphan"} {
+		if _, err := chats.Load(id); err == nil {
+			t.Fatal("project chat survived deletion", id)
+		}
+		var count int64
+		if err := db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
+			t.Fatal("project messages survived deletion", id, count, err)
+		}
 	}
-	if history, err := chats.Messages("bob-chat", "bob"); err != nil || len(history) != 1 || history[0].Content != "private" {
-		t.Fatal("another account lost its chat", err)
+	for id, owner := range map[string]string{"bob-chat": "bob", "other": "alice"} {
+		if history, err := chats.Messages(id, owner); err != nil || len(history) != 1 || history[0].Content != "private" {
+			t.Fatal("unrelated chat lost its history", id, err)
+		}
 	}
 }

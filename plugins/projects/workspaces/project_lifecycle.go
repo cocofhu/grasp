@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func (s *Service) SetLifecycle(probe func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error), apply func(context.Context, string, string, projectstate.LifecycleAction) error, clear func(context.Context, string, []string, bool) error) {
@@ -20,6 +21,10 @@ func (s *Service) SetLifecycle(probe func(context.Context, string, string, proje
 }
 
 func (s *Service) ProjectActive(ctx context.Context, user, id string) bool {
+	// A reservation must hold the project lock through its own insert or retry.
+	if database.InTransaction(ctx) {
+		return s.store.LockActiveProject(ctx, user, id) == nil
+	}
 	_, err := s.project(ctx, user, id)
 	return err == nil
 }
@@ -65,7 +70,7 @@ func validAction(row store.ProjectLifecycle, in projectstate.LifecycleRequest) b
 type lifecyclePlan struct {
 	view      projectstate.LifecycleView
 	project   store.Project
-	spaces    []string
+	selection api.RemovalScope
 	sessions  []string
 	scope     string
 	resources projectstate.ResourceImpact
@@ -103,10 +108,11 @@ func (s *Service) loadProjectScope(ctx context.Context, plan *lifecyclePlan) ([]
 	if len(rows) == 0 && !plan.view.Action.IsDeletion() {
 		return nil, conflict("missing project workspace")
 	}
+	plan.selection = api.RemovalScope{WholeProject: plan.view.Action.IsDeletion()}
 	for _, row := range rows {
-		plan.spaces = append(plan.spaces, row.ID)
+		plan.selection.SpaceIDs = append(plan.selection.SpaceIDs, row.ID)
 	}
-	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces)
+	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, p.Owner, p.ID, plan.selection)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +168,7 @@ func (s *Service) projectPlan(ctx context.Context, p store.Project, action proje
 		plan.risk("workspace")
 	}
 	v.Sessions = len(plan.sessions)
-	if err = s.sessions.CheckWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces); err != nil {
+	if err = s.sessions.CheckWorkspaceSessions(ctx, p.Owner, p.ID, plan.selection); err != nil {
 		plan.risk("sessions")
 	}
 	return plan, nil
@@ -345,6 +351,33 @@ func (s *Service) Lifecycle(ctx context.Context, user, id, _ string, in projects
 	return s.applyLifecycle(ctx, plan, previous, operation)
 }
 
+func (s *Service) checkLockedPlan(ctx context.Context, plan *lifecyclePlan) error {
+	p := plan.project
+	if s.activeAccount != nil && s.activeAccount(ctx, p.Owner) != nil {
+		return lookupError(gorm.ErrRecordNotFound)
+	}
+	now, err := s.store.Now(ctx)
+	if err != nil {
+		return err
+	}
+	if plan.view.Expires <= now.UnixMilli() {
+		return conflict("confirmation expired")
+	}
+	if plan.view.Action.IsDeletion() {
+		// Freeze the latest scope while new work is excluded by the project lock.
+		_, err = s.loadProjectScope(ctx, plan)
+		return err
+	}
+	current, err := s.projectPlan(ctx, p, plan.view.Action, now)
+	if err != nil {
+		return err
+	}
+	if current.scope != plan.scope || len(current.view.Blockers) > 0 {
+		return removalConflict("changed", "project scope changed")
+	}
+	return nil
+}
+
 func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previous store.ProjectLifecycle, operation string) (projectstate.LifecycleView, error) {
 	p := plan.project
 	r := previous
@@ -357,30 +390,8 @@ func (s *Service) applyLifecycle(ctx context.Context, plan lifecyclePlan, previo
 	r.HadGuest = r.HadGuest || plan.resources.Allocated
 	r.Lease = uuid.NewString()
 	err := s.store.BeginLifecycle(ctx, p, &r, previous.Operation, func(tx context.Context) error {
-		if s.activeAccount != nil && s.activeAccount(tx, p.Owner) != nil {
-			return lookupError(gorm.ErrRecordNotFound)
-		}
-		now, err := s.store.Now(tx)
-		if err != nil {
+		if err := s.checkLockedPlan(tx, &plan); err != nil {
 			return err
-		}
-		if plan.view.Expires <= now.UnixMilli() {
-			return conflict("confirmation expired")
-		}
-		if r.Action.IsDeletion() {
-			// Freeze the latest workspace and session IDs under the project
-			// lock. The preview is informational and can already be stale.
-			if _, err = s.loadProjectScope(tx, &plan); err != nil {
-				return err
-			}
-		} else {
-			current, err := s.projectPlan(tx, p, r.Action, now)
-			if err != nil {
-				return err
-			}
-			if current.scope != plan.scope || len(current.view.Blockers) > 0 {
-				return removalConflict("changed", "project scope changed")
-			}
 		}
 		step := "start"
 		if previous.Pending {
@@ -448,7 +459,7 @@ func (s *Service) executeLifecycle(ctx context.Context, plan lifecyclePlan) erro
 		// A guest may be unreachable even when the provider can destroy it.
 		// Attempt graceful shutdown first, then settle any interrupted closes
 		// against the released allocation before retiring history.
-		closeErr = s.sessions.CloseWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces, plan.sessions)
+		closeErr = s.sessions.CloseWorkspaceSessions(ctx, p.Owner, p.ID, plan.selection, plan.sessions)
 	}
 	if err := s.lifecycleApply(ctx, p.Owner, p.ID, action); err != nil {
 		return err
@@ -460,12 +471,12 @@ func (s *Service) executeLifecycle(ctx context.Context, plan lifecyclePlan) erro
 		return nil
 	}
 	if closeErr != nil {
-		if err := s.sessions.CloseWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces, plan.sessions); err != nil {
+		if err := s.sessions.CloseWorkspaceSessions(ctx, p.Owner, p.ID, plan.selection, plan.sessions); err != nil {
 			return err
 		}
 	}
 	if err := s.clearPreviews(ctx, p.ID, plan.sessions, true); err != nil {
 		return err
 	}
-	return s.sessions.RetireWorkspaceSessions(ctx, p.Owner, p.ID, plan.spaces, true)
+	return s.sessions.RetireWorkspaceSessions(ctx, p.Owner, p.ID, plan.selection, true)
 }

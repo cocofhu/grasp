@@ -11,6 +11,7 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func (r *sessionRemoval) OtherProjectSessions(context.Context, string, string) (int, error) {
@@ -19,6 +20,61 @@ func (r *sessionRemoval) OtherProjectSessions(context.Context, string, string) (
 
 func TestProjectLifecycleAcrossNodes(t *testing.T) {
 	forWorkspaceDatabases(t, checkProjectLifecycle)
+}
+
+func TestSandboxAdmissionHoldsProjectLockUntilCommit(t *testing.T) {
+	forWorkspaceDatabases(t, checkSandboxAdmissionLock)
+}
+
+func checkSandboxAdmissionLock(t *testing.T, db *gorm.DB) {
+	ctx := t.Context()
+	start := projects.New(db, nil, nil, nil)
+	defer start.Stop()
+	p, err := start.CreateProject(ctx, "owner", api.ProjectInput{Name: "Shop", RequestID: uuid.NewString()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Connection(func(conn *gorm.DB) error {
+		if err := limitRemovalLockWait(conn); err != nil {
+			return err
+		}
+		remover := projects.New(conn, nil, nil, nil)
+		defer remover.Stop()
+		remover.SetWorkspaceSessions(new(sessionRemoval))
+		remover.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
+			return projectstate.ResourceImpact{}, nil
+		}, func(context.Context, string, string, projectstate.LifecycleAction) error { return nil },
+			func(context.Context, string, []string, bool) error { return nil })
+		in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: p.Name}
+		submit := func() (projectstate.LifecycleView, error) {
+			return remover.Lifecycle(ctx, "owner", p.ID, "", in)
+		}
+		view, err := submit()
+		if err != nil {
+			return err
+		}
+		in.Confirmation, in.Expires = view.Confirmation, view.Expires
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			admission := database.WithTx(ctx, tx)
+			if !start.ProjectActive(admission, "owner", p.ID) || start.ProjectActive(admission, "other", p.ID) {
+				return errors.New("incorrect sandbox admission scope")
+			}
+			if _, err := submit(); err == nil {
+				return errors.New("deletion bypassed a sandbox reservation")
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		done, err := submit()
+		if err == nil && !done.Complete {
+			return errors.New("deletion failed after reservation commit")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func checkProjectLifecycle(t *testing.T, db *gorm.DB) {

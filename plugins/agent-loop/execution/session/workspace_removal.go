@@ -56,8 +56,15 @@ func checkPendingWriters(db *gorm.DB, ids []string) error {
 	return err
 }
 
-func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]conversationapi.Session, error) {
-	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
+func (s *Service) sessionsForRemoval(ctx context.Context, user, projectID string, scope projectapi.RemovalScope) ([]conversationapi.Session, error) {
+	if scope.WholeProject {
+		return s.ProjectSessionsForRemoval(ctx, user, projectID)
+	}
+	return s.WorkspaceSessions(ctx, user, projectID, scope.SpaceIDs)
+}
+
+func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID string, scope projectapi.RemovalScope) ([]conversationapi.Session, error) {
+	rows, err := s.sessionsForRemoval(ctx, user, projectID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +84,8 @@ func (s *Service) inactiveWorkspaceSessions(ctx context.Context, user, projectID
 
 // PreviewWorkspaceSessions projects only the fields needed for confirmation.
 // Include every session status, even if the sidebar omits the session.
-func (s *Service) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]projectapi.RemovalSession, error) {
-	rows, err := s.WorkspaceSessions(ctx, user, projectID, ids)
+func (s *Service) PreviewWorkspaceSessions(ctx context.Context, user, projectID string, scope projectapi.RemovalScope) ([]projectapi.RemovalSession, error) {
+	rows, err := s.sessionsForRemoval(ctx, user, projectID, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -91,14 +98,14 @@ func (s *Service) PreviewWorkspaceSessions(ctx context.Context, user, projectID 
 
 // CloseWorkspaceSessions releases only the workers in the confirmed preview.
 // Keep history intact until the workspace owner commits removal separately.
-func (s *Service) CloseWorkspaceSessions(ctx context.Context, user, projectID string, spaceIDs, expectedSessionIDs []string) error {
+func (s *Service) CloseWorkspaceSessions(ctx context.Context, user, projectID string, scope projectapi.RemovalScope, expectedSessionIDs []string) error {
 	if database.InTransaction(ctx) {
 		return conversationErr(http.StatusConflict, apperr.RequestConflict, "cannot release workers inside a transaction")
 	}
-	if user == "" || projectID == "" || slices.Contains(spaceIDs, "") || expectedSessionIDs == nil {
+	if user == "" || projectID == "" || slices.Contains(scope.SpaceIDs, "") || expectedSessionIDs == nil {
 		return conversationErr(http.StatusConflict, apperr.RequestConflict, "missing workspace removal confirmation")
 	}
-	rows, err := s.WorkspaceSessions(ctx, user, projectID, spaceIDs)
+	rows, err := s.sessionsForRemoval(ctx, user, projectID, scope)
 	if err != nil {
 		return err
 	}
@@ -114,7 +121,7 @@ func (s *Service) CloseWorkspaceSessions(ctx context.Context, user, projectID st
 		return err
 	}
 	// A new chat or a restart can race the drain. Never expand the batch.
-	current, err := s.inactiveWorkspaceSessions(ctx, user, projectID, spaceIDs)
+	current, err := s.inactiveWorkspaceSessions(ctx, user, projectID, scope)
 	if err != nil {
 		return err
 	}
@@ -127,13 +134,13 @@ func (s *Service) CloseWorkspaceSessions(ctx context.Context, user, projectID st
 }
 
 // CheckWorkspaceSessions never stops a conversation on the user's behalf.
-func (s *Service) CheckWorkspaceSessions(ctx context.Context, user, projectID string, ids []string) error {
-	_, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
+func (s *Service) CheckWorkspaceSessions(ctx context.Context, user, projectID string, scope projectapi.RemovalScope) error {
+	_, err := s.inactiveWorkspaceSessions(ctx, user, projectID, scope)
 	return err
 }
 
-func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID string, ids []string, remove bool) error {
-	rows, err := s.inactiveWorkspaceSessions(ctx, user, projectID, ids)
+func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID string, scope projectapi.RemovalScope, remove bool) error {
+	rows, err := s.inactiveWorkspaceSessions(ctx, user, projectID, scope)
 	if err != nil {
 		return err
 	}
@@ -146,7 +153,7 @@ func (s *Service) RetireWorkspaceSessions(ctx context.Context, user, projectID s
 		}
 	}
 	var expired []string
-	for _, id := range ids {
+	for _, id := range scope.SpaceIDs {
 		if !retained[id] {
 			expired = append(expired, id)
 		}

@@ -311,7 +311,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 		Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := service.RetireWorkspaceSessions(t.Context(), "admin", created.ID, []string{created.DefaultSpaceID}, false); err != nil {
+	if err := service.RetireWorkspaceSessions(t.Context(), "admin", created.ID, projectapi.RemovalScope{SpaceIDs: []string{created.DefaultSpaceID}}, false); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(hn.fg.Commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {

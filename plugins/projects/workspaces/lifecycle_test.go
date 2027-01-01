@@ -35,22 +35,22 @@ type sessionRemoval struct {
 	chats            []api.RemovalSession
 }
 
-func (r *sessionRemoval) PreviewWorkspaceSessions(_ context.Context, user, project string, ids []string) ([]api.RemovalSession, error) {
+func (r *sessionRemoval) PreviewWorkspaceSessions(_ context.Context, user, project string, scope api.RemovalScope) ([]api.RemovalSession, error) {
 	r.user, r.project = user, project
 	rows := make([]api.RemovalSession, 0)
 	for _, chat := range r.chats {
-		if slices.Contains(ids, chat.SpaceID) {
+		if scope.WholeProject || slices.Contains(scope.SpaceIDs, chat.SpaceID) {
 			rows = append(rows, chat)
 		}
 	}
 	return rows, nil
 }
 
-func (r *sessionRemoval) CloseWorkspaceSessions(ctx context.Context, user, project string, spaces, expected []string) error {
+func (r *sessionRemoval) CloseWorkspaceSessions(ctx context.Context, user, project string, scope api.RemovalScope, expected []string) error {
 	if database.InTransaction(ctx) || expected == nil {
 		return errors.New("missing confirmation or closing in transaction")
 	}
-	rows, _ := r.PreviewWorkspaceSessions(ctx, user, project, spaces)
+	rows, _ := r.PreviewWorkspaceSessions(ctx, user, project, scope)
 	ids := make([]string, len(rows))
 	for i, row := range rows {
 		ids[i] = row.ID
@@ -62,13 +62,14 @@ func (r *sessionRemoval) CloseWorkspaceSessions(ctx context.Context, user, proje
 		return r.closeErr
 	}
 	r.closed = ids
-	if slices.Contains(spaces, r.busy) {
+	if slices.Contains(scope.SpaceIDs, r.busy) {
 		r.busy = ""
 	}
-	return r.CheckWorkspaceSessions(ctx, user, project, spaces)
+	return r.CheckWorkspaceSessions(ctx, user, project, scope)
 }
 
-func (r *sessionRemoval) CheckWorkspaceSessions(_ context.Context, user, project string, ids []string) error {
+func (r *sessionRemoval) CheckWorkspaceSessions(_ context.Context, user, project string, scope api.RemovalScope) error {
+	ids := scope.SpaceIDs
 	r.user, r.project, r.checked = user, project, ids
 	if slices.Contains(ids, r.busy) {
 		return apperr.New(http.StatusConflict, apperr.RequestConflict, "active conversation", nil)
@@ -79,7 +80,8 @@ func (r *sessionRemoval) CheckWorkspaceSessions(_ context.Context, user, project
 	return nil
 }
 
-func (r *sessionRemoval) RetireWorkspaceSessions(_ context.Context, user, project string, ids []string, remove bool) error {
+func (r *sessionRemoval) RetireWorkspaceSessions(_ context.Context, user, project string, scope api.RemovalScope, remove bool) error {
+	ids := scope.SpaceIDs
 	if r.fail || user != r.user || project != r.project || !slices.Equal(ids, r.checked) {
 		return errors.New("retirement failed")
 	}
@@ -262,6 +264,16 @@ func TestWorkspaceAdmissionHoldsLockUntilCommit(t *testing.T) {
 	forWorkspaceDatabases(t, checkWorkspaceAdmissionLock)
 }
 
+// Bound a competing removal's lock wait while admission holds its transaction.
+func limitRemovalLockWait(conn *gorm.DB) error {
+	timeout := map[config.DatabaseDriver]string{
+		databasetest.SQLiteDriver:     "PRAGMA busy_timeout = 0",
+		config.DatabaseDriverMySQL:    "SET SESSION innodb_lock_wait_timeout = 1",
+		config.DatabaseDriverPostgres: "SET lock_timeout = '100ms'",
+	}
+	return conn.Exec(timeout[config.DatabaseDriver(conn.Name())]).Error
+}
+
 func checkWorkspaceAdmissionLock(t *testing.T, db *gorm.DB) {
 	f := newFixtureWithDB(t, db)
 	space := f.create(api.SpaceInput{Name: "Concurrent"})
@@ -270,14 +282,7 @@ func checkWorkspaceAdmissionLock(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	err = f.db.Connection(func(conn *gorm.DB) error {
-		// The admission transaction stays open until removal returns.
-		// Bound the database lock wait without racing a timer in the test.
-		timeout := map[config.DatabaseDriver]string{
-			databasetest.SQLiteDriver:     "PRAGMA busy_timeout = 0",
-			config.DatabaseDriverMySQL:    "SET SESSION innodb_lock_wait_timeout = 1",
-			config.DatabaseDriverPostgres: "SET lock_timeout = '100ms'",
-		}
-		if err := conn.Exec(timeout[config.DatabaseDriver(conn.Name())]).Error; err != nil {
+		if err := limitRemovalLockWait(conn); err != nil {
 			return err
 		}
 		remover := projects.New(conn, f.repositories, f.acquire, nil)

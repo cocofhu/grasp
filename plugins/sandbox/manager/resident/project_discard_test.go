@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +14,99 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 )
+
+func TestProjectDeletionStopsDelayedAdmission(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	f := newStopFixture(t)
+	fs, p, guest := f.projectForDeletion(t)
+	f.verifyProjectCheckout()
+	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: p.Name, Cascade: true}
+	view, err := fs.Lifecycle(ctx, "alice", p.ID, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Confirmation, in.Expires = view.Confirmation, view.Expires
+
+	// Pause a start after the first project lookup but before reservation.
+	release, err := acquireLock(ctx, &f.sbx.projectStarts, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(release)
+	defer release()
+	approved := make(chan struct{})
+	signal := sync.OnceFunc(func() { close(approved) })
+	f.sbx.SetProjectActive(func(ctx context.Context, owner, id string) bool {
+		active := fs.ProjectActive(ctx, owner, id)
+		if active {
+			signal()
+		}
+		return active
+	})
+	started := make(chan error, 1)
+	go func() {
+		_, err := f.sbx.ProjectSandbox(ctx, "alice", p.ID, nil)
+		started <- err
+	}()
+	select {
+	case <-approved:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	done, err := fs.Lifecycle(ctx, "alice", p.ID, "", in)
+	if err != nil || !done.Complete || f.fg.Has(guest) {
+		t.Fatal("project deletion did not complete", done, err)
+	}
+	release()
+	if err := <-started; !errors.Is(err, errSandboxNotReady) {
+		t.Fatal("delayed reservation was not rejected", err)
+	}
+	if row, err := sandboxrecords.NewRecords(f.db).ProjectResident(ctx, "alice", p.ID); err != nil || row != nil {
+		t.Fatal("deleted project regained a sandbox", err)
+	}
+}
+
+func TestProjectDeletionFencesStartRetry(t *testing.T) {
+	ctx := t.Context()
+	f := newStopFixture(t)
+	fs, p, name := f.projectForDeletion(t)
+	row := f.recovery(t)
+	row.StartState, row.Status = sandboxstate.SandboxStartReleased, sandboxstate.SandboxStatusError
+	if err := f.db.Save(row).Error; err != nil {
+		t.Fatal(err)
+	}
+	// A failed cleanup leaves the project row present with its barrier set.
+	fs.SetLifecycle(f.sbx.InspectProject, func(context.Context, string, string, projectstate.LifecycleAction) error {
+		return errors.New("interrupted cleanup")
+	}, func(context.Context, string, []string, bool) error { return nil })
+	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: p.Name}
+	v, err := fs.Lifecycle(ctx, "alice", p.ID, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Confirmation, in.Expires = v.Confirmation, v.Expires
+	if pending, err := fs.Lifecycle(ctx, "alice", p.ID, "", in); err != nil || !pending.Pending {
+		t.Fatal("expected pending deletion", pending, err)
+	}
+	// Simulate a retry whose initial lookup predates the barrier.
+	checked := false
+	f.sbx.SetProjectActive(func(ctx context.Context, owner, id string) bool {
+		if !database.InTransaction(ctx) {
+			return true
+		}
+		checked = true
+		return fs.ProjectActive(ctx, owner, id)
+	})
+	if _, err := f.sbx.ProjectSandbox(ctx, "alice", p.ID, nil); !checked || !errors.Is(err, errSandboxNotReady) {
+		t.Fatal("retry skipped the transaction's project check", err)
+	}
+	if got := f.recovery(t); got.Name != name || got.StartState != sandboxstate.SandboxStartReleased {
+		t.Fatal("retry replaced a fenced reservation")
+	}
+}
 
 func TestDiscardProjectAfterFailedSnapshotResume(t *testing.T) {
 	ctx := t.Context()
