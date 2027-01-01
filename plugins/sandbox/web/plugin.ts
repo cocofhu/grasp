@@ -18,6 +18,10 @@ export default defineWebPlugin({
       id: 'sandbox.projectSettings', order: 10, target: 'projects.settings',
       component: defineAsyncComponent(() => import('./components/ProjectSandboxSettings.vue')),
     },
+    {
+      id: 'sandbox.removalServices', order: 10, target: 'projects.removalServices',
+      component: defineAsyncComponent(() => import('./components/ProjectServices.vue')),
+    },
     defineProjectTab({
       id: 'sandbox.monitor', icon: 'chart', order: 40, titleKey: 'pages.sandboxMonitor.title',
       component: defineAsyncComponent(() => import('./components/monitor/SandboxMonitor.vue')),

@@ -259,6 +259,7 @@
     "renameAction": "重命名",
     "renameProject": "重命名项目",
     "renameProjectFailed": "未能保存项目名称，请重试。",
+    "renameRefreshFailed": "无法获取最新项目名称。已保留你的输入，请重试。",
     "renameProjectChanged": "项目已更新，当前名称为「{name}」。请核对后再保存。",
     "renameSpace": "重命名工作区",
     "invalidName": "名称须为 1 至 160 个字符，不能包含换行或空字符。",
@@ -348,7 +349,7 @@
     "deleteReason": {
       "local": "工作区有本地改动，或无法核验文件。请先备份并检查改动。",
       "setup": "工作区正在初始化，请完成后重试。",
-      "services": "这个工作区仍有关联服务。请项目所有者先通过项目服务接口移除这些服务。",
+      "services": "请先移除关联服务，再删除工作区。",
       "changed": "工作区或会话列表已变更。请重新打开弹窗核对。",
       "retry": "删除中断。请保留上次的选择并重试。"
     },

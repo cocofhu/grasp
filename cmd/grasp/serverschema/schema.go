@@ -15,16 +15,22 @@ const (
 // Adding PATCH /projects/:projectId preserves the schema of each shipped
 // profile. Only allow the exact predecessor of the selected profile.
 func projectRenamePredecessor(product string) string {
+	const (
+		projectRenameMinimal     = "38f8d3d93c75660e8d0fe4416b02cfc57ae26b09da907018118d7cd166dfdaae"
+		projectRenameDevelopment = "068b85209705c4b86865d9f4c258e809ecc8c4970dc1fcc5b4b1d61d51d4d375"
+		projectRenameHeadless    = "85cdad91bb7e9cdcc286928aaad6dcb5f12ccdfef60f34326f551ebc2f9b1b2a"
+		projectRenameDiagrams    = "ce6a3189eee444f3c7a92fa1893eaee433414aa6060c571f2725588ca3c14980"
+	)
 	switch product {
 	case projectRenameProduct:
 		return independentAgentProduct
-	case "38f8d3d93c75660e8d0fe4416b02cfc57ae26b09da907018118d7cd166dfdaae": // minimal
+	case projectRenameMinimal:
 		return "7d47334110c5835922f77a32beedc0c47ffec19b1a85722efc72456b9afd3136"
-	case "068b85209705c4b86865d9f4c258e809ecc8c4970dc1fcc5b4b1d61d51d4d375": // development
+	case projectRenameDevelopment:
 		return "89902e21b4915053ade45dd9bc0c34dce5ce977e581e138ee4f034abc8b677e7"
-	case "85cdad91bb7e9cdcc286928aaad6dcb5f12ccdfef60f34326f551ebc2f9b1b2a": // headless
+	case projectRenameHeadless:
 		return "1d6e8c05e0d0a8a127c5a021f7785cc8897681164ca7a677dbc7afb09b6a9c17"
-	case "ce6a3189eee444f3c7a92fa1893eaee433414aa6060c571f2725588ca3c14980": // diagrams
+	case projectRenameDiagrams:
 		return "70ee3936f2dfe8267288327ead0fedc8460c32a46eb795029c5d1541276f5365"
 	}
 	return ""

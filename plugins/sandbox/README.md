@@ -87,6 +87,8 @@ GOMAXPROCS=3 go test ./plugins/sandbox/manager/monitor -run '^$' -bench '^Benchm
 
 项目页已移除「服务」页签，已有配置和运行中的进程不受影响。[项目服务接口](../projects/openapi/paths/projects.yaml)保留 `/api/projects/{projectId}/services`，可用 `GET` 列出服务，用 `POST` 管理配置、进程和日志。
 
+如果已有服务引用了待删除的工作区或副本，沙箱插件会在删除弹窗中列出这些服务。所有者可停止服务，再逐个确认移除定义。组件重新读取列表并核实关联已清空后，所有者可以再次确认删除工作区。
+
 所有者可为已就绪的工作区和仓库保存前台启动命令。服务列表只收录平台管理的进程，手动启动的应用继续按原有预览授权访问。定义保存在既有的 JSON 字段中。启动、停止和读取日志使用运行 ID 核对进程归属。收到不确定的结果后，先刷新核对运行状态，服务不会自动重启。
 
 Runner 默认仅传入基础环境和可选的 `PORT`。所有者可选择引用 `sandbox.env` 中的应用运行模式。每次启动时，控制面和 Runner 只接受 `NODE_ENV`、`APP_ENV`、`RAILS_ENV`、`RACK_ENV`，有效值为 `development`、`production`、`test`、`staging`、`preview`。定义只保存引用。匹配值为空或 Runner 不支持该能力时禁用这类启动。其他配置、凭据和控制连接的环境变量不会通过该引用传入。请勿在命令或日志中写入密钥。

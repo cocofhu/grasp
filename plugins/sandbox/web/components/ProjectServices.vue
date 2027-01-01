@@ -11,7 +11,11 @@ import type { components } from '@/plugins/api/schemas'
 type Service = components['schemas']['ProjectService']
 type Reply = components['schemas']['ProjectServiceReply']
 type Action = components['schemas']['ProjectServiceInput']['action']
-const props = defineProps<{ projectId: string; owner?: boolean }>()
+const props = defineProps<{ projectId: string; owner?: boolean; removalSpaces?: string[] }>()
+const emit = defineEmits<{ cleared: [] }>()
+// The deletion preview fixes the set of affected workspaces for this dialog.
+const removal = props.removalSpaces && new Set(props.removalSpaces)
+const confirming = ref<string>()
 const { t } = useI18n()
 const { projects } = useProjects()
 const path = '/projects/' + encodeURIComponent(props.projectId) + '/services'
@@ -56,9 +60,13 @@ function call(action: Action, service: Service, cursor = 0, logRunId?: string) {
 async function refresh() {
   if (busy.value) return
   busy.value = true
+  confirming.value = undefined
   failed.value = false
   try {
-    services.value = await req<Service[]>(path, { signal: controller.signal })
+    const rows = await req<Service[]>(path, { signal: controller.signal })
+    if (controller.signal.aborted) return
+    services.value = removal ? rows.filter(row => removal.has(row.spaceId)) : rows
+    if (removal && !services.value.length) emit('cleared')
     status.value = {}
     const pending = [...services.value]
     async function worker() {
@@ -84,6 +92,7 @@ async function refresh() {
 }
 async function perform(action: Action | 'restart', service: Service) {
   if (busy.value) return
+  confirming.value = undefined
   busy.value = true
   failed.value = false
   try {
@@ -98,7 +107,11 @@ async function perform(action: Action | 'restart', service: Service) {
       delete selectedRuns.value[service.id]
     }
     if (action === 'save' || action === 'remove') {
-      if (result.unknown) { failed.value = true; return }
+      if (result.unknown) {
+        if (removal) status.value[service.id] = result
+        failed.value = true
+        return
+      }
       draft.value = undefined
       busy.value = false
       await refresh()
@@ -109,6 +122,7 @@ async function perform(action: Action | 'restart', service: Service) {
   } catch {
     // Drop the old run output when this grant or receipt is no longer valid.
     output.value = undefined
+    if (removal) delete status.value[service.id]
     failed.value = true
   } finally {
     busy.value = false
@@ -116,6 +130,7 @@ async function perform(action: Action | 'restart', service: Service) {
 }
 function label(row: Service) {
   const info = status.value[row.id]
+  if (removal && !row.runId && info) return 'idle'
   if (!info || info.unknown) return 'unknown'
   if (!info.available) return 'offline'
   if (info.failed) return 'failed'
@@ -141,6 +156,7 @@ async function checkLogAccess() {
   }
 }
 onMounted(() => {
+  if (removal && !props.owner) return
   void refresh()
   if (!props.owner) checkTimer = window.setInterval(checkLogAccess, 5000)
 })
@@ -151,7 +167,33 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section>
+  <section v-if="removal && owner" data-testid="workspace-services">
+    <div class="flex items-center justify-between">
+      <h3 class="font-medium text-txt">{{ t('pages.svc.linked') }}</h3>
+      <AppButton variant="ghost" icon="refresh" :disabled="busy" :aria-label="t('pages.svc.refresh')"
+        :title="t('pages.svc.refresh')" @click="refresh" />
+    </div>
+    <p v-if="failed" role="alert" class="text-xs text-err">{{ t('pages.svc.error') }}</p>
+    <AppSkeleton v-if="loading" />
+    <ul v-else class="max-h-52 divide-y divide-line overflow-y-auto">
+      <li v-for="row in services" :key="row.id" class="flex flex-wrap items-center gap-2 py-2">
+        <div class="min-w-24 flex-1">
+          <p class="font-medium text-txt">{{ row.name }}</p>
+          <p class="text-xs text-txt3">{{ spaces.find(s => s.id === row.spaceId)?.name }} · {{ t('pages.svc.' + label(row)) }}</p>
+        </div>
+        <AppButton v-if="status[row.id]?.running || (row.runId && status[row.id]?.unknown)"
+          :disabled="busy" @click="perform('stop', row)">{{ t('pages.svc.stop') }}</AppButton>
+        <template v-else-if="status[row.id] && (!row.runId || !status[row.id]?.unknown)">
+          <template v-if="confirming === row.id">
+            <AppButton variant="ghost" @click="confirming = undefined">{{ t('pages.svc.cancel') }}</AppButton>
+            <AppButton variant="danger" :disabled="busy" @click="perform('remove', row)">{{ t('pages.svc.confirmRemove') }}</AppButton>
+          </template>
+          <AppButton v-else :disabled="busy" @click="confirming = row.id">{{ t('pages.svc.remove') }}</AppButton>
+        </template>
+      </li>
+    </ul>
+  </section>
+  <section v-else-if="!removal">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="mr-auto text-base font-semibold">{{ t('pages.svc.title') }} · {{ services.length }}</h2>
       <AppButton :disabled="busy" @click="refresh">{{ t('pages.svc.refresh') }}</AppButton>

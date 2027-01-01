@@ -10,40 +10,58 @@ import { useProjects } from '../contracts/useProjects'
 
 const { project } = defineProps<{ project: Project }>()
 const { t } = useI18n()
-const { renameProject, refresh } = useProjects()
+const { renameProject, refresh, error: refreshError } = useProjects()
 const formId = useId()
 const open = ref(false)
 const draft = ref('')
 const saving = ref(false)
+const needsRefresh = ref(false)
 const error = ref('')
 const valid = computed(() => validName(draft.value))
-const canSave = computed(() => valid.value && draft.value.trim() !== project.name && !saving.value)
+const message = computed(() => {
+  if (needsRefresh.value) return t('projects.renameRefreshFailed')
+  return valid.value ? error.value : t('projects.invalidName')
+})
+const canSubmit = computed(() => !saving.value && (needsRefresh.value || (valid.value && draft.value.trim() !== project.name)))
 let revision: number
 
 function edit() {
   revision = project.revision
   draft.value = project.name
+  needsRefresh.value = false
   error.value = ''
   open.value = true
 }
 
+async function checkRevision() {
+  await refresh()
+  needsRefresh.value = !!refreshError.value
+  if (needsRefresh.value) return
+  if (project.revision !== revision) {
+    revision = project.revision
+    error.value = t('projects.renameProjectChanged', { name: project.name })
+  } else {
+    error.value = t('projects.renameProjectFailed')
+  }
+}
+
 async function submit() {
-  if (!open.value || !canSave.value) return
+  if (!open.value || !canSubmit.value) return
   saving.value = true
   error.value = ''
   try {
+    if (needsRefresh.value) {
+      await checkRevision()
+      return
+    }
     await renameProject(project.id, { name: draft.value.trim(), revision })
     open.value = false
   } catch (cause) {
     if ((cause as { status?: number })?.status === 409) {
-      await refresh()
-      if (project.revision !== revision) {
-        revision = project.revision
-        error.value = t('projects.renameProjectChanged', { name: project.name })
-        return
-      }
+      await checkRevision()
+    } else {
+      error.value = t('projects.renameProjectFailed')
     }
-    error.value = t('projects.renameProjectFailed')
   } finally {
     saving.value = false
   }
@@ -69,13 +87,15 @@ async function submit() {
             class="mt-2 block h-10 w-full rounded-[10px] border border-line-strong bg-surface px-3 text-[16px] font-normal text-txt outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/10 sm:text-sm"
             @focus.once="($event.target as HTMLInputElement).select()" @input="error = ''" />
         </label>
-        <p v-if="!valid || error" role="alert" class="mt-2 text-[13px] leading-5 text-err [overflow-wrap:anywhere]">
-          {{ valid ? error : t('projects.invalidName') }}
+        <p v-if="message" role="alert" class="mt-2 text-[13px] leading-5 text-err [overflow-wrap:anywhere]">
+          {{ message }}
         </p>
       </form>
       <template #footer>
         <AppButton :disabled="saving" @click="open = false">{{ t('common.buttons.cancel') }}</AppButton>
-        <AppButton type="submit" :form="formId" variant="primary" :disabled="!canSave" :loading="saving">{{ t('common.buttons.save') }}</AppButton>
+        <AppButton type="submit" :form="formId" variant="primary" :disabled="!canSubmit" :loading="saving">
+          {{ needsRefresh ? t('common.buttons.retry') : t('common.buttons.save') }}
+        </AppButton>
       </template>
     </AppModal>
   </section>

@@ -156,7 +156,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
     <div v-else-if="route.query.tab === 'archives'" class="sheet scroll-area overflow-auto">
       <ProjectArchives />
     </div>
-    <div v-else-if="error || !project" class="empty">
+    <div v-else-if="!project" class="empty">
       <AppButton v-for="row in shared" :key="row.id" @click="router.push({ path: '/project', query: { project: row.id } })">{{ row.name }} · {{ t('projects.members.shared') }}</AppButton>
       <p role="status">{{ error || t(requested ? 'projects.hub.missing' : 'projects.firstProject') }}</p>
       <AppButton @click="router.push({ path: '/project', query: { tab: 'archives' } })">{{ t('projects.life.archives') }}</AppButton>
@@ -206,6 +206,11 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
         <div class="columns" :class="{ single: !shellOpen, 'shell-open': shellOpen, expanded }">
           <div ref="viewport" class="viewport scroll-area">
             <div class="content" :class="{ overview: tab === 'overview' }">
+              <!-- Keep a loaded project's editors mounted while a background refresh is unavailable. -->
+              <div v-if="error" role="alert" class="col-span-full flex items-center gap-3 text-sm text-err">
+                {{ t('projects.hub.failed') }}
+                <AppButton size="sm" @click="refresh()">{{ t('projects.hub.retry') }}</AppButton>
+              </div>
               <template v-if="tab === 'overview'">
                 <p v-if="project.collaborative" class="col-span-full text-sm text-txt2" data-testid="shared-project-notice">
                   {{ t('projects.members.sharedNote') }}

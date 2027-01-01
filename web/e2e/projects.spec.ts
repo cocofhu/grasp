@@ -853,6 +853,62 @@ test('removal previews chats outside the sidebar and requires confirmation of co
   await expect(sidebar.getByTestId('space-toggle-nested')).toHaveCount(0)
 })
 
+test('workspace deletion offers scoped service cleanup only when blocked and requires a fresh confirmation', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  const copy = { ...mobile, id: 'copy', name: 'Release', kind: 'isolated', sourceSpaceId: mobile.id }
+  const service = { id: 'linked', name: 'Release server', spaceId: copy.id, runId: 'run', revision: 3 }
+  const unrelated = { ...service, id: 'other', name: 'Unrelated server', spaceId: root.id }
+  let project = { ...shop, spaces: [root, mobile, copy] }
+  let removed = false
+  let reads = 0
+  const deletes: unknown[] = []
+  const actions: unknown[] = []
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
+  await routeApi(page, '**/api/projects/shop/spaces/mobile/removal-preview', route => route.fulfill({ json: { sessions: [] } }))
+  await routeApi(page, '**/api/projects/shop/spaces/mobile/delete', route => {
+    deletes.push(route.request().postDataJSON())
+    if (!removed) return route.fulfill({ status: 409, json: { code: 'request_conflict', params: { reason: 'services' } } })
+    project = { ...shop, spaces: [root] }
+    return route.fulfill({ json: project })
+  })
+  await routeApi(page, '**/api/projects/shop/services', route => {
+    if (route.request().method() === 'GET') {
+      reads++
+      return route.fulfill({ json: removed ? [unrelated] : [unrelated, service] })
+    }
+    const input = route.request().postDataJSON()
+    actions.push([input.action, input.service.id])
+    if (input.action === 'remove') removed = true
+    return route.fulfill({ json: { service, available: true, running: input.action === 'status' } })
+  })
+  await page.goto('/installation-config.html?view=/dashboard&lang=en')
+  const sidebar = await openSidebar(page)
+  if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
+  await sidebar.getByTestId('project-actions-mobile-trigger').click()
+  await page.getByTestId('delete-space-mobile').click()
+  await page.getByTestId('delete-task').click()
+  const confirm = page.getByTestId('confirm-delete-space')
+  const cleanup = page.getByTestId('workspace-services')
+  expect(reads).toBe(0)
+  await confirm.click()
+  await expect(cleanup).toContainText('Release server')
+  await expect(cleanup).not.toContainText('Unrelated')
+  await expect(confirm).toBeDisabled()
+  await cleanup.getByRole('button', { name: 'Stop' }).click()
+  await cleanup.getByRole('button', { name: 'Remove' }).click()
+  expect(actions).toEqual([['status', service.id], ['stop', service.id]])
+  await cleanup.getByRole('button', { name: 'Confirm removal' }).click()
+  await expect(cleanup).toHaveCount(0)
+  await expect(confirm).toBeEnabled()
+  expect(actions).toEqual([['status', service.id], ['stop', service.id], ['remove', service.id]])
+  expect(reads).toBe(2)
+  expect(deletes).toHaveLength(1)
+  await confirm.click()
+  await expect(confirm).toHaveCount(0)
+  expect(deletes).toHaveLength(2)
+  expect(deletes[1]).toEqual(deletes[0])
+})
+
 test('wake and keep-alive affect the project sandbox while close and restart target only the chat', { tag: '@mobile-ci' }, async ({ page }) => {
   // Exercise both trips to project settings and reload the closed chat before restarting it.
   test.setTimeout(60_000)
@@ -993,6 +1049,45 @@ test('the project heading keeps counts, switching and Shell accessible with long
   await expect(title).toHaveText(shared.name)
   await expect(heading.getByTestId('edit-mark')).toBeDisabled()
   await expect(heading.getByRole('button', { name: 'Shell' })).toHaveCount(0)
+})
+
+test('a rename conflict followed by a failed refresh keeps the editor until the owner saves again', async ({ page }) => {
+  await mockInstallationApi(page)
+  let current = shop
+  let offline = false
+  const writes: unknown[] = []
+  await routeApi(page, '**/api/projects', route => offline
+    ? route.fulfill({ status: 503, json: {} })
+    : route.fulfill({ json: { projects: [current] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop', route => {
+    const input = route.request().postDataJSON()
+    writes.push(input)
+    if (writes.length === 1) {
+      current = { ...shop, name: 'Latest', revision: 2 }
+      offline = true
+      return route.fulfill({ status: 409, json: { code: 'request_conflict' } })
+    }
+    current = { ...current, name: input.name, revision: 3 }
+    return route.fulfill({ json: current })
+  })
+  await page.goto('/installation-config.html?view=' + encodeURIComponent('/project?project=shop&tab=projects.settings'))
+  await page.locator('.project-hub').getByRole('button', { name: '重命名', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '重命名项目' })
+  const input = dialog.getByRole('textbox')
+  await input.fill('Draft')
+  await input.press('Enter')
+  await expect(dialog.getByRole('alert')).toContainText('已保留你的输入')
+  await expect(input).toHaveValue('Draft')
+  offline = false
+  await dialog.getByRole('button', { name: '重试' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Latest')
+  await expect(input).toHaveValue('Draft')
+  expect(writes).toEqual([{ revision: 1, name: 'Draft' }])
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.project-hub h1')).toHaveText('Draft')
+  expect(writes).toEqual([{ revision: 1, name: 'Draft' }, { revision: 2, name: 'Draft' }])
 })
 
 test('owners can rename a project from settings without changing its workspaces', { tag: '@mobile-ci' }, async ({ page }) => {
@@ -1693,6 +1788,29 @@ test('project lifecycle requires the exact name and restores the last archived p
   await expect(panel.locator('h1')).toHaveCount(0)
   expect(removed).toBe(true)
   await expect.poll(() => chatsRefreshed).toBe(true)
+})
+
+test('selecting the current project leaves the archive list and closes mobile navigation', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  await page.goto('/installation-config.html?view=/project')
+  const header = page.locator('.project-hub h1')
+  await expect(header).toHaveText('Shop')
+  const openPicker = async () => {
+    const sidebar = await openSidebar(page)
+    await sidebar.getByTestId('task-project-trigger').click()
+    return page.getByTestId('task-project-panel')
+  }
+  await (await openPicker()).getByTestId('project-archives').click()
+  await expect(header).toHaveText('已归档项目')
+  await expect(page.getByTestId('mobile-nav-drawer')).toBeHidden()
+  const selected = (await openPicker()).getByTestId('switch-shop')
+  await expect(selected).toHaveAttribute('aria-selected', 'true')
+  await selected.click()
+  await expect(header).toHaveText('Shop')
+  await expect(page.getByTestId('mobile-nav-drawer')).toBeHidden()
 })
 
 test('the archive list has a single accessible refresh icon and keeps the current view while refreshing', { tag: '@mobile-ci' }, async ({ page }) => {

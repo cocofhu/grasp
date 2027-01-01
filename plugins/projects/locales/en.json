@@ -259,6 +259,7 @@
     "renameAction": "Rename",
     "renameProject": "Rename project",
     "renameProjectFailed": "Could not save the project name. Try again.",
+    "renameRefreshFailed": "Could not load the latest project name. Your draft is still here. Try again.",
     "renameProjectChanged": "The project changed. Its current name is “{name}”. Review it before saving again.",
     "renameSpace": "Rename workspace",
     "invalidName": "Enter 1 to 160 characters without line breaks or null characters.",
@@ -348,7 +349,7 @@
     "deleteReason": {
       "local": "Local changes were found or files could not be verified. Back up your work and check the workspace.",
       "setup": "Wait for workspace setup to finish, then try again.",
-      "services": "The project owner must first remove the services linked to this workspace using the project services API.",
+      "services": "Remove the linked services before deleting the workspace.",
       "changed": "Workspaces or chats have changed. Reopen the dialog to review them.",
       "retry": "Removal was interrupted. Retry with the original choices."
     },

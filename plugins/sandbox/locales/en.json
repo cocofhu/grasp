@@ -24,6 +24,8 @@
   "pages": {
     "svc": {
       "title": "Services",
+      "linked": "Linked services",
+      "confirmRemove": "Confirm removal",
       "new": "Add service",
       "empty": "No managed services yet",
       "hint": "Only commands started here can be stopped here. Keep secrets out of commands and logs.",
