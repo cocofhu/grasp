@@ -65,37 +65,37 @@ func TestStudioRejectsStaleSaves(t *testing.T) {
 	}
 	const path = "/agents/editor"
 	var list []response
-	request("GET", "/agents", nil, &list, 200)
+	request(http.MethodGet, "/agents", nil, &list, http.StatusOK)
 	var stale response
-	request("GET", path, nil, &stale, 200)
+	request(http.MethodGet, path, nil, &stale, http.StatusOK)
 	if stale.Revision == "" || list[0].Revision != stale.Revision {
 		t.Fatal("list and detail must return the same revision")
 	}
 	editor := list[0]
 	editor.MCP = []agentapi.MCPServer{{Name: "logs", URL: "https://logs.example.test/mcp"}}
 	var saved response
-	request("PUT", path, editor, &saved, 200)
+	request(http.MethodPut, path, editor, &saved, http.StatusOK)
 	if saved.Revision == "" || saved.Revision == stale.Revision {
 		t.Fatal("MCP-only edits must advance the revision")
 	}
 	stale.Icon = &agentapi.AgentIcon{IconID: "book", Color: "blue"}
-	request("PUT", path, stale, nil, 409)
+	request(http.MethodPut, path, stale, nil, http.StatusConflict)
 	var fresh response
-	request("GET", path, nil, &fresh, 200)
+	request(http.MethodGet, path, nil, &fresh, http.StatusOK)
 	if fresh.Revision != saved.Revision || len(fresh.MCP) != 1 || fresh.MCP[0].Name != "logs" || fresh.Icon != nil {
 		t.Fatal("stale icon update overwrote a newer MCP list")
 	}
 	fresh.Files = []agentapi.AgentFile{{Path: "AGENTS.md", Content: "updated"}}
-	request("PUT", path, fresh, &saved, 200)
-	request("PUT", path, fresh, nil, 409)
+	request(http.MethodPut, path, fresh, &saved, http.StatusOK)
+	request(http.MethodPut, path, fresh, nil, http.StatusConflict)
 	fresh.Revision = saved.Revision
 	fresh.Icon = stale.Icon
-	request("PUT", path, fresh, &saved, 200)
+	request(http.MethodPut, path, fresh, &saved, http.StatusOK)
 	if err := agents.Delete("editor"); err != nil {
 		t.Fatal(err)
 	}
 	fresh.Revision = saved.Revision
-	request("PUT", path, fresh, nil, 409)
+	request(http.MethodPut, path, fresh, nil, http.StatusConflict)
 	if agents.Exists("editor") {
 		t.Fatal("stale save recreated a deleted agent")
 	}
