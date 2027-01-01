@@ -67,9 +67,13 @@ func (s *Service) inspectStoppedGuest(ctx context.Context, row *sandboxrecord.Re
 	return activity.Model || activity.Interaction || activity.Background, err
 }
 
+const (
+	verifiedCheckout = "verified"
+	changedCheckout  = "changes"
+)
+
 // Check each local branch against its fetched remote-tracking references.
 // Return only the decision. No file, branch or commit names leave the guest.
-const verifiedCheckout = "verified"
 const projectGitSafety = `import os,subprocess
 root="/root/workspace"
 def git(path,*args):
@@ -151,7 +155,7 @@ func (s *Service) InspectProject(ctx context.Context, user, id string, action pr
 		report.Busy = report.Busy || activity.Model || activity.Interaction || activity.Background
 		out, err := sb.ExecScript(ctx, 20*time.Second, "python3", projectGitSafety)
 		result := strings.TrimSpace(out)
-		report.LocalChanges = err == nil && result == "changes"
+		report.LocalChanges = err == nil && result == changedCheckout
 		report.Unverified = activityErr != nil || err != nil || !report.LocalChanges && result != verifiedCheckout
 		return report, nil
 	}
