@@ -28,6 +28,7 @@ type Runtime interface {
 	ApplicationDialer(context.Context, string, int) (func(context.Context) (net.Conn, error), error)
 	Status(context.Context, string) string
 	ExecScript(context.Context, string, time.Duration, string, string) (string, error)
+	PrepareScript(context.Context, string, time.Duration, string, string) (func(context.Context) (string, error), error)
 }
 
 // Service persists active preview registrations and resolves their upstreams.
