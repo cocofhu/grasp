@@ -87,6 +87,7 @@ const KIND_I18N: Record<string, string> = {
   markdown: 'pages.reactArtifactStage.kindMarkdown',
   yaml: 'pages.reactArtifactStage.kindYaml',
   image: 'pages.reactArtifactStage.kindImage',
+  video: 'common.attachments.video',
   text: 'pages.reactArtifactStage.kindText',
 }
 

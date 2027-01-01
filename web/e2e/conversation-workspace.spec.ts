@@ -224,6 +224,55 @@ test('the source menu filters the sidebar and a download-only file keeps the sha
   await expect(notes).toHaveCount(0)
 })
 
+test('the sidebar keeps a shared thumbnail loading across views and falls back on a failed image', async ({ page }) => {
+  await mockInstallationApi(page)
+  const session = { id: 'image-viewer', title: 'Workspace', agentName: 'Demo', status: 'running', sandboxId: 42 }
+  const photo = { id: 'photo', sessionId: 'producer', shared: true, name: 'photo.webp', kind: 'image', revision: 4, sizeBytes: 1024, createdAt: '2026-11-03T00:00:00Z' }
+  const artifacts = [photo, { ...photo, id: 'broken', name: 'broken.png' }]
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let reads = 0
+  await routeApi(page, '**/api/conversations**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { sessionId: session.id, artifacts } })
+    if (path.endsWith('/artifacts')) return route.fulfill({ json: artifacts })
+    if (path === '/api/conversations/image-viewer/artifacts/photo/versions/4/download') {
+      reads++
+      await pending
+      return route.fulfill({
+        path: fileURLToPath(new URL('../../docs/media/screenshots/artifacts.webp', import.meta.url)),
+        headers: { 'Content-Disposition': 'attachment; filename="photo.webp"' },
+      })
+    }
+    if (path.endsWith('/download')) return route.fulfill({ status: 404 })
+    await route.fulfill({ json: session })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({
+    type: 'session', event: 'queue_state', streamId: 's', sessionGeneration: 1, revision: 1, busy: false, items: [],
+  })))
+  await page.goto(`/installation-config.html?view=/conversations/${session.id}`)
+  await expect(page.getByTestId('react-artifact-stage')).toBeAttached({ timeout: 15000 })
+  await page.getByTestId('conversation-panel-toggle').click()
+  const row = page.getByTestId('react-artifact-card-photo.webp')
+  const loading = row.getByTestId('artifact-thumbnail-loading')
+  try {
+    await expect(loading).toBeVisible()
+    await expect.poll(() => reads).toBe(1)
+    await expect(page.getByTestId('react-artifact-card-broken.png').getByTestId('file-type-icon')).toHaveText('PNG')
+    await page.getByTestId('sidebar-view-cards').click()
+    await expect(loading).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(loading).toHaveCount(0)
+  await expect(row.locator('img')).toHaveCSS('opacity', '1')
+  await page.getByTestId('sidebar-view-list').click()
+  await expect(row.locator('img')).toHaveCSS('opacity', '1')
+  expect(reads).toBe(1)
+})
+
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'slow-history', title: 'Conversation', agentName: 'Demo', status: 'running' }
