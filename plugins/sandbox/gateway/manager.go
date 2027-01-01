@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -341,7 +342,7 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 		// cover bootstrap while the caller reconciles by reservation name.
 		return nil, fmt.Errorf("gateway create: %w", err)
 	}
-	log.Info().Str("id", created.ID).Str("reservation", name).
+	log.Ctx(ctx).Info().Str("id", created.ID).Str("reservation_ref", apperr.DiagnosticRef(name)).
 		Int("repos", repoCount).Int("env_vars", len(req.Env)).Msg("sandbox create (gateway)")
 
 	running, err := m.gw.WaitRunning(ctx, created.ID, m.createTimeout)
@@ -349,7 +350,7 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 		if req.Env["GRASP_PROJECT_RUNTIME"] == "1" {
 			return nil, &UnreadyProject{ID: created.ID, Cause: err}
 		}
-		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
+		if destroyErr := m.gw.Destroy(detachedControl(ctx), created.ID); destroyErr == nil {
 			m.inputs.revoke(ctx, bundleGrant)
 		}
 		return nil, fmt.Errorf("sandbox not ready: %w", err)

@@ -6,26 +6,27 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/rs/zerolog/log"
-
 	"github.com/cocofhu/grasp/link"
 )
 
 // ServeStream is the only entry allowed to select a remote destination.
-func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id string) {
+func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id string) bool {
+	obs := newStreamLog(r.Context(), "entry")
 	for _, key := range []string{link.PoolHeader, link.OwnerHeader, link.ConnectionHeader} {
 		if len(r.Header.Values(key)) != 0 {
 			http.Error(w, "unexpected forward", http.StatusBadRequest)
-			return
+			obs.open(link.ErrService)
+			return false
 		}
 	}
 	token := r.Header.Get(link.BindingHeader)
 	binding := s.verifiedRunner(r.Context(), id, token, runnerStream)
 	if s.workCtx.Err() != nil || binding == "" {
 		link.StreamError(w, link.ErrOffline)
-		return
+		obs.open(link.ErrOffline)
+		return false
 	}
-	link.ServeStream(s.workCtx, w, r, token, func(open link.OpenRequest) (net.Conn, error) {
+	return obs.serve(s.workCtx, w, r, token, func(open link.OpenRequest) (net.Conn, error) {
 		if binding != token && open.Service != link.SSH {
 			return nil, link.ErrOffline
 		}
@@ -34,7 +35,7 @@ func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id 
 			return nil, link.ErrOffline
 		}
 		open.Connection = route.Connection
-		log.Debug().Str("operation", open.Operation).Str("connection", open.Connection).Bool("forward", route.Origin != "").Msg("Gateway received service request")
+		obs.forward = route.Origin != ""
 		if route.Origin == "" {
 			return s.dispatch(r.Context(), binding, token, open)
 		}
@@ -49,20 +50,23 @@ func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id 
 
 // ServeForward is terminal. A different local connection, a moved lease or
 // an obsolete launch cannot be followed, even if we know the new owner.
-func (s *SandboxService) ServeForward(w http.ResponseWriter, r *http.Request, id string) {
+func (s *SandboxService) ServeForward(w http.ResponseWriter, r *http.Request, id string) bool {
+	obs := newStreamLog(r.Context(), "holder")
 	for _, key := range []string{link.PoolHeader, link.OwnerHeader, link.ConnectionHeader} {
 		if len(r.Header.Values(key)) != 1 || r.Header.Get(key) == "" {
 			http.Error(w, "missing expectation", http.StatusBadRequest)
-			return
+			obs.open(link.ErrService)
+			return false
 		}
 	}
 	token := r.Header.Get(link.BindingHeader)
 	binding := s.verifiedRunner(r.Context(), id, token, runnerStream)
 	if r.Header.Get(link.PoolHeader) != s.cfg.Pool.ID || binding == "" {
 		link.StreamError(w, link.ErrRelocate)
-		return
+		obs.open(link.ErrRelocate)
+		return false
 	}
-	link.ServeStream(s.workCtx, w, r, token, func(open link.OpenRequest) (net.Conn, error) {
+	return obs.serve(s.workCtx, w, r, token, func(open link.OpenRequest) (net.Conn, error) {
 		if binding != token && open.Service != link.SSH {
 			return nil, link.ErrOffline
 		}
@@ -82,7 +86,6 @@ func (s *SandboxService) ServeForward(w http.ResponseWriter, r *http.Request, id
 }
 
 func (s *SandboxService) dispatch(ctx context.Context, binding, token string, open link.OpenRequest) (net.Conn, error) {
-	log.Debug().Str("operation", open.Operation).Str("connection", open.Connection).Msg("Gateway holder received service request")
 	access := runnerAccess{token, runnerStream}
 	stream, err := s.runners.Request(context.WithValue(ctx, runnerOpenToken{}, access), binding, open)
 	if err != nil || binding == token {

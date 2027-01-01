@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
@@ -63,7 +64,7 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	}
 	var req rpcRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp rpc parse error")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("mcp rpc parse error")
 		return 400, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
 	}
 	// Handshakes and session management terminate at the local stdio process.
@@ -141,7 +142,7 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 	decoder := json.NewDecoder(bytes.NewReader(req.Params))
 	decoder.UseNumber()
 	if err := decoder.Decode(&p); err != nil {
-		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp tools/call params parse failed")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("mcp tools/call params parse failed")
 		return h.err(req, -32602, "invalid tool parameters")
 	}
 	args := p.Arguments
@@ -163,7 +164,7 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 		args = nil
 	}
 	if isErr {
-		log.Warn().Str("session_id", sessionID).Str("tool", p.Name).Str("result", trunc(text, 300)).Msg("mcp tool call failed")
+		log.Warn().Str("session_ref", apperr.DiagnosticRef(sessionID)).Int("result_bytes", len(text)).Msg("mcp tool call failed")
 	}
 	h.mu.RLock()
 	auditFn := h.auditHook

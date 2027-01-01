@@ -16,6 +16,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 )
 
 const (
@@ -45,7 +47,7 @@ type toolStream struct {
 func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID, token string) {
 	permission, reason := h.access(r.Context(), sessionID, token, false)
 	if reason != "" {
-		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Str("reason", reason).Msg("mcp http unauthorized")
+		log.Ctx(r.Context()).Warn().Str("session_ref", apperr.DiagnosticRef(sessionID)).Str("reason", reason).Msg("mcp http unauthorized")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -72,7 +74,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "MCP session not found", http.StatusNotFound)
 			return
 		}
-		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Msg("mcp http re-adopted unknown session")
+		log.Ctx(r.Context()).Warn().Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("mcp http re-adopted unknown session")
 	}
 	switch r.Method {
 	case http.MethodPost:

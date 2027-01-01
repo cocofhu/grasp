@@ -133,7 +133,7 @@ func (e *rodEngine) agentPage(url string) (*rod.Page, bool) {
 		}
 		if needsNavigate(info.URL, url) {
 			if err := p.Navigate(url); err != nil {
-				log.Warn().Err(err).Str("url", url).Msg("preview adopted page goto failed")
+				log.Warn().Err(err).Msg("preview adopted page goto failed")
 			}
 		}
 		return p, true

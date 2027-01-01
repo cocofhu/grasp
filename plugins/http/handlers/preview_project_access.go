@@ -135,7 +135,7 @@ func (h *Handlers) watchPreview(ctx context.Context, cancel context.CancelFunc, 
 			current, err := logins.ActiveSession(ctx, login.ID)
 			if err != nil || current == nil || current.Username != login.Username ||
 				!h.projectPreviewVisible(ctx, reg, login.Username) ||
-				h.lookupPreviewRegistration(reg.SessionID, reg.Port).RegistrationID != reg.RegistrationID {
+				h.lookupPreviewRegistration(ctx, reg.SessionID, reg.Port).RegistrationID != reg.RegistrationID {
 				return
 			}
 		}

@@ -456,8 +456,12 @@ func complete(t *store.TaskSpace) bool {
 }
 
 func (s *Service) prepare(ctx context.Context, project store.Project, parent store.TaskSpace, t *store.TaskSpace, retry map[string]bool) (api.Space, error) {
+	started := time.Now()
 	sb, release, err := s.open(ctx, project)
 	if err != nil {
+		if t.Kind == workspaceapi.WorkspaceIsolated {
+			recordSnapshot(ctx, t, started, "sandbox_open", 0)
+		}
 		// A previous attempt might have reached Git. Preserve its status
 		// across a subsequent offline retry so a lost reply stays fenced.
 		if t.ID != project.DefaultSpaceID || t.Revision == 0 {

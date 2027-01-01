@@ -463,8 +463,8 @@ func (s *Server) handle(nc net.Conn) {
 		identity: Identity{Username: ext[extUser], Fingerprint: ext[extFingerprint]},
 		key:      key, sandbox: uint(sandboxID), conn: sconn,
 	}
-	logger := log.With().Uint64("conn", c.id).Str("user", c.identity.Username).
-		Str("fingerprint", c.identity.Fingerprint).Uint("sandbox", c.sandbox).Str("remote", source).Logger()
+	logger := log.With().Uint64("conn", c.id).
+		Uint("sandbox", c.sandbox).Logger()
 	if !s.reserveTotal() {
 		logger.Warn().Msg("ssh gateway: connection limit reached")
 		s.refuse(nc, chans, i18n.Text(i18n.EN, messages.GatewayFull, nil))

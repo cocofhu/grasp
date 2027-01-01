@@ -58,6 +58,10 @@ func Param(err error) any {
 	return err.Error()
 }
 
+// ResponseCodeKey identifies the outer response code in request metadata.
+// Nested errors and localized parameters must never overwrite this value.
+type ResponseCodeKey struct{}
+
 type Response struct {
 	ID      string         `json:"id,omitempty"`
 	Kind    Kind           `json:"kind,omitempty"`

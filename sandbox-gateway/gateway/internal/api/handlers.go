@@ -199,14 +199,14 @@ func (h *Handler) Create(c *gin.Context) {
 			status = http.StatusConflict
 		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || errors.Is(err, service.ErrBootstrapRequired) || errors.Is(err, service.ErrRestoreInputs) || isClientResourceError(err) {
 			status = http.StatusBadRequest
-			log.Warn().Err(err).Msg("create sandbox rejected")
+			log.Ctx(c.Request.Context()).Warn().Str("error_type", fmt.Sprintf("%T", err)).Msg("create sandbox rejected")
 		} else {
-			log.Error().Err(err).Msg("create sandbox failed")
+			log.Ctx(c.Request.Context()).Error().Str("error_type", fmt.Sprintf("%T", err)).Msg("create sandbox failed")
 		}
 		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
-	log.Info().Str("sandbox_id", record.ID).Str("image", record.Image).Msg("sandbox create accepted")
+	log.Ctx(c.Request.Context()).Info().Msg("sandbox create accepted")
 	h.writeSandbox(c, http.StatusAccepted, record)
 }
 
@@ -463,7 +463,7 @@ func (h *Handler) Reinstall(c *gin.Context) {
 		h.notFoundOr500(c, err)
 		return
 	}
-	log.Info().Str("sandbox_id", c.Param("id")).Bool("preserve_data", preserve).Msg("sandbox reinstall accepted")
+	log.Ctx(c.Request.Context()).Info().Bool("preserve_data", preserve).Msg("sandbox reinstall accepted")
 	msg := "sandbox reinstall started"
 	if preserve {
 		msg = "sandbox reinstall started (data volumes preserved)"
@@ -541,11 +541,10 @@ func (h *Handler) notFoundOr500(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "sandbox not found"})
 		return
 	}
-	log.Error().
-		Err(err).
+	log.Ctx(c.Request.Context()).Error().
+		Str("error_type", fmt.Sprintf("%T", err)).
 		Str("method", c.Request.Method).
-		Str("raw_path", c.Request.URL.Path).
-		Str("sandbox_id", c.Param("id")).
+		Str("path", c.FullPath()).
 		Msg("request handler failed")
 	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 }

@@ -168,7 +168,14 @@ func (s *Service) findQueue(id string) *turnqueue.Session[*conversationTurn] {
 // QueueTurn keeps the caller's correlation ID separate from the server-assigned
 // user message ID used by the queue and saved history.
 func (s *Service) QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error) {
-	ack, _, err := s.admitTurn(id, user, input)
+	return s.QueueTurnContext(context.Background(), id, user, input)
+}
+
+// QueueTurnContext correlates the HTTP receipt with the durable turn. The
+// request lifetime must not cancel an accepted operation or affect its digest.
+func (s *Service) QueueTurnContext(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error) {
+	ack, replay, err := s.admitTurn(id, user, input)
+	recordAdmission(ctx, ack.UserMsgID, replay, err)
 	return ack.TurnWaiting, err
 }
 

@@ -53,7 +53,7 @@ type ConversationTurnQueue interface {
 	DecideActionReview(ctx context.Context, id, user, turnID string, choice turn.ReviewChoice) (bool, error)
 	MessageReceipt(context.Context, string, string, string) (conversationopsapi.Receipt, error)
 	Cancel(ctx context.Context, id, user string, input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error)
-	QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error)
+	QueueTurnContext(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error)
 	SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error)
 	RemoveQueued(id string, user string, turnID string) error
 	ReorderQueued(id string, user string, ids []string) error

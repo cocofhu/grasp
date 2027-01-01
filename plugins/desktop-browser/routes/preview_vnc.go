@@ -14,6 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -101,7 +102,7 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, vie
 	sandboxName := viewer.Name
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		log.Debug().Str("sandbox", sandboxName).Err(err).Msg("desktop vnc websocket upgrade failed")
+		log.Debug().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Err(err).Msg("desktop vnc websocket upgrade failed")
 		return
 	}
 	defer func() { _ = conn.Close() }()
@@ -448,7 +449,7 @@ func (h *handlers) applyVncMsg(page browser.Page, m vncClientMsg, pushJSON func(
 		if m.Action == previewNavigateActionOpen {
 			if u, err := url.Parse(strings.TrimSpace(m.URL)); err == nil && (u.Scheme == httpScheme || u.Scheme == httpsScheme) {
 				if err := page.OpenTab(u.String()); err != nil {
-					log.Warn().Err(err).Str("url", m.URL).Msg("desktop vnc OpenTab failed")
+					log.Warn().Err(err).Msg("desktop vnc OpenTab failed")
 				}
 			}
 			return

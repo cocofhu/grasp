@@ -1,6 +1,7 @@
 package mount
 
 import (
+	"context"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -29,7 +30,7 @@ type Drawer interface {
 type DrawerHost struct {
 	OwnedSession   func(*gin.Context) (sessionID, user string, ok bool)
 	PreviewSession func(sessionID, user string) (sandboxID uint, active bool)
-	DirectOrigin   func(string) string
+	DirectOrigin   func(context.Context, string) string
 	WriteError     func(*gin.Context, error)
 	ServeChat      func(*gin.Context, string, string, time.Time, uint)
 }

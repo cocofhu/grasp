@@ -14,6 +14,7 @@ import (
 func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error) {
 	input.Steer = true
 	ack, replay, err := s.admitTurn(id, user, input)
+	recordAdmission(ctx, ack.UserMsgID, replay, err)
 	if err != nil {
 		return turnqueue.SteerOutcomeUnset, err
 	}

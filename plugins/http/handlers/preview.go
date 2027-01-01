@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
@@ -45,18 +46,18 @@ func (h *Handlers) GetSessionPreview(c *gin.Context) {
 		if message.IsProjectChat(c.Param("id")) {
 			c.Header("Cache-Control", "private, no-store")
 		}
-		c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Param("id"))})
+		c.JSON(http.StatusOK, gin.H{"preview": h.activePreview(c.Request.Context(), c.Param("id"))})
 	}
 }
 
 // activePreview is the JSON value of a session's active preview: nil when none.
-func (h *Handlers) activePreview(sessionID string) *previewtypes.PreviewPort {
+func (h *Handlers) activePreview(ctx context.Context, sessionID string) *previewtypes.PreviewPort {
 	if h.Preview == nil {
 		return nil
 	}
 	p, err := h.Preview.ActivePreview(sessionID)
 	if err != nil {
-		log.Warn().Err(err).Str("session_id", sessionID).Msg("load active preview failed")
+		log.Ctx(ctx).Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("load active preview failed")
 		return nil
 	}
 	return p
@@ -102,7 +103,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return
 	}
 
-	reg := h.lookupPreviewRegistration(sessionID, port)
+	reg := h.lookupPreviewRegistration(c.Request.Context(), sessionID, port)
 	shared := message.IsProjectChat(sessionID)
 	if shared {
 		cancel, allowed := h.authorizeProjectPreview(c, reg)
@@ -146,7 +147,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return rewritePreview(resp)
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
-		log.Warn().Err(err).Str("sessionId", sessionID).Int("port", port).
+		log.Ctx(c.Request.Context()).Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sessionID)).Int("port", port).
 			Msg("preview upstream unreachable")
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte("preview upstream unreachable"))
@@ -366,8 +367,8 @@ func isRootAbsolute(p string) bool {
 
 // Only an active registration can select a port. Never infer one from the
 // conversation's sandbox or combine fields from different registrations.
-func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) previewtypes.PreviewPort {
-	if active := h.activePreview(sessionID); active != nil && active.SessionID == sessionID && active.Port == port {
+func (h *Handlers) lookupPreviewRegistration(ctx context.Context, sessionID string, port int) previewtypes.PreviewPort {
+	if active := h.activePreview(ctx, sessionID); active != nil && active.SessionID == sessionID && active.Port == port {
 		return *active
 	}
 	return previewtypes.PreviewPort{}

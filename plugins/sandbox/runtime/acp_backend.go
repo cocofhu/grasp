@@ -151,9 +151,6 @@ func PrepareAuthEnv(backend clicatalog.Backend, env map[string]string, settingsD
 		}
 		log.Warn().
 			Str("backend", string(backend)).
-			Str("cred_key", spec.credKey).
-			Str("cli_key", spec.cliKey).
-			Str("auth_dir", settingsDir).
 			Str("gate_file", hint).
 			Msg("auth keys empty; gate skipped because a backend config file exists")
 	}

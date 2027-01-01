@@ -12,6 +12,7 @@
 package logging
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -26,6 +27,14 @@ func Setup() zerolog.Logger {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	zerolog.TimestampFieldName = "ts"
 	zerolog.LevelFieldName = "level"
+	// Errors can include a DSN, URL, request body or sandbox output. Keep the
+	// type for diagnosis. Public API serialization is independent of zerolog.
+	zerolog.ErrorMarshalFunc = func(err error) any {
+		if err == nil {
+			return nil
+		}
+		return fmt.Sprintf("%T", err)
+	}
 	zerolog.MessageFieldName = "msg"
 
 	level := parseLevel(os.Getenv("LOG_LEVEL"))

@@ -13,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
+
+	"github.com/cocofhu/grasp/link"
+	"github.com/google/uuid"
 )
 
 // The two Go modules keep independent dependency graphs. Run the Server
@@ -33,9 +37,16 @@ func TestManagerLaunchContract(t *testing.T) {
 		{"timeout-before-commit", 0, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			router, svc, commit := lateCreateRouter(t)
+			_, svc, commit := lateCreateRouter(t)
+			cfg := config.Default()
+			cfg.Auth.APIKeys = []string{"contract-pool"}
+			router := NewControlRouter(NewHandler(svc), cfg)
+			requestID := uuid.NewString()
 			var gets, deletes, posts atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(link.RequestIDHeader) != requestID {
+					t.Errorf("request ID missing on %s", r.Method)
+				}
 				switch r.Method {
 				case http.MethodPost:
 					posts.Add(1)
@@ -52,11 +63,14 @@ func TestManagerLaunchContract(t *testing.T) {
 					deletes.Add(1)
 				}
 				router.ServeHTTP(w, r)
+				if w.Header().Get(link.RequestIDHeader) != requestID {
+					t.Errorf("request ID not accepted on %s", r.Method)
+				}
 			}))
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, client, "-test.run=^TestLaunchAgainstGateway$")
-			cmd.Env = []string{"TEST_GATEWAY_URL=" + server.URL, "TEST_GATEWAY_CANCEL=" + strconv.FormatBool(tc.deletes > 0)}
+			cmd.Env = []string{"TEST_REQUEST_ID=" + requestID, "TEST_GATEWAY_URL=" + server.URL, "TEST_GATEWAY_CANCEL=" + strconv.FormatBool(tc.deletes > 0)}
 			out, err := cmd.CombinedOutput()
 			server.Close()
 			if err != nil {

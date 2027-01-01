@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 )
 
@@ -285,7 +286,7 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *deviceRequest,
 		case errors.Is(err, ErrCredentialNotFound), errors.Is(err, ErrGitHubDeviceTarget):
 			out.Error = DeviceLoginCredentialUnavailable
 		default:
-			log.Warn().Err(err).Str("session", sess.ID).Msg("save GitHub device-flow credential failed")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sess.ID)).Msg("save GitHub device-flow credential failed")
 		}
 		return out
 	}

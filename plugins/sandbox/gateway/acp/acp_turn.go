@@ -308,7 +308,7 @@ func (c *ACPClient) processTurnFrame(result *ChatResult, f frame, raw json.RawMe
 		}
 	case bridgeOpError:
 		errMsg := parseErrorMessage(raw)
-		c.lg.Warn().Str("err", errMsg).Str("op_id", result.OpID).Msg("acp chat error event")
+		c.lg.Warn().Str("op_id", result.OpID).Msg("acp chat error event")
 		if onEvent != nil {
 			onEvent(raw)
 		}

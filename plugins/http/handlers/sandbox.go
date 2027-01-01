@@ -203,7 +203,7 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		log.Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
+		log.Ctx(c.Request.Context()).Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
 		return
 	}
 	defer func() { _ = conn.Close() }()
@@ -345,13 +345,13 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dial gateway.
 		if isWebSocketUpgrade(c.Request) {
 			cookies, loginErr := forceUpstreamLogin(c.Request.Context(), dial, password)
 			if loginErr != nil {
-				log.Warn().Err(loginErr).Uint("sandboxId", sandboxID).
+				log.Ctx(c.Request.Context()).Warn().Err(loginErr).Uint("sandboxId", sandboxID).
 					Msg("code-server WS force login failed")
 			} else {
 				applyUpstreamLoginCookies(c, sandboxMountPrefix(sandboxID), cookies)
 			}
 		} else if err := autoLoginCodeServer(c, sandboxID, dial, password); err != nil {
-			log.Warn().Err(err).Uint("sandboxId", sandboxID).
+			log.Ctx(c.Request.Context()).Warn().Err(err).Uint("sandboxId", sandboxID).
 				Msg("code-server auto login failed")
 		}
 	}
@@ -366,7 +366,7 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dial gateway.
 		FlushInterval: 100 * time.Millisecond,
 		Transport:     ideTransport(c.Request.Context(), dial),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", "IDE").
+			log.Ctx(c.Request.Context()).Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", "IDE").
 				Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)

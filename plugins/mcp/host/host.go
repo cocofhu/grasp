@@ -16,6 +16,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
@@ -269,7 +270,7 @@ func (h *Host) RequireSession(sessionID, token string) error {
 // the session's persisted scope has ended.
 func (h *Host) ReleaseSession(sessionID, reason string) {
 	if h.scopeLive(sessionID) {
-		log.Warn().Str("session_id", sessionID).Str("reason", reason).Msg("mcp release refused: scope still live")
+		log.Warn().Str("session_ref", apperr.DiagnosticRef(sessionID)).Str("reason", reason).Msg("mcp release refused: scope still live")
 		return
 	}
 	h.mu.Lock()
@@ -277,7 +278,7 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	h.closeToolSessionsLocked(sessionID)
 	delete(h.toolsListGen, sessionID)
 	h.mu.Unlock()
-	log.Info().Str("session_id", sessionID).Str("reason", reason).Msg("mcp session released")
+	log.Info().Str("session_ref", apperr.DiagnosticRef(sessionID)).Str("reason", reason).Msg("mcp session released")
 }
 
 // NewToken mints a random secret for a dedicated, non-conversation namespace. crypto/rand failing is

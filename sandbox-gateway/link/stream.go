@@ -65,6 +65,7 @@ func dial(ctx context.Context, transport *http.Transport, url, key, binding stri
 	if err != nil {
 		return nil, err
 	}
+	SetRequestID(req)
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", upgrade)
@@ -178,29 +179,38 @@ func validUpgrade(req *http.Request, binding string) bool {
 
 // ServeStream runs after control authentication and allocation validation.
 func ServeStream(lifetime context.Context, w http.ResponseWriter, req *http.Request, binding string, open func(OpenRequest) (net.Conn, error)) {
+	_ = ServeObservedStream(lifetime, w, req, binding, open, nil)
+}
+
+// ServeObservedStream reports the completed upgrade before entering relay.
+// The return value describes the handshake or relay and never changes the wire response.
+func ServeObservedStream(lifetime context.Context, w http.ResponseWriter, req *http.Request, binding string, open func(OpenRequest) (net.Conn, error), upgraded func()) error {
 	kind, e1 := strconv.ParseUint(req.Header.Get(serviceHeader), 10, 8)
 	port, e2 := strconv.ParseUint(req.Header.Get(portHeader), 10, 16)
 	t := Target{Service: Service(kind), Port: uint16(port)}
 	operation := req.Header.Get(OperationHeader)
 	if e1 != nil || e2 != nil || !t.Valid() || !validID(operation) || !validUpgrade(req, binding) {
 		http.Error(w, "invalid stream", http.StatusBadRequest)
-		return
+		return ErrService
 	}
 	stream, err := open(OpenRequest{Target: t, Operation: operation})
 	if err != nil {
 		StreamError(w, err)
-		return
+		return err
 	}
 	defer func() { _ = stream.Close() }()
 	c, rw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
-		return
+		return err
 	}
 	defer func() { _ = c.Close() }()
 	if _, err = fmt.Fprintf(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: %s\r\n\r\n", upgrade); err != nil {
-		return
+		return err
 	}
 	// Reading a TCP FIN cancels net/http's request context even after
 	// hijack. Drain until EOF or Gateway shutdown, including remote relays.
-	Relay(lifetime, bufferedConn{c, rw.Reader}, stream)
+	if upgraded != nil {
+		upgraded()
+	}
+	return relay(lifetime, bufferedConn{c, rw.Reader}, stream)
 }

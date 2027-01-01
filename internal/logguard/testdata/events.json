@@ -1,0 +1,33 @@
+{
+  "http.request": [
+    "plugins/http/router:TestRoutesContract",
+    "plugins/http/router:TestPreviewAccessLog",
+    "plugins/http/router:TestCIConflictHTTPLog",
+    "plugins/http/router:TestRequestLogCorrelation",
+    "plugins/http/router:TestRequestLogOutcomes",
+    "plugins/http/router:TestRequestLogSlowReads",
+    "sandbox-gateway/gateway/internal/api:TestGatewayRequestCorrelation",
+    "sandbox-gateway/gateway/internal/api:TestUntrustedCorrelation",
+    "sandbox-gateway/gateway/internal/api:TestGatewayAccessPolicies"
+  ],
+  "conversation.create": [
+    "plugins/agent-loop/execution/session:TestCreateBusinessLog",
+    "plugins/agent-loop/execution/session:TestRejectionReasons",
+    "plugins/agent-loop/execution/session:TestManualCopyRetry"
+  ],
+  "workspace.snapshot": [
+    "plugins/agent-loop/execution/session:TestManualCopyRetry",
+    "plugins/projects/workspaces:TestSnapshotLogBranchDrift",
+    "plugins/projects/workspaces:TestSnapshotReason"
+  ],
+  "turn.admission": ["plugins/agent-loop/execution/session:TestAdmissionBoundary"],
+  "turn.execution": ["plugins/agent-loop/execution/session:TestTurnBusinessLog"],
+  "turn.delivery": [
+    "plugins/agent-loop/execution/session:TestTurnBusinessLog",
+    "plugins/agent-loop/execution/session:TestEarlyDeliveryRejectionLog"
+  ],
+  "gateway.dial": ["plugins/sandbox/gateway:TestFailedGatewayDial"],
+  "gateway.stream.open": ["sandbox-gateway/gateway/internal/service:TestLoggedStreamHandshake"],
+  "gateway.stream.close": ["sandbox-gateway/gateway/internal/service:TestLoggedStreamHandshake"],
+  "provider.call": ["sandbox-gateway/gateway/internal/service:TestProviderCallLog"]
+}

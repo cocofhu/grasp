@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/settings"
@@ -185,7 +186,7 @@ func (m *CodexLoginManager) Tick(ctx context.Context) {
 			continue
 		}
 		if _, err := m.renew(ctx, id, false, ""); err != nil {
-			log.Warn().Str("credential", id).Str("reason", codexErrSummary(err)).Msg("scheduled Codex login renewal failed")
+			log.Warn().Str("credential_ref", apperr.DiagnosticRef(id)).Str("reason", codexErrSummary(err)).Msg("scheduled Codex login renewal failed")
 		}
 	}
 }
@@ -291,7 +292,7 @@ func (m *CodexLoginManager) CodexLoginSaved(credentialID string) {
 // serve the new login to other instances and to callers retrying a write.
 func (m *CodexLoginManager) notify(credentialID, loginCopy string) {
 	if err := m.notifier.Broadcast(credentialID, loginCopy); err != nil {
-		log.Warn().Str("credential", credentialID).Msg("Codex login notification failed")
+		log.Warn().Str("credential_ref", apperr.DiagnosticRef(credentialID)).Msg("Codex login notification failed")
 	}
 }
 
@@ -466,7 +467,7 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 	if err != nil {
 		m.record(credentialID, login.Revision, err)
 		if codexoauth.IsTerminal(err) {
-			log.Warn().Str("credential", credentialID).Str("reason", codexErrSummary(err)).Msg("Codex login needs a new sign-in")
+			log.Warn().Str("credential_ref", apperr.DiagnosticRef(credentialID)).Str("reason", codexErrSummary(err)).Msg("Codex login needs a new sign-in")
 			return "", fmt.Errorf("%w: %s", codexoauth.ErrLoginRejected, codexErrSummary(err))
 		}
 		return "", fmt.Errorf("renew Codex login: %w", err)
@@ -492,7 +493,7 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 	// A pending sign-in may have read the pre-rotation copy.
 	d.generation++
 	if err != nil {
-		log.Error().Str("credential", credentialID).Msg("save renewed Codex login failed; retrying on the next check")
+		log.Error().Str("credential_ref", apperr.DiagnosticRef(credentialID)).Msg("save renewed Codex login failed; retrying on the next check")
 		m.mu.Lock()
 		m.unsaved[credentialID] = codexUnsaved{prev: login, content: content}
 		m.mu.Unlock()
@@ -559,7 +560,7 @@ func (m *CodexLoginManager) saveUnsaved(credentialID string) {
 	}
 	revision, err := m.creds.SaveCodexLogin(u.prev, u.content)
 	if err != nil && !errors.Is(err, credentialapi.ErrCodexLoginConflict) {
-		log.Error().Str("credential", credentialID).Msg("save renewed Codex login failed again")
+		log.Error().Str("credential_ref", apperr.DiagnosticRef(credentialID)).Msg("save renewed Codex login failed again")
 		return
 	}
 	m.mu.Lock()

@@ -92,6 +92,9 @@ func main() {
 	})
 	defer stop()
 	if err := runGateway(ctx, cfg, pool, addr); err != nil {
+		if errors.Is(err, database.ErrNonEmpty) {
+			log.Fatal().Msg("an empty sandbox-gateway database is required")
+		}
 		log.Fatal().Err(err).Msg("gateway failed")
 	}
 }

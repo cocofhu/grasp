@@ -2,6 +2,8 @@ package logging
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -53,5 +55,18 @@ func TestParseLevel(t *testing.T) {
 	}
 	if parseLevel("nope") != zerolog.InfoLevel {
 		t.Fatal("default info")
+	}
+}
+
+func TestGatewayErrorRedaction(t *testing.T) {
+	t.Setenv("SBGW_LOG_LEVEL", "info")
+	t.Setenv("SBGW_LOG_PRETTY", "0")
+	Init("sandbox-gateway")
+	var out bytes.Buffer
+	log.Logger = log.Logger.Output(&out)
+	WarnErr(errors.New("private-marker"), "store failed", map[string]any{"token": "private-marker", "status": "failed", "sandbox_id": "sandbox"})
+	var e map[string]any
+	if err := json.Unmarshal(out.Bytes(), &e); err != nil || strings.Contains(out.String(), "private-marker") || e["svc"] != "sandbox-gateway" || e["ts"] == nil || e["error"] == nil || e["status"] != "failed" || e["msg"] != "store failed" {
+		t.Fatalf("unsafe gateway log %s", out.String())
 	}
 }

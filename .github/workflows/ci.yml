@@ -93,6 +93,27 @@ jobs:
         id: plan
         run: python3 .github/scripts/ci_plan.py plan
 
+  logging-contract:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).logging-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            sandbox-gateway/gateway/go.sum
+            sandbox-gateway/link/go.sum
+      - name: Require logging checks to run and pass
+        run: |
+          python3 .github/scripts/test-check-logging.py
+          python3 .github/scripts/check-logging.py
+
   # gofmt + goimports + go mod tidy + generated-code drift, per Go module.
   go-hygiene:
     needs: changes
@@ -378,7 +399,7 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [gate, changes, go-hygiene, go-race, server-image, minimal-feature-build, real-backend-e2e]
+    needs: [gate, changes, logging-contract, go-hygiene, go-race, server-image, minimal-feature-build, real-backend-e2e]
     runs-on: ubuntu-latest
     # Waits for ci-sandbox, whose image job may take up to 180 minutes.
     timeout-minutes: 200

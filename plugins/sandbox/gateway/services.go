@@ -39,7 +39,9 @@ func controlTransport(caFile string) (*http.Transport, error) {
 
 // Open only the named service on the configured pool, never an address
 // supplied by a workload or an inventory response.
-func (g *GatewayClient) openService(ctx context.Context, native, binding string, t link.Target) (net.Conn, error) {
+func (g *GatewayClient) openService(ctx context.Context, native, binding string, t link.Target) (conn net.Conn, err error) {
+	started := time.Now()
+	defer func() { recordDial(ctx, t.Service, "", started, err) }()
 	transport, ok := g.http.Transport.(*http.Transport)
 	if !ok {
 		return nil, link.ErrOffline

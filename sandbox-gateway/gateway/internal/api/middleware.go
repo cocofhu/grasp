@@ -26,14 +26,13 @@ func APIKeyAuth(keys []string) gin.HandlerFunc {
 		}
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" || !matchAny(token, allowed) {
-			log.Warn().
+			log.Ctx(c.Request.Context()).Warn().
 				Str("path", c.FullPath()).
-				Str("raw_path", c.Request.URL.Path).
-				Str("client_ip", c.ClientIP()).
 				Msg("api auth rejected")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
+		inheritRequestID(c)
 		c.Next()
 	}
 }

@@ -112,7 +112,7 @@ func (h *Handlers) DeleteSessionPreview(c *gin.Context) {
 	// Managed services have their own stop operation, revision and run ID.
 	// A preview of one of their ports must never bypass that control.
 	if services, ok := h.Sbx.(projectServiceProvider); ok && stop && session.ProjectID != "" {
-		rec := h.activePreview(session.ID)
+		rec := h.activePreview(ctx, session.ID)
 		if rec == nil || rec.RegistrationID != id {
 			projectAbsent(c)
 			return

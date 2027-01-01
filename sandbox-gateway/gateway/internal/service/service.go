@@ -271,11 +271,13 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		log.Error().Err(err).Str("sandbox_id", id).Msg("persist creating record failed")
 		return nil, fmt.Errorf("persist creating record: %w", err)
 	}
-	log.Info().Str("sandbox_id", id).Msg("persist creating record ok")
+	requestLog := log.Ctx(ctx)
+	requestLog.Info().Str("sandbox_id", id).Msg("persist creating record ok")
 
 	// Detach from the request context so ingress/client cancel cannot leave a
 	// half-applied Deployment/PVC without a matching store error flip.
 	s.handoff(guard, id, attempt, func(life context.Context) {
+		life = requestLog.WithContext(life)
 		current, err := s.store.Get(life, id)
 		if err != nil {
 			s.deferProbe(id)
@@ -286,9 +288,8 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		}
 		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 		defer cancel()
-		log.Info().
+		log.Ctx(life).Info().
 			Str("sandbox_id", id).
-			Str("image", image).
 			Float64("cpu_cores", cpu).
 			Int64("memory_mb", mem).
 			Int64("disk_gi", disk).
@@ -403,13 +404,13 @@ func (s *SandboxService) fail(ctx context.Context, id, msg string) {
 	}
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
-		log.Error().Err(err).Str("sandbox_id", id).Str("fail_reason", msg).Msg("fail: load sandbox failed")
+		log.Error().Err(err).Str("sandbox_id", id).Msg("fail: load sandbox failed")
 		return
 	}
 	sb.Status = models.StatusError
 	sb.Error = msg
 	s.persist(ctx, sb, "persist error status")
-	log.Error().Str("sandbox_id", id).Str("err", msg).Msg("sandbox failed")
+	log.Ctx(ctx).Error().Str("sandbox_id", id).Msg("sandbox failed")
 }
 
 // persist writes sb and records any store error (logging-spec: never silence failures).

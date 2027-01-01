@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/preview/internal/address"
@@ -48,7 +49,7 @@ func (a addresses) Bind(ctx context.Context, rec *previewtypes.PreviewPort, prev
 	}
 	binding, err := a.strategy.Bind(ctx)
 	if err != nil {
-		log.Warn().Err(err).Str("session_id", rec.SessionID).Str("sandbox", rec.SandboxName).
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(rec.SessionID)).Str("sandbox_ref", apperr.DiagnosticRef(rec.SandboxName)).
 			Str("strategy", a.strategy.Name()).Msg("preview bind failed, using path proxy")
 		binding = address.Binding{Strategy: address.None}
 		degraded = true

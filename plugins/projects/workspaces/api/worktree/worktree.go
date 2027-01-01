@@ -79,14 +79,16 @@ type CheckoutInput struct {
 }
 
 type CheckoutResult struct {
-	ErrorPath string           `json:"errorPath,omitempty"`
-	Members   []CheckoutResult `json:"members,omitempty"`
-	Unborn    bool             `json:"unborn,omitempty"`
-	BaseSHA   string           `json:"base"`
-	Branch    string           `json:"branch"`
-	Skipped   []string         `json:"skipped"`
-	Truncated bool             `json:"truncated"`
-	Error     string           `json:"error"`
+	// BranchMismatchMember identifies the one-based input member for internal diagnostics only.
+	BranchMismatchMember int              `json:"branchMismatchMember,omitempty"`
+	ErrorPath            string           `json:"errorPath,omitempty"`
+	Members              []CheckoutResult `json:"members,omitempty"`
+	Unborn               bool             `json:"unborn,omitempty"`
+	BaseSHA              string           `json:"base"`
+	Branch               string           `json:"branch"`
+	Skipped              []string         `json:"skipped"`
+	Truncated            bool             `json:"truncated"`
+	Error                string           `json:"error"`
 }
 
 // Confirmed distinguishes an empty receipt from a verified empty repository.

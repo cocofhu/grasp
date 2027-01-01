@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,9 +19,9 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/link"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -388,7 +387,7 @@ func (c *ACPClient) Connect(ctx context.Context) error {
 // dialing so the bridge's initial state cannot be discarded.
 func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(context.Context, string, string) (net.Conn, error)) error {
 	url := fmt.Sprintf("ws://%s:%d%s", c.host, c.port, uri)
-	c.lg.Info().Str("url", url).Msg("acp connecting")
+	c.lg.Info().Msg("acp connecting")
 
 	// Unified auth: log in first and carry the session cookie on the WS
 	// handshake. A login failure while the bridge is still warming up is
@@ -476,7 +475,7 @@ func (c *ACPClient) connectOnce(ctx context.Context) error {
 					return errors.New("invalid bridge connect response")
 				}
 				c.setConnected(sessionID)
-				c.lg.Info().Str("session", sessionID).Msg("acp connected")
+				c.lg.Info().Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("acp connected")
 				return nil
 			}
 			if op == bridgeOpError {
@@ -609,7 +608,7 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 					return errors.New("invalid bridge restart response")
 				}
 				c.setConnected(sessionID)
-				c.lg.Info().Str("session", sessionID).Msg("acp agent restarted")
+				c.lg.Info().Str("session_ref", apperr.DiagnosticRef(sessionID)).Msg("acp agent restarted")
 				return nil
 			case bridgeOpError:
 				return fmt.Errorf("acp error: %s", parseErrorMessage(raw))
@@ -632,7 +631,7 @@ func (c *ACPClient) restartAgent(ctx context.Context, preserveHistory bool) erro
 func (c *ACPClient) decode(raw json.RawMessage) frame {
 	f := decodeFrame(raw)
 	if f.Op == bridgeOpUnset {
-		c.lg.Warn().Str("raw", redact.TruncateBytes(string(raw), 200, "...")).Msg("malformed frame")
+		c.lg.Warn().Int("frame_bytes", len(raw)).Msg("malformed frame")
 	}
 	return f
 }
@@ -706,7 +705,7 @@ func (c *ACPClient) readLoop(conn *websocket.Conn, done chan struct{}, stop <-ch
 	// close so waiters unblock and the session is treated as disconnected.
 	defer func() {
 		if r := recover(); r != nil {
-			c.lg.Error().Interface("panic", r).Bytes("stack", debug.Stack()).Msg("acp readLoop panicked")
+			c.lg.Error().Msg("acp readLoop panicked")
 		}
 		c.mu.Lock()
 		if c.conn == conn {

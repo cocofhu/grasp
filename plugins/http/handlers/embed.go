@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
@@ -9,8 +11,8 @@ import (
 
 // directPreviewOrigin returns the active direct preview origin ("" when none).
 // Only this page may frame the chat drawer.
-func (h *Handlers) directPreviewOrigin(sessionID string) string {
-	p := h.activePreview(sessionID)
+func (h *Handlers) directPreviewOrigin(ctx context.Context, sessionID string) string {
+	p := h.activePreview(ctx, sessionID)
 	if p == nil || p.Mode != previewtypes.PreviewModeDirect || !h.privatePreviewBound(*p) {
 		return ""
 	}
@@ -24,7 +26,7 @@ func (h *Handlers) directPreviewOrigin(sessionID string) string {
 // GET /embed/sessions/:sessionId/image
 // GET /embed/sessions/:sessionId/demo
 func (h *Handlers) EmbedChatPage(c *gin.Context) {
-	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Param("sessionId")))
+	previewrouting.ServeEmbedPage(c, h.directPreviewOrigin(c.Request.Context(), c.Param("sessionId")))
 }
 
 // MCPEmbedOrigin lets the sandbox learn which Grasp origin serves the drawer

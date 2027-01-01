@@ -561,7 +561,10 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		return err
 	}
 	if !observeOnly {
-		if err := start(ctx, id); err != nil {
+		started := time.Now()
+		startErr := start(ctx, id)
+		recordProvider(ctx, "start", started, startErr)
+		if err := startErr; err != nil {
 			s.reconcileRetained(guard.Lifetime, attempt, sb)
 			return err
 		}
@@ -975,6 +978,13 @@ var errCreateCheckpoint = errors.New("could not record creation step")
 // Save the binding, operation ID and actual write target together. Publishing
 // a bare operation ID first would make a crash look like a Deployment POST.
 func (s *SandboxService) dispatchCreate(ctx context.Context, sb *models.Sandbox, spec *driver.Spec) (*driver.Handle, error) {
+	started := time.Now()
+	h, err := s.createWithCheckpoint(ctx, sb, spec)
+	recordProvider(ctx, "create", started, err)
+	return h, err
+}
+
+func (s *SandboxService) createWithCheckpoint(ctx context.Context, sb *models.Sandbox, spec *driver.Spec) (*driver.Handle, error) {
 	tracked, ok := s.drv.(driver.TrackedCreator)
 	if !ok {
 		return s.drv.Create(ctx, *spec)
