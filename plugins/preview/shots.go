@@ -49,18 +49,22 @@ func (s *Service) SetAutoShots(ctx context.Context, project string, enabled bool
 func (s *Service) clear(ctx context.Context, id uint) error {
 	var old previewschema.PreviewShot
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("registration_id = ?", id).Limit(1).Find(&old).Error; err != nil {
-			return err
-		}
-		if err := retireFiles(tx, old); err != nil {
-			return err
-		}
-		return tx.Where("registration_id = ?", id).Delete(&previewschema.PreviewShot{}).Error
+		return clearShot(tx, id, &old)
 	})
 	if err == nil {
 		s.sweepFiles(old.Files)
 	}
 	return err
+}
+
+func clearShot(tx *gorm.DB, id uint, old *previewschema.PreviewShot) error {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("registration_id = ?", id).Limit(1).Find(old).Error; err != nil {
+		return err
+	}
+	if err := retireFiles(tx, *old); err != nil {
+		return err
+	}
+	return tx.Where("registration_id = ?", id).Delete(&previewschema.PreviewShot{}).Error
 }
 
 func (s *Service) Thumbnail(ctx context.Context, id uint) previewapi.Thumbnail {
