@@ -1132,7 +1132,7 @@ function openBrowserUrl(url: string) {
               <HtmlPreview :html="thumb.html" mode="demo" :enlargeable="false" />
             </div>
             <ArtifactCardThumbnail v-else
-              :file="inlineContent ? null : file"
+              :file="splitActive && !inlineContent ? file : null"
               :read-session="readSession(a)"
               :compact="compactList"
               :pending="thumb?.kind === 'loading' || (!file && !pinLoadError)"

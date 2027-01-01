@@ -186,6 +186,30 @@ describe('ReactArtifactStage', () => {
     })
   }
 
+  it('keeps the standalone catalog from loading image and video files alongside a JSON summary', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const wrapper = mount(ReactArtifactStage, {
+      props: {
+        sessionId: testSessionId, remoteKind: 'off',
+        artifacts: [
+          art({ id: 'report', name: 'report.json', content: '{"title":"Report","image":"shot.png"}' }),
+          art({ id: 'shot', name: 'shot.png', kind: 'image', local: true }),
+          art({ id: 'film', name: 'film.mp4', kind: 'video', local: true }),
+        ],
+      },
+      global: { plugins: [i18n()], stubs },
+    })
+    try {
+      expect(wrapper.get('[data-testid="react-artifact-card-summary"]').text()).toBe('Report')
+      expect(wrapper.findAll('.artifact-file-card')).toHaveLength(3)
+      expect(wrapper.find('.artifact-card-cover img, .artifact-card-cover video').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="artifact-thumbnail-loading"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps scoped thumbnails and open tabs separate across revocation of a same-name revision', async () => {
     const shared = art({ id: 'a', sessionId: 'producer', name: 'page.html', kind: 'html', shared: true })
     const local = art({ id: 'b', name: 'page.html', kind: 'html', local: true })
