@@ -18,6 +18,7 @@ const props = withDefaults(
     title?: string
     width?: number
     hideBody?: boolean
+    flushBody?: boolean
     bodyOverflow?: 'auto' | 'hidden'
     bodyMinHeight?: number
     /**
@@ -193,15 +194,15 @@ defineExpose({ scrollAreaEl })
             </div>
             <div v-else :id="titleId" class="flex-1 text-[15px] font-semibold text-txt">{{ title }}</div>
             <button class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-elevated hover:text-txt" :aria-label="closeLabel" @click="emit('close')">
-              <Icon name="close" :size="18" />
+              <slot name="close"><Icon name="close" :size="18" /></slot>
             </button>
           </div>
           <div class="app-modal-stage relative flex min-h-0 flex-1 flex-col">
             <div
               v-if="!hideBody"
               ref="scrollAreaEl"
-              class="scroll-area modal-scroll-area min-h-0 flex-1 p-5"
-              :class="[bodyOverflow === 'hidden' ? 'overflow-hidden' : 'overflow-y-auto', dimContent ? 'app-modal-dim' : '']"
+              class="scroll-area modal-scroll-area min-h-0 flex-1"
+              :class="[!flushBody && 'p-5', bodyOverflow === 'hidden' ? 'overflow-hidden' : 'overflow-y-auto', dimContent ? 'app-modal-dim' : '']"
               :inert="dimContent ? true : undefined"
               :style="bodyMinHeight ? { minHeight: `${bodyMinHeight}px` } : undefined"
             >

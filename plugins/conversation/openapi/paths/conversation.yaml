@@ -31,6 +31,48 @@
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
             example: {code: conversation_unavailable, id: Conversation.ConversationUnavailable, kind: Unavailable, message: conversation unavailable}
+/conversations/search:
+  post:
+    operationId: searchConversationMessages
+    tags: [conversation]
+    summary: Find published message text in the current project's visible conversations
+    security:
+      - {InstallationSession: []}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [projectId, query]
+            properties:
+              projectId: {type: string, minLength: 1, maxLength: 191}
+              query: {type: string, minLength: 1, maxLength: 128}
+              cursor: {type: string, maxLength: 191}
+    responses:
+      '200':
+        description: Results from up to 100 messages, newest first. Use nextCursor to continue even if matches is empty.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [matches]
+              properties:
+                matches:
+                  type: array
+                  items:
+                    type: object
+                    required: [sessionId, messageId, snippet]
+                    properties:
+                      sessionId: {type: string}
+                      messageId: {type: string}
+                      snippet: {type: string}
+                nextCursor: {type: string}
+      '400': {description: Invalid project, query or cursor}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+      '503': {description: Conversation service unavailable}
 /conversations:
   get:
     operationId: listConversations
@@ -366,6 +408,10 @@
     security:
     - InstallationSession: []
     parameters:
+    - name: around
+      in: query
+      schema: {type: string}
+      description: Center a preview on this published message ID. Ignored when cursor is supplied.
     - name: cursor
       in: query
       required: false

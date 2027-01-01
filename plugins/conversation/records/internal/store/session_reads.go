@@ -100,18 +100,40 @@ func (s *Records) Messages(id, user string) ([]conversationschema.ConversationMe
 // whose user message is older, so a turn stays on one page. An unknown before
 // has nothing older.
 func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error) {
+	return s.ReadMessageWindow(context.Background(), id, user, before, "", limit)
+}
+
+// ReadMessageWindow optionally centers a history page on a published search hit.
+func (s *Records) ReadMessageWindow(ctx context.Context, id, user, before, around string, limit int) ([]conversationschema.ConversationMessage, bool, error) {
 	empty := []conversationschema.ConversationMessage{}
 	if _, err := s.Require(id, user); err != nil {
 		return empty, false, err
 	}
 	limit = min(max(limit, 2), conversationMessagePageMax)
-	q := publishedMessages(s.connection()).Where("session_id = ?", id)
-	if before != "" {
+	db := s.db.For(ctx).WithContext(ctx)
+	q := publishedMessages(db).Where("session_id = ?", id)
+	if before != "" || around != "" {
+		target := before
+		if target == "" {
+			target = around
+		}
 		var anchor conversationschema.ConversationMessage
-		if err := publishedMessages(s.connection()).Select("id", "sequence").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
+		if err := publishedMessages(db).Select("id", "sequence").Where("session_id = ? AND id = ?", id, target).Limit(1).Find(&anchor).Error; err != nil || anchor.ID != target {
 			return empty, false, err
 		}
-		q = q.Where("sequence < ?", anchor.Sequence)
+		if before != "" {
+			q = q.Where("sequence < ?", anchor.Sequence)
+		} else {
+			// Only fetch sequence numbers to locate the upper edge of the preview.
+			var newer []uint64
+			err := publishedMessages(db).Model(&conversationschema.ConversationMessage{}).
+				Where("session_id = ? AND sequence >= ?", id, anchor.Sequence).
+				Order("sequence ASC").Limit(max(1, limit/2)).Pluck("sequence", &newer).Error
+			if err != nil || len(newer) == 0 {
+				return empty, false, err
+			}
+			q = q.Where("sequence <= ?", newer[len(newer)-1])
+		}
 	}
 	var rows []conversationschema.ConversationMessage
 	if err := q.Order("sequence desc").Limit(limit + 1).Find(&rows).Error; err != nil {

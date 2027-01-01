@@ -9,6 +9,7 @@ import (
 	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 )
 
 // SessionRecord reads the saved session after checking its owner.
@@ -65,13 +66,34 @@ func (s *Service) PatchSession(ctx context.Context, id, user string, patch conve
 	return conversationrecords.PresentSession(updated), nil
 }
 
+// SearchMessages uses the same private and shared chat scope as the sidebar.
+// The client supplies no session IDs, even when it requests an older page.
+func (s *Service) SearchMessages(ctx context.Context, user, project, query, cursor string) (transcript.SearchPage, error) {
+	rows, err := s.visibleSessions(ctx, user, false)
+	if err != nil {
+		return transcript.SearchPage{}, err
+	}
+	var ids []string
+	for _, row := range rows {
+		if project != "" && row.ProjectID == project {
+			ids = append(ids, row.ID)
+		}
+	}
+	return s.FindMessages(ctx, ids, query, cursor)
+}
+
 // MessagePage returns a bounded window of saved messages, oldest first.
 func (s *Service) MessagePage(id, user, before string, limit int) (conversationapi.MessagePage, error) {
+	return s.MessageWindow(context.Background(), id, user, before, "", limit)
+}
+
+// MessageWindow resolves the owner before reading the selected transcript.
+func (s *Service) MessageWindow(ctx context.Context, id, user, before, around string, limit int) (conversationapi.MessagePage, error) {
 	row, err := s.Require(id, user)
 	if err != nil {
 		return conversationapi.MessagePage{}, err
 	}
-	rows, more, err := s.ReadMessagePage(row.ID, row.UserID, before, limit)
+	rows, more, err := s.ReadMessageWindow(ctx, row.ID, row.UserID, before, around, limit)
 	if err != nil {
 		return conversationapi.MessagePage{}, err
 	}

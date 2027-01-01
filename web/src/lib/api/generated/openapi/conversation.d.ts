@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find published message text in the current project's visible conversations */
+        post: operations["searchConversationMessages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{id}": {
         parameters: {
             query?: never;
@@ -317,6 +334,58 @@ export interface operations {
             };
         };
     };
+    searchConversationMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cursor?: string;
+                    projectId: string;
+                    query: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Results from up to 100 messages, newest first. Use nextCursor to continue even if matches is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matches: {
+                            messageId: string;
+                            sessionId: string;
+                            snippet: string;
+                        }[];
+                        nextCursor?: string;
+                    };
+                };
+            };
+            /** @description Invalid project */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["ArtifactRequestFailed"];
+            /** @description Conversation service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getConversation: {
         parameters: {
             query?: {
@@ -560,6 +629,8 @@ export interface operations {
     listConversationMessages: {
         parameters: {
             query?: {
+                /** @description Center a preview on this published message ID. Ignored when cursor is supplied. */
+                around?: string;
                 /** @description The oldest message ID already fetched for this conversation. */
                 cursor?: string;
                 /** @description Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together. */

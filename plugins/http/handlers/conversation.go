@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -248,6 +249,29 @@ func (h *Handlers) RestartConversation(c *gin.Context) {
 	c.JSON(http.StatusOK, conversationopshttp.Session(v))
 }
 
+// SearchConversationMessages searches published text in a visible project.
+func (h *Handlers) SearchConversationMessages(c *gin.Context) {
+	user, ok := h.conversationReady(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		ProjectID string `json:"projectId" binding:"required,max=191"`
+		Query     string `json:"query" binding:"required,max=128"`
+		Cursor    string `json:"cursor" binding:"max=191"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.Query) == "" || strings.TrimSpace(in.ProjectID) == "" {
+		writeError(c, errInvalidRequestBody)
+		return
+	}
+	page, err := h.Conversation.SearchMessages(c.Request.Context(), user, in.ProjectID, in.Query, in.Cursor)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, page)
+}
+
 // ListConversationMessages handles GET /api/conversations/:id/messages.
 func (h *Handlers) ListConversationMessages(c *gin.Context) {
 	user, ok := h.conversationReady(c)
@@ -260,7 +284,7 @@ func (h *Handlers) ListConversationMessages(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.Conversation.MessagePage(c.Param("id"), user, cp.Cursor, cp.Limit)
+	page, err := h.Conversation.MessageWindow(c.Request.Context(), c.Param("id"), user, cp.Cursor, c.Query("around"), cp.Limit)
 	if err != nil {
 		writeError(c, err)
 		return

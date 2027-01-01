@@ -7,6 +7,7 @@ type NavigationMode = 'workspace' | 'settings'
 type ChatFilter = 'running' | null
 interface SidebarNavigation {
   chatFilter: Ref<ChatFilter>
+  chatSearchOpen: Ref<boolean>
   settingsChrome: ComputedRef<boolean>
   settingsToggleTo: ComputedRef<string>
   newRequestPending: Ref<boolean>
@@ -22,6 +23,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   const mode = ref<NavigationMode>(isSettingsChrome(route.path) ? 'settings' : 'workspace')
   const lastWorkspacePath = ref(mode.value === 'workspace' ? route.fullPath || route.path : '/dashboard')
   let requested: { path: string; mode: NavigationMode } | undefined
+  const chatSearchOpen = ref(false)
   const chatFilter = ref<ChatFilter>(null)
   const settingsChrome = computed(() => mode.value === 'settings' && route.meta.full !== true)
   const settingsToggleTo = computed(() => settingsChrome.value ? lastWorkspacePath.value : '/settings')
@@ -50,6 +52,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   watch(() => user.value?.username, () => {
     requested = undefined
     chatFilter.value = null
+    chatSearchOpen.value = false
     newRequestPending.value = false
     lastWorkspacePath.value = '/dashboard'
     mode.value = user.value && isSettingsChrome(route.path) ? 'settings' : 'workspace'
@@ -58,6 +61,7 @@ export function provideSidebarNavigation(): SidebarNavigation {
   const navigation: SidebarNavigation = {
     settingsChrome,
     chatFilter,
+    chatSearchOpen,
     settingsToggleTo,
     newRequestPending,
     requestMode(event, to, targetMode) {
@@ -77,6 +81,7 @@ export function useSidebarNavigation(): SidebarNavigation {
   return inject(sidebarNavigationKey, {
     settingsChrome,
     chatFilter: ref<ChatFilter>(null),
+    chatSearchOpen: ref(false),
     settingsToggleTo: computed(() => settingsChrome.value ? '/dashboard' : '/settings'),
     newRequestPending: ref(false),
     requestMode: () => undefined,

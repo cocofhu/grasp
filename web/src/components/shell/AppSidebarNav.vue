@@ -14,7 +14,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { widgets } = getFeatures()
-const { settingsChrome: inSettings, requestMode, newRequestPending, chatFilter } = useSidebarNavigation()
+const { settingsChrome: inSettings, requestMode, newRequestPending, chatFilter, chatSearchOpen } = useSidebarNavigation()
 const settingsChrome = computed(() => inSettings.value && !chatFilter.value)
 const navRoot = ref<HTMLElement | null>(null)
 
@@ -105,17 +105,31 @@ const drawerLinks = sidebarNavGroups[0]?.items.filter(item => item.to !== '/dash
     </div>
 
     <div v-else key="workspace" class="nav-chrome-pane" data-testid="nav-workspace-chrome">
-    <button
-      v-if="workspaceLists"
-      v-hover-ink
-      type="button"
-      class="nav-item nav-create-action"
-      data-testid="nav-new-request"
-      @click="startRequest"
-    >
-      <Icon name="new-request" :size="rail ? 17 : 20" />
-      <span>{{ t('nav.dashboard') }}</span>
-    </button>
+    <div v-if="workspaceLists" class="flex items-center gap-1">
+      <button
+        v-hover-ink
+        type="button"
+        class="nav-item nav-create-action min-w-0 flex-1"
+        data-testid="nav-new-request"
+        @click="startRequest"
+      >
+        <Icon name="new-request" :size="rail ? 17 : 20" />
+        <span>{{ t('nav.dashboard') }}</span>
+      </button>
+      <button
+        v-hover-ink
+        type="button"
+        class="nav-item nav-create-action nav-find-action"
+        data-testid="nav-find-chat"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+k Meta+k"
+        :aria-label="t('nav.findChat')"
+        :title="t('nav.findChat') + ' (Ctrl K / ⌘ K)'"
+        @click="onNavigate(); chatSearchOpen = true"
+      >
+        <Icon name="search" :size="19" />
+      </button>
+    </div>
     <div v-if="!rail" class="workspace-links">
       <RouterLink
         v-for="item in drawerLinks"
@@ -194,8 +208,14 @@ const drawerLinks = sidebarNavGroups[0]?.items.filter(item => item.to !== '/dash
   font-weight: 600;
   --hover-ink-color: rgb(var(--c-txt) / .045);
 }
+.nav-find-action {
+  width: 40px;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .nav-create-action .app-icon { color: rgb(var(--c-txt2)); }
 @media (max-width: 767px) {
+  .nav-find-action { width: 44px; }
   .nav-create-action { min-height: 44px; margin-bottom: 2px; gap: 10px; }
 }
 .workspace-links {

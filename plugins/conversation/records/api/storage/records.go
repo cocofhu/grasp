@@ -122,6 +122,8 @@ type SessionLifecycle interface {
 }
 
 type Messages interface {
+	FindMessages(ctx context.Context, sessions []string, query, cursor string) (transcript.SearchPage, error)
+	ReadMessageWindow(ctx context.Context, id, user, before, around string, limit int) ([]conversationschema.ConversationMessage, bool, error)
 	DialogueAfter(ctx context.Context, id, after string, limit int) ([]conversationschema.ConversationMessage, error)
 	Messages(id, user string) ([]conversationschema.ConversationMessage, error)
 	ReadMessagePage(id, user, before string, limit int) ([]conversationschema.ConversationMessage, bool, error)

@@ -8,6 +8,7 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useProjects } from './useProjects'
 import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 
+import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import TaskRow from '../components/projects/TaskRow.vue'
 import { projectColor } from './ProjectIcon.vue'
 import SidebarChatSearch from '@plugins/conversation/web/contracts/SidebarChatSearch.vue'
@@ -16,7 +17,7 @@ defineEmits<{ navigate: [] }>()
 const { t } = useI18n()
 const { user } = useAuth()
 const route = useRoute()
-const { home, refresh, reveal } = useProjects()
+const { home, refresh, reveal, loading } = useProjects()
 const sessions = useConversations()
 const { chatFilter } = useSidebarNavigation()
 
@@ -67,6 +68,7 @@ const current = computed(() => {
       @close="chatFilter = null"
       @navigate="$emit('navigate')"
     />
+    <AppSkeleton v-else-if="(!home && loading) || (!sessions.loaded.value && sessions.loading.value)" list :rows="6" />
     <template v-else-if="home">
       <div v-if="tasks.length" class="project" :style="{ '--project-color': projectColor(home.id, home.icon) }">
         <TaskRow

@@ -81,6 +81,12 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
 
 export const conversationClient = {
   ...createConversationChatClient(req, wsUrl, id => `/conversations/${enc(id)}`),
+  searchConversationMessages: (body: operations['searchConversationMessages']['requestBody']['content']['application/json'], signal: AbortSignal) =>
+    req<operations['searchConversationMessages']['responses'][200]['content']['application/json']>('/conversations/search', {
+      method: 'POST', body: JSON.stringify(body), signal,
+    }),
+  previewConversation: (id: string, around: string | undefined, signal: AbortSignal) =>
+    req<ConversationMessagePage>(`/conversations/${enc(id)}/messages?limit=24${around ? `&around=${enc(around)}` : ''}`, { signal }),
   listConversations: (params?: { status?: 'active' }) =>
     req<ConversationList>(`/conversations${params?.status ? `?status=${params.status}` : ''}`),
   createConversation: (body: ConversationCreateBody) =>
