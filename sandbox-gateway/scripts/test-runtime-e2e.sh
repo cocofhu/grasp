@@ -99,6 +99,14 @@ until in_box curl -fsS --max-time 2 http://127.0.0.1:9222/json/version -o /dev/n
 done
 in_box /usr/local/bin/vnc-preview.sh >/dev/null || die "VNC preview failed to start"
 [ "$(in_box x11vnc -display :99 -Q seldir)" = "ans=seldir:recv" ] || die "x11vnc must start with a receive-only clipboard"
+# Exercise the backend's own X11 connection through the Runner session.
+clipboard_url="http://127.0.0.1:$(cat "$RUNTIME_HOST_DIR/session")/api/desktop/clipboard"
+before="$(curl -fsS --max-time 5 "$clipboard_url")" || die "读取沙箱剪贴板状态失败"
+curl -fsS --max-time 5 -X PUT -H 'Content-Type: application/json' \
+  -d '{"text":"沙箱剪贴板 📝\n第二行"}' "$clipboard_url" |
+  jq -e --argjson before "$before" '.owned and .generation == $before.generation and .revision > $before.revision' >/dev/null ||
+  die "写入沙箱剪贴板后未检测到新的剪贴板版本"
+log "沙箱剪贴板读写：通过"
 docker exec -i "$name" node --input-type=module <"$here/test-browser-upload.mjs" ||
   die "Chromium 页面文件上传验收失败"
 log "2a. 浏览器 MCP 页面上传：通过"
