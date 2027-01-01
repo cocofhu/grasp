@@ -460,6 +460,24 @@ test('old file links open instructions, and editing on a small desktop keeps the
   await expect(page.getByTestId('history-file-filter')).toBeVisible()
 })
 
+test('removing the last cache variable in Studio survives saving and reloading', async ({ page }) => {
+  let persisted = { ...AGENTS[0], env: { GOCACHE: '/root/.cache/go-build' } }
+  await openStudio(page, '/agents?agent=alpha&studioTab=env', 1100, undefined, () => [persisted])
+  await routeApi(page, '**/api/agents/alpha', async route => {
+    persisted = route.request().postDataJSON()
+    await route.fulfill({ json: { status: 'saved' } })
+  })
+  await page.getByRole('button', { name: '移除变量 GOCACHE' }).click()
+  const save = page.locator('[data-test="studio-save"]')
+  await save.click()
+  await expect(save).toHaveText('已保存')
+  expect(persisted.env).toEqual({})
+  await page.reload()
+  await waitForStudio(page)
+  await expect(page.getByRole('button', { name: '添加环境变量' })).toBeVisible()
+  await expect(page.locator('[data-test="env-key"]')).toHaveCount(0)
+})
+
 test('environment and model changes preserve custom files across tabs', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const custom = { path: 'rules/custom.md', content: 'Custom rule' }

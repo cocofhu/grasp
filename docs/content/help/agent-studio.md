@@ -80,6 +80,10 @@ keywords: [Agent Studio, 智能体, AGENTS.md, skill, skills, MCP, mcp.json, 环
 
 ## 环境变量 {#env}
 
+在 Agent Studio 新建智能体时，「确认创建 → 共享缓存」默认开启 Go 编译（`GOCACHE`）、Go 模块（`GOMODCACHE`）、pip（`PIP_CACHE_DIR`）、uv（`UV_CACHE_DIR`）和 pnpm 12（`PNPM_CONFIG_STORE_DIR`）。同一项目沙箱里的会话可以读写这些目录，建议只在互相信任的会话间共享。
+
+关闭某一项，向导就不会写入对应的变量。创建后也可以在「环境变量」中修改路径或移除变量，再点「保存」。移除后会沿用平台或工具本身的配置，已缓存的文件会保留。已有智能体不会自动添加这些变量。
+
 在助手的环境变量中只保存普通值。在「设置 → 凭据」或「设置 → 仓库」中维护 API Key、Git Token 和 SSH 私钥。
 
 ## 授予平台工具 {#capabilities}

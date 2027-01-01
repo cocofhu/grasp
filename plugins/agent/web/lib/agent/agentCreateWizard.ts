@@ -64,6 +64,15 @@ export const WIZARD_STEPS: WizardStepDef[] = [
 const DEFAULT_CONFIG_ROOT = '/root/.cursor'
 const DEFAULT_WORKSPACE_DIR = '/root/workspace'
 
+// Seed only new drafts. Saving or reopening an agent must respect removed entries.
+export const DEFAULT_CACHE_ENV = {
+  GOCACHE: '/root/.cache/go-build',
+  GOMODCACHE: '/root/go/pkg/mod',
+  PIP_CACHE_DIR: '/root/.cache/pip',
+  UV_CACHE_DIR: '/root/.cache/uv',
+  PNPM_CONFIG_STORE_DIR: '/root/.cache/pnpm/store',
+} as const
+
 /** First coding tool the build ships; custom manifests may leave out any given tool. */
 const INITIAL_BACKEND = (ACP_BACKENDS[0]?.id ?? '') as WizardBackendId
 
@@ -75,7 +84,7 @@ export function freshDraft(): WizardDraft {
     acpBackend: INITIAL_BACKEND,
     modelBinding: { kind: 'configuration', configurationId: '' },
     configRoot: configRootFor(INITIAL_BACKEND),
-    env: [],
+    env: recToKV(DEFAULT_CACHE_ENV),
     mcp: [],
     skills: [],
     commands: [],
