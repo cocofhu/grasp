@@ -23,23 +23,50 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--teal); ou
 button { transition: background-color .15s, color .15s, border-color .15s; }
 strong { font-weight: 600; }
 small { font-size: 12px; font-weight: 400; color: var(--muted); }
-.identity, .project-name, .status, .shell-button, .faces, .toolbar, .archives, .tabs, .tabs button {
+.identity, .title-block, .project-name, .project-totals, .project-totals div, .project-picker,
+.shell-button, .faces, .toolbar, .archives, .tabs, .tabs button {
   display: flex;
   align-items: center;
 }
-.identity { gap: 15px; }
-.title-block { min-width: 0; margin-right: auto; }
-.project-name { gap: 10px; }
+.identity {
+  gap: 12px;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
+.title-block { min-width: 0; margin-right: auto; gap: 18px; }
+.project-name { min-width: 0; max-width: 100%; }
+.project-name h1 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 25px;
+  text-autospace: normal;
+}
+.shared-mark { flex: none; color: var(--muted); margin-inline-start: 7px; }
+.project-picker { flex: none; height: 24px; }
+.project-totals {
+  flex: none;
+  gap: 16px;
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid var(--control-line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.project-totals div { gap: 6px; }
+.project-totals dd {
+  color: rgb(var(--c-txt));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .mark {
   display: grid;
   position: relative;
   flex: none;
   place-items: center;
-  height: 50px;
-  width: 50px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--project-color) 21%, transparent);
-  background: color-mix(in srgb, var(--project-color) 8%, rgb(var(--c-surface)));
+  height: 40px;
+  width: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--project-color) 10%, rgb(var(--c-surface)));
 }
 .mark span {
   position: absolute;
@@ -52,7 +79,6 @@ small { font-size: 12px; font-weight: 400; color: var(--muted); }
   transition: opacity .15s;
 }
 .mark:hover span, .mark:focus-visible span { opacity: 1; }
-h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.22; }
 .default-label {
   font-size: 11px;
   line-height: 18px;
@@ -63,9 +89,6 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
   color: var(--muted);
   background: rgb(var(--c-txt) / .05);
 }
-.status { gap: 8px; margin-top: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.status button::before { content: '·'; margin-right: 8px; color: var(--muted); }
-.status button:hover { color: var(--teal); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
 .faces { margin-right: 3px; }
 .project-hub :deep(.face) {
@@ -112,8 +135,8 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
   mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px), black calc(100% - var(--fade-right, 0px)), transparent);
 }
 .tab-picker { flex: none; margin-left: 5px; }
-.tab-picker :deep(.app-select-trigger) { width: 30px; padding-inline: 0; justify-content: center; }
-.tab-picker :deep(.app-select-trigger > span) { display: none; }
+:is(.tab-picker, .project-picker) :deep(.app-select-trigger) { width: 30px; padding-inline: 0; justify-content: center; }
+:is(.tab-picker, .project-picker) :deep(.app-select-trigger > span) { display: none; }
 .tabs button:focus-visible { outline-offset: -2px; border-radius: 5px; }
 .tabs button, .archives { white-space: nowrap; gap: 7px; color: var(--muted); }
 .tabs button { flex: none; position: relative; height: 47px; padding-inline: 2px; font-weight: 500; }
@@ -222,7 +245,12 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
   .toolbar { gap: 10px; }
   .tabs { gap: clamp(14px, 3.5cqi, 22px); }
   .archives span, .archives small { display: none; }
-  .identity { gap: 12px; }
+  .identity { gap: 10px; }
+  .title-block { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .project-name h1 { font-size: 17px; line-height: 23px; }
+  .project-totals { flex-wrap: wrap; max-width: 100%; gap: 2px 13px; padding-inline-start: 0; border: 0; font-size: 12px; }
+  .project-totals div { gap: 5px; }
+  .project-totals dd { color: inherit; }
   .project-hub :deep(.face) { width: 29px; height: 29px; }
   .sheet { padding-top: 10px; }
 }
@@ -234,8 +262,6 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
   .tabs { gap: 10px; justify-content: space-between; }
   .tabs button { height: 44px; padding: 0; }
   .tabs button svg, .faces { display: none; }
-  h1 { font-size: 21px; }
-  .identity .mark { width: 44px; height: 44px; border-radius: 12px; }
   .shell-button { padding: 0 12px; }
   .content { --pad: 14px; gap: 23px; padding-bottom: 90px; }
   .content :deep(.section-heading) { margin-bottom: 12px; }
@@ -252,6 +278,10 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
   .setting-copy p { font-size: 12px; }
   .setting-row:has(.mark) p { display: none; }
 }
+@container project (max-width: 380px) {
+  .shell-button { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .shell-button span { display: none; }
+}
 @container (max-width: 345px) {
   .resource-strip > span svg { display: none; }
   .resource-strip > span > span { display: grid; }
@@ -259,10 +289,7 @@ h1 { font-size: 24px; letter-spacing: -.65px; font-weight: 650; line-height: 1.2
 
   .identity { gap: 9px; }
   .archives { margin-left: 4px; }
-  .status, .status button { font-size: 11px; gap: 5px; }
-  .status button::before { margin-right: 5px; }
   .tabs button { font-size: 13px; }
-  .shell-button { padding-inline: 10px; }
   .content { --pad: 11px; }
   .list-row { gap: 9px; }
   .ready { gap: 3px; }

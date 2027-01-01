@@ -14,7 +14,7 @@ type SandboxKeepAliveInput = operations['setSandboxKeepAlive']['requestBody']['c
 export const sandboxesClient = {
   sandboxCapacity: () => req<SandboxCapacity>('/sandboxes/capacity'),
   // Sandboxes across all purposes and backends.
-  listSandboxes: () => req<SandboxView[]>('/sandboxes'),
+  listSandboxes: (signal?: AbortSignal) => req<SandboxView[]>('/sandboxes', { signal }),
   projectShellTargets: (projectId: string) => req<Pick<SandboxView, 'id' | 'projectId' | 'status'>[]>(
     '/sandboxes?projectId=' + encodeURIComponent(projectId),
   ),

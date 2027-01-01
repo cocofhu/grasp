@@ -27,7 +27,9 @@ The agent can pin a static HTML file from this chat with `pin_artifact(artifact_
 
 Open **Previews** and filter by workspace. Select a card to open the app or its chat title to return to the conversation. Project admins and developers with execution access can see shared chat previews. Existing private chat previews remain in their owners’ catalogs.
 
-Cards show the last recorded app check and screenshot time. Reading the list or loading an image leaves a sleeping sandbox asleep. **Retry** downloads the failed image again. **Retake screenshot** captures a new image in a separate browser. The project owner can turn off automatic screenshots.
+Project owners can manage **Automatic screenshots** in **Project → Settings**. Turning this off deletes the project's existing preview screenshots.
+
+Cards show the last recorded app check and screenshot time. Reading the list or loading an image leaves a sleeping sandbox asleep. With automatic screenshots enabled, **Retake screenshot** captures a new image in a separate browser. **Retry** downloads a failed image again.
 
 Shared previews require sign-in and HTTPS or a loopback address. Browsers that block third-party cookies may prevent some resources from loading. If new resources stop loading after five minutes, reopen the preview.
 

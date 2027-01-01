@@ -21,11 +21,11 @@ import (
 
 // Schema opens databases with the table set assembled by the caller.
 type Schema struct {
-	productID         string
-	previousProductID string
-	tenantID          func(*gorm.DB) (string, error)
-	tables            []any
-	seedInstallation  func(*gorm.DB) error
+	productID          string
+	previousProductIDs []string
+	tenantID           func(*gorm.DB) (string, error)
+	tables             []any
+	seedInstallation   func(*gorm.DB) error
 }
 
 // NewSchema captures table order and the seed hook for a fresh installation.
@@ -34,10 +34,14 @@ func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) e
 }
 
 // WithPreviousProduct returns a copy that can reopen a completed installation
-// of a specific compatible predecessor. All schema and tenant checks still apply.
+// of one more compatible predecessor. All schema and tenant checks still apply.
 func (s Schema) WithPreviousProduct(id string) *Schema {
-	s.previousProductID = id
+	s.previousProductIDs = append(slices.Clone(s.previousProductIDs), id)
 	return &s
+}
+
+func (s *Schema) acceptsPreviousProduct(id string) bool {
+	return len(id) == 64 && slices.Contains(s.previousProductIDs, id)
 }
 
 // Open initializes only the relational schema for tooling and tests.

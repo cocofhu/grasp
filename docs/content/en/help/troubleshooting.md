@@ -29,6 +29,6 @@ Side chats run their own queues. Resolve pending action reviews before sending m
 
 ## Check idle reclaim and restore {#restore}
 
-E2B sandboxes automatically reclaim when idle and restore from snapshots on next use. Inspect whether the sandbox info panel reports stopped, saving, or restoring; to keep a dev server alive, check the **Keep running** toggle or active local IDE SSH connections. Docker and Kubernetes sandboxes are never auto-reclaimed; see [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for the full comparison.
+E2B sandboxes automatically reclaim when idle and restore from snapshots on next use. Check whether the sandbox info panel reports stopped, saving, or restoring. To keep a dev server active, check **Keep sandbox running** under **Project → Settings** or verify that your local IDE has an active SSH connection. Docker and Kubernetes sandboxes are never auto-reclaimed. See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for the full comparison.
 
 When reporting an issue, include the Grasp and Gateway versions, backend driver, reproduction steps, and the earliest error message: [Open an issue](https://github.com/cocofhu/grasp/issues/new).

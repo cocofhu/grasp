@@ -103,6 +103,9 @@
       "scope": "All workspaces share this sandbox. Gaps indicate missing samples. Disk usage is unavailable when the runtime cannot isolate it from host usage."
     },
     "sandboxes": {
+      "keepAlive": "Keep sandbox running",
+      "keepAliveHint": "The sandbox stays active and uses resources even when idle. This applies to all chats in the project.",
+      "policyError": "Could not confirm the sandbox settings. Reload to check the current state.",
       "title": "Sandboxes",
       "runtimeLabel": "Agent runtime",
       "listTitle": "All sandboxes",
@@ -273,7 +276,7 @@
           "connected": "Timer paused",
           "afterDisconnect": "Timer restarts after all disconnect",
           "afterTurn": "Starts when work finishes",
-          "keepAlive": "Keep project sandbox running",
+          "projectSettings": "Project settings",
           "lastModel": "Last model activity",
           "lastModelHint": "Idle time starts when the model turn ends and the queue is empty",
           "backup": "Last saved"

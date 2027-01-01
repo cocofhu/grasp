@@ -25,11 +25,13 @@ A workspace sets the agent’s starting directory. The agent can still access ot
 
 In **New project**, turn on a repository to edit its branch. Turning it off keeps your branch choice in the form. Grasp checks out only the repositories you leave on. The form suggests each repository’s configured branch. Clear the branch when creating or retrying a checkout to use the remote HEAD. If a clone fails, correct the branch in the default workspace and retry, or exclude that repository. You can remove the last failed repository and continue with an empty project. Successful checkouts and local edits stay in place.
 
-## Rename a task or workspace {#rename}
+## Rename a project, task or workspace {#rename}
+
+Open **Project → Settings** and choose **Rename** next to **Project name**. Enter the new name and select **Save** or press Enter. The project page and sidebar update together. Project links, workspace names and chat titles stay the same.
 
 Open the task menu in the sidebar and choose **Rename**. Press Enter to save or Esc to cancel. You can also choose **View workspace** and then **Rename workspace**. To rename an isolated copy separately, open that copy in the workspace details first.
 
-Only the project owner can rename a workspace. Use 1 to 160 characters after trimming whitespace. Line breaks and null characters are invalid. A task shares its display name with its default workspace. The project name, chat titles, existing Git branches and worktree paths stay unchanged.
+Only the project owner can rename projects and workspaces. Use 1 to 160 characters after trimming whitespace. Line breaks and null characters are invalid. A task shares its display name with its default workspace. Renaming a workspace leaves the project name unchanged. All existing Git branches and worktree paths stay in place.
 
 ## Prepare a workspace {#create}
 

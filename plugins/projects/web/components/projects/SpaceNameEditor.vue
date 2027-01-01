@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { Space } from '../../api/projectsClient'
 import { useProjects } from '../../contracts/useProjects'
 import AppButton from '@/components/ui/AppButton.vue'
+import { validName } from './validName'
 
 const { space, inline } = defineProps<{ space: Space; inline?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -30,8 +31,8 @@ function close() {
 async function commit() {
   if (saving.value || closed) return
   const name = value.value.trim()
-  if (!name || Array.from(name).length > 160 || /[\r\n]/.test(value.value) || value.value.includes('\0')) {
-    error.value = t('projects.invalidSpaceName')
+  if (!validName(value.value)) {
+    error.value = t('projects.invalidName')
     return
   }
   if (name !== space.name) {

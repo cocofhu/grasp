@@ -6,11 +6,6 @@ import { defineWebPlugin } from '@/plugins/api/web'
 export default defineWebPlugin({
   provides: ['sandbox.connect', 'sandbox.connections'],
   widgets: [
-    defineProjectTab({
-      id: 'sandbox.services', icon: 'terminal', order: 30, titleKey: 'pages.svc.title',
-      component: defineAsyncComponent(() => import('./components/ProjectServices.vue')),
-      visible: ctx => !!(ctx.owner || ctx.canExecute),
-    }),
     {
       id: 'sandbox.projectShell', order: 10, target: 'projects.shell',
       component: defineAsyncComponent(() => import('./components/ProjectShell.vue')),
@@ -18,6 +13,10 @@ export default defineWebPlugin({
     {
       id: 'sandbox.projectWake', order: 10, target: 'projects.wake',
       component: defineAsyncComponent(() => import('./components/ProjectWake.vue')),
+    },
+    {
+      id: 'sandbox.projectSettings', order: 10, target: 'projects.settings',
+      component: defineAsyncComponent(() => import('./components/ProjectSandboxSettings.vue')),
     },
     defineProjectTab({
       id: 'sandbox.monitor', icon: 'chart', order: 40, titleKey: 'pages.sandboxMonitor.title',

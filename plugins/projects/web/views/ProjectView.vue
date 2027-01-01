@@ -71,7 +71,7 @@ watch([() => project.value?.id, canExecute], () => {
   shellOpen.value = false
   expanded.value = false
 })
-const ProjectSettings = defineAsyncComponent(() => import('./ProjectSettings.vue'))
+const ProjectArchives = defineAsyncComponent(() => import('./ProjectArchives.vue'))
 const summaries = getFeatures().widgets('projects.summary')
 const widgets = [
   defineProjectTab({
@@ -85,7 +85,7 @@ const widgets = [
   }),
   defineProjectTab({
     id: 'projects.settings', titleKey: 'projects.life.title', order: 100, icon: 'settings',
-    component: ProjectSettings, visible: () => isOwner.value,
+    component: defineAsyncComponent(() => import('./ProjectSettings.vue')), visible: () => isOwner.value,
   }),
   ...getFeatures().widgets(projectTabsTarget),
 ]
@@ -103,7 +103,7 @@ onMounted(async () => {
   initialized.value = true
 })
 watch([initialized, requested, project, canExecute], () => {
-  if (!initialized.value || route.path !== '/project' || !project.value) return
+  if (!initialized.value || route.path !== '/project' || route.query.tab === 'archives' || !project.value) return
   if (canExecute.value) selection.value = project.value.id
   if (requested.value == null) {
     void router.replace({ path: '/project', query: { ...route.query, project: project.value.id } })
@@ -154,7 +154,7 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
          the last active project is gone must not unmount an open dialog. -->
     <div v-if="!initialized || (loading && !project && route.query.tab !== 'archives')" class="sheet" role="status"><AppSkeleton /></div>
     <div v-else-if="route.query.tab === 'archives'" class="sheet scroll-area overflow-auto">
-      <ProjectSettings />
+      <ProjectArchives />
     </div>
     <div v-else-if="error || !project" class="empty">
       <AppButton v-for="row in shared" :key="row.id" @click="router.push({ path: '/project', query: { project: row.id } })">{{ row.name }} · {{ t('projects.members.shared') }}</AppButton>
@@ -167,18 +167,29 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
     <div v-else :key="project.id" class="sheet" :style="{ '--project-color': projectColor(project.id, project.icon) }">
       <header class="identity">
         <button :disabled="!isOwner" class="mark" data-testid="edit-mark" :aria-label="t('projects.editIcon')" :title="t('projects.editIcon')" @click="editingIcon = project">
-          <ProjectIcon :project-id="project.id" :draft="project.icon" :size="31" />
+          <ProjectIcon :project-id="project.id" :draft="project.icon" :size="24" />
           <span v-if="isOwner"><Icon name="edit" :size="15" /></span>
         </button>
         <div class="title-block">
-          <div class="project-name"><h1 class="truncate" :title="project.name">{{ project.name }}</h1></div>
-          <div class="status">{{ t('projects.hub.totals', { spaces: project.spaces.length, repos: repos.length }) }}</div>
+          <div class="project-name">
+            <h1 class="truncate" :title="project.name">{{ project.name }}</h1>
+            <span v-if="project.shared" class="shared-mark" :title="t('projects.members.shared')">
+              <Icon name="users" :size="15" :interactive="false" />
+              <span class="sr-only">{{ t('projects.members.shared') }}</span>
+            </span>
+            <AppSelect v-if="shared.length" class="project-picker" variant="ghost" :menu-min-width="240"
+              :model-value="project.id" :options="choices" :aria-label="t('projects.pick')" :title="t('projects.pick')"
+              @update:model-value="router.push({ path: '/project', query: { project: $event } })" />
+          </div>
+          <dl class="project-totals">
+            <div><dt>{{ t('projects.hub.spaces') }}</dt><dd>{{ project.spaces.length }}</dd></div>
+            <div><dt>{{ t('projects.hub.repositories') }}</dt><dd>{{ repos.length }}</dd></div>
+          </dl>
         </div>
-        <AppSelect v-if="shared.length" class="max-w-[40%]" :model-value="project.id" :options="choices"
-          :aria-label="t('projects.pick')" @update:model-value="router.push({ path: '/project', query: { project: $event } })" />
         <button v-if="canExecute && shell" ref="shellButton" class="shell-button" :aria-pressed="shellOpen"
+          :aria-label="t('projects.shellLabel.title')" :title="t('projects.shellLabel.title')"
           @click="shellOpen ? closeShell() : shellOpen = true">
-          <Icon name="terminal" :size="16" />{{ t('projects.shellLabel.title') }}
+          <Icon name="terminal" :size="16" /><span>{{ t('projects.shellLabel.title') }}</span>
         </button>
       </header>
         <div class="toolbar">

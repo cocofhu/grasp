@@ -5,6 +5,7 @@ import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/plugins/api/shared/i18n'
 import * as http from '@/plugins/api/transport/httpCore'
 import ProjectPreviews from './ProjectPreviews.vue'
+import ProjectPreviewSettings from './ProjectPreviewSettings.vue'
 
 beforeAll(() => loadAppMessages())
 afterEach(() => vi.restoreAllMocks())
@@ -18,6 +19,52 @@ const page = {
     title: version, label: version, spaceId: 'root', port: 5173, running: true, healthy: index === 0 ? false : undefined, thumbnail: { version },
   })),
 }
+
+describe('automatic screenshots in project settings', () => {
+  it('reloads the saved setting instead of replaying an unconfirmed change', async () => {
+    const req = vi.spyOn(http, 'req')
+      .mockResolvedValueOnce(page)
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce({ ...page, auto: false })
+      .mockResolvedValueOnce({ ok: true })
+    const view = mount(ProjectPreviewSettings, { props: { projectId: 'shop' }, global })
+    await flushPromises()
+    expect(view.get('[role=switch]').attributes('aria-checked')).toBe('true')
+    await view.get('[role=switch]').trigger('click')
+    await flushPromises()
+    expect(req.mock.calls[1]).toMatchObject(['/projects/shop/preview-policy', { method: 'PATCH', body: '{"enabled":false}' }])
+    expect(view.get('[role=alert]').text()).toBe(i18n.global.t('projects.shots.autoError'))
+    await view.get('button').trigger('click')
+    await flushPromises()
+    expect(req.mock.calls[2][0]).toContain('/projects/shop/previews?')
+    expect(view.get('[role=switch]').attributes('aria-checked')).toBe('false')
+    await view.get('[role=switch]').trigger('click')
+    await flushPromises()
+    expect(view.get('[role=switch]').attributes('aria-checked')).toBe('true')
+    view.unmount()
+  })
+
+  it('cancels a pending write when switching projects and ignores its late response', async () => {
+    let complete!: (response: unknown) => void
+    const req = vi.spyOn(http, 'req')
+      .mockResolvedValueOnce(page)
+      .mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
+      .mockResolvedValueOnce(page)
+    const view = mount(ProjectPreviewSettings, { props: { projectId: 'shop' }, global })
+    await flushPromises()
+    await view.get('[role=switch]').trigger('click')
+    expect(view.get('[role=switch]').attributes('disabled')).toBeDefined()
+    await view.setProps({ projectId: 'new' })
+    await flushPromises()
+    expect(req.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(req.mock.calls[2][0]).toContain('/projects/new/previews?')
+    complete({ ok: true })
+    await flushPromises()
+    expect(view.get('[role=switch]').attributes('aria-checked')).toBe('true')
+    expect(view.get('[role=switch]').attributes('disabled')).toBeUndefined()
+    view.unmount()
+  })
+})
 
 describe('shared project previews', () => {
   it('retries only the failed image without triggering another capture', async () => {
@@ -60,7 +107,8 @@ describe('shared project previews', () => {
     await flushPromises()
     expect(req.mock.calls[0][1]?.signal?.aborted).toBe(true)
     expect(req.mock.calls[1][0]).toContain('/projects/new/previews?')
-    expect(view.find('[role=switch]').exists()).toBe(true)
+    expect(view.find('[role=switch]').exists()).toBe(false)
+    expect(view.text()).toContain(i18n.global.t('projects.shots.empty'))
     expect(view.find('.gallery').exists()).toBe(false)
     view.unmount()
   })

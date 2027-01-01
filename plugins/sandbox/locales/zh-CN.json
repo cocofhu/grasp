@@ -103,6 +103,9 @@
       "scope": "所有工作区共用此沙箱，曲线断开表示缺少样本。无法区分工作区和宿主机的磁盘用量时，磁盘指标显示为「—」。"
     },
     "sandboxes": {
+      "keepAlive": "保持沙箱运行",
+      "keepAliveHint": "开启后，沙箱空闲时不会自动暂停，会持续占用资源。此设置对项目内所有会话生效。",
+      "policyError": "无法确认沙箱设置，请重新加载。",
       "title": "沙箱",
       "runtimeLabel": "Agent 运行环境",
       "listTitle": "全部沙箱",
@@ -273,7 +276,7 @@
           "connected": "计时已暂停",
           "afterDisconnect": "全部断开后重新计时",
           "afterTurn": "任务结束后计时",
-          "keepAlive": "项目沙箱保持运行",
+          "projectSettings": "项目设置",
           "lastModel": "最近模型活动",
           "lastModelHint": "模型回合结束且队列为空时，开始空闲计时",
           "backup": "最近保存"

@@ -9,7 +9,26 @@ const (
 	rc1                     = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"
 	sharedAgentProduct      = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
 	independentAgentProduct = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
+	projectRenameProduct    = "2179fb3c0afe6688094f00e4dcd342bdaf7b0aa1b425386e596fe94e0c63b9f2"
 )
+
+// Adding PATCH /projects/:projectId preserves the schema of each shipped
+// profile. Only allow the exact predecessor of the selected profile.
+func projectRenamePredecessor(product string) string {
+	switch product {
+	case projectRenameProduct:
+		return independentAgentProduct
+	case "38f8d3d93c75660e8d0fe4416b02cfc57ae26b09da907018118d7cd166dfdaae": // minimal
+		return "7d47334110c5835922f77a32beedc0c47ffec19b1a85722efc72456b9afd3136"
+	case "068b85209705c4b86865d9f4c258e809ecc8c4970dc1fcc5b4b1d61d51d4d375": // development
+		return "89902e21b4915053ade45dd9bc0c34dce5ce977e581e138ee4f034abc8b677e7"
+	case "85cdad91bb7e9cdcc286928aaad6dcb5f12ccdfef60f34326f551ebc2f9b1b2a": // headless
+		return "1d6e8c05e0d0a8a127c5a021f7785cc8897681164ca7a677dbc7afb09b6a9c17"
+	case "ce6a3189eee444f3c7a92fa1893eaee433414aa6060c571f2725588ca3c14980": // diagrams
+		return "70ee3936f2dfe8267288327ead0fedc8460c32a46eb795029c5d1541276f5365"
+	}
+	return ""
+}
 
 // New supplies the same contract to the server and offline commands.
 func New() *database.Schema {
@@ -20,9 +39,12 @@ func New() *database.Schema {
 	if ProductID == rename {
 		return schema.WithPreviousProduct(rc1)
 	}
+	if prior := projectRenamePredecessor(ProductID); prior != "" {
+		schema = schema.WithPreviousProduct(prior)
+	}
 	// The 56-table predecessor can coexist during rollout. Opening it
 	// verifies the entire catalog without changing its bootstrap record.
-	if ProductID == independentAgentProduct {
+	if ProductID == independentAgentProduct || ProductID == projectRenameProduct {
 		return schema.WithPreviousProduct(sharedAgentProduct)
 	}
 	return schema
@@ -47,5 +69,8 @@ func ProjectUpgradeSources() map[string][]string {
 		sources[product] = append(missing, "conversation_senders", "preview_shot_cleanups", "preview_access_grants", "conversation_auto_titles")
 	}
 	sources[sharedAgentProduct] = []string{"conversation_auto_titles"}
+	if prior := projectRenamePredecessor(ProductID); prior != "" {
+		sources[prior] = []string{}
+	}
 	return sources
 }

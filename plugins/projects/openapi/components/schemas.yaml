@@ -64,6 +64,18 @@ Project:
     spaces:
       type: array
       items: {$ref: '#/components/schemas/TaskSpace'}
+ProjectRenameInput:
+  type: object
+  additionalProperties: false
+  required: [name, revision]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 160
+      pattern: '^[^\r\n\u0000]+$'
+      description: Single-line project name. Whitespace is trimmed and the result must be nonempty.
+    revision: {type: integer, format: int64, minimum: 0, description: Project revision seen at the start of editing.}
 ProjectInput:
   type: object
   additionalProperties: false

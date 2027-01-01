@@ -92,6 +92,8 @@ func checkProjectLifecycle(t *testing.T, db *gorm.DB) {
 	if b.ProjectActive(ctx, "owner", p.ID) {
 		t.Fatal("archive visible")
 	}
+	_, err = b.RenameProject(ctx, "owner", p.ID, api.RenameProjectInput{Name: "Archived", Revision: &p.Revision})
+	status(t, err, 404)
 	if !send(preview(projectstate.RestoreProject), true).Complete || !a.ProjectActive(ctx, "owner", p.ID) {
 		t.Fatal("restore")
 	}

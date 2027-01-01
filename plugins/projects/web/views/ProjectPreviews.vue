@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { BASE, req } from '@/plugins/api/transport/httpCore'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { components } from '@/plugins/api/schemas'
+import { api } from '../contracts/client'
 import { useProjects } from '../contracts/useProjects'
 
 type Page = components['schemas']['ProjectPreviews']
@@ -26,7 +26,7 @@ const busy = ref(false)
 const loaded = ref(new Set<string>())
 const broken = ref(new Set<string>())
 const retries = ref(new Map<string, number>())
-const projectPath = computed(() => '/projects/' + encodeURIComponent(props.projectId))
+const projectId = computed(() => props.projectId)
 const previewPath = (item: Item) => '/conversations/' + encodeURIComponent(item.sessionId) + '/preview'
 function retryDownload(version: string) {
   retries.value.set(version, (retries.value.get(version) ?? 0) + 1)
@@ -60,8 +60,7 @@ async function load(reset = false) {
   const n = ++version
   failed.value = false
   try {
-    const q = new URLSearchParams({ cursor: String(cursor.value), spaceId: space.value })
-    const data = await req<Page>(projectPath.value + '/previews?' + q, { signal: controller.signal })
+    const data = await api.projectPreviews(projectId.value, controller.signal, cursor.value, space.value)
     if (version !== n) return
     page.value = data
     if (data.items.some(item => item.thumbnail?.pending)) timer = window.setTimeout(() => load(), 1600)
@@ -69,7 +68,7 @@ async function load(reset = false) {
     if (n === version) reportError(error)
   }
 }
-watch(projectPath, () => {
+watch(projectId, () => {
   controller.abort()
   controller = new AbortController()
   busy.value = false
@@ -77,22 +76,16 @@ watch(projectPath, () => {
   cursor.value = 0
 })
 watch(space, () => { cursor.value = 0 })
-watch([projectPath, space, cursor], () => load(true), { immediate: true })
+watch([projectId, space, cursor], () => load(true), { immediate: true })
 onBeforeUnmount(() => { controller.abort(); resetGallery() })
-async function update(item?: Item, remove = false) {
-  if (busy.value || (!item && !props.owner)) return
+async function update(item: Item, remove = false) {
+  if (busy.value) return
   busy.value = true
   const { signal } = controller
   try {
-    if (item) {
-      await req(previewPath(item) + '/thumbnail' + (remove ? '' : '/refresh') + '?registration=' + item.registration, {
-        method: remove ? 'DELETE' : 'POST', signal,
-      })
-    } else {
-      await req(projectPath.value + '/preview-policy', {
-        method: 'PATCH', body: JSON.stringify({ enabled: !page.value?.auto }), signal,
-      })
-    }
+    await req(previewPath(item) + '/thumbnail' + (remove ? '' : '/refresh') + '?registration=' + item.registration, {
+      method: remove ? 'DELETE' : 'POST', signal,
+    })
     if (!signal.aborted) await load()
   } catch (error) {
     if (!signal.aborted) reportError(error)
@@ -127,8 +120,6 @@ async function open(item: Item) {
     <div v-if="failed" role="alert">{{ t('projects.hub.failed') }} <AppButton @click="load()">{{ t('projects.hub.retry') }}</AppButton></div>
     <AppSkeleton v-if="!page && !failed" />
     <template v-if="page">
-      <AppSwitchRow v-if="owner" class="mb-4 rounded-lg border border-line" :label="t('projects.shots.auto')"
-        :model-value="page.auto" :disabled="busy" @update:model-value="update()" />
       <div v-if="!page.items.length" class="panel empty-row">{{ t('projects.shots.empty') }}</div>
       <div v-else class="gallery">
         <article class="panel preview" v-for="item in page.items" :key="item.sessionId + item.registration">

@@ -130,7 +130,7 @@ function manage(kind: 'inspect' | 'delete') {
           :data-testid="'rename-task-' + space.id"
           @click="close(false); editingSpace = true"
         >
-          <Icon name="edit" :size="15" />{{ t('projects.renameTask') }}
+          <Icon name="edit" :size="15" />{{ t('projects.renameAction') }}
         </button>
         <button
           type="button"

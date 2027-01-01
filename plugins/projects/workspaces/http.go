@@ -50,6 +50,9 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
 		return s.CreateProject(ctx, user, in)
 	})))
+	routes.PATCH("/projects/:projectId", auth(post(func(ctx context.Context, user, projectID, _ string, in api.RenameProjectInput) (api.Project, error) {
+		return s.RenameProject(ctx, user, projectID, in)
+	})))
 	routes.PATCH("/projects/:projectId/icon", auth(post(func(ctx context.Context, user, projectID, _ string, in api.ProjectIcon) (api.Project, error) {
 		return s.SetIcon(ctx, user, projectID, in)
 	})))

@@ -44,10 +44,9 @@ import PendingSendQueuePanel, { type PendingQueueRow } from './PendingSendQueueP
 import ConversationStartupCard from './ConversationStartupCard.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
 import ConversationModelSelect from './ConversationModelSelect.vue'
-import { sandboxKeepAliveTarget, sandboxManagementAllowed, sandboxRuntimeKind, sandboxTarget, type SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import { sandboxManagementAllowed, sandboxRuntimeKind, sandboxTarget, type SandboxAction } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
 import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
-import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
 import { MAX_REFERENCES, referenceTargetKey } from '../../contracts/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
@@ -560,7 +559,6 @@ async function doWake() {
     } else actionError.value = conversationErrorText(e, t, te, locale.value)
   }
 }
-const keepAliveSaving = ref(false)
 const pendingSandboxAction = computed<SandboxAction>(() => {
   if (restarting.value) return 'restart'
   return sandboxWaking.value ? 'wake' : null
@@ -569,21 +567,6 @@ const pendingSandboxAction = computed<SandboxAction>(() => {
 function onSandboxAction(action: Exclude<SandboxAction, null>) {
   if (action === 'wake') void doWake()
   else void doRestart()
-}
-
-async function setKeepAlive(value: boolean) {
-  const id = sandboxKeepAliveTarget(session.value, !canManageSandbox.value)
-  if (!id || keepAliveSaving.value || session.value?.id !== props.sessionId) return
-  keepAliveSaving.value = true
-  actionError.value = ''
-  try {
-    const view = await sandboxApi.setSandboxKeepAlive(id, value)
-    if (view.id === id) store.updateSandbox(view)
-  } catch (e) {
-    actionError.value = conversationErrorText(e, t, te, locale.value)
-  } finally {
-    keepAliveSaving.value = false
-  }
 }
 
 const toolbar = computed<ConversationToolbarContext>(() => ({
@@ -603,9 +586,7 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
     readonly: !!embedded,
     conversationActions: embedded ? undefined : conversationActions,
     pending: pendingSandboxAction.value,
-    keepAliveSaving: keepAliveSaving.value,
     onAction: onSandboxAction,
-    onKeepAlive: setKeepAlive,
     onRefresh: () => chat.refreshSession(),
   } : undefined,
 }))

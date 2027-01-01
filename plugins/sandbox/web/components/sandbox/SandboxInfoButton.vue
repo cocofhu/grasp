@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import { getFeatures } from '@/plugins/api/features'
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
 import { fmtCost } from '@plugins/conversation/web/contracts/tokenAnalyticsShared'
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
-import AppSwitch from '@/components/ui/AppSwitch.vue'
 import TruncatedTextTooltip from '@/components/ui/TruncatedTextTooltip.vue'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import type { Conversation, ConversationTaskInfo } from '@/plugins/api/transport/apiTypes'
@@ -15,7 +15,7 @@ import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
-import { SANDBOX_WORKSPACE, sandboxConnectionAllowed, sandboxDisplayState, sandboxKeepAliveTarget, sandboxLifecycle, sandboxManagementAllowed, sandboxTarget, type SandboxAction } from '../../contracts/sandboxDisplayState'
+import { SANDBOX_WORKSPACE, canSetSandboxKeepAlive, sandboxConnectionAllowed, sandboxDisplayState, sandboxLifecycle, sandboxManagementAllowed, sandboxTarget, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { formatRemaining } from './idleCountdown'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
@@ -31,12 +31,10 @@ const props = withDefaults(defineProps<{
   conversationActions?: { close: () => void; remove: () => void }
   /** The action whose request is in flight. */
   pending?: SandboxAction
-  keepAliveSaving?: boolean
-}>(), { queued: 0, readonly: false, pending: null, keepAliveSaving: false })
+}>(), { queued: 0, readonly: false, pending: null })
 
 const emit = defineEmits<{
   action: [action: Exclude<SandboxAction, null>]
-  keepAlive: [value: boolean]
   /** The panel opened; the parent should refresh the live session view. */
   refresh: []
 }>()
@@ -114,13 +112,15 @@ const reclaimText = computed(() => {
         : ''
   }
 })
-const showRuntimeStatus = computed(() => environmentRunning.value && !!(reclaimText.value || lifecycle.value.connections))
+const settingsLink = computed(() => !props.session.idleReclaimExempt && canSetSandboxKeepAlive(bound.value)
+  ? { path: '/project', query: { project: props.session.projectId, tab: 'projects.settings' } }
+  : undefined)
+const showConnections = computed(() => environmentRunning.value && lifecycle.value.connections && connectionLabels.length)
 const kindText = computed(() => {
   if (lifecycle.value.kind === 'snapshot') return t('pages.conversation.sandboxInfo.lifecycle.kindSnapshot')
   if (lifecycle.value.kind === 'files') return t('pages.conversation.sandboxInfo.lifecycle.kindFiles')
   return ''
 })
-const keepAliveVisible = computed(() => !!sandboxKeepAliveTarget(props.session, sandboxReadOnly.value))
 const backupText = computed(() => {
   const { backupAt, backupSize } = props.session
   if (!backupAt) return ''
@@ -355,29 +355,23 @@ function onIDELaunch() {
             <p v-if="blockedReason" class="sandbox-info-note order-last basis-full" data-testid="sandbox-info-ide-blocked">{{ blockedReason }}</p>
           </div>
 
-          <section v-if="showRuntimeStatus || keepAliveVisible || backupText" class="sandbox-info-runtime" data-testid="sandbox-info-lifecycle">
-            <div v-if="showRuntimeStatus">
-              <div v-if="reclaimText" class="sandbox-info-runtime-row">
-                <span class="sandbox-info-row-label">
-                  {{ lifecycle.reclaim === 'exempt' ? t('pages.conversation.sandboxInfo.lifecycle.idlePolicy') : t('pages.conversation.sandboxInfo.lifecycle.autoPause') }}
-                </span>
-                <span class="text-right font-medium tabular-nums" data-testid="sandbox-info-reclaim">{{ reclaimText }}</span>
-              </div>
-              <p v-if="lifecycle.connections && connectionLabels.length" class="sandbox-info-note">
-                <component v-for="item in connectionLabels" :is="item.component" :key="item.id" :count="lifecycle.connections" />
-                <template v-if="lifecycle.reclaim === 'connected' && environmentRunning"> · {{ t('pages.conversation.sandboxInfo.lifecycle.afterDisconnect') }}</template>
-              </p>
-            </div>
-            <label v-if="keepAliveVisible" class="sandbox-info-runtime-row">
-              <span class="sandbox-info-row-label">{{ t('pages.conversation.sandboxInfo.lifecycle.keepAlive') }}</span>
-              <AppSwitch
-                :model-value="!!session.sandbox?.keepAlive"
-                :disabled="keepAliveSaving"
-                :aria-label="t('pages.conversation.sandboxInfo.lifecycle.keepAlive')"
-                data-testid="sandbox-info-keep-alive"
-                @update:model-value="emit('keepAlive', $event)"
-              />
-            </label>
+          <section v-if="reclaimText || settingsLink || showConnections || backupText" class="sandbox-info-runtime" data-testid="sandbox-info-lifecycle">
+            <component v-if="reclaimText || settingsLink" :is="settingsLink ? RouterLink : 'div'" :to="settingsLink"
+              class="sandbox-info-runtime-row" :title="settingsLink && t('pages.conversation.sandboxInfo.lifecycle.projectSettings')"
+              :data-testid="settingsLink && 'sandbox-info-project-settings'" @click="settingsLink && hide()">
+              <span class="sandbox-info-row-label">
+                {{ lifecycle.reclaim === 'exempt' ? t('pages.conversation.sandboxInfo.lifecycle.idlePolicy') : t('pages.conversation.sandboxInfo.lifecycle.autoPause') }}
+              </span>
+              <span class="flex items-center gap-1 text-right font-medium tabular-nums">
+                <span v-if="reclaimText" data-testid="sandbox-info-reclaim">{{ reclaimText }}</span>
+                <span v-else>{{ t('pages.conversation.sandboxInfo.lifecycle.projectSettings') }}</span>
+                <Icon v-if="settingsLink" name="chevron-right" :size="14" class="text-txt3" aria-hidden="true" />
+              </span>
+            </component>
+            <p v-if="showConnections" class="sandbox-info-note">
+              <component v-for="item in connectionLabels" :is="item.component" :key="item.id" :count="lifecycle.connections" />
+              <template v-if="lifecycle.reclaim === 'connected'"> · {{ t('pages.conversation.sandboxInfo.lifecycle.afterDisconnect') }}</template>
+            </p>
             <div v-if="backupText" class="sandbox-info-runtime-row">
               <span class="sandbox-info-row-label">{{ t('pages.conversation.sandboxInfo.lifecycle.backup') }}</span>
               <span class="text-right tabular-nums text-txt2">{{ backupText }}</span>
@@ -552,11 +546,11 @@ function onIDELaunch() {
   padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 500;
   color: rgb(var(--c-txt2));
 }
-.sandbox-info-web-ide:hover, .sandbox-info-details-toggle:hover { background: rgb(var(--c-elevated)); }
+.sandbox-info-web-ide:hover, .sandbox-info-details-toggle:hover, a.sandbox-info-runtime-row:hover { background: rgb(var(--c-elevated)); }
 .sandbox-info-details-toggle[aria-expanded="true"] { color: rgb(var(--c-txt)); }
 .sandbox-info-details-toggle .ui-fold-chevron { transition-property: rotate; }
 .sandbox-info-details-toggle[aria-expanded="true"] .ui-fold-chevron { rotate: 90deg; }
-.sandbox-info-web-ide:focus-visible, .sandbox-info-details-toggle:focus-visible {
+.sandbox-info-web-ide:focus-visible, .sandbox-info-details-toggle:focus-visible, a.sandbox-info-runtime-row:focus-visible {
   outline: 2px solid rgb(var(--c-accent) / .5); outline-offset: 2px;
 }
 .sandbox-info-runtime {
@@ -567,6 +561,7 @@ function onIDELaunch() {
   min-height: 31px; font-size: 12.5px;
 }
 .sandbox-info-row-label { flex: none; color: rgb(var(--c-txt2)); }
+a.sandbox-info-runtime-row { margin: 0 -6px; padding: 0 6px; border-radius: 6px; }
 .sandbox-info-runtime .sandbox-info-note { margin: -1px 0 4px; }
 .sandbox-info-conversation { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgb(var(--c-line)); }
 .sandbox-info-footer {

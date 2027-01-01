@@ -1,13 +1,77 @@
 package projects_test
 
 import (
+	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
 )
+
+func TestRenameProjectKeepsWorkspacesAndCreationIdentity(t *testing.T) {
+	forWorkspaceDatabases(t, func(t *testing.T, db *gorm.DB) {
+		f := newProjectFixture(t, db)
+		input := api.ProjectInput{Name: "Shop", RequestID: uuid.NewString(), Repos: []reporef.RepoChoice{{RepositoryID: "web"}}}
+		request(t, f.router, "alice", "POST", "/projects", input, 200, &f.root)
+		path := "/projects/" + f.root.ID
+		dir := f.path(f.root.DefaultSpaceID, "web")
+		branch := f.git(dir, "branch", "--show-current")
+		want := f.root
+		want.Name = strings.Repeat("🚀", 160)
+		want.Revision++
+		change := api.RenameProjectInput{Name: "  " + want.Name + "  ", Revision: &f.root.Revision}
+		for range 2 {
+			var got api.Project
+			request(t, f.router, "alice", "PATCH", path, change, 200, &got)
+			if !reflect.DeepEqual(got, want) || f.path(got.DefaultSpaceID, "web") != dir || f.git(dir, "branch", "--show-current") != branch {
+				t.Fatalf("unexpected project after rename: %+v", got)
+			}
+		}
+		change.Name = "Stale"
+		request(t, f.router, "alice", "PATCH", path, change, 409, nil)
+		var replay api.Project
+		request(t, f.router, "alice", "POST", "/projects", input, 200, &replay)
+		if !reflect.DeepEqual(replay, want) {
+			t.Fatalf("unexpected creation replay: %+v", replay)
+		}
+		input.Name = want.Name
+		request(t, f.router, "alice", "POST", "/projects", input, 409, nil)
+	})
+}
+
+func TestRenameProjectGuards(t *testing.T) {
+	f := newFixture(t)
+	path := "/projects/" + f.root.ID
+	for _, name := range []string{"  ", "x\ny", "x\r", "x\x00y", strings.Repeat("🚀", 161)} {
+		request(t, f.router, "alice", "PATCH", path, api.RenameProjectInput{Name: name, Revision: &f.root.Revision}, 400, nil)
+	}
+	for _, body := range []string{"{}", "{\"name\":\"x\"}", "{\"name\":\"x\",\"revision\":-1}", "{\"name\":\"x\",\"revision\":0,\"owner\":\"bob\"}"} {
+		request(t, f.router, "alice", "PATCH", path, body, 400, nil)
+	}
+	ctx := t.Context()
+	f.service.SetMemberHooks(func(context.Context, string) error { return nil }, func(context.Context, string, string, string, string) error { return nil })
+	_, err := f.service.ChangeMember(ctx, "alice", f.root.ID, "", membership.Change{Username: "bob", Role: membership.Admin, Revision: f.root.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roster, err := f.service.Members(ctx, "alice", f.root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := api.RenameProjectInput{Name: "New", Revision: &roster.Revision}
+	request(t, f.router, "", "PATCH", path, change, 401, nil)
+	request(t, f.router, "bob", "PATCH", path, change, 404, nil)
+	request(t, f.router, "alice", "PATCH", path, change, 200, nil)
+	if rows, err := f.service.SharedProjects(ctx, "bob"); err != nil || len(rows) != 1 || rows[0].Name != change.Name {
+		t.Fatal(rows, err)
+	}
+}
 
 func TestRenameSpaceKeepsCheckoutAndCreationIdentity(t *testing.T) {
 	f := newFixture(t, "web")

@@ -103,18 +103,18 @@ describe('SandboxInfoButton', () => {
       await wrapper.setProps({ session: { ...row, status: 'closed', sandbox: { ...row.sandbox!, status: 'stopped' } } })
       expect(q('sandbox-info-state')?.textContent).toBe('已停止')
       expect(q('sandbox-info-ide-blocked')?.textContent).toContain('聊天已关闭')
-      q('sandbox-info-keep-alive')!.click()
-      expect(wrapper.emitted('keepAlive')).toEqual([[true]])
+      expect(q('sandbox-info-project-settings')?.getAttribute('href')).toBe('/project?project=app&tab=projects.settings')
+      expect(q('sandbox-info-project-settings')?.textContent).toContain('项目设置')
 
       auth.setUser({ username: 'bob', expiresAt: '' })
       await flushPromises()
-      expect(q('sandbox-info-keep-alive')).toBeNull()
+      expect(q('sandbox-info-project-settings')).toBeNull()
       expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
       await wrapper.setProps({ session: row, paused: true })
       expect(q('sandbox-info-action')).toBeNull()
       await wrapper.setProps({ paused: false })
       expect(q('sandbox-info-web-ide')).toBeNull()
-      expect(q('sandbox-info-keep-alive')).toBeNull()
+      expect(q('sandbox-info-project-settings')).toBeNull()
     } finally { auth.clearUser() }
   })
 
@@ -122,13 +122,13 @@ describe('SandboxInfoButton', () => {
     const wrapper = await render({ session: session({ shared: true }) })
     await openPanel(wrapper)
     expect(q('sandbox-info-web-ide')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     await wrapper.setProps({ session: session({ workspaceDeleted: true }) })
     expect(q('sandbox-info-web-ide')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     await wrapper.setProps({ session: session(), readonly: true })
     expect(q('sandbox-info-web-ide')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
   })
 
   it('re-reads the session while the panel stays open', async () => {
@@ -181,12 +181,20 @@ describe('SandboxInfoButton', () => {
     expect(copied).toEqual(['/root/workspace'])
   })
 
-  it('controls the project sandbox without a second chat close action', async () => {
-    const wrapper = await render()
-    await openPanel(wrapper)
+  it('links the countdown to the current project settings without a keep-alive switch', async () => {
+    const wrapper = await render({ session: session({ projectId: 'a&b' }) })
+    const panel = await openPanel(wrapper)
     expect(q('sandbox-info-action')).toBeNull()
-    q('sandbox-info-keep-alive')!.click()
-    expect(wrapper.emitted('keepAlive')).toEqual([[true]])
+    expect(panel.querySelector('[role="switch"]')).toBeNull()
+    const link = q('sandbox-info-project-settings')!
+    expect(link.contains(q('sandbox-info-reclaim'))).toBe(true)
+    expect(link.getAttribute('href')).toBe('/project?project=a%26b&tab=projects.settings')
+    vi.mocked(fetch).mockClear()
+    link.click()
+    await flushPromises()
+    expect(q('sandbox-info-panel')).toBeNull()
+    expect(wrapper.vm.$router.currentRoute.value.query).toEqual({ project: 'a&b', tab: 'projects.settings' })
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('keeps the running sandbox and idle policy when the chat closes, without granting IDE access', async () => {
@@ -196,7 +204,7 @@ describe('SandboxInfoButton', () => {
     await openPanel(wrapper)
     expect(q('sandbox-info-state')?.textContent).toBe('运行中')
     expect(q('sandbox-info-web-ide')).not.toBeNull()
-    expect(q('sandbox-info-keep-alive')?.getAttribute('aria-checked')).toBe('true')
+    expect(q('sandbox-info-reclaim')?.textContent).toBe('已关闭')
 
     await wrapper.setProps({ session: { ...row, status: 'closed' } })
     await flushPromises()
@@ -205,8 +213,7 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-info-ide-blocked')?.textContent).toContain('聊天已关闭')
     expect(q('sandbox-info-web-ide')).toBeNull()
     expect(q('sandbox-info-reclaim')?.textContent).toBe('已关闭')
-    q('sandbox-info-keep-alive')!.click()
-    expect(wrapper.emitted('keepAlive')).toEqual([[false]])
+    expect(q('sandbox-info-project-settings')?.getAttribute('href')).toBe('/project?project=app&tab=projects.settings')
     expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
     q('sandbox-info-action')!.click()
     expect(wrapper.emitted('action')).toEqual([['restart']])
@@ -227,7 +234,7 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-info-web-ide')).toBeNull()
     expect(q('sandbox-info-reclaim')).toBeNull()
     expect(q('sandbox-info-action')?.textContent).toContain('重新开始聊天')
-    expect(q('sandbox-info-keep-alive')).not.toBeNull()
+    expect(q('sandbox-info-project-settings')).not.toBeNull()
   })
 
   it('disallows a deleted workspace and mismatched sandbox references', async () => {
@@ -235,13 +242,13 @@ describe('SandboxInfoButton', () => {
     await openPanel(wrapper)
     expect(q('sandbox-info-ide-blocked')?.textContent).toContain('工作区已删除')
     expect(q('sandbox-info-action')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()
     await wrapper.setProps({ session: session({ sandboxId: 777 }) })
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()
     await wrapper.setProps({ session: session({ spaceId: '' }) })
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -311,7 +318,7 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-info-action')).toBeNull()
     await wrapper.setProps({ readonly: true })
     expect(q('sandbox-info-action')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
   })
 
   it('keeps the browser IDE and shared controls independent of connection widgets', async () => {
@@ -321,7 +328,7 @@ describe('SandboxInfoButton', () => {
     const wrapper = await render({ session: active })
     await openPanel(wrapper)
     expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace/task')
-    expect(q('sandbox-info-keep-alive')).not.toBeNull()
+    expect(q('sandbox-info-project-settings')).not.toBeNull()
     expect(q('sandbox-info-ide')).toBeNull()
     expect(q('sandbox-info-connections')).toBeNull()
     expect(q('sandbox-ide-picker-trigger')).toBeNull()
@@ -349,11 +356,11 @@ describe('SandboxInfoButton', () => {
     await openPanel(wrapper)
     expect(q('sandbox-info-ide')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     expect(q('sandbox-info-ide-blocked')?.textContent).toContain('只读')
     await wrapper.setProps({ session: session({ status: 'closed' }) })
     expect(q('sandbox-info-action')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -363,7 +370,7 @@ describe('SandboxInfoButton', () => {
     let wrapper = await render({ session: s })
     await openPanel(wrapper)
     expect(q('sandbox-info-reclaim')!.textContent).toBe('持续运行')
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
     wrapper.unmount()
     mounted.pop()
 

@@ -17,10 +17,10 @@ vi.mock('@plugins/projects/web/contracts/useProjects', () => ({
 
 const active = {
   id: 'service', spaceId: 'work', repositoryId: 'repo', name: 'Dev', shared: true, command: '', directory: '.',
-  port: 0, healthPath: '', revision: 5, runId: 'new', runVersion: 5,
+  port: 3000, healthPath: '', revision: 5, runId: 'new', runVersion: 5,
 }
 const status = {
-  service: active, available: true, running: true, recentRuns: [{ runId: 'old', version: 4 }],
+  service: active, available: true, running: true, ready: false, recentRuns: [{ runId: 'old', version: 4 }],
 }
 
 async function render(owner: boolean) {
@@ -79,6 +79,8 @@ describe('project service permissions', () => {
     const page = await render(false)
     try {
       expect(page.text()).not.toMatch(/Add service|Remove|Edit/)
+      expect(page.text()).toContain('Running')
+      expect(page.text()).toContain('Waiting for health check')
       expect(page.text()).toContain('Restart')
       await page.findAll('button').find(button => button.text() === 'Run log')!.trigger('click')
       await flushPromises()

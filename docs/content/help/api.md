@@ -17,6 +17,7 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 侧聊]
 | `POST /repositories` | 用 `name` 和 `repoUrl` 登记仓库。需要授权时加上 `credentialId`。 |
 | `GET /projects` | 按创建时间从新到旧列出当前账号的项目和工作区。新账号返回空列表。 |
 | `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。检查返回的工作区和各仓库的 `ready` 字段。 |
+| `PATCH /projects/{projectId}` | 项目所有者提交 `name` 和项目当前的 `revision` 来重命名项目。若返回 409，重新获取项目并核对名称后再提交。 |
 | `POST /projects/{projectId}/spaces` | 创建任务和默认工作区，检查返回的 `taskId`、`id` 和 `ready`。 |
 | `PATCH /projects/{projectId}/icon` | 用 `type`、`name` 和 `color` 更新项目图标。类型为 `preset`、`icon` 或 `image`，图片传入最大 128 × 128 的 PNG 数据 URL。 |
 | `PATCH /projects/{projectId}/setup` | 用 `repositoryId` 指定项目中的仓库，为它设置初始化脚本 `script`。空脚本可停用后续执行。 |
