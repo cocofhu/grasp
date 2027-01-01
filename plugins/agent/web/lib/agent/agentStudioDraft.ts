@@ -43,6 +43,21 @@ export function recToKV(rec?: Record<string, string>): KV[] {
   return Object.entries(rec || {}).map(([k, v]) => ({ k, v }))
 }
 
+// Check rows before converting to a record, which drops blank and repeated keys.
+export function envRowErrors(rows: KV[]) {
+  const errors = new Map<number, string>()
+  const keys = new Set<string>()
+  rows.forEach(({ k, v }, index) => {
+    const key = k.trim()
+    if (!key && v) errors.set(index, 'pages.agentStudio.env.missingKey')
+    if (!key) return
+    if (keys.has(key)) errors.set(index, 'pages.agentStudio.env.duplicateKey')
+    else if (isSecretEnvKey(key)) errors.set(index, 'pages.agentStudio.env.secretCredentialsOnly')
+    keys.add(key)
+  })
+  return errors
+}
+
 export function kvToRec(kvs: KV[]): Record<string, string> {
   const out: Record<string, string> = {}
   for (const { k, v } of kvs) if (k.trim()) out[k.trim()] = v
@@ -51,6 +66,35 @@ export function kvToRec(kvs: KV[]): Record<string, string> {
 
 function normalizeDraftRegions(d: AgentStudioDraft): void {
   d.env = recToKV(normalizeRegions(kvToRec(d.env), d.acpBackend, 'preserve-special').env)
+}
+
+function stringMap(value: unknown) {
+  return value == null || (typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(item => typeof item === 'string'))
+}
+
+export function validMcpServer(m: MCPServer): boolean {
+  return typeof m?.name === 'string' && !!m.name.trim()
+    && (m.url == null || typeof m.url === 'string') && (m.command == null || typeof m.command === 'string')
+    && !!m.url?.trim() !== !!m.command?.trim()
+    && (m.args == null || (Array.isArray(m.args) && m.args.every(item => typeof item === 'string')))
+    && stringMap(m.env) && stringMap(m.headers)
+}
+
+/** Import a single server into the empty dialog without replacing the agent's list. */
+export function pastedMcpServer(text: string): DraftMCP | undefined {
+  let config
+  try { config = JSON.parse(text) } catch { return }
+  const servers = config?.mcpServers
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return
+  const entries = Object.entries(servers)
+  if (entries.length !== 1) return
+  const [name, value] = entries[0]!
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const server = { ...value, name: name.trim() }
+  if (!validMcpServer(server)) return
+  const allowed = 'url' in value ? ['url', 'headers'] : ['command', 'args', 'env']
+  if (Object.keys(value).some(key => !allowed.includes(key))) return
+  return apiMcpToDraft(server)
 }
 
 export function apiMcpToDraft(m: MCPServer): DraftMCP {
@@ -132,7 +176,7 @@ export function fromDraft(d: AgentStudioDraft): Agent {
   return payload
 }
 
-/** Canonical payload JSON for originalJson / agentDirty (same serializer both sides). */
+/** Canonical JSON used to compare serialized agent configurations. */
 export function draftPayloadJson(d: AgentStudioDraft): string {
   return JSON.stringify(fromDraft(d))
 }

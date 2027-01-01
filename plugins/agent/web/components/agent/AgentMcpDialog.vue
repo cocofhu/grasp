@@ -6,13 +6,15 @@ import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { MCP_PRESET_LABEL_KEYS, MCP_PRESET_VISUALS, type MCPPreset } from '../../lib/agent/mcpPresets'
 import Icon from '@/components/ui/Icon.vue'
-import { apiMcpToDraft, isPlatformPresetName, type DraftMCP, type KV } from '../../lib/agent/agentStudioDraft'
+import { apiMcpToDraft, isPlatformPresetName, pastedMcpServer, type DraftMCP, type KV } from '../../lib/agent/agentStudioDraft'
 
 const props = defineProps<{
   service?: DraftMCP
   taken: string[]
   desktop?: boolean
   presets: MCPPreset[]
+  saving?: boolean
+  saveError?: string
 }>()
 const emit = defineEmits<{ close: []; preset: [preset: MCPPreset]; apply: [service: DraftMCP]; remove: [] }>()
 const { t } = useI18n()
@@ -55,6 +57,27 @@ const visible = ref(new Set<KV>())
 const rowGroup = ref<HTMLElement>()
 const cancelButton = ref<InstanceType<typeof AppButton>>()
 const removeButton = ref<HTMLButtonElement>()
+const pasteError = ref('')
+
+function pasteConfig(event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text/plain').trim()
+  if (!text?.startsWith('{')) return
+  // Never paste an entire configuration (possibly with secrets) into a visible field.
+  event.preventDefault()
+  const { name, url, command, args, headers, env } = form.value
+  if (props.service || name || url || command || args || headers.length || env.length) {
+    pasteError.value = t('pages.agentStudio.mcp.pasteEmpty')
+    return
+  }
+  const incoming = pastedMcpServer(text)
+  if (!incoming) {
+    pasteError.value = t('pages.agentStudio.mcp.pasteInvalid')
+    return
+  }
+  pasteError.value = ''
+  visible.value.clear()
+  form.value = incoming
+}
 
 watch(http, () => visible.value.clear())
 
@@ -87,10 +110,16 @@ function confirmRemove() {
 
 <template>
   <AppModal
-    open :width="removing ? 420 : 536" trap-focus close-on-esc :close-on-backdrop="false"
+    open :width="removing ? 420 : 536" trap-focus :close-on-esc="!saving" :close-on-backdrop="false" :dim-content="saving"
     :title="t(removing ? 'pages.agentStudio.mcp.removeTitle' : service ? 'pages.agentStudio.mcp.editTitle' : 'pages.agentStudio.mcp.addService')"
-    :close-label="t('common.buttons.close')" @close="cancel"
+    :close-label="t('common.buttons.close')" @close="!saving && cancel()"
   >
+    <template v-if="saving" #cover>
+      <span role="status" class="text-sm text-txt2">{{ t('common.buttons.saving') }}</span>
+    </template>
+    <p v-if="saveError" role="alert" class="sticky top-0 z-10 mb-3 break-words rounded-lg border border-err/30 bg-surface p-3 text-sm text-err">
+      {{ t('pages.agentStudio.mcp.saveFailed', { reason: saveError }) }}
+    </p>
     <SlidingTabs
       v-if="!service && choices.length" :value="quick" role="group"
       :aria-label="t('pages.agentStudio.mcp.addService')"
@@ -111,10 +140,11 @@ function confirmRemove() {
     </SlidingTabs>
 
     <div v-if="quick" data-test="mcp-ops-bar">
+      <p class="mb-3 text-xs text-txt2">{{ t('pages.agentStudio.mcp.quickSave') }}</p>
       <ul class="m-0 grid list-none gap-2 p-0">
         <li v-for="{ preset, title, added, visual } in choices" :key="preset.id" class="min-w-0">
           <button
-            type="button" :data-test="'mcp-add-' + preset.id" :disabled="added"
+            type="button" :data-test="'mcp-add-' + preset.id" :disabled="added || saving"
             :aria-label="t(added ? 'pages.agentStudio.mcp.alreadyAdded' : 'pages.agentStudio.mcp.quickAdd', { name: title })"
             :aria-describedby="preset.requiresDesktop ? requirementId + preset.id : undefined"
             class="group flex w-full items-center gap-3 rounded-xl border border-line px-3 py-3 text-left max-[380px]:gap-2 max-[380px]:px-2.5 transition-colors enabled:hover:border-accent/50 enabled:hover:bg-accent/[.03] focus-visible:outline-accent"
@@ -153,10 +183,12 @@ function confirmRemove() {
         <span class="mb-1.5 block font-medium">{{ t('pages.agentStudio.mcp.name') }}</span>
         <input
           ref="nameField" v-model="form.name" class="mcp-field" data-test="mcp-custom-name" :readonly="platform"
-          :autofocus="!platform" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="context7"
+          :autofocus="!platform" autocomplete="off" autocapitalize="none" spellcheck="false"
+          :placeholder="service ? 'context7' : t('pages.agentStudio.mcp.pasteHint')" @paste="pasteConfig" @input="pasteError = ''"
           :aria-invalid="duplicate" required
         />
         <span v-if="duplicate" role="alert" class="mt-1.5 block text-xs text-err">{{ t('pages.agentStudio.mcp.duplicate') }}</span>
+        <span v-if="pasteError" role="alert" class="mt-1.5 block text-xs text-err">{{ pasteError }}</span>
       </label>
 
       <fieldset class="min-w-0">
@@ -176,7 +208,7 @@ function confirmRemove() {
 
       <label v-if="http" class="block">
         <span class="mb-1.5 block font-medium">{{ t('pages.agentStudio.mcp.urlLabel') }}</span>
-        <input v-model="form.url" class="mcp-field font-mono" data-test="mcp-url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://mcp.example.com/mcp" required />
+        <input v-model="form.url" class="mcp-field font-mono" data-test="mcp-url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://mcp.example.com/mcp" required @paste="pasteConfig" @input="pasteError = ''" />
       </label>
       <template v-else>
         <label class="block">
@@ -231,8 +263,8 @@ function confirmRemove() {
         <Icon name="trash" :size="15" />{{ t('pages.agentStudio.mcp.remove') }}
       </button>
       <AppButton ref="cancelButton" variant="ghost" @click="cancel">{{ t('common.buttons.cancel') }}</AppButton>
-      <AppButton v-if="removing" variant="danger" data-test="mcp-confirm-remove" @click="emit('remove')">{{ t('pages.agentStudio.mcp.remove') }}</AppButton>
-      <AppButton v-else variant="primary" :glow="false" :disabled="!canApply" data-test="mcp-apply" @click="apply">
+      <AppButton v-if="removing" variant="danger" :disabled="saving" data-test="mcp-confirm-remove" @click="emit('remove')">{{ t('pages.agentStudio.mcp.remove') }}</AppButton>
+      <AppButton v-else variant="primary" :glow="false" :disabled="!canApply || saving" data-test="mcp-apply" @click="apply">
         {{ t(service ? 'pages.agentStudio.mcp.apply' : 'pages.agentStudio.mcp.add') }}
       </AppButton>
     </template>

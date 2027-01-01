@@ -72,12 +72,12 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div ref="root" class="relative flex min-w-0" data-testid="agent-switcher">
+  <div ref="root" class="flex min-w-0" data-testid="agent-switcher">
     <button
       ref="trigger"
       type="button"
       data-testid="agent-switcher-trigger"
-      class="inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 text-[18px] font-semibold tracking-tight text-txt transition hover:bg-overlay"
+      class="agent-studio-emphasis group inline-flex h-11 min-w-0 items-center gap-2.5 rounded-lg pr-1 text-xl font-medium leading-7 tracking-[0.015em] text-txt"
       :title="label"
       :aria-label="`${label} · ${t('pages.agentStudio.switcher.trigger')}`"
       aria-haspopup="dialog"
@@ -86,7 +86,12 @@ onBeforeUnmount(() => {
       @click="toggle"
     >
       <span class="min-w-0 truncate">{{ label }}</span>
-      <Icon :interactive="false" name="chevron-down" :size="14" class="shrink-0 text-txt3 transition-transform" :class="open ? 'rotate-180' : ''" />
+      <span
+        class="grid size-[22px] shrink-0 place-items-center rounded-lg transition-colors"
+        :class="open ? 'bg-accent-dim text-accent-2' : 'bg-elevated text-txt2/85 group-hover:bg-overlay group-hover:text-txt'"
+      >
+        <Icon :interactive="false" name="chevron-down" :size="16" class="transition-transform" :class="{ 'rotate-180': open }" />
+      </span>
     </button>
     <div
       v-show="open"
@@ -95,7 +100,7 @@ onBeforeUnmount(() => {
       role="dialog"
       :aria-label="t('pages.agentStudio.switcher.trigger')"
       data-testid="agent-switcher-panel"
-      class="absolute left-0 top-full z-50 mt-1.5 flex max-h-[min(440px,calc(100dvh-160px))] w-72 flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card"
+      class="absolute left-0 top-full z-50 mt-1.5 flex max-h-[min(440px,calc(100dvh-160px))] w-[min(304px,100cqw)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card"
     >
       <AgentSidebar
         ref="list"

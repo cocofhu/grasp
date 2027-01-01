@@ -9,6 +9,12 @@ keywords: [Agent Studio, agents, AGENTS.md, skill, skills, MCP, mcp.json, enviro
 
 Open Settings → Agent Studio and select the name at the top left to switch agents. Each agent has its own instructions, skills, MCP servers, environment variables, tool permissions and model groups. See [Model groups and agents](/en/help/agents-models/).
 
+## How changes are saved {#saving}
+
+- **Automatic saving** applies when you choose or reset an icon, change tool permissions, or change the default model group or available groups. Confirming an action on an MCP card saves the current MCP list. Your drafts on other tabs stay open.
+- **Manual saving** applies to instructions, skill files, environment variables and raw JSON. Select **Save** at the top right or press Ctrl+S or ⌘S to save all drafts. A dot marks each tab with unsaved changes. If JSON is invalid, the editor keeps your input across tabs so you can fix it before saving.
+- If an automatic save fails, **Retry** saves only the affected settings. When you switch agents or leave the editor with unsaved changes, you can save, discard or cancel. Wait for **Saved** before refreshing.
+
 ## Create an agent or a team {#create}
 
 - **New agent** lets you configure a role, models, services and tool grants.
@@ -59,11 +65,12 @@ Save or discard pending changes before restoring. Even with a file filter, resto
 
 The **MCP** tab lists the current agent’s servers. Adding, editing or removing a server affects only this agent.
 
-- Select **Add MCP server**, then choose a preset under **Quick add** to add it to your draft. Configured presets show **Added**. Cards indicate when a preset requires the desktop image.
+- Select **Add MCP server**, then choose a preset under **Quick add** to add and save it. Configured presets show **Added**. Cards indicate when a preset requires the desktop image.
 - Select **Custom** to enter a connection manually. Switching tabs keeps your input. If no presets are available to add, the dialog opens on **Custom**.
+- To import a single server, paste its `mcpServers` JSON into **Server name** on an empty form. Review the fields, then select **Add and save**. Existing servers stay in the list. Header and environment values are hidden by default.
 - Select a card to edit it. For HTTP, enter a URL and headers. For stdio, enter a command, arguments and environment variables. Switching transports keeps both sets of inputs in the dialog. Saving submits only the selected transport.
-- Choose **Add server** or **Apply changes** to update your draft, then **Save** at the top right. To remove a server, confirm removal in its dialog and save.
-- Cards show a summary such as the host or executable name. **Raw JSON** shows the full list for the current configuration and may reveal sensitive values.
+- Choose **Add and save**, **Save changes** or confirm removal to save the current MCP list. Changes on other tabs stay in your draft. If saving fails, the dialog keeps your input so you can retry.
+- Cards show a summary such as the host or executable name. **Raw JSON** shows the full list and may reveal sensitive values. After editing JSON, select **Save** at the top right. If you return to the cards first, saving a server also saves your edits to the list.
 
 Most tools use `mcp.json`. OpenCode and Codex use `opencode.json` and `config.toml` respectively.
 
