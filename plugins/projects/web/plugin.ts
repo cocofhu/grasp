@@ -22,7 +22,7 @@ export default defineWebPlugin({
     },
   ],
   menus: [
-    {id:'projects.overview.sidebar',page:'projects.overview',target:'sidebar',icon:'folder',labelKey:'projects.title',order:25},
+    {id:'projects.overview.sidebar',page:'projects.overview',target:'sidebar',icon:'folder',labelKey:'projects.title',order:15},
     {
       id: 'projects.repositories.settings', target: 'settings', page: 'projects.repositories',
       icon: 'git', labelKey: 'nav.repositories', order: 40,
