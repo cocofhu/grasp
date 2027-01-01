@@ -41,6 +41,13 @@ async function expectMessageRailGap(rail: Locator, content: Locator) {
   expect(contentBox!.x - (railBox!.x + railBox!.width)).toBeGreaterThanOrEqual(14)
 }
 
+async function expectEqualTabWidths(tabs: Locator) {
+  await expect(tabs.last()).toBeVisible()
+  const widths = await tabs.evaluateAll(buttons => buttons.map(button => button.parentElement!.getBoundingClientRect().width))
+  expect(widths.length).toBeGreaterThan(1)
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1)
+}
+
 test('Conversation opens a registered app and a pinned revision beside a same-name artifact', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'preview-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
@@ -93,6 +100,7 @@ test('Conversation opens a registered app and a pinned revision beside a same-na
   await page.getByTestId('react-artifact-tab-new').click()
   await cards.last().locator('.artifact-card-cover').click()
   await expect(tabs).toHaveCount(2)
+  await expectEqualTabWidths(page.getByTestId('react-artifact-tabs').getByRole('tab'))
   await expect(current.getByText('方案 B · 同名文件')).toBeVisible()
 
   artifact.revision = 3
@@ -190,6 +198,11 @@ test('the source menu filters the sidebar and a download-only file keeps the sha
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(notes).toHaveCount(0)
   await card.click()
+  const tabs = page.getByTestId('react-artifact-tabs').getByRole('tab')
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.first()).toHaveText('新标签页')
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await expectEqualTabWidths(tabs)
   const prompt = page.getByTestId('artifact-download-only')
   await expect(prompt).toContainText('config.zip')
   await expect(prompt).toContainText('v8')
@@ -199,6 +212,16 @@ test('the source menu filters the sidebar and a download-only file keeps the sha
   const result = await started
   expect(new URL(result.url()).pathname).toBe(download)
   expect(result.suggestedFilename()).toBe('config.zip')
+  await tabs.first().click()
+  await expect(card).toBeVisible()
+  await expect(notes).toHaveCount(0)
+  await page.getByTestId('sidebar-view-cards').click()
+  await card.click()
+  await expect(tabs).toHaveCount(2)
+  await expect(prompt).toBeVisible()
+  await page.getByTestId('react-artifact-tab-close-config.zip').click()
+  await expect(card).toBeVisible()
+  await expect(notes).toHaveCount(0)
 })
 
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {
@@ -407,6 +430,50 @@ async function openSandboxWorkspace(page: Page, initial: 'running' | 'unknown' |
   return sandbox
 }
 
+test('the selected new tab opens a separate sidebar search and keeps the previous one', async ({ page }) => {
+  await openSandboxWorkspace(page, 'running')
+  const tabs = page.getByTestId('react-artifact-tab-newtab')
+  const search = page.getByTestId('artifact-grid-search')
+  await expect(tabs).toBeVisible()
+  const insets = await tabs.evaluate(button => {
+    const tab = button.parentElement!.getBoundingClientRect()
+    const icon = button.querySelector('svg')!.getBoundingClientRect()
+    const label = button.querySelector('span')!.getBoundingClientRect()
+    return [Math.round(icon.left - tab.left), Math.round(tab.right - label.right)]
+  })
+  expect(insets).toEqual([10, 10])
+
+  await tabs.press('ArrowRight')
+  await expect(tabs).toHaveCount(1)
+  await search.fill('Terminal')
+  await tabs.click()
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+  await tabs.first().click()
+  await expect(search).toHaveValue('Terminal')
+  await page.getByTestId('react-artifact-tab-new').click()
+  await expect(tabs).toHaveCount(3)
+  await page.getByTestId('react-artifact-tab-close-newtab').last().click()
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('react-artifact-card-app').click()
+  await expect(page.getByTestId('react-artifact-tab-novnc')).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs).toHaveCount(2)
+  await expect(page.getByTestId('react-artifact-tabs').getByRole('tab').last()).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('react-artifact-tab-close-novnc').click()
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await tabs.first().click()
+  await expect(search).toHaveValue('Terminal')
+  await tabs.last().click()
+  await search.fill('IDE')
+  await page.getByTestId('react-artifact-tab-close-newtab').first().click()
+  await expect(tabs).toHaveCount(1)
+  await expect(tabs).toHaveAttribute('aria-selected', 'true')
+  await expect(search).toHaveValue('IDE')
+})
+
 test('a paused port preview wakes its own sandbox and restores the direct link', async ({ page }) => {
   const sandbox = await openSandboxWorkspace(page, 'stopped')
   const wakes: string[] = []
@@ -445,10 +512,17 @@ test('an open terminal survives a transient unknown sandbox probe on the same so
     })
   })
   const sandbox = await openSandboxWorkspace(page, 'running')
+  const search = page.getByTestId('artifact-grid-search')
+  await search.fill('Terminal')
   await page.getByTestId('react-artifact-card-terminal').click()
   const terminal = page.getByTestId('react-artifact-terminal-pane').locator('.xterm')
   await expect(terminal).toBeVisible()
   await expect.poll(() => connections).toBe(1)
+  await page.getByTestId('react-artifact-tab-newtab').click()
+  await expect(search).toHaveValue('Terminal')
+  await search.press('Enter')
+  await expect(terminal).toBeVisible()
+  await expect(page.getByTestId('react-artifact-tab-terminal')).toHaveCount(1)
   for (const observed of ['unknown', 'running'] as const) {
     sandbox.containerStatus = observed
     const toggle = page.getByTestId('sandbox-info-toggle')

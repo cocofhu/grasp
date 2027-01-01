@@ -149,7 +149,7 @@ defineExpose({ focus: () => field.value?.focus() })
     <ArtifactSourcePicker v-if="hasSources" v-model="source" />
     <button v-for="mode in ['list', 'cards']" :key="mode" type="button" :aria-pressed="list === (mode === 'list')"
       :aria-label="t('pages.reactArtifactStage.' + mode)" class="view" :data-testid="'sidebar-view-' + mode" @click="list = mode === 'list'">
-      <Icon :name="mode === 'list' ? 'menu' : 'dashboard'" :size="15" />
+      <Icon :name="mode === 'list' ? 'menu' : 'stage-resources'" :size="15" />
     </button>
   </div>
 </template>

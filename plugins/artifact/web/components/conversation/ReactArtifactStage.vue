@@ -127,8 +127,15 @@ const summaryThumbs = ref<Record<string, CachedSummary>>({})
 const novncOpen = ref(!!initialOpen?.novncOpen)
 const fixedOpen = ref<string[]>([...(initialOpen?.fixedOpen || [])])
 const fixedMounted = ref<Record<string, boolean>>({})
-/** Split drawer only: the 「新页签」 placeholder tab is open and shows the home cards. */
-const newTabOpen = ref(false)
+// Blank tabs share the grid, but each owns its search and source filter.
+let launcherSeq = 0
+function createLauncher() {
+  return { id: `grid:${++launcherSeq}`, query: '', source: '' }
+}
+type LauncherTab = ReturnType<typeof createLauncher>
+const currentLauncher = ref(createLauncher())
+const launcherTabs = ref<LauncherTab[]>([])
+const newTabOpen = computed(() => launcherTabs.value.length > 0)
 /** Latest chat link to open in a new tab of the sandbox browser; seq repeats the same url. */
 const browserOpenRequest = ref<{ url: string; seq: number } | null>(null)
 let browserOpenSeq = 0
@@ -363,7 +370,7 @@ async function selectVersion(a: Artifact, choice: ArtifactVersionChoice) {
     }
   }
   selectedVersionIndex.value = { ...selectedVersionIndex.value, [artifactKey(a)]: choice.index }
-  activatePreview(artifactKey(a))
+  openArtifact(a)
 }
 
 const kindIcon: Record<string, string> = {
@@ -424,7 +431,6 @@ function markUserMoved() {
 
 function activatePreview(id: string) {
   if (!byKey.value.has(id)) return
-  newTabOpen.value = false
   openIds.value = openStagePreviewTab(openIds.value, id)
   if (pinTarget.value && id === artifactKey(pinTarget.value)) dismissedPin.value = undefined
   activeTab.value = previewTabId(id)
@@ -441,6 +447,7 @@ function ensurePreviewTab(id: string, unread?: StageTabUnreadKind) {
 
 function openArtifact(a: Artifact) {
   markUserMoved()
+  leaveLauncher()
   activatePreview(artifactKey(a))
 }
 
@@ -449,22 +456,42 @@ function selectGridTab() {
   activeTab.value = REACT_STAGE_TAB_GRID
 }
 
-/** Split drawer: open a blank 「新页签」 next to the existing tabs and show the home cards in it. */
 const launcher = ref<InstanceType<typeof SidebarLauncher>>()
+function selectLauncher(tab: LauncherTab) {
+  currentLauncher.value = tab
+  selectGridTab()
+}
+
 function openNewTab() {
-  markUserMoved()
-  launcherQuery.value = ''
-  source.value = ''
+  leaveLauncher()
+  selectLauncher(createLauncher())
+  launcherTabs.value.push(currentLauncher.value)
   void nextTick(() => {
     if (!window.matchMedia?.('(pointer: coarse)').matches) launcher.value?.focus()
   })
-  newTabOpen.value = true
-  activeTab.value = REACT_STAGE_TAB_GRID
 }
 
-function closeNewTab() {
+function removeLauncher(tab: LauncherTab) {
+  const index = launcherTabs.value.indexOf(tab)
+  if (index >= 0) launcherTabs.value.splice(index, 1)
+  if (currentLauncher.value === tab) {
+    currentLauncher.value = launcherTabs.value[index] ?? launcherTabs.value.at(-1) ?? createLauncher()
+  }
+}
+
+function leaveLauncher() {
+  if (!splitActive.value || !showingGrid.value) return
+  // The sidebar's first search page is implicit until another tab opens.
+  // The standalone drawer still uses a single, replaceable placeholder.
+  if (!sidebar) removeLauncher(currentLauncher.value)
+  else if (!newTabOpen.value) launcherTabs.value.push(currentLauncher.value)
+}
+
+function closeNewTab(tab: LauncherTab) {
   markUserMoved()
-  newTabOpen.value = false
+  const selected = showingGrid.value && currentLauncher.value === tab
+  removeLauncher(tab)
+  if (!selected || newTabOpen.value) return
   const ids = closableTabIds()
   activeTab.value = ids[ids.length - 1] ?? REACT_STAGE_TAB_GRID
 }
@@ -519,6 +546,7 @@ function closePreview(id: string) {
 
 function openFixed(id: FixedPanelId) {
   markUserMoved()
+  leaveLauncher()
   fixedMounted.value = { ...fixedMounted.value, [id]: true }
   if (!fixedOpen.value.includes(id)) fixedOpen.value = [...fixedOpen.value, id]
   activeTab.value = id
@@ -527,12 +555,12 @@ function openFixed(id: FixedPanelId) {
 function openAppTab() {
   if (!showAppCard.value) return
   markUserMoved()
+  leaveLauncher()
   novncOpen.value = true
   activeTab.value = REACT_STAGE_TAB_NOVNC
 }
 
 function onFixedCard(id: string) {
-  newTabOpen.value = false
   if (id === 'app') {
     openAppTab()
     return
@@ -584,7 +612,6 @@ function closeNovnc() {
 }
 
 function resetSplitHome() {
-  newTabOpen.value = false
   openIds.value = []
   activeTab.value = REACT_STAGE_TAB_GRID
   novncOpen.value = false
@@ -630,16 +657,18 @@ const listTarget = computed(() => {
 function toggleListPin(a: Artifact) {
   listPin.value = listTarget.value === a ? '' : artifactKey(a)
 }
-const { items, search, source, filtered, cursor, loading, failed, load } = useArtifactGrid(stageArtifacts, gridSession, showArtifactCards)
-const address = ref('')
-// Keep browser destinations out of artifact search requests.
-const launcherQuery = computed({
-  get: () => address.value || search.value,
-  set(value: string) {
-    address.value = /^https?:\/\//i.test(value.trim()) ? value : ''
-    search.value = address.value ? '' : value
-  },
+// File arrivals can enable server-side search without changing the conversation.
+watch([() => props.sessionId, () => drawer.value?.resetEpoch ?? 0], () => {
+  launcherTabs.value = []
+  currentLauncher.value = createLauncher()
 })
+// Keep browser destinations out of artifact search requests.
+const search = computed(() => {
+  const query = currentLauncher.value.query
+  return splitActive.value && /^https?:\/\//i.test(query.trim()) ? '' : query
+})
+const source = computed(() => gridSession.value ? currentLauncher.value.source : '')
+const { items, filtered, cursor, loading, failed, load } = useArtifactGrid(stageArtifacts, gridSession, showArtifactCards, search, source)
 const gridArtifacts = computed(() => {
   const pin = listTarget.value
   if (splitActive.value && !gridSession.value && search.value.trim()) {
@@ -658,7 +687,8 @@ const stageTabs = computed(() => {
     const key = artifactKey(a)
     const revision = fixedRevision(a) ?? artifactRevision(a)
     return {
-      id: previewTabId(key), artifactId: a.id, revision,
+      // Owned editors follow the head in place. Shared revisions have distinct tabs.
+      id: isIncoming(a) ? previewTabId(key) : `artifact:${a.id}`, artifactId: a.id, revision,
       name: a.name, label: `${artifactTitle(a)} · v${revision}`, icon: kindIcon[a.kind] || 'doc',
       selected: activePreviewId.value === key, unread: unreadBadge(key),
       select: () => selectPreviewTab(key), close: () => closePreview(key),
@@ -676,11 +706,17 @@ const stageTabs = computed(() => {
     selected: showingNovnc.value, select: selectNovncTab, close: closeNovnc,
   })
   fixedTabsAfterApp.value.forEach(fixed)
-  if (splitActive.value && (newTabOpen.value || (sidebar && showingGrid.value && !tabs.length && !!drawerMode.value))) tabs.push({
-    id: REACT_STAGE_TAB_GRID, name: 'newtab', placeholder: true, icon: 'plus',
-    label: t(sidebar ? 'pages.conversationWorkspace.newTab' : 'pages.reactArtifactStage.newTab'),
-    selected: showingGrid.value, select: selectGridTab, close: closeNewTab,
-  })
+  if (splitActive.value) {
+    const pages = !newTabOpen.value && sidebar && showingGrid.value && drawerMode.value
+      ? [currentLauncher.value] : launcherTabs.value
+    for (const page of pages) tabs.push({
+      id: page.id, name: 'newtab', placeholder: true, icon: 'plus',
+      label: t(sidebar ? 'pages.conversationWorkspace.newTab' : 'pages.reactArtifactStage.newTab'),
+      selected: showingGrid.value && currentLauncher.value === page,
+      select: () => selectLauncher(page),
+      close: () => closeNewTab(page),
+    })
+  }
   return tabs
 })
 const stage: SidebarStage = { get tabs() { return stageTabs.value }, newTab: openNewTab }
@@ -847,7 +883,6 @@ watch(
   () => props.sessionId,
   (key, prev) => {
     if (key === prev) return
-    address.value = ''
     const next = loadStageOpenState(key)
     dismissedPin.value = next?.dismissedPin
     listPin.value = next?.listPin
@@ -960,8 +995,6 @@ watch(
 const canOpenUrl = computed(() => !!NovncPreviewPanel && showFixedCards.value && !!(sandboxId.value || sandboxLoadingState.value))
 function openBrowserUrl(url: string) {
   if (!canOpenUrl.value) return false
-  address.value = ''
-  newTabOpen.value = false
   openFixed(browserPanel.value)
   browserOpenRequest.value = { url, seq: ++browserOpenSeq }
   return true
@@ -1032,7 +1065,7 @@ onBeforeUnmount(() => {
 
     <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" :class="{ 'sidebar-home': splitActive }" data-testid="react-artifact-grid">
       <div :class="{ 'sidebar-inner': splitActive }">
-      <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="launcherQuery" v-model:source="source" v-model:list="listView"
+      <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="currentLauncher.query" v-model:source="currentLauncher.source" v-model:list="listView"
         :tools="fixedCards" :loading="loadingTools" :can-open-url="canOpenUrl"
         :count="filtered ? gridArtifacts.length : stageArtifacts.length" :has-sources="!!gridSession"
         @open="onFixedCard" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
@@ -1047,11 +1080,11 @@ onBeforeUnmount(() => {
       <template v-else>
       <div v-if="!splitActive && showArtifactCards && gridSession" class="mb-3 flex flex-wrap items-center gap-2">
         <input
-          v-model="search" type="search" data-testid="artifact-grid-search"
+          v-model="currentLauncher.query" type="search" data-testid="artifact-grid-search"
           :placeholder="t('pages.reactArtifactStage.search')" :aria-label="t('pages.reactArtifactStage.search')"
           class="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px] text-txt"
         />
-        <ArtifactSourcePicker v-model="source" />
+        <ArtifactSourcePicker v-model="currentLauncher.source" />
       </div>
       <p v-if="showArtifactCards && filtered && !gridArtifacts.length && !failed && !loading"
         class="py-6 text-center text-[12px] text-txt3">{{ t('pages.reactArtifactStage.noResults') }}</p>
