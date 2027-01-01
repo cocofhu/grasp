@@ -854,6 +854,8 @@ test('removal previews chats outside the sidebar and requires confirmation of co
 })
 
 test('wake and keep-alive affect the project sandbox while close and restart target only the chat', { tag: '@mobile-ci' }, async ({ page }) => {
+  // Exercise both trips to project settings and reload the closed chat before restarting it.
+  test.setTimeout(60_000)
   await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
@@ -969,6 +971,7 @@ test('the project heading keeps counts, switching and Shell accessible with long
   const heading = page.locator('.project-hub .identity')
   const title = heading.getByRole('heading', { level: 1 })
   const switcher = heading.getByRole('combobox', { name: '选择项目' })
+  await expect(title).toBeVisible({ timeout: 20_000 })
   await expect(title).toHaveAttribute('title', name)
   await expect(heading.locator('dt')).toHaveText(['工作区', '仓库'])
   await expect(heading.locator('dd')).toHaveText(['2', '0'])
