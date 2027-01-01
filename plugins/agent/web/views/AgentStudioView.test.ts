@@ -361,6 +361,27 @@ describe('AgentStudio MCP tab', () => {
     expect(wrapper.get('[data-test="studio-save"]').text()).toBe('已保存')
   })
 
+  it('preserves exact pasted command arguments and rejects invalid array edits', async () => {
+    mocks.listAgents.mockResolvedValue([{ ...agent(), mcp: [] }])
+    const wrapper = await mountStudio({ agent: 'legacy', studioTab: 'mcp' })
+    await flushPromises()
+    await wrapper.get('[data-test="mcp-add"]').trigger('click')
+    await wrapper.get('[data-test="mcp-mode-custom"]').trigger('click')
+    const args = ['--name', '  spaced  ', '', '--text', 'line1\nline2']
+    const text = JSON.stringify({ mcpServers: { demo: { command: 'example', args } } })
+    await wrapper.get('[data-test="mcp-custom-name"]').trigger('paste', { clipboardData: { getData: () => text } })
+    const field = wrapper.get('[data-test="mcp-args"]')
+    const apply = wrapper.get('[data-test="mcp-apply"]')
+    expect(JSON.parse((field.element as HTMLTextAreaElement).value)).toEqual(args)
+    await field.setValue('["bad", 1]')
+    expect(apply.attributes('disabled')).toBeDefined()
+    await field.setValue(JSON.stringify(args))
+    await apply.trigger('click')
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp[0].args).toEqual(args)
+    expect(wrapper.get('[data-mcp-name="demo"]').text()).toContain('5 个参数')
+  })
+
   it('previews pasted mcpServers JSON in the custom form before saving alongside existing servers', async () => {
     mocks.listAgents.mockResolvedValue([{ ...agent(), mcp: [{ name: 'existing', command: 'existing' }] }])
     const wrapper = await mountStudio({ agent: 'legacy', studioTab: 'mcp' })

@@ -13,7 +13,8 @@ Open Settings → Agent Studio and select the name at the top left to switch age
 
 - **Automatic saving** applies when you choose or reset an icon, change tool permissions, or change the default model group or available groups. Confirming an action on an MCP card saves the current MCP list. Your drafts on other tabs stay open.
 - **Manual saving** applies to instructions, skill files, environment variables and raw JSON. Select **Save** at the top right or press Ctrl+S or ⌘S to save all drafts. A dot marks each tab with unsaved changes. If JSON is invalid, the editor keeps your input across tabs so you can fix it before saving.
-- If an automatic save fails, **Retry** saves only the affected settings. When you switch agents or leave the editor with unsaved changes, you can save, discard or cancel. Wait for **Saved** before refreshing.
+- Changes you type after pressing **Save** stay in your draft, even if an earlier automatic save is still running. When you switch agents or leave the editor with unsaved changes, you can save, discard or cancel.
+- After a temporary failure, **Retry** saves only the affected settings. If another page changed or deleted this agent, Studio stops the save and keeps your input. Copy your edits before refreshing to check the latest configuration.
 
 ## Create an agent or a team {#create}
 
@@ -69,6 +70,7 @@ The **MCP** tab lists the current agent’s servers. Adding, editing or removing
 - Select **Custom** to enter a connection manually. Switching tabs keeps your input. If no presets are available to add, the dialog opens on **Custom**.
 - To import a single server, paste its `mcpServers` JSON into **Server name** on an empty form. Review the fields, then select **Add and save**. Existing servers stay in the list. Header and environment values are hidden by default.
 - Select a card to edit it. For HTTP, enter a URL and headers. For stdio, enter a command, arguments and environment variables. Switching transports keeps both sets of inputs in the dialog. Saving submits only the selected transport.
+- Enter one command argument per line. For imported arguments containing empty strings, surrounding spaces or line breaks, the editor shows a JSON array of strings. Each element represents one complete argument.
 - Choose **Add and save**, **Save changes** or confirm removal to save the current MCP list. Changes on other tabs stay in your draft. If saving fails, the dialog keeps your input so you can retry.
 - Cards show a summary such as the host or executable name. **Raw JSON** shows the full list and may reveal sensitive values. After editing JSON, select **Save** at the top right. If you return to the cards first, saving a server also saves your edits to the list.
 

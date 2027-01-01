@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Agent } from '@/plugins/api/transport/apiTypes'
+import { httpStatusOf } from '@/plugins/api/shared/listRequestSeq'
 import { isManagedRegionKey } from '@/plugins/api/shared/regionPolicy'
 import { api } from '../../contracts/client'
 import { capabilityIssueKey, validateCapabilities } from '../../contracts/agentCapabilities'
@@ -61,7 +62,7 @@ export function useStudioPersistence(draft: Ref<Draft | null>, agents: Ref<Agent
   const invalidJson = ref<Partial<Record<RawTab, string>>>({})
   const envError = computed(() => envRowErrors(draft.value?.env ?? []).values().next().value)
   const failed = ref<Partial<Record<Setting, string>>>({})
-  const pending = new Set<Setting>()
+  let pending: { fields: Set<Setting>; snapshot: Agent } | undefined
   const writes = ref(0)
   const saving = computed(() => writes.value > 0)
   const justSaved = ref(false)
@@ -81,7 +82,9 @@ export function useStudioPersistence(draft: Ref<Draft | null>, agents: Ref<Agent
 
   watch(draft, value => {
     baseline.value = value ? fromDraft(value) : undefined
-    pending.clear()
+    const revision = value && agents.value.find(item => item.name === value.name)?.revision
+    if (baseline.value && revision) baseline.value.revision = revision
+    pending = undefined
     failed.value = {}
     invalidJson.value = {}
     justSaved.value = false
@@ -90,18 +93,29 @@ export function useStudioPersistence(draft: Ref<Draft | null>, agents: Ref<Agent
 
   // Build each request only after the preceding PUT has published its snapshot.
   let tail = Promise.resolve()
-  function enqueue(build: (saved: Agent, current: Agent) => Agent | undefined, onSaved?: () => void) {
+  function enqueue(build: (saved: Agent) => Agent | undefined, onSaved?: () => void) {
     const target = draft.value
     writes.value++
     const result = tail.then(async () => {
-      if (!target || target !== draft.value || !baseline.value || !current.value) return false
-      const payload = build({ ...baseline.value, name: target.name }, current.value)
+      if (!target || target !== draft.value || !baseline.value) return false
+      const payload = build({ ...baseline.value, name: target.name })
       if (!payload) return true
-      await api.saveAgent(payload)
+      // Take the revision at dispatch, after the previous request succeeded.
+      // A failed conditional write must never be retried unconditionally.
+      const revision = baseline.value.revision
+      let committed: Agent
+      try {
+        const request = revision ? { ...payload, revision } : payload
+        const response = await api.saveAgent(request)
+        committed = response?.revision ? { ...request, revision: response.revision } : request
+      } catch (error) {
+        if (httpStatusOf(error) === 409) throw new Error(t('pages.agentStudio.saveConflict'))
+        throw error
+      }
       const i = agents.value.findIndex(agent => agent.name === payload.name)
-      if (i >= 0) agents.value[i] = payload
+      if (i >= 0) agents.value[i] = committed
       if (draft.value !== target) return false
-      baseline.value = payload
+      baseline.value = committed
       onSaved?.()
       justSaved.value = !dirty.value
       return true
@@ -116,17 +130,24 @@ export function useStudioPersistence(draft: Ref<Draft | null>, agents: Ref<Agent
   }
 
   function saveSettings(fields: Setting[]) {
-    const queued = pending.size > 0
-    for (const field of fields) pending.add(field)
-    if (queued || !pending.size) return
+    if (!fields.length || !current.value) return
+    if (pending) {
+      for (const field of fields) pending.fields.add(field)
+      pending.snapshot = current.value
+      return
+    }
+    const request = { fields: new Set(fields), snapshot: current.value }
+    pending = request
     const target = draft.value
     const batch = new Set<Setting>()
-    void enqueue((saved, latest) => {
-      for (const field of pending) {
+    void enqueue(saved => {
+      if (pending === request) pending = undefined
+      const latest = request.snapshot
+      const changes = changedSections(saved, latest)
+      for (const field of request.fields) {
         delete failed.value[field]
-        if (changed.value.has(field)) batch.add(field)
+        if (changes.has(field)) batch.add(field)
       }
-      pending.clear()
       if (!batch.size) return
       if (batch.has('capabilities')) {
         const issue = validateCapabilities(latest.capabilities)
@@ -159,10 +180,20 @@ export function useStudioPersistence(draft: Ref<Draft | null>, agents: Ref<Agent
   }
 
   function saveAll() {
-    return enqueue((_, latest) => dirty.value ? latest : undefined, () => { failed.value = {} })
+    // fromDraft returns a detached snapshot. Later keystrokes stay dirty even
+    // when a previous automatic write is still awaiting its response.
+    pending = undefined
+    const snapshot = current.value
+    const savingMcp = changed.value.has('mcp')
+    return enqueue(saved => {
+      if (!snapshot) return
+      const payload = { ...snapshot, name: saved.name, mcp: savingMcp ? snapshot.mcp : saved.mcp }
+      if (changedSections(saved, payload).size) return payload
+    }, () => { failed.value = {} })
   }
 
   function saveMcp(services: Draft['mcp']) {
+    pending = undefined
     return enqueue(saved => ({ ...saved, mcp: services.map(draftMcpToApi) }), () => {
       draft.value!.mcp = services
     })

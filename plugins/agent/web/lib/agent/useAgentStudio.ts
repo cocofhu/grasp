@@ -406,7 +406,7 @@ watch(inputProblem, (_, previous) => {
 })
 
 async function save() {
-  if (saving.value) await waitForWrites()
+  // Validate and capture this edit now. The persistence queue orders the PUTs.
   if (!dirty.value) return false
   if (inputProblem.value) {
     requestStudioTab(inputProblem.value.tab)

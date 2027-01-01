@@ -130,6 +130,8 @@ export interface AgentIcon {
 }
 
 export interface Agent {
+  /** Opaque content revision used for conditional Studio saves. */
+  revision?: string
   modelBinding?: ModelBinding
   /** Missing inherits, null disables injection, and a credential ID binds explicitly. */
   credentialBindings?: Record<string, string | null>

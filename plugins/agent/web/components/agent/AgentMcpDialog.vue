@@ -6,7 +6,7 @@ import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import { MCP_PRESET_LABEL_KEYS, MCP_PRESET_VISUALS, type MCPPreset } from '../../lib/agent/mcpPresets'
 import Icon from '@/components/ui/Icon.vue'
-import { apiMcpToDraft, isPlatformPresetName, pastedMcpServer, type DraftMCP, type KV } from '../../lib/agent/agentStudioDraft'
+import { apiMcpToDraft, isPlatformPresetName, mcpArguments, pastedMcpServer, type DraftMCP, type KV } from '../../lib/agent/agentStudioDraft'
 
 const props = defineProps<{
   service?: DraftMCP
@@ -50,9 +50,10 @@ const http = computed(() => form.value.transport === 'url')
 const rows = computed(() => http.value ? form.value.headers : form.value.env)
 const keys = computed(() => rows.value.map(row => row.k.trim()).filter(Boolean))
 const duplicateKey = computed(() => new Set(keys.value).size !== keys.value.length)
+const invalidArgs = computed(() => !http.value && mcpArguments(form.value) === undefined)
 const canApply = computed(() => form.value.name.trim() && !duplicate.value
   && (http.value ? form.value.url : form.value.command).trim()
-  && !duplicateKey.value && rows.value.every(row => row.k.trim()))
+  && !invalidArgs.value && !duplicateKey.value && rows.value.every(row => row.k.trim()))
 const visible = ref(new Set<KV>())
 const rowGroup = ref<HTMLElement>()
 const cancelButton = ref<InstanceType<typeof AppButton>>()
@@ -216,8 +217,9 @@ function confirmRemove() {
           <input v-model="form.command" class="mcp-field font-mono" data-test="mcp-command" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="npx" required />
         </label>
         <label class="block">
-          <span class="mb-1.5 block font-medium">{{ t('pages.agentStudio.mcp.args') }}</span>
-          <textarea v-model="form.args" rows="3" data-test="mcp-args" class="mcp-field resize-y font-mono" spellcheck="false" placeholder="-y&#10;@upstash/context7-mcp" />
+          <span class="mb-1.5 block font-medium">{{ t(form.argsJson ? 'pages.agentStudio.mcp.argsJson' : 'pages.agentStudio.mcp.args') }}</span>
+          <textarea v-model="form.args" :rows="form.argsJson ? 5 : 3" :aria-invalid="invalidArgs" data-test="mcp-args" class="mcp-field resize-y font-mono" spellcheck="false" :placeholder="form.argsJson ? '[]' : '-y\n@upstash/context7-mcp'" />
+          <span v-if="invalidArgs" role="alert" class="mt-1.5 block text-xs text-err">{{ t('pages.agentStudio.mcp.argsInvalid') }}</span>
         </label>
       </template>
 

@@ -10,7 +10,7 @@ import McpConfigHelpModal from './McpConfigHelpModal.vue'
 import type { MCPServer } from '@/plugins/api/transport/apiTypes'
 import { MCP_PRESET_VISUALS, loadMcpPresets, presetDraft, type MCPPreset } from '../../lib/agent/mcpPresets'
 import {
-  GRASP_TOOL, DEFAULT_CONFIG_ROOT, apiMcpToDraft, draftMcpToApi, isPlatformPresetName, validMcpServer,
+  GRASP_TOOL, DEFAULT_CONFIG_ROOT, apiMcpToDraft, draftMcpToApi, isPlatformPresetName, mcpArguments, validMcpServer,
   type AgentStudioDraft, type DraftMCP,
 } from '../../lib/agent/agentStudioDraft'
 
@@ -64,7 +64,7 @@ const cards = computed(() => props.draft.mcp.map(m => {
     desktop: !!preset?.requiresDesktop,
     details: http
       ? [t('pages.agentStudio.mcp.headerCount', m.headers.length)]
-      : [t('pages.agentStudio.mcp.argCount', m.args.split('\n').filter(a => a.trim()).length), t('pages.agentStudio.mcp.envCount', m.env.length)],
+      : [t('pages.agentStudio.mcp.argCount', mcpArguments(m)?.length ?? 0), t('pages.agentStudio.mcp.envCount', m.env.length)],
   }
 }))
 

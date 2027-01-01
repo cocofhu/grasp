@@ -17,6 +17,7 @@ export type DraftMCP = {
   headers: KV[]
   command: string
   args: string
+  argsJson?: boolean
   env: KV[]
 }
 export type DraftFile = { path: string; content: string }
@@ -98,26 +99,38 @@ export function pastedMcpServer(text: string): DraftMCP | undefined {
 }
 
 export function apiMcpToDraft(m: MCPServer): DraftMCP {
+  const args = m.args ?? []
+  // A single empty argument and embedded line breaks cannot round-trip
+  // through a line-based textarea. Show the literal array in those cases.
+  const argsJson = args.some(arg => !arg || /[\r\n]/.test(arg) || arg !== arg.trim())
   return {
     name: m.name,
     transport: m.command ? 'command' : 'url',
     url: m.url ?? '',
     headers: recToKV(m.headers),
     command: m.command ?? '',
-    args: (m.args || []).join('\n'),
+    args: argsJson ? JSON.stringify(args, null, 2) : args.join('\n'),
+    ...(argsJson ? { argsJson: true } : {}),
     env: recToKV(m.env),
   }
 }
 
+export function mcpArguments(m: DraftMCP): string[] | undefined {
+  if (!m.argsJson) return m.args === '' ? [] : m.args.split('\n')
+  try {
+    const args: unknown = JSON.parse(m.args)
+    if (Array.isArray(args) && args.every(arg => typeof arg === 'string')) return args
+  } catch { /* Keep partially edited JSON in the dialog. */ }
+}
+
 export function draftMcpToApi(m: DraftMCP): MCPServer {
   if (m.transport === 'command') {
+    const args = mcpArguments(m)
+    if (!args) throw new Error('Invalid MCP arguments')
     return {
       name: m.name.trim(),
       command: m.command.trim(),
-      args: m.args
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      args,
       env: kvToRec(m.env),
     }
   }

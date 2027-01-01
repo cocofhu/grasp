@@ -26,7 +26,12 @@ const MODEL_CONFIGURATION = {
   binding: { kind: 'connection', connectionId: MODEL_CONNECTION.id, modelId: 'deepseek-chat' }, state: 'active', revision: 1,
 }
 
-async function openStudio(page: Page, view: string, width = 1440, extraFile?: { path: string; content: string }) {
+async function waitForStudio(page: Page) {
+  // The settings shell can finish navigation before Studio's async page has mounted.
+  await expect(page.locator('[data-test="studio-name-bar"]')).toBeVisible({ timeout: 15_000 })
+}
+
+async function openStudio(page: Page, view: string, width = 1440, extraFile?: { path: string; content: string }, catalog?: () => unknown[]) {
   await page.setViewportSize({ width, height: 900 })
   await mockInstallationApi(page)
   await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
@@ -37,12 +42,13 @@ async function openStudio(page: Page, view: string, width = 1440, extraFile?: { 
   ] } }))
   await routeApi(page, '**/api/agents', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({
-      json: extraFile ? AGENTS.map(a => ({ ...a, files: [...a.files, extraFile] })) : AGENTS,
+      json: catalog ? catalog() : extraFile ? AGENTS.map(a => ({ ...a, files: [...a.files, extraFile] })) : AGENTS,
     })
     else await route.continue()
   })
   await page.goto(`/installation-config.html?view=${encodeURIComponent(view)}`)
   await dismissOnboardingIfOpen(page)
+  await waitForStudio(page)
 }
 
 const agentRow = (page: Page, name: string) => page.getByTestId('agent-resource-sidebar').locator(`[data-resource-key="${name}"]`)
@@ -194,9 +200,41 @@ test('a custom HTTP MCP server survives reload after confirming the dialog', asy
   await expect(page.locator('[data-test="studio-save"]')).toHaveText('已保存')
   expect(saved.mcp).toContainEqual(server)
   await page.reload()
+  await waitForStudio(page)
   await expect(card).toContainText('logs.example.test')
   await expect(card).not.toContainText('Bearer demo')
   await expect(page.locator('[data-mcp-name="alpha-fs"]')).toBeVisible()
+})
+
+test('a stale tab cannot remove a newly added MCP service by changing its icon', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const other = await context.newPage()
+  let saved = { ...AGENTS[0]!, revision: 'v1' }
+  const revisions: string[] = []
+  for (const tab of [page, other]) {
+    await openStudio(tab, '/agents?agent=alpha&studioTab=mcp', 1440, undefined, () => [saved])
+    await expect(tab.locator('[data-mcp-name="alpha-fs"]')).toBeVisible()
+    await routeApi(tab, '**/api/agents/alpha', route => {
+      const body = route.request().postDataJSON()
+      revisions.push(body.revision)
+      if (body.revision !== saved.revision) return route.fulfill({ status: 409, json: { code: 'request_conflict' } })
+      saved = { ...body, revision: 'v2' }
+      return route.fulfill({ json: { status: 'saved', revision: saved.revision } })
+    })
+  }
+  await page.locator('[data-test=mcp-add]').click()
+  await page.locator('[data-test=mcp-custom-name]').fill('logs')
+  await page.locator('[data-test=mcp-url]').fill('https://logs.example.test/mcp')
+  await page.locator('[data-test=mcp-apply]').click()
+  await expect(page.locator('[data-mcp-name="logs"]')).toBeVisible()
+  await other.locator('[data-test=agent-identity-mark]').click()
+  await other.locator('[data-test=agent-identity-icon-book]').click()
+  await expect(other.locator('[data-test=studio-autosave-error]')).toContainText('其他页面')
+  await expect(other.locator('[data-test=studio-save]')).toBeEnabled()
+  expect(revisions).toEqual(['v1', 'v1'])
+  await page.reload()
+  await waitForStudio(page)
+  await expect(page.locator('[data-mcp-name="logs"]')).toBeVisible()
 })
 
 test('mobile MCP cards isolate edits, preserve both transports and save the active one', async ({ page }) => {
@@ -504,6 +542,7 @@ test('an automatic icon save retries independently, then switching saves the rem
   await agentRow(page, 'alpha').click()
   await expect(page.getByTestId('agent-switcher-trigger')).toHaveText('alpha')
   await page.reload()
+  await waitForStudio(page)
   await expect(page.getByPlaceholder('value', { exact: true })).toHaveValue('draft')
 })
 

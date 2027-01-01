@@ -1,4 +1,5 @@
-import type { Agent, AgentFile, AgentIcon, MCPServer, ModelBinding } from '@/plugins/api/transport/apiTypes'
+import type { Agent, AgentFile, AgentIcon, ModelBinding } from '@/plugins/api/transport/apiTypes'
+import { draftMcpToApi, type DraftMCP } from './agentStudioDraft'
 import { buildFrontmatter } from '@/plugins/api/shared/frontmatter'
 import { validateAgentName, normalizeAgentName } from './agentIO'
 import { stripSecretKeysFromKV, stripSecretKeysFromRecord } from './secretEnvKeys'
@@ -24,15 +25,7 @@ export type WizardStepId =
 
 export type WizardKV = { k: string; v: string }
 
-export type WizardMCP = {
-  name: string
-  transport: 'url' | 'command'
-  url: string
-  headers: WizardKV[]
-  command: string
-  args: string
-  env: WizardKV[]
-}
+export type WizardMCP = DraftMCP
 
 export type WizardSkill = { name: string; content: string }
 export type WizardCommand = { name: string; content: string }
@@ -138,25 +131,6 @@ function normalizeWizardRegions(draft: WizardDraft): Record<string, string> {
   const normalized = normalizeRegions(kvToRec(draft.env), draft.acpBackend, 'strict').env
   draft.env = recToKV(normalized)
   return normalized
-}
-
-function draftMcpToApi(m: WizardMCP): MCPServer {
-  if (m.transport === 'command') {
-    return {
-      name: m.name.trim(),
-      command: m.command.trim(),
-      args: m.args
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      env: kvToRec(m.env),
-    }
-  }
-  return {
-    name: m.name.trim(),
-    url: m.url.trim(),
-    headers: kvToRec(m.headers),
-  }
 }
 
 function collectFiles(draft: WizardDraft): AgentFile[] {

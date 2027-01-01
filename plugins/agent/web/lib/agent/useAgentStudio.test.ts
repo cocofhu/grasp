@@ -135,6 +135,86 @@ describe('useAgentStudio', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps later keystrokes dirty when a manual save waits behind an icon change', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', revision: 'v1' }])
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ revision: 'v2' }) }))
+      .mockResolvedValueOnce({ revision: 'v3' })
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.env = [{ k: 'APP_ENV', v: 'submit-this' }]
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0]).toMatchObject({ revision: 'v1', env: {} })
+    const manual = studio.save()
+    draft.env[0]!.v = 'still typing'
+    finish()
+    expect(await manual).toBe(true)
+    expect(mocks.saveAgent.mock.calls[1][0]).toMatchObject({ revision: 'v2', env: { APP_ENV: 'submit-this' } })
+    expect(studio.changed.value).toEqual(new Set(['env']))
+    expect(studio.justSaved.value).toBe(false)
+    await studio.save()
+    expect(mocks.saveAgent.mock.calls[2][0]).toMatchObject({ revision: 'v3', env: { APP_ENV: 'still typing' } })
+    app.unmount()
+  })
+
+  it('coalesces settings only on the same side of a manual save', async () => {
+    let finish!: () => void
+    mocks.saveAgent.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    draft.icon = { iconId: 'book', color: 'green' }
+    draft.env = [{ k: 'FLAG', v: 'yes' }]
+    await nextTick()
+    const manual = studio.save()
+    draft.icon = { iconId: 'book', color: 'red' }
+    await nextTick()
+    finish()
+    await manual
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls.map(([a]) => [a.icon.color, a.env.FLAG])).toEqual([
+      ['blue', undefined], ['green', undefined], ['green', 'yes'], ['red', 'yes'],
+    ])
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
+  it('keeps drafts and never retries a conflict without the original revision', async () => {
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', revision: 'old' }])
+    mocks.saveAgent.mockRejectedValue({ status: 409 })
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    const draft = studio.draft.value!
+    draft.files.push({ path: 'AGENTS.md', content: 'keep me' })
+    draft.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(studio.autoError.value).toBeTruthy()
+    studio.retrySettings()
+    await flushPromises()
+    expect(await studio.save()).toBe(false)
+    expect(studio.dirty.value).toBe(true)
+    expect(draft.files[0]!.content).toBe('keep me')
+    expect(mocks.saveAgent.mock.calls.map(([payload]) => payload.revision)).toEqual(['old', 'old', 'old'])
+    expect(studio.agents.value[0]!.icon).toBeUndefined()
+    app.unmount()
+  })
+
+  it('keeps an existing stdio argument vector intact on an unrelated autosave', async () => {
+    const args = ['--name', '  spaces  ', '', 'one\ntwo', 'line\r\nbreak']
+    mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'cursor', mcp: [{ name: 'tools', command: 'example', args }] }])
+    const { studio, app } = await withAgentStudio()
+    await flushPromises()
+    studio.draft.value!.icon = { iconId: 'book', color: 'blue' }
+    await flushPromises()
+    expect(mocks.saveAgent.mock.calls[0][0].mcp[0].args).toEqual(args)
+    expect(studio.dirty.value).toBe(false)
+    app.unmount()
+  })
+
   it('serializes rapid permission changes, including switching back before the first write resolves', async () => {
     mocks.listAgents.mockResolvedValue([{ name: 'agent-a', acpBackend: 'codex', capabilities: {} }])
     let finish!: () => void

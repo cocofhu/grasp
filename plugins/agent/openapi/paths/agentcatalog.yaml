@@ -76,6 +76,7 @@
       '400': {$ref: '#/components/responses/AgentCatalogFailure'}
       '401': {$ref: '#/components/responses/AgentCatalogFailure'}
       '403': {$ref: '#/components/responses/AgentCatalogFailure'}
+      '409': {$ref: '#/components/responses/AgentCatalogFailure'}
       '413': {$ref: '#/components/responses/AgentCatalogFailure'}
       '500': {$ref: '#/components/responses/AgentCatalogFailure'}
       '503': {$ref: '#/components/responses/AgentCatalogDraining'}
