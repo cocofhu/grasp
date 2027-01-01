@@ -22,6 +22,7 @@ import (
 // Schema opens databases with the table set assembled by the caller.
 type Schema struct {
 	productID          string
+	dataAliases        []string
 	previousProductIDs []string
 	tenantID           func(*gorm.DB) (string, error)
 	tables             []any
@@ -33,8 +34,19 @@ func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) e
 	return &Schema{productID: productID, tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
-// WithPreviousProduct adds one compatible predecessor to a copy of the
-// schema. All completion, schema and tenant checks still apply.
+// WithDataAliases accepts completed installations with equivalent historical
+// IDs. Opening or upgrading them preserves the original ID.
+func (s Schema) WithDataAliases(ids []string) *Schema {
+	s.dataAliases = slices.Clone(ids)
+	return &s
+}
+
+func (s *Schema) sameDataContract(state bootstrap) bool {
+	return state.ProductID == s.productID || state.Complete && slices.Contains(s.dataAliases, state.ProductID)
+}
+
+// WithPreviousProduct allows a predecessor to coexist during a rollout.
+// The explicit upgrade still advances its ID.
 func (s Schema) WithPreviousProduct(id string) *Schema {
 	s.previousProductIDs = slices.Concat(s.previousProductIDs, []string{id})
 	return &s
@@ -77,7 +89,11 @@ func (s *Schema) OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
 		return nil, err
 	}
 	ready, err := s.schemaReady(db)
-	if err != nil || !ready {
+	if err != nil {
+		_ = Close(db)
+		return nil, err
+	}
+	if !ready {
 		_ = Close(db)
 		return nil, fmt.Errorf("start a Grasp installation with the current database schema first")
 	}

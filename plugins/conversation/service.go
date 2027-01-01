@@ -18,7 +18,7 @@ type Service struct {
 	Notifications *notification.Service
 }
 
-func New(ctx context.Context, maxConcurrentTurns int, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
+func New(ctx context.Context, maxConcurrentTurns func() int, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -23,7 +23,7 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_CODEX_LOGIN_REFRESH_LEAD` | `codex_login.refresh_lead` | duration | `96h` | Public | How long before the access token expires the platform renews a Codex ChatGPT login |
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
-| `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start. |
+| `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Reloads affect new starts while active turns continue. |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |

@@ -20,7 +20,7 @@ const onlineRC1 = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebb
 
 func onlineSource(t *testing.T, product string) (config.DatabaseConfig, *gorm.DB, any) {
 	t.Helper()
-	additions := serverschema.OnlineUpgradeSources()[product]
+	additions := serverschema.ProjectUpgradeSources()[product]
 	if len(additions) == 0 {
 		t.Skip("only the reviewed full product supports this transition")
 	}

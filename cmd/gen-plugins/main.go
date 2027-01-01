@@ -73,7 +73,7 @@ func run(root, manifest string, check bool) error {
 	if err != nil {
 		return err
 	}
-	schema, err := renderTables(plugins, selection.CodingTools)
+	schema, err := renderTables(plugins, selection)
 	if err != nil {
 		return err
 	}

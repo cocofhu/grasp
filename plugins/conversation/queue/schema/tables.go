@@ -87,8 +87,8 @@ type ChatStreamFrame struct {
 	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
-// ChatCapacity pins the tenant-wide policy shared by every controller.
-// Active executions themselves reserve slots, so recovery needs no counter.
+// ChatCapacity provides the tenant row locked by activations and renewals.
+// The existing NOT NULL column is unused. Limits come from live configuration.
 type ChatCapacity struct {
 	TenantID           string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 	MaxConcurrentTurns int    `gorm:"not null"`

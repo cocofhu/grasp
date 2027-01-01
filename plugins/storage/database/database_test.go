@@ -14,7 +14,7 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-var testSchema = database.NewSchema(serverschema.ProductID, databasetest.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+var testSchema = database.NewSchema(serverschema.DataID, databasetest.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
 	db, err := testSchema.Open(databasetest.SQLite(filepath.Join(t.TempDir(), "x.db")))

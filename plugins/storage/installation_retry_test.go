@@ -84,7 +84,7 @@ func failFinalUpdate(t *testing.T, cfg *config.Config) string {
 			}
 		})
 	}
-	opts := storage.Options{Schema: database.NewSchema(serverschema.ProductID, serverschema.Tables(), seed, serverschema.TenantID)}
+	opts := storage.Options{Schema: database.NewSchema(serverschema.DataID, serverschema.Tables(), seed, serverschema.TenantID)}
 	svc, err := storage.New(t.Context(), cfg, opts)
 	if err == nil {
 		_ = svc.Close(t.Context())

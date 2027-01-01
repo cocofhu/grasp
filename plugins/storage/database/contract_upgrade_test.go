@@ -18,11 +18,12 @@ const sharedAgentProduct = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff09
 
 const beforePreviewRemoval = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
 const beforeProjectRename = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
+const afterProjectRename = "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40"
 
 func contractInstallation(t *testing.T, driver config.DatabaseDriver, product string) config.DatabaseConfig {
 	t.Helper()
-	if serverschema.ProductID != "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40" {
-		t.Skip("requires the full product with project rename")
+	if serverschema.DataID != beforePreviewRemoval {
+		t.Skip("requires the full data contract")
 	}
 	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "main.db"))
 	switch driver {
@@ -71,18 +72,51 @@ func verifyContract(t *testing.T, cfg config.DatabaseConfig, want string) {
 }
 
 func TestSharedAgentContractUpgrade(t *testing.T) {
-	checkContractUpgrade(t, sharedAgentProduct)
+	checkContractUpgrade(t, sharedAgentProduct, serverschema.DataID)
 }
 
 func TestPreviewRemovalContractUpgrade(t *testing.T) {
-	checkContractUpgrade(t, beforePreviewRemoval)
+	checkContractUpgrade(t, beforePreviewRemoval, beforePreviewRemoval)
 }
 
 func TestProjectRenameContractUpgrade(t *testing.T) {
-	checkContractUpgrade(t, beforeProjectRename)
+	checkContractUpgrade(t, beforeProjectRename, beforeProjectRename)
 }
 
-func checkContractUpgrade(t *testing.T, source string) {
+func TestLastProductContractUpgrade(t *testing.T) {
+	checkContractUpgrade(t, afterProjectRename, afterProjectRename)
+}
+
+func TestDataAliasRequiresCompleteMatchingInstallation(t *testing.T) {
+	for _, change := range []string{
+		"UPDATE grasp_bootstrap SET complete = false",
+		"UPDATE grasp_bootstrap SET fingerprint = 'wrong'",
+		"DROP TABLE conversation_auto_titles",
+	} {
+		t.Run(change, func(t *testing.T) {
+			cfg := contractInstallation(t, databasetest.SQLiteDriver, afterProjectRename)
+			db, err := serverschema.New().OpenExisting(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Exec(change).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := database.Close(db); err != nil {
+				t.Fatal(err)
+			}
+			if db, err := serverschema.New().Open(cfg); err == nil {
+				_ = database.Close(db)
+				t.Fatal("reopened a mismatched installation")
+			}
+			if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err == nil {
+				t.Fatal("upgraded a mismatched installation")
+			}
+		})
+	}
+}
+
+func checkContractUpgrade(t *testing.T, source, want string) {
 	t.Helper()
 	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
@@ -92,25 +126,29 @@ func checkContractUpgrade(t *testing.T, source string) {
 				if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err != nil {
 					t.Fatal(err)
 				}
-				verifyContract(t, cfg, serverschema.ProductID)
+				verifyContract(t, cfg, want)
 			}
 		})
 	}
 }
 
 func TestSharedAgentContractUpgradeOnline(t *testing.T) {
-	checkContractUpgradeOnline(t, sharedAgentProduct)
+	checkContractUpgradeOnline(t, sharedAgentProduct, serverschema.DataID)
 }
 
 func TestPreviewRemovalContractUpgradeOnline(t *testing.T) {
-	checkContractUpgradeOnline(t, beforePreviewRemoval)
+	checkContractUpgradeOnline(t, beforePreviewRemoval, beforePreviewRemoval)
 }
 
 func TestProjectRenameContractUpgradeOnline(t *testing.T) {
-	checkContractUpgradeOnline(t, beforeProjectRename)
+	checkContractUpgradeOnline(t, beforeProjectRename, beforeProjectRename)
 }
 
-func checkContractUpgradeOnline(t *testing.T, source string) {
+func TestLastProductContractUpgradeOnline(t *testing.T) {
+	checkContractUpgradeOnline(t, afterProjectRename, afterProjectRename)
+}
+
+func checkContractUpgradeOnline(t *testing.T, source, want string) {
 	t.Helper()
 	cfg := contractInstallation(t, config.DatabaseDriverPostgres, source)
 	verifyContract(t, cfg, source)
@@ -135,7 +173,7 @@ func checkContractUpgradeOnline(t *testing.T, source string) {
 	if err := serverschema.UpgradeOnline(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	verifyContract(t, cfg, serverschema.ProductID)
+	verifyContract(t, cfg, want)
 }
 
 func TestSharedAgentContractRejectsDrift(t *testing.T) {

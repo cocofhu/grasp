@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -33,6 +34,15 @@ func TestShutdownInterruptsRunnerDiscovery(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("runner wait ignored shutdown")
+	}
+}
+
+func TestStartupRequiresConfigWatcher(t *testing.T) {
+	var node serverNode
+	path := filepath.Join(t.TempDir(), "missing", "config.yaml")
+	err := node.serve(t.Context(), &config.Config{}, path, &http.Server{})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing configuration directory error, got %v", err)
 	}
 }
 

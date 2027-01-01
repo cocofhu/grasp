@@ -12,14 +12,15 @@ type EngineConfig struct {
 	MaxConcurrentTurns int `yaml:"max_concurrent_turns"`
 }
 
-func (engine *EngineConfig) ApplyEnv(env source.Env) {
+func (engine *EngineConfig) ApplyEnv(env source.Env) error {
 	if v := env("GRASP_MAX_CONCURRENT_TURNS"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			n = -1
+			return fmt.Errorf("invalid GRASP_MAX_CONCURRENT_TURNS: %w", err)
 		}
 		engine.MaxConcurrentTurns = n
 	}
+	return nil
 }
 
 func (engine EngineConfig) Validate() error {

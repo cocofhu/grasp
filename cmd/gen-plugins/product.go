@@ -13,6 +13,7 @@ import (
 
 type product struct {
 	ProductID string
+	DataID    string
 	Plugins   []string
 	Parts     map[string][]string
 	Tools     []string
@@ -37,7 +38,11 @@ func writeProduct(root, profile, dir string) error {
 	if err != nil {
 		return err
 	}
-	p := product{ProductID: id, Checks: selected.Checks, Parts: map[string][]string{}}
+	dataID, err := dataContractID(active, selected.DataID)
+	if err != nil {
+		return err
+	}
+	p := product{ProductID: id, DataID: dataID, Checks: selected.Checks, Parts: map[string][]string{}}
 	for _, plugin := range active {
 		p.Plugins = append(p.Plugins, plugin.Name)
 		if len(plugin.Parts) > 0 {

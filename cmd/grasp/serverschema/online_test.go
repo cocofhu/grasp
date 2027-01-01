@@ -12,39 +12,30 @@ func TestOnlineUpgradeSources(t *testing.T) {
 	if plan.SourcesFor("another-product") != nil {
 		t.Fatal("unreviewed target product accepted")
 	}
-	if ProductID != projectRenameProduct {
-		if OnlineUpgradeSources() != nil || OnlineUpgradeTransitions() != nil {
-			t.Fatal("online upgrade enabled outside the reviewed profile")
+	if DataID != independentAgentProduct {
+		if ProjectUpgradeSources() != nil || OnlineUpgradeTransitions() != nil {
+			t.Fatal("full upgrade enabled outside the reviewed profile")
 		}
 		return
 	}
-	sources := OnlineUpgradeSources()
-	if len(sources) != 2 {
-		t.Fatalf("expected the two reviewed sources, got %v", sources)
-	}
-	for id, tables := range sources {
-		if !slices.Equal(tables, ProjectUpgradeSources()[id]) {
-			t.Fatalf("unreviewed source %q: %v", id, tables)
-		}
-	}
 	transitions := OnlineUpgradeTransitions()
-	if len(transitions) != 5 {
-		t.Fatalf("expected all five reviewed sources, got %v", transitions)
+	if len(transitions) != 3 {
+		t.Fatalf("expected three reviewed sources, got %v", transitions)
 	}
 	for source, tables := range transitions {
 		if len(source.Fingerprint) != 64 {
 			t.Fatal("invalid source fingerprint")
 		}
 		if len(tables) == 0 {
-			if (source.ProductID != sharedAgentProduct && source.ProductID != independentAgentProduct && source.ProductID != previewRemovalProduct) || source.Fingerprint != plan.TargetFingerprint {
+			if !RequiresSharedAgentReview(source) || source.ProductID != sharedAgentProduct || source.Fingerprint != plan.TargetFingerprint {
 				t.Fatalf("unreviewed contract transition: %v", source)
 			}
-		} else if !slices.Equal(tables, sources[source.ProductID]) {
+		} else if RequiresSharedAgentReview(source) || !slices.Equal(tables, ProjectUpgradeSources()[source.ProductID]) {
 			t.Fatalf("inconsistent additions for %v", source)
 		}
 	}
 	plan.TargetFingerprint = "changed"
-	if plan.SourcesFor(ProductID) != nil {
+	if plan.SourcesFor(DataID) != nil {
 		t.Fatal("unreviewed target fingerprint accepted")
 	}
 }

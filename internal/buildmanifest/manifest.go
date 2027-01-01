@@ -80,13 +80,16 @@ func RepositorySchemaProviders(root string) ([]Plugin, error) {
 var (
 	pluginName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 	toolID     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	dataID     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 type Selection struct {
-	Parts       map[string][]string `yaml:"parts"`
-	Checks      string              `yaml:"checks"`
-	Plugins     []string            `yaml:"plugins"`
-	CodingTools []string            `yaml:"codingTools"`
+	DataID            string              `yaml:"dataID"`
+	CompatibleDataIDs []string            `yaml:"compatibleDataIDs"`
+	Parts             map[string][]string `yaml:"parts"`
+	Checks            string              `yaml:"checks"`
+	Plugins           []string            `yaml:"plugins"`
+	CodingTools       []string            `yaml:"codingTools"`
 }
 
 type Tool struct {
@@ -143,6 +146,12 @@ func Read(root, name string) (Selection, error) {
 	}
 	if err := checkNames("coding tool", selection.CodingTools, toolID.MatchString); err != nil {
 		return Selection{}, err
+	}
+	if selection.DataID != "" || len(selection.CompatibleDataIDs) != 0 {
+		ids := append([]string{selection.DataID}, selection.CompatibleDataIDs...)
+		if err := checkNames("data ID", ids, dataID.MatchString); err != nil {
+			return Selection{}, err
+		}
 	}
 	return selection, nil
 }

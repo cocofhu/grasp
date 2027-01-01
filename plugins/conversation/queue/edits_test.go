@@ -603,7 +603,7 @@ func TestStaleWorkerRejectsEditsEvenIfTurnIDMatches(t *testing.T) {
 func TestLeaseClockAfterLockWait(t *testing.T) {
 	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		const key = "held"
-		base, err := OpenPendingStore(db, 1)
+		base, err := OpenPendingStore(db, func() int { return 1 })
 		if err != nil {
 			t.Fatal(err)
 		}

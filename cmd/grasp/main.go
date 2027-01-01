@@ -170,7 +170,7 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	// when those change so ops know to roll the pod.
 	var configWatcher config.Watcher
 	if err := configWatcher.Start(process, cfgPath); err != nil {
-		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
+		return fmt.Errorf("start configuration watcher: %w", err)
 	}
 
 	defer configWatcher.Stop()

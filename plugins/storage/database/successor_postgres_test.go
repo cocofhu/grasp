@@ -18,7 +18,7 @@ func TestPostgresSuccessor(t *testing.T) {
 	}
 	defer func() { _ = database.Close(db) }()
 	// The provider list is a strict subset of the live catalog.
-	old := database.NewSchema(serverschema.ProductID, serverschema.Tables()[:1], nil, nil)
+	old := database.NewSchema(serverschema.DataID, serverschema.Tables()[:1], nil, nil)
 	before, err := old.ExpectedFingerprintForTest(db)
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestPostgresSuccessor(t *testing.T) {
 	if err := db.First(&current).Error; err != nil {
 		t.Fatal(err)
 	}
-	transition := strings.Join([]string{serverschema.ProductID, before, current.ProductID, current.Fingerprint}, ":")
+	transition := strings.Join([]string{serverschema.DataID, before, current.ProductID, current.Fingerprint}, ":")
 	if ready, err := database.SchemaReadyForTest(old, db); ready || err == nil {
 		t.Fatal("normal build accepted a newer installation")
 	}

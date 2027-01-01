@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
 func TestTenantExecutionCapacity(t *testing.T) {
@@ -18,14 +19,17 @@ func TestTenantExecutionCapacity(t *testing.T) {
 func checkCapacity(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	const parallel, slots = 12, 2
-	if _, err := OpenPendingStore(db, -1); err == nil {
-		t.Fatal("negative limit")
+	// A previous release persisted a different policy. Keep the lock row
+	// untouched and enforce each controller's configured limit.
+	const previous = 91
+	if err := db.Create(&turnqueueschema.ChatCapacity{MaxConcurrentTurns: previous}).Error; err != nil {
+		t.Fatal(err)
 	}
 	var writers [parallel]*PendingStore
 	var heads [parallel][]PendingTurn
 	var keys [parallel]string
 	for i := range parallel {
-		base, err := OpenPendingStore(db, slots)
+		base, err := OpenPendingStore(db, func() int { return slots })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,8 +43,12 @@ func checkCapacity(t *testing.T, db *gorm.DB) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := OpenPendingStore(db, 0); err == nil {
-		t.Fatal("second process disabled the tenant limit")
+	if _, err := OpenPendingStore(db, func() int { return 0 }); err != nil {
+		t.Fatalf("second controller rejected during reload: %v", err)
+	}
+	var lock turnqueueschema.ChatCapacity
+	if err := db.Take(&lock).Error; err != nil || lock.MaxConcurrentTurns != previous {
+		t.Fatalf("controller modified the existing lock row: %+v, %v", lock, err)
 	}
 	gate := make(chan struct{})
 	type result struct {
@@ -74,8 +82,11 @@ func checkCapacity(t *testing.T, db *gorm.DB) {
 			t.Fatalf("lost waiter %d: %v", i, err)
 		}
 	}
-	raw := NewPendingStore(db)
-	if err := raw.Save("bypass", executionHead("bypass")); !errors.Is(err, errTurnCapacity) {
+	peer, err := OpenPendingStore(db, func() int { return slots })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Save("bypass", executionHead("bypass")); !errors.Is(err, errTurnCapacity) {
 		t.Fatalf("bypassed tenant limit %v", err)
 	}
 	if err := activate(winners[0]); err != nil {
@@ -103,7 +114,7 @@ func checkCapacity(t *testing.T, db *gorm.DB) {
 
 func TestOccupiedSlotKeepsCancellableWaiter(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	base, err := OpenPendingStore(db, 1)
+	base, err := OpenPendingStore(db, func() int { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +164,7 @@ func TestOccupiedSlotKeepsCancellableWaiter(t *testing.T) {
 
 func TestUnlimitedCapacityAllowsIndependentWriters(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	booted, err := OpenPendingStore(db, 0)
+	booted, err := OpenPendingStore(db, func() int { return 0 })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,26 +178,27 @@ func TestUnlimitedCapacityAllowsIndependentWriters(t *testing.T) {
 	}
 }
 
-func TestCapacityPolicyStorageErrors(t *testing.T) {
+func TestCapacityLockStorageErrors(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := OpenPendingStore(db.WithContext(ctx), 1); !errors.Is(err, context.Canceled) {
+	if _, err := OpenPendingStore(db.WithContext(ctx), func() int { return 1 }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled bootstrap: %v", err)
 	}
 
-	injected := errors.New("capacity read failed")
-	const hook = "test:capacity_lookup"
-	if err := db.Callback().Query().Before("gorm:query").Register(hook, func(tx *gorm.DB) {
-		if tx.Statement.Table == "chat_capacities" {
-			_ = tx.AddError(injected)
-		}
-	}); err != nil {
+	store, err := OpenPendingStore(db, func() int { return 5 })
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = db.Callback().Query().Remove(hook) }()
-	if _, err := OpenPendingStore(db, 1); !errors.Is(err, injected) {
-		t.Fatalf("missing policy read error: %v", err)
+	var row turnqueueschema.ChatCapacity
+	if err := db.Take(&row).Error; err != nil || row.MaxConcurrentTurns != 0 {
+		t.Fatalf("configured limit reached storage: %+v %v", row, err)
+	}
+	if err := db.Where("tenant_id = ?", row.TenantID).Delete(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Fenced().Save("one", executionHead("one")); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing lock should fail activation: %v", err)
 	}
 }
 
@@ -194,7 +206,7 @@ func TestCapacityReadFailureRollsBackActivation(t *testing.T) {
 	for _, table := range []string{"chat_capacities", "chat_executions"} {
 		t.Run(table, func(t *testing.T) {
 			db := databasetest.TemporarySQLite(t)
-			store, err := OpenPendingStore(db, 1)
+			store, err := OpenPendingStore(db, func() int { return 1 })
 			if err != nil {
 				t.Fatal(err)
 			}

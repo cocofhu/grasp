@@ -16,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
@@ -391,16 +392,25 @@ func TestPeerEditsWhileWaitingForCapacity(t *testing.T) {
 	}
 }
 
-func checkPeerWaiting(t *testing.T, first string) {
-	chat := newGateChat(false)
-	defer chat.release()
-	owner, id := startSteerConversation(t, chat)
-	peer, _ := newSiblingController(t, owner)
-	peer.SetChatterForTest(chat)
-	holder, err := turnqueue.OpenPendingStore(owner.db, 1)
+func singleSlotPeer(t *testing.T, initial *Service, chat conversationChatter) *Service {
+	t.Helper()
+	queues, err := turnqueue.OpenPendingStore(initial.db, func() int { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}
+	stores := sessiontest.Stores(initial.db, initial.repositories)
+	stores.Queues = queues
+	peer, _ := newSiblingWithStores(t, initial, stores)
+	peer.SetChatterForTest(chat)
+	return peer
+}
+
+func checkPeerWaiting(t *testing.T, first string) {
+	chat := newGateChat(false)
+	defer chat.release()
+	initial, id := startSteerConversation(t, chat)
+	owner, peer := singleSlotPeer(t, initial, chat), singleSlotPeer(t, initial, chat)
+	holder := owner.runtime.PendingStore()
 	if err := holder.Save("occupied", []turnqueue.PendingTurn{{ID: "other", Started: true, Payload: []byte(`{"ID":"other","Claim":"running"}`)}}); err != nil {
 		t.Fatal(err)
 	}
@@ -614,13 +624,9 @@ func checkCancelledTakeover(t *testing.T, action string, want []string) {
 	chat := newGateChat(false)
 	defer chat.release()
 	old, id := startSteerConversation(t, chat)
-	peer, _ := newSiblingController(t, old)
-	peer.SetChatterForTest(chat)
+	peer := singleSlotPeer(t, old, chat)
 	peer.RestoreQueuedTurns()
-	store, err := turnqueue.OpenPendingStore(old.db, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := peer.runtime.PendingStore()
 	head := &conversationTurn{ID: "first", Claim: "original", Text: "cancelled", Preparing: true, CancelOnResume: true}
 	payload, err := json.Marshal(head)
 	if err != nil {
@@ -646,8 +652,7 @@ func checkCancelledTakeover(t *testing.T, action string, want []string) {
 	if err := store.Save("occupied", []turnqueue.PendingTurn{{ID: "other", Started: true, Payload: []byte(`{"ID":"other","Claim":"running"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	owner, _ := newSiblingController(t, old)
-	owner.SetChatterForTest(chat)
+	owner := singleSlotPeer(t, old, chat)
 	owner.RestoreQueuedTurns()
 	if total, active := pendingTurnCount(t, owner, id); total != len(rows) || active != 0 {
 		t.Fatalf("expected all turns waiting on takeover, got %d active out of %d", active, total)

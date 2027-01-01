@@ -61,7 +61,7 @@ func TestPostgresPromotion(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	base, err := turnqueue.OpenPendingStore(s.DB, 1)
+	base, err := turnqueue.OpenPendingStore(s.DB, func() int { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}

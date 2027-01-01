@@ -90,8 +90,8 @@ func (s *Schema) inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstr
 		return nil, nil, errors.New("invalid Grasp installation metadata")
 	}
 	previous := rows[0].Complete && s.previousProduct(rows[0].ProductID)
-	if rows[0].ProductID != s.productID && !previous {
-		return nil, nil, errors.New("installed plugin contract differs from this product")
+	if !s.sameDataContract(rows[0]) && !previous {
+		return nil, nil, errors.New("installed data contract differs from this build")
 	}
 	if rows[0].Complete && len(tables) != len(blocks) {
 		return nil, nil, errors.New("incomplete Grasp database structure")

@@ -1,3 +1,7 @@
 plugins: [storage, code-hosting, identity, usage, redis, conversation, agent, agent-loop, preview, sandbox, projects, artifact, excalidraw, reference, workspace-changes, mcp, http, ssh-gateway, desktop-browser, page-harness, web]
 parts:
   reference: [conversation, github, artifact]
+dataID: 70ee3936f2dfe8267288327ead0fedc8460c32a46eb795029c5d1541276f5365
+compatibleDataIDs:
+  - e328edf49fcb4f3e634b2c4924b75ffea2e5fe45d379c1e27d902d02cfbfacb1
+  - d550c2ad1cd50e940752ce45886fa111c14bbe4ccc86d24febac0ce481ffffe2

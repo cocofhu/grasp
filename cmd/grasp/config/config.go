@@ -261,7 +261,9 @@ func applyEnvOverrides(c *Config) error {
 	}
 	c.Preview.ApplyEnv(env)
 	c.Database.ApplyEnv(env)
-	c.Engine.ApplyEnv(env)
+	if err := c.Engine.ApplyEnv(env); err != nil {
+		return err
+	}
 	c.Auth.ApplyEnv(env)
 	c.Security.ApplyEnv(env)
 	c.Storage.ApplyEnv(env)

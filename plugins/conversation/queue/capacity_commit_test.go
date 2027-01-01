@@ -15,11 +15,17 @@ func TestCapacityDuringCommit(t *testing.T) {
 
 func checkCapacityDuringCommit(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	store, err := OpenPendingStore(db, 1)
+	store, err := OpenPendingStore(db, func() int { return 1 })
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, b := store.Fenced(), store.Fenced()
+	// The holder is still unlimited while its peer has reloaded a limit of
+	// one. Its renewal must still serialize with the peer's activation.
+	holder, err := OpenPendingStore(db, func() int { return 0 })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := holder.Fenced(), store.Fenced()
 	head := executionHead("alpha")
 	other := executionHead("bravo")
 	other[0].ID = "other"

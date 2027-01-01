@@ -33,6 +33,9 @@ func checkAdditiveUpgrade(t *testing.T, driver config.DatabaseDriver) {
 	}
 	const source = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"
 	additions := serverschema.ProjectUpgradeSources()
+	if additions == nil {
+		t.Skip("requires the full data contract")
+	}
 	var old []any
 	var added any
 	for _, model := range serverschema.Tables() {

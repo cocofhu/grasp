@@ -47,7 +47,7 @@ func (s *Schema) upgradePinned(tx *gorm.DB, cfg config.DatabaseConfig, sources m
 	if online != nil && fingerprint(expected) != online.TargetFingerprint {
 		return errors.New("unexpected online upgrade target schema")
 	}
-	if state.ProductID == s.productID && state.Fingerprint == fingerprint(expected) && actual.String() == expected {
+	if s.sameDataContract(state) && state.Fingerprint == fingerprint(expected) && actual.String() == expected {
 		return nil
 	}
 	extras, err := s.upgradeAdditions(state, expected, actual, sources, online)

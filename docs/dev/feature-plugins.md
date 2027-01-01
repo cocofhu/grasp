@@ -112,7 +112,7 @@ go run ./cmd/gen-codingtools -check
 python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --smoke
 ```
 
-发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
+发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256、构建的 `ProductID` 和安装的 `DataID`。
 
 [只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 12 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
@@ -131,11 +131,11 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 2. 对所有必需依赖、选中的可选依赖和直接导入做拓扑排序。缺失依赖或出现循环时报告依赖路径。没有相互依赖的项遵循清单顺序。
 3. 所有入选的服务端插件都在根目录 `plugin.go` 声明 `Inputs`、`Outputs` 和 `Register`。插件只声明外部依赖和对外发布的能力，包内的构造函数由插件自己调用。
 4. 生成器按类型或 `cap` 名称连接输入和输出，合并字段依赖与清单依赖排序，生成显式的 Go 调用。可选能力缺席时注入 `nil`。
-5. [生成器](../../cmd/gen-plugins/schema.go) 按插件名、版本、所选部件、路由、扩展点、MCP 工具和编码工具计算产品标识。每个插件的路由声明按集合计算，调换顺序不影响安装。插件和来源的装配顺序仍有意义。用目标产品的 `grasp init` 初始化空库。节点启动时核验产品标识和实际表结构。
+5. [生成器](../../cmd/gen-plugins/schema.go) 按插件名、版本、所选部件、路由、扩展点、MCP 工具和编码工具计算 `ProductID`，用于辨认构建。路由按集合计算。初始化和启动使用独立的 `DataID`，并核对租户和实际表结构。
 
 [构建脚本](../../scripts/build-profile.py) 和镜像构建使用 `gen-plugins -schema-dir` 在私有目录暂存 SQLite、MySQL、PostgreSQL 的表定义。选择范围来自插件清单的 `tables` 和安装表 `grasp_bootstrap`。每张表按审核过的快照整块复制，缺少定义或重复声明会阻止构建。仓库保留三份完整快照。直接运行 `go build` 时仍使用仓库快照，启动时按注册的模型筛选并校验。
 
-四种标准产品都包含必需的 Usage 插件，各自的 `ProductID` 已随插件清单更新。使用所选产品初始化空库。节点会拒绝共用其他产品标识的数据库，即使两者的表结构相同。
+内置产品在 [profile](../../profiles/) 中固定 `dataID`，通过 `compatibleDataIDs` 列出使用相同数据的历史版本。仅变更路由或工具时保持数据标识不变。需要改变存量数据语义时，明确安排迁移。自定义构建默认按选中的插件、部件、表提供者、初始化和租户提供者计算数据标识。已有自定义安装升级前，确认数据兼容后在清单的 `dataID` 中填写原有标识。
 
 | 清单项 | 用法 |
 | --- | --- |

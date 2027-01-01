@@ -203,7 +203,7 @@ func logReloadDiff(old, new_ *Config) {
 		log.Info().Msg("config: reload (initial)")
 		return
 	}
-	log.Info().Msg("config: reloaded successfully")
+	log.Info().Int("max_concurrent_turns", new_.Engine.MaxConcurrentTurns).Msg("config: reloaded successfully")
 	if old.Server.Port != new_.Server.Port {
 		log.Warn().Int("old", old.Server.Port).Int("new", new_.Server.Port).
 			Msg("config: server.port changed — requires restart to take effect")
@@ -211,7 +211,7 @@ func logReloadDiff(old, new_ *Config) {
 	if old.SecretsKey() != new_.SecretsKey() {
 		log.Warn().Msg("config: use offline rotate-secrets before changing the credential key")
 	}
-	if old.Database != new_.Database || old.Engine.MaxConcurrentTurns != new_.Engine.MaxConcurrentTurns {
+	if old.Database != new_.Database {
 		log.Warn().Msg("config: database driver or connection settings changed — requires restart to take effect")
 	}
 }

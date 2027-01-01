@@ -11,43 +11,23 @@ import (
 
 var errTurnCapacity = errors.New("all execution slots are occupied")
 
-// OpenPendingStore checks the elected policy before this process can admit
-// work. Changing the policy requires a drained installation.
-func OpenPendingStore(db *gorm.DB, limit int) (*PendingStore, error) {
-	if limit < 0 {
-		return nil, errors.New("negative turn limit")
-	}
-	row := turnqueueschema.ChatCapacity{MaxConcurrentTurns: limit}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+// OpenPendingStore provisions the per-tenant lock without storing the
+// configured limit or changing an existing row.
+func OpenPendingStore(db *gorm.DB, maxConcurrentTurns func() int) (*PendingStore, error) {
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&turnqueueschema.ChatCapacity{}).Error; err != nil {
 		return nil, err
-	}
-	var current turnqueueschema.ChatCapacity
-	if err := db.Take(&current).Error; err != nil {
-		return nil, err
-	}
-	if current.MaxConcurrentTurns != limit {
-		return nil, errors.New("engine.max_concurrent_turns differs from the installed tenant policy")
 	}
 	p := NewPendingStore(db)
-	p.capacity = &current
-	return p, nil
-}
-
-// New activations and renewals both acquire the execution row first, then
-// this tenant lock until commit. Otherwise a count can observe an expired
-// row while an uncommitted renewal of that same slot is still in flight.
-func (p *PendingStore) lockCapacity(tx *gorm.DB) (int, error) {
-	if p.capacity != nil && p.capacity.MaxConcurrentTurns == 0 {
-		return 0, nil
-	}
-	var policy turnqueueschema.ChatCapacity
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&policy).Error; err != nil {
-		if p.capacity == nil && errors.Is(err, gorm.ErrRecordNotFound) {
-			return 0, nil
+	// Activations and renewals lock the execution first and the tenant second.
+	// Keep this order even while the limit is zero. An in-flight renewal must
+	// finish before a newly enabled limit counts the live leases.
+	p.lockCapacity = func(tx *gorm.DB) (int, error) {
+		if err := tx.Select("tenant_id").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&turnqueueschema.ChatCapacity{}).Error; err != nil {
+			return 0, err
 		}
-		return 0, err
+		return maxConcurrentTurns(), nil
 	}
-	return policy.MaxConcurrentTurns, nil
+	return p, nil
 }
 
 func (p *PendingStore) reserveExecution(tx *gorm.DB, key string) error {

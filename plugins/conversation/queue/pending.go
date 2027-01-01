@@ -36,22 +36,25 @@ type PendingTurn struct {
 // restarted server can restore them. A nil store, or one without a database,
 // stores nothing.
 type PendingStore struct {
-	capacity  *turnqueueschema.ChatCapacity
-	wake      Wakeups
-	deltas    DeltaStore
-	owner     atomic.Pointer[executionToken]
-	edits     *editRouter
-	expected  []PendingTurn
-	joined    *joinedReceipt
-	fenced    bool
-	db        *gorm.DB
-	onDiscard func(context.Context, string, []string) error
-	onJoined  func(context.Context, string, []string) error
+	lockCapacity func(*gorm.DB) (int, error)
+	wake         Wakeups
+	deltas       DeltaStore
+	owner        atomic.Pointer[executionToken]
+	edits        *editRouter
+	expected     []PendingTurn
+	joined       *joinedReceipt
+	fenced       bool
+	db           *gorm.DB
+	onDiscard    func(context.Context, string, []string) error
+	onJoined     func(context.Context, string, []string) error
 }
 
-// NewPendingStore wraps db.
+// NewPendingStore wraps db without admission control. Server queues use OpenPendingStore.
 func NewPendingStore(db *gorm.DB) *PendingStore {
-	return &PendingStore{db: db, edits: &editRouter{}}
+	return &PendingStore{
+		db: db, edits: &editRouter{},
+		lockCapacity: func(*gorm.DB) (int, error) { return 0, nil },
+	}
 }
 
 // ErrQueueReplaced signals that another process has advanced the stored FIFO.
@@ -69,7 +72,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 }
 
 func (p *PendingStore) writer() *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, deltas: p.deltas, capacity: p.capacity, onDiscard: p.onDiscard, onJoined: p.onJoined}
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, deltas: p.deltas, lockCapacity: p.lockCapacity, onDiscard: p.onDiscard, onJoined: p.onJoined}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {

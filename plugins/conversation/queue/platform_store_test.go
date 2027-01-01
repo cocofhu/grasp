@@ -350,12 +350,18 @@ func TestPlatformLeaseHeartbeat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlatformFixture(t)
-			store := NewPendingStore(f.db)
+			f.sql.ExpectBegin()
+			f.sql.ExpectExec(`INSERT INTO "chat_capacities".*ON CONFLICT DO NOTHING`).WillReturnResult(sqlmock.NewResult(0, 1))
+			f.sql.ExpectCommit()
+			store, err := OpenPendingStore(f.db, func() int { return 0 })
+			if err != nil {
+				t.Fatal(err)
+			}
 			f.sql.ExpectBegin()
 			f.sql.ExpectQuery(`SELECT "epoch" FROM "chat_executions" WHERE session_id = .*claim = .* AND epoch = .*FOR UPDATE`).
 				WithArgs("session", "owner", 2, 1).WillReturnRows(sqlmock.NewRows([]string{"epoch"}).AddRow(2))
-			f.sql.ExpectQuery(`SELECT .* FROM "chat_capacities".*FOR UPDATE`).
-				WillReturnRows(sqlmock.NewRows([]string{"max_concurrent_turns"}).AddRow(2))
+			f.sql.ExpectQuery(`SELECT "tenant_id" FROM "chat_capacities".*FOR UPDATE`).
+				WillReturnRows(sqlmock.NewRows([]string{"tenant_id"}).AddRow("tenant"))
 			update := f.sql.ExpectExec(`UPDATE "chat_executions" SET "expires_at"=.*clock_timestamp.*"platform_expires_at"=CASE WHEN platform_digest IS NOT NULL AND platform_expires_at > .*clock_timestamp.* ELSE platform_expires_at END WHERE .*claim = .* AND epoch = .* AND expires_at > .*clock_timestamp`).
 				WithArgs(leaseDuration.Milliseconds(), platformLifetime.Milliseconds(), "session", "owner", 2)
 			if tc.writeErr != nil {

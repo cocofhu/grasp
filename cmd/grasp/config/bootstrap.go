@@ -18,7 +18,7 @@ type Bootstrap struct {
 	Storage         *storage.Config         `plugin:"storage"`
 	Identity        func() *identity.Config `plugin:"identity"`
 	Agent           agent.Config            `plugin:"agent"`
-	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
+	ConcurrentTurns func() int              `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
 	Preview         preview.PolicyOptions   `plugin:"preview"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
@@ -40,7 +40,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 			GitHubOAuthClientID: func() string { return current().GitHubOAuthClientID() },
 			CodexLogin:          cfg.CodexLogin,
 		},
-		ConcurrentTurns: cfg.Engine.MaxConcurrentTurns,
+		ConcurrentTurns: func() int { return current().Engine.MaxConcurrentTurns },
 		Sandbox: sandbox.Config{
 			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },

@@ -151,6 +151,7 @@ func TestWatchAndReloadNonInotifyAddError(t *testing.T) {
 }
 
 func TestAtomicConfigMapReload(t *testing.T) {
+	t.Setenv("GRASP_MAX_CONCURRENT_TURNS", "")
 	defer StoreConfig(GetConfig())
 	dir := t.TempDir()
 	path := func(file string) string { return filepath.Join(dir, file) }
@@ -166,7 +167,8 @@ func TestAtomicConfigMapReload(t *testing.T) {
 	for revision, value := range map[string]string{"..old": "1", "..new": "9"} {
 		file := path(revision + "/config.yaml")
 		must(os.Mkdir(path(revision), 0700))
-		must(os.WriteFile(file, []byte("sandbox:\n  max_sandboxes: "+value+"\n"), 0600))
+		data := "sandbox:\n  max_sandboxes: " + value + "\nengine:\n  max_concurrent_turns: " + value + "\n"
+		must(os.WriteFile(file, []byte(data), 0600))
 		must(os.Chtimes(file, stamp, stamp))
 	}
 	config := path("config.yaml")
@@ -176,6 +178,9 @@ func TestAtomicConfigMapReload(t *testing.T) {
 	must(err)
 	must(Load(config))
 	boot := NewBootstrap(t.Context(), GetConfig())
+	if got := boot.ConcurrentTurns(); got != 1 {
+		t.Fatalf("initial turn limit = %d, want 1", got)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	reloaded := make(chan int, 1)
@@ -194,6 +199,9 @@ func TestAtomicConfigMapReload(t *testing.T) {
 	}
 	select {
 	case value := <-reloaded:
+		if got := boot.ConcurrentTurns(); got != 9 {
+			t.Fatalf("turn limit after mounted volume update = %d, want 9", got)
+		}
 		if value != 9 || boot.Identity().MaxSandboxes != 9 || boot.Sandbox.Sandbox.MaxSandboxes != 1 {
 			t.Fatalf("reload: got %d, live %d, startup %d", value, boot.Identity().MaxSandboxes, boot.Sandbox.Sandbox.MaxSandboxes)
 		}

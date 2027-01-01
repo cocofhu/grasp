@@ -50,7 +50,8 @@ storage:
     prefix: grasp
 
 engine:
-  # 首次启动时固定租户所有副本合计的并发回合数，0 表示不限制。
+  # 租户所有节点合计的并发回合上限，0 表示不限。重载后对新回合生效，已运行的回合继续执行。
+  # 设置 GRASP_MAX_CONCURRENT_TURNS 后，环境变量优先于此项。
   max_concurrent_turns: 0
 
 sandbox:

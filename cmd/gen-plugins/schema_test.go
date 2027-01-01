@@ -19,7 +19,7 @@ func TestDistinctOwnersCanUseTheSameDirectoryName(t *testing.T) {
 	source, err := renderTables([]buildmanifest.Plugin{
 		{Name: "alpha", Schemas: []string{"plugins/alpha/records"}},
 		{Name: "beta", Schemas: []string{"plugins/beta/records"}, Seeds: []string{"plugins/beta/records"}, TenantProvider: "plugins/beta/records"},
-	}, nil)
+	}, buildmanifest.Selection{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +89,23 @@ func TestProductID(t *testing.T) {
 	}
 	p.Parts, p.Routes, p.Provides, p.Tools = []string{}, []string{}, []string{}, []buildmanifest.Tool{}
 	if id(p) != base {
-		t.Fatal("empty capability declarations changed the installed contract")
+		t.Fatal("empty capability declarations changed the product ID")
 	}
 	both := id(p, "codex", "opencode")
 	if both != id(p, "opencode", "codex") || both == id(p, "codex") {
 		t.Fatal("coding tool contract must depend on membership only")
 	}
+	p.Routes = []string{"POST /items", "GET /items/:id"}
+	routes := slices.Clone(p.Routes)
+	initial := id(p)
+	if !slices.Equal(p.Routes, routes) {
+		t.Fatal("computing product ID mutated the route declaration")
+	}
+	slices.Reverse(p.Routes)
+	if initial != id(p) {
+		t.Fatal("reordering routes changed product ID")
+	}
+	p.Routes = nil
 	p.Parts = []string{"new-source"}
 	if base == id(p) {
 		t.Fatal("optional source was ignored")
@@ -160,17 +171,32 @@ func TestDrawerTablesFollowSourcePruning(t *testing.T) {
 	check(false)
 }
 
-func TestRouteReorderReopensInstalledProduct(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "product.db")
-	open := func(path string, routes []string) error {
-		t.Helper()
-		before := slices.Clone(routes)
-		id, err := productID([]buildmanifest.Plugin{{Name: "sample", Version: "1", Routes: routes}}, nil)
+func TestProfileDataIDsAreIsolated(t *testing.T) {
+	owners := make(map[string]string)
+	for _, name := range []string{"full", "minimal", "development", "headless", "diagrams"} {
+		selection, err := buildmanifest.Read("../..", "profiles/"+name+".yaml")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(before, routes) {
-			t.Fatal("computing product ID mutated the route declaration")
+		if selection.DataID == "" {
+			t.Fatalf("%s is missing its data ID", name)
+		}
+		for _, id := range append([]string{selection.DataID}, selection.CompatibleDataIDs...) {
+			if previous, found := owners[id]; found {
+				t.Fatalf("%s and %s share data ID %s", previous, name, id)
+			}
+			owners[id] = name
+		}
+	}
+}
+
+func TestRouteChangesReopenInstalledData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "product.db")
+	open := func(plugin buildmanifest.Plugin) error {
+		t.Helper()
+		id, err := dataContractID([]buildmanifest.Plugin{plugin}, "")
+		if err != nil {
+			t.Fatal(err)
 		}
 		schema := database.NewSchema(id, nil, func(*gorm.DB) error { return nil },
 			func(*gorm.DB) (string, error) { return "installed", nil })
@@ -180,24 +206,17 @@ func TestRouteReorderReopensInstalledProduct(t *testing.T) {
 		}
 		return database.Close(db)
 	}
-	routes := []string{"POST /items", "GET /items/:id"}
-	if err := open(path, routes); err != nil {
+	plugin := buildmanifest.Plugin{Name: "sample", Version: "1", Routes: []string{"POST /items", "GET /items/:id"}}
+	if err := open(plugin); err != nil {
 		t.Fatal(err)
 	}
-	slices.Reverse(routes)
-	if err := open(path, routes); err != nil {
-		t.Fatalf("reordered declarations changed identity: %v", err)
+	plugin.Version = "2"
+	plugin.Routes = []string{"GET /items/:id", "PATCH /items/:id"}
+	if err := open(plugin); err != nil {
+		t.Fatalf("route changes blocked reopening: %v", err)
 	}
-	for _, changed := range [][]string{routes[:1], append(routes, "DELETE /items/:id")} {
-		if err := open(path, changed); err == nil || !strings.Contains(err.Error(), "installed plugin contract differs") {
-			t.Fatalf("route change %v: %v", changed, err)
-		}
-	}
-	empty := filepath.Join(t.TempDir(), "empty.db")
-	if err := open(empty, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := open(empty, []string{}); err != nil {
-		t.Fatalf("explicitly empty routes changed identity: %v", err)
+	plugin.Name = "another"
+	if err := open(plugin); err == nil || !strings.Contains(err.Error(), "installed data contract differs") {
+		t.Fatalf("unexpected result opening a different custom selection: %v", err)
 	}
 }
