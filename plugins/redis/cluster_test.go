@@ -138,9 +138,9 @@ func loadServices(t *testing.T, driver config.DatabaseDriver, dsn string) (*turn
 	return turnqueue.NewPendingStore(open()), turnqueue.NewPendingStore(open())
 }
 
-func notificationNode(t *testing.T, addr string, id tenant) *Service {
+func notificationNode(t *testing.T, addr string) *Service {
 	t.Helper()
-	svc, err := New(t.Context(), "redis://"+addr+"/0", id)
+	svc, err := New(t.Context(), "redis://"+addr+"/0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +162,9 @@ func TestPeerNotificationLoad(t *testing.T) {
 		t.Run(string(driver), func(t *testing.T) {
 			t.Parallel()
 			writer, reader := loadServices(t, driver, dsn(t))
-			id := tenant(rand.Text())
-			a := notificationNode(t, os.Getenv("TEST_REDIS_ADDR"), id)
-			b := notificationNode(t, os.Getenv("TEST_REDIS_ADDR"), id)
+
+			a := notificationNode(t, os.Getenv("TEST_REDIS_ADDR"))
+			b := notificationNode(t, os.Getenv("TEST_REDIS_ADDR"))
 			t.Run("poll", func(t *testing.T) { runLoad(t, writer, reader) })
 			t.Run("redis", func(t *testing.T) {
 				m := runLoad(t, writer.WithWakeups(a), reader.WithWakeups(b))
@@ -194,8 +194,8 @@ func TestRedisEmptyRestart(t *testing.T) {
 	defer func() { _ = exec.Command("docker", "rm", "-f", id).Run() }()
 	addr := docker("port", id, "6379/tcp")
 	writer, reader := loadServices(t, config.DatabaseDriverPostgres, databasetest.PostgresDSN(t))
-	name := tenant(rand.Text())
-	a, b := notificationNode(t, addr, name), notificationNode(t, addr, name)
+
+	a, b := notificationNode(t, addr), notificationNode(t, addr)
 	writer, reader = writer.WithWakeups(a), reader.WithWakeups(b)
 	if m := runLoad(t, writer, reader); m.hints == 0 {
 		t.Fatal("no Redis hints before interruption")

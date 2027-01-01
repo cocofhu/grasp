@@ -1,37 +1,21 @@
-// Package schema defines the installation tables for a fresh installation.
+// Package schema defines the settings table shared by profile, brand and pricing.
 package schema
 
-import (
-	"time"
+import "time"
+
+const (
+	KeySystemName              = "system_name"
+	KeySystemDescription       = "system_description"
+	KeyUnknownModelDisplayName = "unknown_model_display_name"
+	DefaultInstallationName    = "Grasp"
 )
 
-// InstallationProfile stores installation-wide settings.
-type InstallationProfile struct {
-	ID          string `gorm:"primaryKey" json:"-"`
-	Name        string `gorm:"size:191" json:"name"`
-	Description string `json:"description"`
-	// UnknownModelDisplayName maps unknown usage to a model for global grouping
-	// and cost estimates. Session and project breakdowns retain their own groups.
-	// The mapping is applied at query time and leaves stored events intact.
-	UnknownModelDisplayName string    `json:"unknownModelDisplayName,omitempty"`
-	CreatedAt               time.Time `json:"createdAt"`
-	UpdatedAt               time.Time `json:"updatedAt"`
-}
-
-// Setting is a single UI-editable platform knob (key/value), forming a DB
-// override layer above the read-only config file. Value is a JSON-encoded
-// scalar so ints/bools/strings share one table. Only a small fixed set of keys
-// is used (platform scheduling params); see installation.SettingsService.
+// Setting stores one persisted business setting.
 type Setting struct {
 	Key       string    `gorm:"primaryKey" json:"key"`
 	Value     string    `json:"value"`
+	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// InstallationID is the primary key of the singleton installation row.
-const InstallationID = "default"
-
-// DefaultInstallationName is the display name of a new installation.
-const DefaultInstallationName = "Grasp"
-
-func Tables() []any { return []any{&InstallationProfile{}, &Setting{}} }
+func Tables() []any { return []any{&Setting{}} }

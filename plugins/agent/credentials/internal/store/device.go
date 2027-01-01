@@ -25,12 +25,9 @@ type DeviceLogin struct {
 	CollectAt                       int64
 }
 
-func OpenDevices(ctx context.Context, url, tenant string) (*Devices, error) {
+func OpenDevices(ctx context.Context, url string) (*Devices, error) {
 	if url == "" {
 		return nil, errors.New("GRASP_REDIS_URL is required for device login")
-	}
-	if tenant == "" {
-		return nil, errors.New("missing installation identity for device login")
 	}
 	opts, err := redis.ParseURL(url)
 	if err != nil {
@@ -45,7 +42,7 @@ func OpenDevices(ctx context.Context, url, tenant string) (*Devices, error) {
 		_ = client.Close()
 		return nil, errors.New("cannot connect to Redis for device login, check GRASP_REDIS_URL")
 	}
-	return &Devices{client: client, prefix: "grasp:" + tenant + ":device:"}, nil
+	return &Devices{client: client, prefix: "grasp:device:"}, nil
 }
 
 func (s *Devices) Close() error { return s.client.Close() }

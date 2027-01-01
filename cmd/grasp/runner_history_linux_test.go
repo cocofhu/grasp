@@ -107,7 +107,7 @@ func checkRunnerHistory(t *testing.T, root string, core *installationServices, p
 // and grant. Keep the fixture live until that commit is visible for each Chat.
 func waitRunnerSettled(t *testing.T, ids ...string) {
 	t.Helper()
-	conn, err := pgx.Connect(t.Context(), config.GetConfig().Database.DSN)
+	conn, err := pgx.Connect(t.Context(), os.Getenv("GRASP_DB_DSN"))
 	if err != nil {
 		t.Fatal("local PostgreSQL unavailable")
 	}
@@ -123,13 +123,11 @@ func runnerConfig(t *testing.T, root, addr string) *config.Config {
 	if err := os.WriteFile(path, []byte("server:\n  mcp_listen: "+addr+"\n  mcp_advertise: http://"+addr+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	previous := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(previous) })
 	t.Setenv("GRASP_DB_DSN", databasetest.PostgresDSN(t))
-	if err := config.Load(path); err != nil {
+	cfg, err := config.Load(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.GetConfig()
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 	return cfg
@@ -137,7 +135,7 @@ func runnerConfig(t *testing.T, root, addr string) *config.Config {
 
 func openRunnerProject(t *testing.T, core *installationServices, client *gateway.GatewayClient) *projectServices {
 	t.Helper()
-	r := &platformResident{core.Sandbox.OpenResidents(client, sandboxtest.InstallationID)}
+	r := &platformResident{core.Sandbox.OpenResidents(client, sandboxtest.ResourceOwner)}
 	ws := core.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
 		return emptyCheckout{}, func() {}, nil
 	})

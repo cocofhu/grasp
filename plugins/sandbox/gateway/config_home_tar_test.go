@@ -53,9 +53,9 @@ func tarNames(t *testing.T, payload []byte) map[string]bool {
 func TestManagerUsesOnlyTheBootstrapBatchForConfiguration(t *testing.T) {
 	gw, _ := newInlineGW(t)
 	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InjectStore:    testBundles(t, "grasp-sb-cfg"),
+		ResourceOwner: testResourceOwner,
+		WorkspaceDir:  "/root/workspace",
+		InjectStore:   testBundles(t, "grasp-sb-cfg"),
 	})
 
 	home := t.TempDir()

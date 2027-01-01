@@ -2,6 +2,9 @@ package session
 
 import (
 	"context"
+	"net/http"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -30,7 +33,7 @@ func (s *Service) ArtifactWriteScope(ctx context.Context, id, actor string) (att
 	if row.UserID == actor && row.ProjectID != "" {
 		p, ok := s.projects.(projectCollaboration)
 		if !ok {
-			return attachments.Turn{}, collaborationUnavailable()
+			return attachments.Turn{}, conversationErr(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "project collaboration unavailable")
 		}
 		owner, err := p.ExecutionOwner(ctx, actor, row.ProjectID)
 		if err != nil || owner != row.UserID {

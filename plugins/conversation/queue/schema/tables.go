@@ -11,11 +11,11 @@ import (
 type ChatPendingTurn struct {
 	ID string `gorm:"primaryKey;size:191"`
 
-	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session;index:idx_chat_pending_head,priority:4"`
-	Position  int    `gorm:"index:idx_chat_pending_head,priority:2"`
+	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session;index:idx_chat_pending_head,priority:3"`
+	Position  int    `gorm:"index:idx_chat_pending_head,priority:1"`
 	// Started marks the active turn. Its payload determines whether recovery
 	// can resume preparation or must observe an existing operation.
-	Started bool `gorm:"index:idx_chat_pending_head,priority:3"`
+	Started bool `gorm:"index:idx_chat_pending_head,priority:2"`
 	// ActivationClaim is projected from a matching started payload during
 	// publication. Writers can check it under a SQL lock without fetching S3.
 	ActivationClaim  string `gorm:"size:64;not null"`
@@ -25,7 +25,6 @@ type ChatPendingTurn struct {
 	PayloadRef string `gorm:"->;-:migration;column:payload_ref" json:"-"`
 	Payload    []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt  time.Time
-	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create;index:idx_chat_pending_head,priority:1" json:"-"`
 }
 
 // ChatReceipt survives changes to the FIFO, including completion and cancellation.
@@ -38,7 +37,6 @@ type ChatReceipt struct {
 	// The original steer result outlives the queue item.
 	SteerOutcome string `gorm:"size:16;not null;default:''"`
 	CreatedAt    time.Time
-	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatQueueEdit forwards an edit to a specific activation. A stop retains
@@ -54,8 +52,7 @@ type ChatQueueEdit struct {
 	Done      bool
 	ErrorCode string `gorm:"size:64;not null;default:''"`
 	// Outcome stores the original edit result, independent of the FIFO.
-	Outcome  string `gorm:"column:steer_outcome;size:16"`
-	TenantID string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	Outcome string `gorm:"column:steer_outcome;size:16"`
 }
 
 // ChatExecution keeps the last issued epoch even while a session is idle.
@@ -74,7 +71,6 @@ type ChatExecution struct {
 	Claim         *string `gorm:"size:64;uniqueIndex"`
 	TurnID        string  `gorm:"size:191;not null"`
 	ExpiresAt     int64   `gorm:"not null;index"`
-	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatStreamFrame stores one transient, ordered event. Completion compacts
@@ -84,14 +80,6 @@ type ChatStreamFrame struct {
 	Cursor    int64  `gorm:"primaryKey;autoIncrement:false"`
 	Kind      int    `gorm:"not null"`
 	Body      []byte `gorm:"not null"`
-	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-}
-
-// ChatCapacity provides the tenant row locked by activations and renewals.
-// The existing NOT NULL column is unused. Limits come from live configuration.
-type ChatCapacity struct {
-	TenantID           string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-	MaxConcurrentTurns int    `gorm:"not null"`
 }
 
 // ChatReservation is a renewable, independent hold for a single submission
@@ -102,9 +90,8 @@ type ChatReservation struct {
 	Transfer   bool   `gorm:"not null"`
 	PayloadRef string `gorm:"type:text"`
 	ExpiresAt  int64  `gorm:"not null;index"`
-	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 func Tables() []any {
-	return []any{&ChatCapacity{}, &ChatReservation{}, &ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
+	return []any{&ChatReservation{}, &ChatExecution{}, &ChatStreamFrame{}, &ChatPendingTurn{}, &ChatReceipt{}, &ChatQueueEdit{}}
 }

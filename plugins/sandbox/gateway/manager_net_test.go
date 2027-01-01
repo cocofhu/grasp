@@ -20,7 +20,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		rec["runnerOnline"] = true
 	}
 	fg.mu.Unlock()
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 	ctx := context.Background()
 
 	if m.Gateway() == nil {
@@ -60,7 +60,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 		t.Fatalf("Logs content: %q %v", logs, err)
 	}
 
-	m2 := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
+	m2 := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := m2.ApplicationDialer(ctx, "x", 1); err == nil {
 		t.Fatal("nil gw ApplicationDialer")
 	}
@@ -73,7 +73,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 
 	gw3, fg3 := newInlineGW(t)
 	fg3.seed("net-2", "running")
-	m3 := NewManager(gw3, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m3 := NewManager(gw3, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 	if dial, err := m3.ApplicationDialer(ctx, localID("net-2"), 5173); err == nil || dial != nil {
 		t.Fatal("offline Runner offered an application dialer")
 	}

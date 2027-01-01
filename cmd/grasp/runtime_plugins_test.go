@@ -160,7 +160,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	residents := &platformResident{components.Sandbox.OpenResidents(sandboxtest.Client(guest, ""), sandboxtest.InstallationID)}
+	residents := &platformResident{components.Sandbox.OpenResidents(sandboxtest.Client(guest, ""), sandboxtest.ResourceOwner)}
 	workspaces := services.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
 		return emptyCheckout{}, func() {}, nil
 	})

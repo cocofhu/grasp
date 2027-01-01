@@ -27,7 +27,7 @@ type Session struct {
 	ID                     string                     `json:"id"`
 	UserID                 string                     `json:"userId"`
 	Title                  string                     `json:"title"`
-	AutoTitle              bool                       `gorm:"-" json:"-"` // Creation only.
+	TitleState             sessionstate.TitleState    `json:"-"`
 	AvatarShape            string                     `json:"-"`
 	AvatarColor            string                     `json:"-"`
 	AgentName              string                     `json:"agentName"`
@@ -54,5 +54,4 @@ type Session struct {
 	ClosedAt               *time.Time                 `json:"closedAt,omitempty"`
 	CreatedAt              time.Time                  `json:"createdAt"`
 	UpdatedAt              time.Time                  `json:"updatedAt"`
-	TenantID               string                     `json:"-"`
 }

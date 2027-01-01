@@ -46,18 +46,16 @@ func TestCapacityEndpointCountsAllProjectsAndUncertainCleanup(t *testing.T) {
 
 func TestSettingsRejectsRetiredPolicyKeysAtomically(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), func() *config.Config { return &config.Config{} })
-	for _, key := range []string{"max_test_sandboxes", "max_conversation_sandboxes", "run_sandbox_ttl_minutes", "run_sandbox_max_retention_hours", "test_sandbox_ttl_minutes"} {
-		w := h.do(http.MethodPut, "/api/settings", map[string]int{key: 20, installationapi.KeyMaxSandboxes: 30})
+	h.h.Settings = installation.NewSettingsService(h.db, config.Config{MaxSandboxes: 2})
+	enableAdmin(t, h.db)
+	for _, key := range []string{installationapi.KeyMaxSandboxes, installationapi.KeySandboxIdleTTLMin, installationapi.KeyAgentIdleMin, installationapi.KeySandboxMemoryMB} {
+		w := h.do(http.MethodPut, "/api/settings", map[string]any{key: 20, installationapi.KeyBrandProductName: "Unexpected"})
 		if w.Code != http.StatusBadRequest {
-			t.Fatalf("retired %s accepted: %d", key, w.Code)
+			t.Fatalf("read-only %s accepted: %d", key, w.Code)
 		}
-		if h.sandboxService().MaxSandboxes() != 2 {
-			t.Fatal("invalid mixed patch partially applied")
+		settings, err := h.h.Settings.Read()
+		if err != nil || settings.Brand.ProductName != "" || h.sandboxService().MaxSandboxes() != 2 {
+			t.Fatalf("invalid mixed patch partially applied: %+v %v", settings, err)
 		}
-	}
-	w := h.do(http.MethodPut, "/api/settings", map[string]int{installationapi.KeySandboxIdleTTLMin: 90, installationapi.KeyMaxSandboxes: 30})
-	if w.Code != http.StatusOK || h.sandboxService().MaxSandboxes() != 30 {
-		t.Fatalf("unified policy rejected: %d %s", w.Code, w.Body)
 	}
 }

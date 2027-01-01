@@ -2,7 +2,6 @@ package serverschema_test
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
@@ -37,13 +36,6 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var id string
-	if err := db.Raw("SELECT product_id FROM grasp_bootstrap WHERE id = 1").Scan(&id).Error; err != nil {
-		t.Fatal(err)
-	}
-	if id != serverschema.DataID {
-		t.Fatalf("installation stored %s, want data ID %s", id, serverschema.DataID)
-	}
 	pool, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
@@ -71,59 +63,11 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	if err := database.Close(db); err != nil {
 		t.Fatal(err)
 	}
-	opened, err := catalog.OpenExisting(cfg)
+	opened, err := catalog.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Close(opened); err != nil {
 		t.Fatal(err)
-	}
-	rejectOtherProduct(t, cfg)
-}
-
-func rejectOtherProduct(t *testing.T, cfg config.DatabaseConfig) {
-	t.Helper()
-	otherProfile := database.NewSchema(strings.Repeat("a", 64), serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
-	if other, err := otherProfile.OpenExisting(cfg); err == nil {
-		_ = database.Close(other)
-		t.Fatal("accepted a different product with identical tables")
-	}
-	if other, err := otherProfile.Open(cfg); err == nil {
-		_ = database.Close(other)
-		t.Fatal("replaced a different product with identical tables")
-	}
-	incomplete := database.NewSchema(serverschema.DataID, serverschema.Tables()[1:], serverschema.SeedInstallation, serverschema.TenantID)
-	if other, err := incomplete.OpenExisting(cfg); err == nil {
-		_ = database.Close(other)
-		t.Fatal("another schema accepted this installation")
-	}
-}
-
-func TestReopenCompatibleDataIDs(t *testing.T) {
-	for _, alias := range serverschema.CompatibleDataIDs() {
-		t.Run(alias[:8], func(t *testing.T) {
-			cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "alias.sqlite"))
-			old := database.NewSchema(alias, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
-			db, err := old.Open(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			id := database.TenantID(db)
-			if err := database.Close(db); err != nil {
-				t.Fatal(err)
-			}
-			for _, schema := range []*database.Schema{serverschema.New(), old} {
-				db, err := schema.OpenExisting(cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if database.TenantID(db) != id || id == "" {
-					t.Fatal("installation changed")
-				}
-				if err := database.Close(db); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
 	}
 }

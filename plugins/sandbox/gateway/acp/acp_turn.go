@@ -147,7 +147,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []blob.Prom
 	c.drainEvents()
 	opID := "local-" + uuid.NewString()
 	defer c.trackOperation(opID, 0)()
-	idle := c.agentIdle()
+	idle := c.idleTimeout
 	msg := chatMessage(text, images, opID)
 	turnLimitFields(msg, ctx, idle)
 	if err := c.send(msg); err != nil {

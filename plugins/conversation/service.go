@@ -2,8 +2,6 @@
 package conversation
 
 import (
-	"context"
-
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
@@ -18,15 +16,9 @@ type Service struct {
 	Notifications *notification.Service
 }
 
-func New(ctx context.Context, maxConcurrentTurns func() int, storage Storage, wakeups turnqueue.Wakeups) (*Service, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+func New(storage Storage, wakeups turnqueue.Wakeups) *Service {
 	db := storage.Database()
-	queues, err := turnqueue.OpenPendingStore(db, maxConcurrentTurns)
-	if err != nil {
-		return nil, err
-	}
+	queues := turnqueue.NewPendingStore(db)
 	rows := records.NewRecords(db)
-	return &Service{Queues: queues.WithWakeups(wakeups), Records: rows, Notifications: notification.New(db, rows)}, nil
+	return &Service{Queues: queues.WithWakeups(wakeups), Records: rows, Notifications: notification.New(db, rows)}
 }

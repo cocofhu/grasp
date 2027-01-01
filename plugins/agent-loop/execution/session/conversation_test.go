@@ -126,7 +126,7 @@ func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
 		}
 	}
 	mgr := makeManager(fg)

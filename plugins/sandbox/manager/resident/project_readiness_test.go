@@ -61,7 +61,7 @@ func checkConcurrentReadiness(t *testing.T, stage string) {
 	}))
 	defer control.Close()
 	defer release()
-	svc.mgr = gateway.NewManager(sandboxtest.Client(control.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	svc.mgr = gateway.NewManager(sandboxtest.Client(control.URL, ""), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	peer := newSandboxService(t, db, &dockerState{})
 	peer.mgr = svc.mgr
 	id := assertConcurrentProjectStart(t, svc, "project", nil)

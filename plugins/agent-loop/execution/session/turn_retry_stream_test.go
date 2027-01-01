@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -27,7 +26,7 @@ import (
 
 func enableRetryDeltas(t *testing.T, s *Service) bool {
 	t.Helper()
-	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), rand.Text())
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 	if cache == nil {
 		return false
 	}

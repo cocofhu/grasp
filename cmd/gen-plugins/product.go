@@ -12,13 +12,11 @@ import (
 )
 
 type product struct {
-	ProductID string
-	DataID    string
-	Plugins   []string
-	Parts     map[string][]string
-	Tools     []string
-	Routes    []string
-	Checks    string
+	Plugins []string
+	Parts   map[string][]string
+	Tools   []string
+	Routes  []string
+	Checks  string
 }
 
 func hasPlugin(plugins []buildmanifest.Plugin, name string) bool {
@@ -34,15 +32,7 @@ func writeProduct(root, profile, dir string) error {
 	if err != nil {
 		return err
 	}
-	id, err := productID(active, selected.CodingTools)
-	if err != nil {
-		return err
-	}
-	dataID, err := dataContractID(active, selected.DataID)
-	if err != nil {
-		return err
-	}
-	p := product{ProductID: id, DataID: dataID, Checks: selected.Checks, Parts: map[string][]string{}}
+	p := product{Checks: selected.Checks, Parts: map[string][]string{}}
 	for _, plugin := range active {
 		p.Plugins = append(p.Plugins, plugin.Name)
 		if len(plugin.Parts) > 0 {

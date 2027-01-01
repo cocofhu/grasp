@@ -112,7 +112,7 @@ go run ./cmd/gen-codingtools -check
 python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --smoke
 ```
 
-发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256、构建的 `ProductID` 和安装的 `DataID`。
+发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。在 `profile.json` 中查看选中的插件、部件、工具和路由。
 
 [只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 12 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
@@ -131,11 +131,11 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 2. 对所有必需依赖、选中的可选依赖和直接导入做拓扑排序。缺失依赖或出现循环时报告依赖路径。没有相互依赖的项遵循清单顺序。
 3. 所有入选的服务端插件都在根目录 `plugin.go` 声明 `Inputs`、`Outputs` 和 `Register`。插件只声明外部依赖和对外发布的能力，包内的构造函数由插件自己调用。
 4. 生成器按类型或 `cap` 名称连接输入和输出，合并字段依赖与清单依赖排序，生成显式的 Go 调用。可选能力缺席时注入 `nil`。
-5. [生成器](../../cmd/gen-plugins/schema.go) 按插件名、版本、所选部件、路由、扩展点、MCP 工具和编码工具计算 `ProductID`，用于辨认构建。路由按集合计算。初始化和启动使用独立的 `DataID`，并核对租户和实际表结构。
+5. [生成器](../../cmd/gen-plugins/schema.go) 汇总入选插件的 `schemas` 和 `seeds`，生成 [`serverschema.Tables()` 与 `Seed`](../../cmd/grasp/serverschema/tables_gen.go)。路由和工具的变更不会影响数据库结构。
 
-[构建脚本](../../scripts/build-profile.py) 和镜像构建使用 `gen-plugins -schema-dir` 在私有目录暂存 SQLite、MySQL、PostgreSQL 的表定义。选择范围来自插件清单的 `tables` 和安装表 `grasp_bootstrap`。每张表按审核过的快照整块复制，缺少定义或重复声明会阻止构建。仓库保留三份完整快照。直接运行 `go build` 时仍使用仓库快照，启动时按注册的模型筛选并校验。
+Storage 在启动时取得数据库锁，依次执行 `AutoMigrate` 和 `Seed`。初始化函数必须能重复执行，并保留用户已修改的数据。启用带表的新插件时，启动过程会补建缺少的表。移除插件会保留已有表。删除、重命名及数据回填见[数据库与发布](../../deploy/README.md#数据库与发布)。
 
-内置产品在 [profile](../../profiles/) 中固定 `dataID`，通过 `compatibleDataIDs` 列出使用相同数据的历史版本。仅变更路由或工具时保持数据标识不变。需要改变存量数据语义时，明确安排迁移。自定义构建默认按选中的插件、部件、表提供者、初始化和租户提供者计算数据标识。已有自定义安装升级前，确认数据兼容后在清单的 `dataID` 中填写原有标识。
+SQLite、MySQL 和 PostgreSQL 的[结构快照](../../plugins/storage/database/testdata/schema)只用于测试。快照覆盖仓库中所有表提供者，运行中的服务仅使用编入当前构建的模型。
 
 | 清单项 | 用法 |
 | --- | --- |
@@ -145,7 +145,7 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 | `service` / `inputs` / `ownsResources` | 分别表示基础服务、需要宿主提供本包的 `Options`、需要登记已取得资源的释放函数。 |
 | `extension` | 选择 Go 的功能注册阶段。 |
 | `web` / `parts` | 选择浏览器入口和子功能。Go 和 Web 使用同一份子功能清单。 |
-| `schemas` / `seeds` | 由数据所有者提供模型与首次初始化函数。Storage 按驱动执行建库并校验快照。 |
+| `schemas` / `seeds` | 由数据所有者提供模型与可重复执行的初始化函数。 |
 | `tools` / `routes` / `mount` | 生成工具、授权清单和 HTTP 挂载表。对应的路由实现、说明和测试随插件维护。 |
 | `shared` | 按包名列出生产代码额外使用的平台包。`kernel/registry`、`kernel/errors`、`kernel/i18n` 可直接使用。 |
 | `provides` | 声明插件实现的扩展点，由全局清单核对提供者。 |
@@ -209,7 +209,7 @@ type Outputs struct {
 
 | 阶段 | 选择条件与完整产品的注册顺序 | 何时执行 |
 | --- | --- | --- |
-| 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
+| 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。 |
 | 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、Preview、HTTP、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。MCP 和 HTTP 共同使用 Preview 提供的服务。 |
 | 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes、Page Harness | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
@@ -244,7 +244,7 @@ func Mount(g mount.Groups, in Inputs) {
 }
 ```
 
-需要在全部构造完成后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。完整服务器会执行所有连接，独立项目装配也会执行已选项目扩展的连接并传递错误。独立装配使用节点替身，不启动节点服务。`grasp init` 只打开基础服务。`Connect` 必须用 `Outputs` 值接收器，指针接收器可替换已校验的字段，生成时会被拒绝。连接阶段只能把依赖交给已创建的服务，不应发布新的输出或发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
+需要在全部构造完成后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。完整服务器会执行所有连接，独立项目装配也会执行已选项目扩展的连接并传递错误。独立装配使用节点替身，不启动节点服务。`Connect` 必须用 `Outputs` 值接收器，指针接收器可替换已校验的字段，生成时会被拒绝。连接阶段只能把依赖交给已创建的服务，不应发布新的输出或发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
 
 [生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 

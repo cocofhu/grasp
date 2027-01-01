@@ -19,6 +19,27 @@ func executionHead(claim string) []PendingTurn {
 	return []PendingTurn{{ID: "turn", Started: true, Payload: fmt.Appendf(nil, `{"ID":"turn","Claim":%q}`, claim)}}
 }
 
+func TestIndependentSessionExecutions(t *testing.T) {
+	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+		nodes := []*PendingStore{NewPendingStore(db), NewPendingStore(db)}
+		const count = 12
+		for n := range count {
+			id := fmt.Sprintf("chat-%d", n)
+			payload := fmt.Appendf(nil, `{"ID":%q,"Claim":%q}`, "turn-"+id, "owner-"+id)
+			head := []PendingTurn{{ID: "turn-" + id, Started: true, Payload: payload}}
+			if err := nodes[n%2].Fenced().Save(id, head); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for n := range count {
+			id := fmt.Sprintf("chat-%d", n)
+			if epoch, err := nodes[(n+1)%2].ActiveEpoch(t.Context(), id, "turn-"+id, "owner-"+id); err != nil || epoch != 1 {
+				t.Fatalf("session %s: epoch %d, error %v", id, epoch, err)
+			}
+		}
+	})
+}
+
 func TestExecutionFencing(t *testing.T) {
 	testQueueStores(t, verifyExecutionFence)
 }

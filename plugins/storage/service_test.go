@@ -2,8 +2,6 @@ package storage_test
 
 import (
 	"context"
-	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
@@ -52,14 +49,6 @@ func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
 	reopened, err := storage.New(t.Context(), cfg, in)
 	if err != nil {
 		t.Fatal(err)
-	}
-	cfg.Storage.S3.Prefix = "wrong"
-	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("unpinned restart with a missing S3 namespace: %v", err)
-	}
-	cfg.Database.TenantID = database.TenantID(reopened.DB)
-	if extra, err := storage.New(t.Context(), cfg, in); err == nil || extra != nil {
-		t.Fatal("joined with a missing S3 namespace")
 	}
 	if err := reopened.Close(t.Context()); err != nil {
 		t.Fatal(err)

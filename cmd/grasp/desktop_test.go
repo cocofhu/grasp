@@ -171,7 +171,7 @@ func desktopWithBrowser(t *testing.T, fg *sandboxtest.FakeGateway, cdp string) *
 func desktopReplica(t *testing.T, cfg *config.Config, name string, client *gateway.GatewayClient) *sandboxTestServer {
 	t.Helper()
 	core := openPreviewInstallation(t, cfg)
-	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.InstallationID)
+	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.ResourceOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

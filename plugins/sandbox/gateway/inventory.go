@@ -53,7 +53,7 @@ func (m *Manager) ManagedInventory(ctx context.Context) Inventory {
 		return Inventory{}
 	}
 	inventory := m.gw.inventory(ctx, inventoryPath)
-	inventory.Guests = slices.DeleteFunc(inventory.Guests, func(row GWSandbox) bool { return row.Labels[managedByLabel] != m.installationID })
+	inventory.Guests = slices.DeleteFunc(inventory.Guests, func(row GWSandbox) bool { return row.Labels[managedByLabel] != m.resourceOwner })
 	return inventory
 }
 
@@ -139,7 +139,7 @@ func (g *GatewayClient) readInventory(ctx context.Context, path string) ([]GWSan
 // reserved until another inventory pass can settle it.
 func (m *Manager) CloseReservation(ctx context.Context, name string) bool {
 	clients := m.gw.connections()
-	body := map[string]string{"installation": m.installationID, "name": name}
+	body := map[string]string{"installation": m.resourceOwner, "name": name}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	confirmed := make([]bool, len(clients))

@@ -3,9 +3,9 @@ package schema
 // PlatformTarget is the authenticated execution identity. A Server lease or a
 // Gateway connection can change without replacing the underlying launch.
 type PlatformTarget struct {
-	TenantID, PoolID, InstanceID, Generation string
-	WorkerGeneration                         string
-	SessionID, ChatID, TurnID, OperationID   string
+	PoolID, InstanceID, Generation         string
+	WorkerGeneration                       string
+	SessionID, ChatID, TurnID, OperationID string
 }
 
 // PlatformSubject is resolved from the current conversation and resident.

@@ -3,10 +3,10 @@ package redis
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	urlpkg "net/url"
 	"testing"
 	"time"
 
@@ -18,13 +18,18 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-func deltaNode(t *testing.T, id tenant) *Service {
+func deltaNode(t *testing.T, db string) *Service {
 	t.Helper()
 	url := databasetest.RedisURL()
 	if url == "" {
 		t.Skip("set TEST_REDIS_URL or TEST_REDIS_ADDR to a dedicated Redis")
 	}
-	s, err := New(t.Context(), url, id)
+	addr, err := urlpkg.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr.Path = "/" + db
+	s, err := New(t.Context(), addr.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +42,7 @@ func deltaNode(t *testing.T, id tenant) *Service {
 }
 
 func TestDeltaIsolationAndExpiry(t *testing.T) {
-	a, b := deltaNode(t, tenant(rand.Text())), deltaNode(t, tenant(rand.Text()))
+	a, b := deltaNode(t, "0"), deltaNode(t, "1")
 	ctx := t.Context()
 	for _, scope := range [][2]string{{"a:b", "c"}, {"a", "b:c"}, {"a", "c"}} {
 		session, turn := scope[0], scope[1]
@@ -80,8 +85,8 @@ func claimStream(t *testing.T, p *turnqueue.PendingStore, session, claim, previo
 }
 
 func TestDeltaLeaseTransfer(t *testing.T) {
-	id := tenant(rand.Text())
-	a, b := deltaNode(t, id), deltaNode(t, id)
+
+	a, b := deltaNode(t, "2"), deltaNode(t, "2")
 	left, right := loadServices(t, config.DatabaseDriverPostgres, databasetest.PostgresDSN(t))
 	p, q := left.WithDeltas(a).Fenced(), right.WithDeltas(b).Fenced()
 	const session = "chat"
@@ -129,7 +134,7 @@ func TestDeltaLeaseTransfer(t *testing.T) {
 }
 
 func TestDeltaPublicationBarrier(t *testing.T) {
-	node := deltaNode(t, tenant(rand.Text()))
+	node := deltaNode(t, "3")
 	db, err := databasetest.OpenWithFiles(config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -187,8 +192,8 @@ func TestDeltaPublicationBarrier(t *testing.T) {
 // A reader may see several committed references at once, or only the
 // terminal marker once SQL has compacted them. Both paths stop at the hole.
 func TestDeltaBatchGapAndCompaction(t *testing.T) {
-	id := tenant(rand.Text())
-	a, b := deltaNode(t, id), deltaNode(t, id)
+
+	a, b := deltaNode(t, "2"), deltaNode(t, "2")
 	left, right := loadServices(t, config.DatabaseDriverPostgres, databasetest.PostgresDSN(t))
 	p, q := left.WithDeltas(a).Fenced(), right.WithDeltas(b)
 	const chat = "shared"

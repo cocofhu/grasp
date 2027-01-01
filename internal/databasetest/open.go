@@ -13,7 +13,7 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-var migratedSchema = database.NewSchema(serverschema.DataID, Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+var migratedSchema = database.NewSchema(Tables(), serverschema.Seed)
 
 // OpenSQLiteTest clones the schema of the providers under test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {
@@ -32,7 +32,7 @@ func OpenWithFiles(cfg config.DatabaseConfig, root string) (*gorm.DB, error) {
 	db, err := migratedSchema.Open(cfg)
 	if endpoint := os.Getenv("GRASP_TEST_S3"); err == nil && endpoint != "" {
 		cfg := S3Config(endpoint)
-		cfg.Prefix = database.TenantID(db) + "/payloads"
+		cfg.Prefix = "payloads"
 		bucket, openErr := objectstore.NewS3(cfg, 0)
 		if openErr == nil {
 			openErr = filestore.Attach(db, bucket)

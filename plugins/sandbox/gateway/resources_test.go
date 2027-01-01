@@ -3,26 +3,15 @@ package gateway
 import "testing"
 
 func TestWithDefaultMemory(t *testing.T) {
-	prev := defaultMemoryMB.Load()
-	t.Cleanup(func() { defaultMemoryMB.Store(prev) })
-
-	defaultMemoryMB.Store(0)
-	if got := withDefaultMemory(nil); got != nil {
+	if got := withDefaultMemory(nil, 0); got != nil {
 		t.Fatalf("no default configured: got %+v, want nil", got)
 	}
-
-	SetDefaultMemoryMB(8192)
-	SetDefaultMemoryMB(-1)
-	if DefaultMemoryMB() != 8192 {
-		t.Fatalf("negative values must be ignored, got %d", DefaultMemoryMB())
-	}
-
-	if got := withDefaultMemory(nil); got == nil || got.MemoryMB != 8192 {
+	if got := withDefaultMemory(nil, 8192); got == nil || got.MemoryMB != 8192 {
 		t.Fatalf("nil spec resources: got %+v", got)
 	}
 
 	in := &GWResources{CPUCores: 2, DiskGi: 40}
-	got := withDefaultMemory(in)
+	got := withDefaultMemory(in, 8192)
 	if got.MemoryMB != 8192 || got.CPUCores != 2 || got.DiskGi != 40 {
 		t.Fatalf("partial resources: got %+v", got)
 	}
@@ -30,12 +19,8 @@ func TestWithDefaultMemory(t *testing.T) {
 		t.Fatalf("input mutated: %+v", in)
 	}
 
-	SetDefaultMemoryMB(0)
-	if DefaultMemoryMB() != 0 || withDefaultMemory(nil) != nil {
-		t.Fatal("zero must restore gateway defaults")
-	}
 	explicit := &GWResources{MemoryMB: 2048}
-	if got := withDefaultMemory(explicit); got != explicit {
+	if got := withDefaultMemory(explicit, 8192); got != explicit {
 		t.Fatalf("explicit memory must win: got %+v", got)
 	}
 }

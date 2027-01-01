@@ -3,6 +3,7 @@ package store
 import (
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -14,12 +15,10 @@ func applyFirstTitle(tx *gorm.DB, id, text string) (bool, error) {
 	if title == "" {
 		return false, nil
 	}
-	r := tx.Model(&conversationschema.ConversationAutoTitle{}).
-		Where("session_id = ? AND has_text = ?", id, false).UpdateColumn("has_text", true)
-	if r.Error != nil || r.RowsAffected == 0 {
-		return false, r.Error
-	}
-	return true, tx.Model(&conversationschema.Conversation{}).Where("id = ?", id).UpdateColumn("title", title).Error
+	r := tx.Model(&conversationschema.Conversation{}).
+		Where("id = ? AND title_state = ?", id, sessionstate.TitlePending).
+		UpdateColumns(map[string]any{"title": title, "title_state": sessionstate.TitleFromPrompt})
+	return r.RowsAffected == 1, r.Error
 }
 
 // Recheck the saved title and the original binding under the session lock,
@@ -34,9 +33,7 @@ func applyNativeTitle(tx *gorm.DB, row *conversationschema.Conversation, out con
 	if title == "" {
 		return nil
 	}
-	r := tx.Delete(&conversationschema.ConversationAutoTitle{}, "session_id = ?", row.ID)
-	if r.Error != nil || r.RowsAffected == 0 {
-		return r.Error
-	}
-	return tx.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).UpdateColumn("title", title).Error
+	return tx.Model(&conversationschema.Conversation{}).
+		Where("id = ? AND title_state <> ?", row.ID, sessionstate.TitleFixed).
+		UpdateColumns(map[string]any{"title": title, "title_state": sessionstate.TitleFixed}).Error
 }

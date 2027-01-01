@@ -14,7 +14,6 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
@@ -35,7 +34,7 @@ func runActionFixture(t *testing.T, f *actionFixture) *actionRun {
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
 	s, _, _, db, _ := openConversationFixture(t, openActionDB(t, cfg), f.port, 1, nil)
-	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(db))
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 	store := s.runtime.PendingStore().WithWakeups(cache).WithDeltas(cache)
 	s.runtime = s.newConversationRuntime(store, turnqueue.NewExecutionRecords(db).Interrupted)
 	t.Cleanup(s.StopQueueEdits)

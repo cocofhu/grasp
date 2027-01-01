@@ -9,7 +9,7 @@ import (
 	redisclient "github.com/redis/go-redis/v9"
 )
 
-// Deltas keeps one expiring hash per installation, session and turn. The
+// Deltas keeps one expiring hash per session and turn. The
 // execution journal selects committed positions. A staged field alone never
 // authorizes publication, completion or a new prompt.
 type Deltas interface {

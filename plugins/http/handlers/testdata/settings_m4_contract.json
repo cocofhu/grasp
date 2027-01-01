@@ -10,33 +10,19 @@
       },
       "items": [
         {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
           "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 5
+          "value": 15
         },
         {
           "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "config",
           "value": 8192
         },
         {
+          "key": "sandbox_idle_ttl_minutes",
+          "value": 60
+        },
+        {
           "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "config",
           "value": 21
         }
       ]
@@ -64,33 +50,19 @@
       },
       "items": [
         {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
           "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 5
+          "value": 15
         },
         {
           "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "config",
           "value": 8192
         },
         {
+          "key": "sandbox_idle_ttl_minutes",
+          "value": 60
+        },
+        {
           "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "config",
           "value": 21
         }
       ]
@@ -118,6 +90,35 @@
       "message": "admin required"
     }
   },
+  "clear_product_name": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "brand": {
+        "home_subtitle": "Studio",
+        "product_name": ""
+      },
+      "items": [
+        {
+          "key": "max_sandboxes",
+          "value": 15
+        },
+        {
+          "key": "sandbox_memory_mb",
+          "value": 8192
+        },
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "value": 60
+        },
+        {
+          "key": "agent_idle_timeout_minutes",
+          "value": 21
+        }
+      ]
+    }
+  },
   "defaults": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
@@ -129,205 +130,36 @@
       },
       "items": [
         {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
           "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "config",
           "value": 15
         },
         {
           "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "config",
           "value": 8192
         },
         {
-          "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "config",
-          "value": 21
-        }
-      ]
-    }
-  },
-  "empty_brand_and_db_idle": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "brand": {
-        "home_subtitle": "Studio",
-        "product_name": ""
-      },
-      "items": [
-        {
           "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
           "value": 60
         },
         {
-          "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 8
-        },
-        {
-          "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "db",
-          "value": 0
-        },
-        {
           "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "db",
-          "value": 25
+          "value": 21
         }
       ]
     }
   },
   "failed_final_write_rolls_back": {
-    "status": 400,
+    "status": 500,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
-      "code": "request_invalid",
-      "id": "Kernel.InvalidArgument",
-      "kind": "InvalidArgument",
-      "message": "Bad Request"
+      "code": "request_failed",
+      "id": "Kernel.InternalError",
+      "kind": "InternalError",
+      "message": "Internal Server Error"
     }
   },
-  "idle_above_max": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "setting_above_max",
-      "id": "Identity.SettingAboveMax",
-      "kind": "InvalidArgument",
-      "message": "agent_idle_timeout_minutes cannot be greater than 120",
-      "params": {
-        "max": 120,
-        "setting": "agent_idle_timeout_minutes"
-      }
-    }
-  },
-  "invalid_db_value_falls_back": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "brand": {
-        "home_subtitle": "Studio",
-        "product_name": ""
-      },
-      "items": [
-        {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
-          "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 8
-        },
-        {
-          "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "db",
-          "value": 0
-        },
-        {
-          "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "config",
-          "value": 21
-        }
-      ]
-    }
-  },
-  "memory_below_floor": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "setting_memory_too_small",
-      "id": "Identity.SettingMemoryTooSmall",
-      "kind": "InvalidArgument",
-      "message": "sandbox memory must be 0 (follow the gateway) or at least 1024 MiB"
-    }
-  },
-  "null_brand_allows_scheduling": {
-    "status": 200,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "brand": {
-        "home_subtitle": "",
-        "product_name": ""
-      },
-      "items": [
-        {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
-          "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 5
-        },
-        {
-          "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "config",
-          "value": 8192
-        },
-        {
-          "key": "agent_idle_timeout_minutes",
-          "locked": false,
-          "max": 120,
-          "min": 2,
-          "source": "config",
-          "value": 21
-        }
-      ]
-    }
-  },
-  "overlong_brand_does_not_apply_scheduling": {
+  "overlong_brand": {
     "status": 400,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
@@ -341,7 +173,18 @@
       }
     }
   },
-  "persist_and_ignore_locked": {
+  "read_only_rejects_whole_patch": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "save_brand": {
     "status": 200,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
@@ -352,51 +195,22 @@
       },
       "items": [
         {
-          "key": "sandbox_idle_ttl_minutes",
-          "locked": false,
-          "max": 153722867,
-          "min": 1,
-          "source": "config",
-          "value": 60
-        },
-        {
           "key": "max_sandboxes",
-          "locked": false,
-          "min": 1,
-          "source": "db",
-          "value": 8
+          "value": 15
         },
         {
           "key": "sandbox_memory_mb",
-          "locked": false,
-          "min": 0,
-          "source": "db",
-          "value": 0
+          "value": 8192
+        },
+        {
+          "key": "sandbox_idle_ttl_minutes",
+          "value": 60
         },
         {
           "key": "agent_idle_timeout_minutes",
-          "locked": true,
-          "max": 120,
-          "min": 2,
-          "source": "env",
           "value": 21
         }
       ]
-    }
-  },
-  "sandbox_count_below_min": {
-    "status": 400,
-    "contentType": "application/json; charset=utf-8",
-    "cacheControl": "",
-    "body": {
-      "code": "setting_below_min",
-      "id": "Identity.SettingBelowMin",
-      "kind": "InvalidArgument",
-      "message": "max_sandboxes cannot be less than 1",
-      "params": {
-        "min": 1,
-        "setting": "max_sandboxes"
-      }
     }
   },
   "trailing_json": {

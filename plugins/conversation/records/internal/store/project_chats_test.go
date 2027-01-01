@@ -182,8 +182,8 @@ func TestSharedSenderFollowsDraftPublicationAndRemoval(t *testing.T) {
 	if _, err := records.SaveUserMessage(session.ID, draft, time.Now(), nil); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("a late worker republished a withdrawn input: %v", err)
 	}
-	var authors []conversationschema.ConversationSender
-	if err := db.Find(&authors).Error; err != nil || len(authors) != 1 || authors[0].MessageID != sent.ID || authors[0].Username != sent.Sender {
+	var authors []conversationschema.ConversationMessage
+	if err := db.Find(&authors).Error; err != nil || len(authors) != 1 || authors[0].ID != sent.ID || authors[0].Sender != sent.Sender {
 		t.Fatalf("authors after withdrawal: %v %v", authors, err)
 	}
 	if err := records.StopClaimedTurn(session.ID, sent.ID, "expired"); !errors.Is(err, gorm.ErrInvalidData) {
@@ -225,9 +225,13 @@ func TestSharedSenderStorageFailureLeavesTranscriptAndKeyIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	unavailable := errors.New("sender storage unavailable")
+	page, more, err := records.ReadMessagePage(session.ID, session.UserID, "published", 2)
+	if err != nil || more || len(page) != 1 || page[0].ID != "marker" || page[0].Role != messageapi.ConversationMessageRoleSystem || page[0].Sender != "" {
+		t.Fatalf("marker page: %v %v", page, err)
+	}
+	unavailable := errors.New("message storage unavailable")
 	reject := func(tx *gorm.DB) {
-		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ConversationSender" {
+		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ConversationMessage" {
 			_ = tx.AddError(unavailable)
 		}
 	}
@@ -241,14 +245,11 @@ func TestSharedSenderStorageFailureLeavesTranscriptAndKeyIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Reading a page without user messages needs no sender lookup. A page
-	// with messages cannot silently discard authorship during an outage.
-	page, more, err := records.ReadMessagePage(session.ID, session.UserID, "published", 2)
-	if err != nil || more || len(page) != 1 || page[0].ID != "marker" || page[0].Role != messageapi.ConversationMessageRoleSystem {
-		t.Fatalf("marker page: %v %v", page, err)
-	}
 	if page, more, err := records.ReadMessagePage(session.ID, session.UserID, "", 2); !errors.Is(err, unavailable) || more || len(page) != 0 {
 		t.Fatalf("partially attributed transcript: %v %v", page, err)
+	}
+	if err := db.Callback().Query().Remove("test:sender-read"); err != nil {
+		t.Fatal(err)
 	}
 	err = admitProjectInput(t, db, records, session.ID, conversationturn.UserTurn{ID: "rejected", Sender: "bob"})
 	if !errors.Is(err, unavailable) {

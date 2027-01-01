@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -29,9 +30,9 @@ import (
 // owns both databases, listeners and bucket. No bearer leaves this process
 // except in an Authorization header to one of its two test listeners.
 type entryProbe struct {
-	Config, Identity, Source, Sibling, Marker string
-	OtherSource, OtherSibling, OtherRunner    string
-	Seed                                      bool
+	Config, Source, Sibling, Marker        string
+	OtherSource, OtherSibling, OtherRunner string
+	Seed                                   bool
 }
 
 func TestLiveEntryIsolation(t *testing.T) {
@@ -39,18 +40,20 @@ func TestLiveEntryIsolation(t *testing.T) {
 		t.Skip("requires scripts/v5-smoke.py --case entries")
 	}
 	var in entryProbe
-	if json.NewDecoder(os.Stdin).Decode(&in) != nil || in.Identity == "" || in.Source == in.OtherSource ||
-		in.Sibling == in.OtherSibling || len(in.Marker) != 64 || config.Load(in.Config) != nil {
+	if json.NewDecoder(os.Stdin).Decode(&in) != nil || in.Source == in.OtherSource ||
+		in.Sibling == in.OtherSibling || len(in.Marker) != 64 {
 		t.Fatal("invalid V5 fixture")
 	}
-	cfg := config.GetConfig()
+	cfg, err := config.Load(in.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, raw := range []string{cfg.Database.DSN, cfg.Server.MCPAdvertise, in.OtherRunner, cfg.Storage.S3.Endpoint, os.Getenv("GRASP_REDIS_URL")} {
 		u, err := url.Parse(raw)
 		if err != nil || u.Hostname() != "127.0.0.1" {
 			t.Fatal("expected private loopback fixture")
 		}
 	}
-	cfg.Database.TenantID = in.Identity
 	t.Setenv("GRASP_SECRETS_KEY", cfg.SecretsKey())
 	core := openPreviewInstallation(t, cfg)
 	client, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
@@ -61,7 +64,7 @@ func TestLiveEntryIsolation(t *testing.T) {
 	// Use the compiled side chat fixture for the destination CLI. The grant
 	// verifier still inspects the actual resident on the configured pool.
 	chat := sandboxtest.NewRestoreChat(false)
-	residents := &handoffResident{Service: core.Sandbox.OpenResidents(client, in.Identity), chat: chat}
+	residents := &handoffResident{Service: core.Sandbox.OpenResidents(client, path.Join(cfg.Storage.S3.Bucket, cfg.Storage.S3.Prefix)), chat: chat}
 	ws := core.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
 		return emptyCheckout{}, func() {}, nil
 	})
@@ -225,7 +228,7 @@ func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, targe
 // able to read its own original bytes after the other entry wrote its hash.
 func (in entryProbe) checkDelta(t *testing.T) {
 	t.Helper()
-	c := plugintest.OpenQueueRedis(t, os.Getenv("GRASP_REDIS_URL"), in.Identity)
+	c := plugintest.OpenQueueRedis(t, os.Getenv("GRASP_REDIS_URL"))
 	if c == nil {
 		t.Fatal("Redis provider required")
 	}

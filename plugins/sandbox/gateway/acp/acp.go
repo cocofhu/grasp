@@ -142,8 +142,7 @@ type ACPClient struct {
 	// Required: an empty password fails Connect.
 	password string
 
-	// Read the inactivity limit on each turn so reloaded settings apply immediately.
-	idleFn func() time.Duration
+	idleTimeout time.Duration
 
 	// bridgeModel is the session ACP_BRIDGE_MODEL string used at ingest to
 	// backfill weak usage keys (default/unknown/empty). Empty disables backfill.
@@ -215,17 +214,10 @@ func (c *ACPClient) WithSession(cwd string, mcpServers json.RawMessage) *ACPClie
 	return c
 }
 
-// WithIdleTimeoutFunc reads the no-activity limit at the start of every turn.
-func (c *ACPClient) WithIdleTimeoutFunc(f func() time.Duration) *ACPClient {
-	c.idleFn = f
+// WithIdleTimeout sets the agent inactivity limit for this connection.
+func (c *ACPClient) WithIdleTimeout(d time.Duration) *ACPClient {
+	c.idleTimeout = d
 	return c
-}
-
-func (c *ACPClient) agentIdle() time.Duration {
-	if c.idleFn != nil {
-		return c.idleFn()
-	}
-	return 0
 }
 
 // WithBridgeModel sets the ACP_BRIDGE_MODEL string used when parsing

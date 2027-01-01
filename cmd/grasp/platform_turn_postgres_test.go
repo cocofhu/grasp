@@ -59,7 +59,7 @@ func servePlatformNode(t *testing.T) {
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 	cfg.Server.MCPAdvertise = "http://" + ln.Addr().String()
 	core := openPreviewInstallation(t, cfg)
-	r := &platformResident{core.Sandbox.OpenResidents(sandboxtest.Client(in.Gateway, ""), sandboxtest.InstallationID)}
+	r := &platformResident{core.Sandbox.OpenResidents(sandboxtest.Client(in.Gateway, ""), sandboxtest.ResourceOwner)}
 	ws := core.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
 		return emptyCheckout{}, func() {}, nil
 	})

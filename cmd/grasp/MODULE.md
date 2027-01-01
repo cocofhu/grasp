@@ -60,7 +60,7 @@ None.
 
 ## Invariants
 
-The [schema registry](../../cmd/grasp/serverschema/schema.go) collects the tables declared by each owning module. A fresh installation creates them and runs the identity and installation seeds. Restart verifies the stored schema and the database catalog.
+The [schema registry](../../cmd/grasp/serverschema/schema.go) collects the tables declared by each owning module. At every startup, Storage takes the database lock, runs `AutoMigrate` on the selected models and seeds the initial data. Seeds preserve existing records. Deployment settings take effect when the process starts.
 
 ## In-process state
 

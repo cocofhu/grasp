@@ -31,7 +31,7 @@ func TestEmptyInventoryCannotReleaseRacingCreate(t *testing.T) {
 		state.fg.Server.Config.Handler.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	svc.mgr = gateway.NewManager(sandboxtest.Client(server.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	svc.mgr = gateway.NewManager(sandboxtest.Client(server.URL, ""), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	for range 2 {
 		svc.RecoverProjectSandboxes(t.Context())
 		if c, err := svc.Capacity(); err != nil || c.Used != 1 {
@@ -65,7 +65,7 @@ func TestUnconfirmedCloseKeepsQuota(t *testing.T) {
 		state.fg.Server.Config.Handler.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	svc.mgr = gateway.NewManager(sandboxtest.Client(server.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	svc.mgr = gateway.NewManager(sandboxtest.Client(server.URL, ""), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	for _, want := range []int{1, 1, 0} {
 		svc.RecoverProjectSandboxes(t.Context())
 		if c, err := svc.Capacity(); err != nil || int(c.Used) != want {

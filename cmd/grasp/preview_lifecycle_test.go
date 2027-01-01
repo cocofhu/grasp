@@ -62,7 +62,7 @@ func openPreviewTestProject(t *testing.T, core *installationServices, fg *sandbo
 
 func openTestProject(t *testing.T, core *installationServices, client *gateway.GatewayClient, execute gateway.CommandExecutor) *projectServices {
 	t.Helper()
-	residents := core.Sandbox.OpenResidents(client, sandboxtest.InstallationID)
+	residents := core.Sandbox.OpenResidents(client, sandboxtest.ResourceOwner)
 	workspaces := core.Projects.Service.Open(residents.AcquireProject)
 	t.Cleanup(workspaces.Stop)
 	project := core.AgentLoop.Project
@@ -71,7 +71,7 @@ func openTestProject(t *testing.T, core *installationServices, client *gateway.G
 		t.Fatal(err)
 	}
 	t.Cleanup(sessions.StopQueueEdits)
-	manager := gateway.NewManager(client, gateway.ManagerOptions{Executor: execute, InstallationID: sandboxtest.InstallationID})
+	manager := gateway.NewManager(client, gateway.ManagerOptions{Executor: execute, ResourceOwner: sandboxtest.ResourceOwner})
 	app, stopApp, err := core.Preview.Open(manager)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
-	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
+	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.ResourceOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ func TestStartupPreservesUnownedGuests(t *testing.T) {
 		testGateway.Seed(id)
 		testGateway.SetLabel(id, "grasp.managed", owner)
 	}
-	manager := gateway.NewManager(testGateway.Client(), gateway.ManagerOptions{InstallationID: "installation-a"})
+	manager := gateway.NewManager(testGateway.Client(), gateway.ManagerOptions{ResourceOwner: "installation-a"})
 	db := newTestDB(t)
 	service := NewSandboxService(sandboxtest.ResidentStores(db), manager, nil, SandboxOptions{}, ledgertest.Writer(db))
 	service.ReconcileOnStartup(t.Context())

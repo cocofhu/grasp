@@ -27,8 +27,6 @@ const DefaultMaxOpenConns = 20
 
 type DatabaseConfig struct {
 	MaxOpenConns int `yaml:"max_open_conns"`
-	// TenantID pins this process to a pre-provisioned installation.
-	TenantID string `yaml:"tenant_id"`
 	// Driver defaults to PostgreSQL.
 	Driver DatabaseDriver `yaml:"driver"`
 	// Connector injects an in-process database for tests. Deployment files
@@ -39,9 +37,6 @@ type DatabaseConfig struct {
 }
 
 func (c *DatabaseConfig) ApplyEnv(env source.Env) {
-	if v := env("GRASP_TENANT_ID"); v != "" {
-		c.TenantID = v
-	}
 	if v := env("GRASP_DB_DRIVER"); v != "" {
 		c.Driver = DatabaseDriver(v)
 	}

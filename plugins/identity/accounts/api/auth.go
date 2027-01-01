@@ -12,7 +12,6 @@ type Session struct {
 	AccountVersion uint64    `json:"-"`
 	ExpiresAt      time.Time `json:"expires_at"`
 	CreatedAt      time.Time `json:"created_at"`
-	TenantID       string    `json:"-"`
 }
 
 type IssuedSession struct {
@@ -34,8 +33,7 @@ type AccountPatch struct {
 	Disabled *bool `json:"disabled"`
 }
 
-type Installation interface {
-	InstallationID(ctx context.Context) (string, error)
+type Setup interface {
 	SetupRequired(ctx context.Context) (bool, error)
 	IssueSetupCode(ctx context.Context) (string, error)
 	Setup(ctx context.Context, code, username, password string) (*IssuedSession, error)
@@ -59,9 +57,9 @@ type Accounts interface {
 
 // Auth groups the separate Identity contracts needed at composition.
 type Auth struct {
-	Installation Installation
-	Sessions     Sessions
-	Accounts     Accounts
+	Setup    Setup
+	Sessions Sessions
+	Accounts Accounts
 }
 
 // AuditChange receives only the authenticated actor and the affected account.

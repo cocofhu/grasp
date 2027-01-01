@@ -46,7 +46,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
 	store := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
-	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, WorkspaceDir: "/root/workspace"})
+	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, InjectStore: store, WorkspaceDir: "/root/workspace"})
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
 	if err != nil {
 		t.Fatal(err)

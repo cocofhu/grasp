@@ -33,7 +33,6 @@ type Resolved struct {
 }
 
 // Resolve validates the effective strategies without constructing providers.
-// The loader rejects invalid snapshots before publishing them on reload.
 func Resolve(opts PolicyOptions) ([]Resolved, []string, error) {
 	globalStrategy := strings.ToLower(strings.TrimSpace(opts.GlobalStrategy))
 	if globalStrategy == "" {

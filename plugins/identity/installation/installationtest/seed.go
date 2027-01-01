@@ -1,26 +1,14 @@
 package installationtest
 
 import (
-	"time"
-
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
-	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	"github.com/cocofhu/grasp/plugins/identity/installation"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
-// SeedProfile initializes a fixture database, or changes its existing installation profile.
+// SeedProfile customizes the system name and description in a fixture database.
 func SeedProfile(db *gorm.DB, name, description string) error {
-	now := time.Now()
-	row := installationschema.InstallationProfile{
-		ID:          installationschema.InstallationID,
-		Name:        name,
-		Description: description,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	return db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"name", "description", "updated_at"}),
-	}).Create(&row).Error
+	_, err := installation.New(db).Update(api.InstallationPatch{Name: &name, Description: &description})
+	return err
 }

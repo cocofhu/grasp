@@ -19,7 +19,7 @@ func TestSandboxResolvePathAndWorkspace(t *testing.T) {
 }
 
 func TestSandboxRequiresSavedWorkspace(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/other"})
+	m := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/other"})
 	for _, dir := range []string{"", "relative", "/", "/project/../other", "/project/./repo", "/project\x00"} {
 		if _, err := m.sandboxFromGW(&GWSandbox{WorkspaceDir: dir}); err == nil {
 			t.Fatalf("accepted invalid workspace %q", dir)

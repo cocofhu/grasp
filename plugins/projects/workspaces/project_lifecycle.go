@@ -285,11 +285,6 @@ func (s *Service) checkLifecycleAction(previous store.ProjectLifecycle, in proje
 	if !validAction(previous, in) {
 		return conflict("invalid project transition")
 	}
-	// A legacy writer does not honor the project fence or deletion tombstone.
-	// Do not start a transition. A preview, retry or resume is still safe.
-	if s.legacyProjectWriters && !previous.Pending && in.Confirmation != "" {
-		return unavailable()
-	}
 	return nil
 }
 

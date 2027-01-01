@@ -8,10 +8,9 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-// PlatformAccess binds the operation owner to the current installation. The
+// PlatformAccess binds the operation owner to the current session. The
 // resident name is the pool-qualified instance ID. RuntimeBinding identifies
 // the launch across reconnects without disclosing the Runner's machine key.
 func (b BindingLookup) PlatformAccess(db *gorm.DB, gw *gateway.GatewayClient) *turnqueue.PlatformAccess {
@@ -39,7 +38,7 @@ func (b BindingLookup) PlatformAccess(db *gorm.DB, gw *gateway.GatewayClient) *t
 			return empty, turnqueue.ErrPlatformAccess
 		}
 		return turnqueue.PlatformBinding{Target: turnqueue.PlatformTarget{
-			TenantID: database.TenantID(db), PoolID: pool, InstanceID: sb.Name, Generation: guest.RuntimeBinding, WorkerGeneration: worker,
+			PoolID: pool, InstanceID: sb.Name, Generation: guest.RuntimeBinding, WorkerGeneration: worker,
 			SessionID: id, ChatID: chat.ChatID, TurnID: turn, OperationID: gateway.TurnOperation(turn),
 		}, Subject: turnqueue.PlatformSubject{
 			UserID: chat.UserID, ProjectID: chat.ProjectID, SandboxID: chat.SandboxID,

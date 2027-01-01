@@ -63,7 +63,7 @@ cd grasp
 ./start.sh -d
 ```
 
-`./start.sh` defaults to Grasp, Gateway and sandbox images tagged `6.0.0-rc.1`. The Gateway pulls the sandbox on first use. Use `./start.sh dev -d` for the development server with hot reload. Both modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
+`./start.sh` defaults to Grasp, Gateway and sandbox images tagged `6.0.0-rc.1`. The Gateway pulls the sandbox on first use. Use `./start.sh dev -d` for frontend hot reload in development. Both modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |

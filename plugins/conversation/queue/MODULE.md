@@ -30,9 +30,9 @@ The queue writer verifies the saved FIFO inside the edit transaction. It inserts
 
 Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
 
-Each [activation](capacity.go) reads the current `engine.max_concurrent_turns` after locking the tenant row. Activations and renewals take the execution lock first, then the tenant lock, even when the limit is zero. This keeps new starts from counting a slot as free while its renewal is committing. Only new starts check the live lease count. Lowering the limit leaves running turns intact. The database stores no active limit.
+Each session has an independent [execution lease](execution.go). Nodes can run turns for different sessions concurrently. Activation and renewal serialize on the execution row for the current session. A takeover checks expiry against the database clock and issues a fresh epoch.
 
-The [action review](action_review.go) uses the existing execution row for one tenant and session. A live claim can checkpoint delivered calls and their first result. Retirement releases capacity and atomically retains the unresolved call IDs, kinds and ordered waiter IDs. A nonempty review ID excludes that head from recovery and prevents admission, reorder, withdrawal and activation. A decision locks the same FIFO, compares the retired turn ID and checks every unstarted waiter before clearing the hold. Cancellation removes the corresponding inputs transactionally and keeps submission receipts. The execution row remains available for the next epoch.
+The [action review](action_review.go) uses the existing execution row for one session. A live claim can checkpoint delivered calls and their first result. Retirement clears the execution claim and atomically retains the unresolved call IDs, kinds and ordered waiter IDs. A nonempty review ID excludes that head from recovery and prevents admission, reorder, withdrawal and activation. A decision locks the same FIFO, compares the retired turn ID and checks every unstarted waiter before clearing the hold. Cancellation removes the corresponding inputs transactionally and keeps submission receipts. The execution row remains available for the next epoch.
 
 The [action checkpoint](action_state.go) can contain multiple full receipts. The unsized `action_state` string maps to PostgreSQL `text` and MySQL `longtext`. Even individually small receipts can exceed the 65,535-byte MySQL `text` limit together. A failed write leaves the event unacknowledged. [Server database tests](action_capacity_test.go) compare each receipt after takeover and check the review and cleanup for both decisions.
 
@@ -56,7 +56,6 @@ For an inline steer accepted by the running agent, the queue writer saves the de
 ## Owned tables
 
 <!-- BEGIN GENERATED: owned tables -->
-- `ChatCapacity`
 - `ChatExecution`
 - `ChatPendingTurn`
 - `ChatQueueEdit`
@@ -112,7 +111,7 @@ A terminal event ends the subscription. The socket writer drains through that ev
 
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
 
-[A stop](cancel.go) uses the tenant-scoped edit row as its receipt. Its key binds the session and control UUID. The row retains both original IDs, the observed activation and the decision until session deletion. A conflicting target is rejected. The primary key elects a single publisher and a conditional update admits delivery once before expiry. The worker checks the activation and turn again under the transition lock. An expired delivery stays rejected on retry. Only explicit close uses the worker edit that clears waiters.
+[A stop](cancel.go) uses the session-scoped edit row as its receipt. Its key binds the session and control UUID. The row retains both original IDs, the observed activation and the decision until session deletion. A conflicting target is rejected. The primary key elects a single publisher and a conditional update admits delivery once before expiry. The worker checks the activation and turn again under the transition lock. An expired delivery stays rejected on retry. Only explicit close uses the worker edit that clears waiters.
 
 ## In-process state
 

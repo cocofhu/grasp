@@ -25,12 +25,12 @@ const (
 
 // Bind the encrypted request to its original row, owner and provider.
 type deviceRequest struct {
-	ID, Owner, Provider, Tenant string
-	Name, CredentialID          string
-	DeviceCode                  string
-	Device                      codexoauth.DeviceStart
-	Revision                    uint64
-	Result                      *deviceAuthorization
+	ID, Owner, Provider string
+	Name, CredentialID  string
+	DeviceCode          string
+	Device              codexoauth.DeviceStart
+	Revision            uint64
+	Result              *deviceAuthorization
 }
 
 type deviceAuthorization struct {
@@ -59,7 +59,6 @@ func (s *CredentialService) startDevice(ctx context.Context, req deviceRequest, 
 	if s.devices == nil {
 		return errors.New("device login Redis is not connected")
 	}
-	req.Tenant = s.rows.TenantID(ctx)
 	payload, err := req.encrypted()
 	if err != nil {
 		return err
@@ -95,7 +94,7 @@ func (s *CredentialService) claimDevice(ctx context.Context, owner, provider, id
 	if err = json.Unmarshal([]byte(plain), &sess.request); err != nil {
 		return deviceSession{}, err
 	}
-	if sess.request.Tenant != s.rows.TenantID(ctx) || sess.request.ID != id || sess.request.Owner != owner || sess.request.Provider != provider {
+	if sess.request.ID != id || sess.request.Owner != owner || sess.request.Provider != provider {
 		return deviceSession{}, missing
 	}
 	sess.Lease = uuid.NewString()
@@ -158,7 +157,7 @@ func (s deviceSession) remaining(now time.Time) int {
 
 // ConnectDeviceRedis is called once before accepting requests.
 func (s *CredentialService) ConnectDeviceRedis(ctx context.Context, url string) (func(context.Context) error, error) {
-	devices, err := store.OpenDevices(ctx, url, s.rows.TenantID(ctx))
+	devices, err := store.OpenDevices(ctx, url)
 	if err != nil {
 		return nil, err
 	}

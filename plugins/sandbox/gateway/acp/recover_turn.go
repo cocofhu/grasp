@@ -156,7 +156,7 @@ func (c *ACPClient) followTurn(ctx context.Context, opID string, observer bool, 
 	if ready, ok := ctx.Value(turnReadyKey{}).(func(bool)); ok && ctx.Err() == nil {
 		ready(c.SupportsSteer())
 	}
-	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, order)
+	result, err = c.readTurn(ctx, result, c.idleTimeout, onEvent, order)
 	if c.BridgeState().Desynced || errors.Is(err, ErrConnClosed) || ctx.Err() == nil && result != nil && result.Interrupted && result.StopReason == ACPStopUnset {
 		return nil, ErrResumePending
 	}

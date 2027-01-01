@@ -11,7 +11,7 @@ import (
 func TestPlatformGrant(t *testing.T) {
 	const now = int64(1000)
 	binding := PlatformBinding{
-		Target: PlatformTarget{TenantID: "installation", PoolID: "pool", InstanceID: "instance", Generation: "launch",
+		Target: PlatformTarget{PoolID: "pool", InstanceID: "instance", Generation: "launch",
 			SessionID: "session", ChatID: "chat", TurnID: "turn", OperationID: "operation"},
 		Subject: PlatformSubject{UserID: "alice", ProjectID: "project", AgentName: "reader", SandboxID: 1, ChatVersion: 2},
 		Tools:   []string{grantsapi.ToolAskForm, grantsapi.ToolAskQuestion},
@@ -45,7 +45,6 @@ func TestPlatformGrant(t *testing.T) {
 		"session":    func(b *PlatformBinding) { b.Target.SessionID = "other" },
 		"chat":       func(b *PlatformBinding) { b.Target.ChatID = "other" },
 		"turn":       func(b *PlatformBinding) { b.Target.TurnID = "other" },
-		"tenant":     func(b *PlatformBinding) { b.Target.TenantID = "other" },
 		"operation":  func(b *PlatformBinding) { b.Target.OperationID = "other" },
 		"owner":      func(b *PlatformBinding) { b.Subject.UserID = "other" },
 		"project":    func(b *PlatformBinding) { b.Subject.ProjectID = "other" },

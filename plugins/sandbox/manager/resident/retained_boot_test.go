@@ -42,7 +42,7 @@ func pauseRuntime(t *testing.T) *gateway.RuntimeBundle {
 func TestWakeProviderPauseAfterCompletedFileRestore(t *testing.T) {
 	f := newStopFixture(t)
 	f.sbx.mgr = gateway.NewManager(f.fg.Client(), gateway.ManagerOptions{
-		InstallationID: sandboxtest.InstallationID, Executor: f.fg.Commands.Run,
+		ResourceOwner: sandboxtest.ResourceOwner, Executor: f.fg.Commands.Run,
 		WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(f.db, databasetest.S3Bucket(t)),
 		Runtime: pauseRuntime(t),
 	})

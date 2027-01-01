@@ -1,4 +1,4 @@
-# Set GRASP_REDIS_URL in the environment before init and startup. All replicas share one Redis database.
+# Set GRASP_REDIS_URL in the environment before startup. All replicas share one Redis database.
 # One local Grasp process. Supply the matching Runner pool key separately.
 server:
   port: 8080
@@ -9,8 +9,6 @@ server:
 database:
   driver: postgres
   # Supply GRASP_DB_DSN through the deployment environment.
-engine:
-  max_concurrent_turns: 2
 storage:
   # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
   s3:

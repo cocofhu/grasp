@@ -22,7 +22,7 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/principal"
 )
 
 // Only SQL results and the external binding lookup are scripted. GORM
@@ -65,7 +65,7 @@ func newPlatformFixture(t *testing.T) *platformFixture {
 		db: db, sql: mock, now: 1000,
 		turn: PlatformTurn{SessionID: "session", TurnID: "turn", WorkerGeneration: "worker", Claim: "owner", Epoch: 2},
 		binding: PlatformBinding{
-			Target: PlatformTarget{TenantID: "installation", PoolID: "pool", InstanceID: "instance", Generation: "launch", WorkerGeneration: "worker",
+			Target: PlatformTarget{PoolID: "pool", InstanceID: "instance", Generation: "launch", WorkerGeneration: "worker",
 				SessionID: "session", ChatID: "chat", TurnID: "turn", OperationID: "operation"},
 			Subject: PlatformSubject{UserID: "alice", ProjectID: "project", AgentName: "reader", SandboxID: 1, ChatVersion: 2},
 			Tools:   []string{grantsapi.ToolAskQuestion, grantsapi.ToolAskForm},
@@ -78,13 +78,6 @@ func newPlatformFixture(t *testing.T) *platformFixture {
 		}
 		return f.binding, nil
 	})
-	// The mock pool has no installation bootstrap. Keep the real scoped
-	// transaction selection and supply its single installation identity.
-	connect := f.access.connection
-	f.access.connection = func(ctx context.Context) (*gorm.DB, string) {
-		tx, _ := connect(ctx)
-		return tx, "installation"
-	}
 	return f
 }
 
@@ -265,13 +258,10 @@ func TestPlatformOperationFences(t *testing.T) {
 		}
 	}
 	deny(database.WithTx(ctx, f.db), f.turn)
-	deny(tenant.Bind(ctx, tenant.Principal{TenantID: "other", Subject: "alice"}), f.turn)
 	if f.lookups != 0 {
 		t.Fatal("invalid caller reached binding lookup")
 	}
-	f.binding.Target.TenantID = "other"
-	deny(ctx, f.turn)
-	f.binding.Target.TenantID = "installation"
+	deny(principal.Bind(ctx, "mallory"), f.turn)
 	f.binding.Target.Generation = "bad\nlaunch"
 	deny(ctx, f.turn)
 	f.binding.Target.Generation = "launch"
@@ -350,18 +340,10 @@ func TestPlatformLeaseHeartbeat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlatformFixture(t)
-			f.sql.ExpectBegin()
-			f.sql.ExpectExec(`INSERT INTO "chat_capacities".*ON CONFLICT DO NOTHING`).WillReturnResult(sqlmock.NewResult(0, 1))
-			f.sql.ExpectCommit()
-			store, err := OpenPendingStore(f.db, func() int { return 0 })
-			if err != nil {
-				t.Fatal(err)
-			}
+			store := NewPendingStore(f.db)
 			f.sql.ExpectBegin()
 			f.sql.ExpectQuery(`SELECT "epoch" FROM "chat_executions" WHERE session_id = .*claim = .* AND epoch = .*FOR UPDATE`).
 				WithArgs("session", "owner", 2, 1).WillReturnRows(sqlmock.NewRows([]string{"epoch"}).AddRow(2))
-			f.sql.ExpectQuery(`SELECT "tenant_id" FROM "chat_capacities".*FOR UPDATE`).
-				WillReturnRows(sqlmock.NewRows([]string{"tenant_id"}).AddRow("tenant"))
 			update := f.sql.ExpectExec(`UPDATE "chat_executions" SET "expires_at"=.*clock_timestamp.*"platform_expires_at"=CASE WHEN platform_digest IS NOT NULL AND platform_expires_at > .*clock_timestamp.* ELSE platform_expires_at END WHERE .*claim = .* AND epoch = .* AND expires_at > .*clock_timestamp`).
 				WithArgs(leaseDuration.Milliseconds(), platformLifetime.Milliseconds(), "session", "owner", 2)
 			if tc.writeErr != nil {

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -16,6 +17,10 @@ type AuthModule struct {
 }
 
 type Option func(*auth.Service)
+
+func WithRedis(client *redis.Client) Option {
+	return func(s *auth.Service) { s.Redis = client }
+}
 
 func AuditChanges(write api.AuditChange) Option {
 	return func(s *auth.Service) { s.Audit = write }

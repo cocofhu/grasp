@@ -17,7 +17,7 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/principal"
 )
 
 var ErrPlatformAccess = errors.New("platform access denied")
@@ -30,7 +30,7 @@ type PlatformBinding = turnqueueschema.PlatformBinding
 type PlatformGrant turnqueueschema.PlatformGrant
 
 func validTarget(t PlatformTarget) bool {
-	for _, value := range []string{t.TenantID, t.PoolID, t.InstanceID, t.Generation, t.WorkerGeneration, t.SessionID, t.ChatID, t.TurnID, t.OperationID} {
+	for _, value := range []string{t.PoolID, t.InstanceID, t.Generation, t.WorkerGeneration, t.SessionID, t.ChatID, t.TurnID, t.OperationID} {
 		if value == "" || value != strings.TrimSpace(value) || strings.ContainsAny(value, "\x00\r\n") {
 			return false
 		}
@@ -47,21 +47,12 @@ type PlatformTurn struct {
 
 type PlatformLookup func(context.Context, string, string, string) (PlatformBinding, error)
 type PlatformAccess struct {
-	connection func(context.Context) (*gorm.DB, string)
-	lookup     PlatformLookup
+	db     database.Handle
+	lookup PlatformLookup
 }
 
 func NewPlatformAccess(db *gorm.DB, lookup PlatformLookup) *PlatformAccess {
-	pool := database.NewHandle(db)
-	// Always derive the installation from the same scoped connection that
-	// will read the execution, including within a caller's transaction.
-	return &PlatformAccess{lookup: lookup, connection: func(ctx context.Context) (*gorm.DB, string) {
-		tx := pool.For(ctx)
-		if tx == nil || tx.Error != nil {
-			return nil, ""
-		}
-		return tx.WithContext(ctx), database.TenantID(tx)
-	}}
+	return &PlatformAccess{lookup: lookup, db: database.NewHandle(db)}
 }
 
 // RunnerToken keeps the bearer out of JSON, diagnostics and operation records.
@@ -103,17 +94,13 @@ func (a *PlatformAccess) resolve(ctx context.Context, t PlatformTurn) (PlatformB
 	if a == nil || a.lookup == nil || ctx.Err() != nil || t.SessionID == "" || t.TurnID == "" || t.WorkerGeneration == "" {
 		return empty, ErrPlatformAccess
 	}
-	db, installation := a.connection(ctx)
-	if db == nil {
-		return empty, ErrPlatformAccess
-	}
 	b, err := a.lookup(ctx, t.SessionID, t.TurnID, t.WorkerGeneration)
 	target, subject := b.Target, b.Subject
-	if err != nil || !validTarget(target) || target.TenantID != installation || target.SessionID != t.SessionID ||
+	if err != nil || !validTarget(target) || target.SessionID != t.SessionID ||
 		target.TurnID != t.TurnID || target.WorkerGeneration != t.WorkerGeneration || subject.UserID == "" || subject.ProjectID == "" || subject.SandboxID == 0 || subject.AgentName == "" {
 		return empty, ErrPlatformAccess
 	}
-	if actor, ok := tenant.From(ctx); ok && actor.Subject != subject.UserID {
+	if actor, ok := principal.From(ctx); ok && actor != subject.UserID {
 		return empty, ErrPlatformAccess
 	}
 	return b, nil
@@ -125,10 +112,7 @@ func (a *PlatformAccess) BindCall(ctx context.Context, id, bearer string) (conte
 	if a == nil || a.lookup == nil || id == "" || bearer == "" || ctx.Err() != nil {
 		return ctx, nil, ErrPlatformAccess
 	}
-	db, _ := a.connection(ctx)
-	if db == nil {
-		return ctx, nil, ErrPlatformAccess
-	}
+	db := a.db.For(ctx).WithContext(ctx)
 	var old turnqueueschema.ChatExecution
 	digest := sha256.Sum256([]byte(bearer))
 	if execution(db, id).Take(&old).Error != nil || old.PlatformBinding == nil ||
@@ -178,10 +162,6 @@ func HandoffOrigin(ctx context.Context) (PlatformTarget, bool) {
 // clears its digest, even when the execution record is retained for recovery.
 func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget, subject PlatformSubject) error {
 	if a == nil || !database.InTransaction(ctx) || !validTarget(origin) {
-		return ErrPlatformAccess
-	}
-	_, installation := a.connection(ctx)
-	if installation != origin.TenantID {
 		return ErrPlatformAccess
 	}
 	return a.lock(ctx, PlatformTurn{SessionID: origin.SessionID, TurnID: origin.TurnID}, func(_ *gorm.DB, row *turnqueueschema.ChatExecution, now int64) error {
@@ -254,10 +234,7 @@ func (a *PlatformAccess) lock(ctx context.Context, t PlatformTurn, visit func(*g
 		}
 		return visit(tx, &row, now)
 	}
-	db, _ := a.connection(ctx)
-	if db == nil {
-		return ErrPlatformAccess
-	}
+	db := a.db.For(ctx).WithContext(ctx)
 	if database.InTransaction(ctx) {
 		return check(db)
 	}

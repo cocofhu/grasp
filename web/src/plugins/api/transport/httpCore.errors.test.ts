@@ -85,13 +85,13 @@ describe('req error mapping', () => {
   })
 
   it.each([
-    ['en', 'Agent inactivity timeout cannot be greater than 120.'],
-    ['zh-CN', 'Agent 无活动超时 不能大于 120'],
-  ] as const)('names the setting of a range error in %s', async (locale, message) => {
+    ['en', 'The product name can have at most 40 characters.'],
+    ['zh-CN', '产品名不能超过 40 个字符'],
+  ] as const)('renders the allowed brand length in %s', async (locale, message) => {
     i18n.global.setLocaleMessage(locale, await loadLocaleMessages(locale))
     i18n.global.locale.value = locale
-    respond(400, { code: 'setting_above_max', message: 'fallback', params: { setting: 'agent_idle_timeout_minutes', max: 120 } })
-    await expect(req('/x')).rejects.toMatchObject({ code: 'setting_above_max', message })
+    respond(400, { code: 'brand_product_name_too_long', message: 'fallback', params: { max: 40 } })
+    await expect(req('/x')).rejects.toMatchObject({ code: 'brand_product_name_too_long', message })
   })
 
   it('ignores non-contract error, status and alias fields', async () => {

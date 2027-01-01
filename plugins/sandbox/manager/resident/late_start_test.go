@@ -25,9 +25,9 @@ func checkLateAllocationCleanup(t *testing.T, cause string) {
 	db := newTestDB(t)
 	state := &dockerState{}
 	creator := newSandboxService(t, db, state)
-	peer := newSandboxService(t, db, &dockerState{})
+	peer := newLimitedService(t, db, &dockerState{}, 1)
 	peer.mgr = creator.mgr
-	peer.SetMaxSandboxes(1)
+
 	ctx := t.Context()
 	row := sandboxrecord.Resident{Name: "late", ProjectID: "shop", ProjectOwner: "alice",
 		Token: "test", Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
@@ -93,8 +93,8 @@ func TestLateAllocationRetryProtectsReplacementAndChecksCurrentIdentity(t *testi
 func checkLateAllocationIdentity(t *testing.T, cause string) {
 	db := newTestDB(t)
 	state := &dockerState{}
-	svc := newSandboxService(t, db, state)
-	svc.SetMaxSandboxes(2)
+	svc := newLimitedService(t, db, state, 2)
+
 	ctx := t.Context()
 	current := sandboxrecord.Resident{Name: sandboxtest.LocalID("live"), ProjectID: "shop", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := svc.createSandboxRow(&current); err != nil {

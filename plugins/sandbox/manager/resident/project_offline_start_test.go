@@ -34,9 +34,9 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = g.Close() }()
-	svc := newSandboxService(t, newTestDB(t), &dockerState{})
-	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "test"})
-	svc.SetMaxSandboxes(3)
+	svc := newLimitedService(t, newTestDB(t), &dockerState{}, 3)
+	svc.mgr = gateway.NewManager(g, gateway.ManagerOptions{ResourceOwner: "test"})
+
 	row := sandboxrecord.Resident{
 		Name: "reserve-original", ProjectOwner: "alice", ProjectID: "shop",
 		Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartChecking,

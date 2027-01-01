@@ -6,7 +6,7 @@ import (
 )
 
 func TestBuildBootstrap(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := m.inputs.publish(t.Context(), "fixture", t.TempDir(), "/cfg", nil, nil); err == nil {
 		t.Fatal("missing store")
 	}
@@ -19,7 +19,7 @@ func TestBuildBootstrap(t *testing.T) {
 
 func TestCreateRejectsIncompleteInputs(t *testing.T) {
 	gw, fake := newInlineGW(t)
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner})
 	_, err := m.Create(context.Background(), Spec{Name: "missing-store", ConfigHome: t.TempDir(), Env: map[string]string{BridgePasswordEnv: testBridgePassword}})
 	if err == nil || fake.lastCreate != nil {
 		t.Fatalf("created sandbox after missing inputs: %v", err)
@@ -34,7 +34,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 		rec["endpoints"] = map[string]string{"session": "10.0.0.9:1"}
 	}
 	fg.mu.Unlock()
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws"})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/ws"})
 	ctx := context.Background()
 
 	sb, err := m.Attach(ctx, localID("att-1"))
@@ -55,7 +55,7 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	_ = m.DestroyByName(ctx, "")
 	_ = m.DestroyByName(ctx, "   ")
 
-	mNil := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
+	mNil := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := mNil.Attach(ctx, "x"); err == nil {
 		t.Fatal("nil gw Attach")
 	}
@@ -68,14 +68,14 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 }
 
 func TestCreateBatchRequiresStore(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := m.inputs.commit(t.Context(), "saved", nil); err == nil {
 		t.Fatal("committed without a store")
 	}
 }
 
 func TestSandboxFromGWAndCreds(t *testing.T) {
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "u"})
+	m := NewManager(nil, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/ws", SSHUser: "u"})
 	gw := &GWSandbox{
 		ID: "id1", Status: "running", RuntimeBinding: "launch",
 		Endpoints: map[string]string{"session": "1.2.3.4:9", "ssh": "1.2.3.4:22"},

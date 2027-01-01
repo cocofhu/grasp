@@ -1,5 +1,1 @@
 plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, preview, sandbox, projects, mcp, http, page-harness]
-dataID: 7d47334110c5835922f77a32beedc0c47ffec19b1a85722efc72456b9afd3136
-compatibleDataIDs:
-  - c835968e71a434fef3f3885a9b5c2fc071402c5ce2330dc1210c6cee477b09fa
-  - 2ee4f31bf692f567bd332220202d2b8d11382ab62e820268c646548f21b2c4d8

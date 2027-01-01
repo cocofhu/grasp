@@ -302,20 +302,12 @@ InstallationSettingsResponse:
     brand: {$ref: '#/components/schemas/InstallationBrandSettings'}
 InstallationSettingItem:
   type: object
-  required: [key, value, min, source, locked]
+  required: [key, value]
   properties:
     key:
       type: string
       enum: [sandbox_idle_ttl_minutes, max_sandboxes, sandbox_memory_mb, agent_idle_timeout_minutes]
     value: {type: integer}
-    min: {type: integer}
-    max:
-      type: integer
-      description: Omitted for settings without a maximum.
-    source: {type: string, enum: [env, db, config]}
-    locked:
-      type: boolean
-      description: True when an environment value controls this setting.
 InstallationBrandSettings:
   type: object
   required: [product_name, home_subtitle]
@@ -324,16 +316,8 @@ InstallationBrandSettings:
     home_subtitle: {type: string}
 InstallationSettingsPatch:
   type: object
-  nullable: true
   additionalProperties: false
   properties:
-    sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1, maximum: 153722867}
-    max_sandboxes: {type: integer, nullable: true, minimum: 1}
-    sandbox_memory_mb:
-      type: integer
-      nullable: true
-      description: Zero follows the gateway, or specify at least 1024 MiB.
-    agent_idle_timeout_minutes: {type: integer, nullable: true, minimum: 2, maximum: 120}
     brand_product_name:
       type: string
       nullable: true

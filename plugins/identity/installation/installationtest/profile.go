@@ -27,11 +27,11 @@ func CheckProfileReader(t *testing.T, newReader func(*testing.T, *api.Profile) a
 	t.Run("initialized", func(t *testing.T) {
 		at := time.Date(2026, time.August, 10, 12, 0, 0, 0, time.UTC)
 		want := api.Profile{
-			ID: "default", Name: "Studio", Description: "Build", UnknownModelDisplayName: "Other",
+			Name: "Studio", Description: "Build", UnknownModelDisplayName: "Other",
 			CreatedAt: at, UpdatedAt: at.Add(time.Hour),
 		}
 		got, err := newReader(t, &want).Installation()
-		if err != nil || got.ID != want.ID || got.Name != want.Name || got.Description != want.Description ||
+		if err != nil || got.Name != want.Name || got.Description != want.Description ||
 			got.UnknownModelDisplayName != want.UnknownModelDisplayName || !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 			t.Fatalf("profile = %+v, %v, want %+v", got, err, want)
 		}

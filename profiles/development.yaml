@@ -2,7 +2,3 @@ plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loo
 parts:
   reference: [conversation, artifact]
 checks: strict
-dataID: 89902e21b4915053ade45dd9bc0c34dce5ce977e581e138ee4f034abc8b677e7
-compatibleDataIDs:
-  - d770423a1975bfbd0eb34f4f71a315824d2f32e5a9d3bfe860674dcbeec2c3f7
-  - a0899a470b894f88326690358c0f2a96f1b6b5d91c4b4de6a3053b0eae22d415

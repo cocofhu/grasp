@@ -13,12 +13,11 @@ import App from '../src/App.vue'
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get('view') || '/dashboard'
-const memoryLocked = params.get('memory') !== 'db'
 const settingsItems: SettingItem[] = [
-  { key: 'sandbox_idle_ttl_minutes', value: 60, min: 1, max: 153722867, source: 'db', locked: false },
-  { key: 'max_sandboxes', value: 15, min: 1, source: 'db', locked: false },
-  { key: 'sandbox_memory_mb', value: 4096, min: 0, source: memoryLocked ? 'env' : 'db', locked: memoryLocked },
-  { key: 'agent_idle_timeout_minutes', value: 10, min: 2, max: 120, source: 'db', locked: false },
+  { key: 'sandbox_idle_ttl_minutes', value: 60 },
+  { key: 'max_sandboxes', value: 15 },
+  { key: 'sandbox_memory_mb', value: 4096 },
+  { key: 'agent_idle_timeout_minutes', value: 10 },
 ]
 const brand = { product_name: 'Grasp', home_subtitle: '让团队协调每一次交付' }
 const installation: any = { name: '示例平台', description: '团队共用的执行配置', unknownModelDisplayName: '' }
@@ -87,15 +86,6 @@ window.fetch = async (input, init) => {
   else if (path === '/installation/credentials') data = { items: [] }
   else if (path === '/settings') {
     if (method !== 'GET') {
-      if (body.sandbox_memory_mb > 0 && body.sandbox_memory_mb < 1024) {
-        return Response.json({
-          id: 'Identity.SettingMemoryTooSmall',
-          kind: 'InvalidArgument',
-          code: 'setting_memory_too_small',
-          message: 'sandbox memory must be 0 (follow the gateway) or at least 1024 MiB',
-        }, { status: 400 })
-      }
-      for (const item of settingsItems) if (!item.locked && body[item.key] !== undefined) item.value = body[item.key]
       if (body.brand_product_name !== undefined) brand.product_name = body.brand_product_name
       if (body.brand_home_subtitle !== undefined) brand.home_subtitle = body.brand_home_subtitle
     }

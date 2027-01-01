@@ -38,7 +38,7 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 					}
 					testGateway.Server.Config.Handler.ServeHTTP(w, r)
 				}))
-				return gateway.NewManager(sandboxtest.Client(proxy.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+				return gateway.NewManager(sandboxtest.Client(proxy.URL, ""), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 			})
 			defer proxy.Close()
 			defer unblock()

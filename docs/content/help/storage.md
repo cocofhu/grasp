@@ -40,6 +40,8 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
+Server 启动时取得数据库锁，按所选插件的模型执行 GORM `AutoMigrate`，再补齐初始数据。为 Server 账号授予修改表结构的权限。删除列、重命名和数据回填需另行执行 SQL。
+
 沙箱网关**仅支持 PostgreSQL**。设置 `SBGW_DB_DRIVER=postgres`，并通过 `SBGW_DB_DSN` 为每个资源池指定独立数据库。Grasp Server 和网关可以共用 PostgreSQL 实例，但两者的 `sandboxes` 表结构不同，需要分库并分别授予本库的建表、建索引和读写权限。所有网关需配置 `SBGW_REDIS_URL` 登记 Runner 连接归属。Kubernetes 和 E2B 还需固定的 `SBGW_STATE_KEY`，同一资源池的所有副本使用相同配置。
 
 ## 凭据加密主密钥 {#secrets-key}
@@ -62,7 +64,7 @@ head -c 32 /dev/urandom | base64
 | --- | --- | --- |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | Agent 单次导入文件大小上限，启动时生效 |
 
-所有控制器使用同一个桶和前缀。首次安装将安装 ID 写入数据库，并通过条件写入创建 `<prefix>/<tenant>/installation`。已有安装缺少标记或标记不匹配时，启动失败。
+同一部署的所有控制器使用同一个桶和前缀。切换或恢复数据库时，核对桶和前缀是否指向配套的对象。
 
 安装前缀下，`payloads/` 保存消息、产物版本、工作区变更、转发正文及 Agent 和 Git 快照，`attachments/` 保存附件和清理任务，`backups/` 保存沙箱归档，`usage/` 保存待入账报告。
 
@@ -115,7 +117,7 @@ GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
-预先创建桶，允许对安装前缀下的对象执行 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。桶还须授予 `s3:ListBucket`，可将 `s3:prefix` 限制到部署前缀。安装时需支持 `If-None-Match: *` 条件写入。归档按 8 MiB 分片上传。`keep` 只控制沙箱恢复点数量，其他业务对象不可按年龄统一过期。
+预先创建桶，允许对安装前缀下的对象执行 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject` 和 `s3:AbortMultipartUpload`。桶还须授予 `s3:ListBucket`，可将 `s3:prefix` 限制到部署前缀。归档按 8 MiB 分片上传。`keep` 只控制沙箱恢复点数量，其他业务对象不可按年龄统一过期。
 
 修改配置后重启 Grasp。选择一个没有活动任务的测试项目，在 Docker 或 Kubernetes 后端停止该项目的沙箱。确认存储桶 `prefix/` 下生成新对象，恢复后核对主工作区和其他工作区的文件、分支与未提交改动。一次备份包括同一沙箱中的多个工作区。保存或恢复时不要按单个会话拆分归档。若鉴权失败，检查端点、区域、`path_style` 与凭据。
 
@@ -124,7 +126,7 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | 备份对象 | 位置 |
 | --- | --- |
 | Grasp 数据库 | PostgreSQL 库 `grasp` 或外部数据库 |
-| S3 | 整个 `<prefix>/<tenant>/`，包括安装标记和未完成的清理、补报记录 |
+| S3 | 整个 `<prefix>/`，包括未完成的清理、补报记录 |
 | 密钥 | `GRASP_SECRETS_KEY`、沙箱 SSH 密钥和可选的 SSH 网关主机密钥 |
 | 网关数据库 | 如 Docker 示例中的 `grasp_gateway`。启用加密时还需单独备份 `SBGW_STATE_KEY`。 |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |

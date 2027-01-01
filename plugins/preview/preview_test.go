@@ -172,7 +172,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(sandboxtest.LocalID("sb-prev"))
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -236,7 +236,7 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.RuntimeBinding = "launch-preview"
 	id := sandboxtest.LocalID("preview-probe")
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	db := databasetest.TemporarySQLite(t)
 	row := sandboxschema.Sandbox{Name: id, ProjectID: "test", ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {

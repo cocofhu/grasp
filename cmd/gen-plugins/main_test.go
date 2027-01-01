@@ -73,14 +73,10 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	}
 }
 
-func TestRejectsInvalidManifest(t *testing.T) {
+func TestRejectsUnrecognizedAndRepeatedPlugin(t *testing.T) {
 	root := t.TempDir()
 	fixture(t, root, "architecture.json", `{"seams":{}}`)
-	id := strings.Repeat("a", 64)
 	for _, tt := range []struct{ document, diagnostic string }{
-		{"plugins: []\ndataID: bad\n", "invalid or duplicate data ID"},
-		{"plugins: []\ncompatibleDataIDs: [" + id + "]\n", "invalid or duplicate data ID"},
-		{"plugins: []\ndataID: " + id + "\ncompatibleDataIDs: [" + id + "]\n", "invalid or duplicate data ID"},
 		{"plugins: [reference, reference]\n", "duplicate plugin name"},
 		{"plugins: [../reference]\n", "invalid or duplicate plugin name"},
 		{"plugins: [missing]\n", "plugin.yaml"},

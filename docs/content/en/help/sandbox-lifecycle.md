@@ -74,6 +74,6 @@ Failed deletions persist retry intent and retry asynchronously. Because E2B snap
 
 ## Upgrades and operations {#upgrade}
 
-Configure the keys above in YAML or Settings → General (saved UI values override YAML defaults). Lowering the capacity cap never evicts running sandboxes; it only blocks new creations and restores until usage drops below the cap.
+Update these YAML keys and redeploy. Check the startup values in Settings → General. Lowering the limit keeps running sandboxes and blocks new reservations until usage falls below the limit.
 
 Standard E2B requires no proprietary extensions or custom console. Before raising `sandbox_backup.keep` above `1`, verify that your E2B provider supports the official independent snapshot API; unsupported providers fail explicitly rather than silently falling back to a single point. When upgrading self-hosted E2B stacks, apply storage-reclamation API and database migrations before upgrading the sandbox gateway and Grasp server. Schedule single-node orchestrator upgrades during maintenance windows with no active workloads, and test reclamation against isolated test sandboxes rather than production sessions. See the [E2B deployment notes](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md) for detailed requirements.

@@ -18,7 +18,7 @@ import (
 func peers(source, target conversationapi.Session) bool {
 	return source.ID != "" && target.ID != "" && source.ID != target.ID &&
 		message.IsProjectChat(source.ID) == message.IsProjectChat(target.ID) &&
-		source.UserID != "" && source.UserID == target.UserID && source.TenantID == target.TenantID &&
+		source.UserID != "" && source.UserID == target.UserID &&
 		source.ProjectID != "" && source.ProjectID == target.ProjectID &&
 		!source.WorkspaceDeleted && !target.WorkspaceDeleted
 }
@@ -37,7 +37,7 @@ func (s serviceAdapter) participants(ctx context.Context, ids ...string) (map[st
 
 // A skipped insert is only a success when the exact share already exists.
 func grantVersion(tx *gorm.DB, source conversationapi.Session, target string, a artifactschema.Artifact) error {
-	grant := artifactschema.ArtifactShare{SessionID: source.ID, TargetSessionID: target, ArtifactID: a.ID, Revision: a.Revision, TenantID: source.TenantID}
+	grant := artifactschema.ArtifactShare{SessionID: source.ID, TargetSessionID: target, ArtifactID: a.ID, Revision: a.Revision}
 	write := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&grant)
 	if write.Error != nil || write.RowsAffected == 1 {
 		return write.Error
@@ -67,13 +67,7 @@ func (s serviceAdapter) SetShare(ctx context.Context, user, id, target string, r
 	if user == "" || id == "" || strings.TrimSpace(target) == "" || ref.ID == "" || ref.Revision < 1 {
 		return attachments.ErrNotFound
 	}
-	db := s.store.db.For(ctx)
-	// A mismatched tenant returns a failed handle. Do not begin a transaction
-	// on it: the driver could acquire a connection before returning the error.
-	if db.Error != nil {
-		return db.Error
-	}
-	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.store.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(ctx, tx)
 		// Opposite-direction grants must acquire both namespace locks in the same order.
 		for _, key := range []string{min(id, target), max(id, target)} {
@@ -97,7 +91,7 @@ func (s serviceAdapter) SetShare(ctx context.Context, user, id, target string, r
 			return attachments.ErrNotFound
 		}
 		if revoke {
-			return tx.Where("session_id = ? AND target_session_id = ? AND artifact_id = ? AND revision = ? AND tenant_id = ?", id, target, a.ID, a.Revision, source.TenantID).Delete(&artifactschema.ArtifactShare{}).Error
+			return tx.Where("session_id = ? AND target_session_id = ? AND artifact_id = ? AND revision = ?", id, target, a.ID, a.Revision).Delete(&artifactschema.ArtifactShare{}).Error
 		}
 		return grantVersion(tx, source, target, a)
 	})
@@ -118,7 +112,7 @@ func (s serviceAdapter) ShareTargets(ctx context.Context, user, id string, ref a
 	}
 	targets := []string{}
 	err = s.store.db.For(ctx).WithContext(ctx).Model(&artifactschema.ArtifactShare{}).
-		Where("session_id = ? AND artifact_id = ? AND revision = ? AND tenant_id = ?", id, a.ID, a.Revision, source.TenantID).
+		Where("session_id = ? AND artifact_id = ? AND revision = ?", id, a.ID, a.Revision).
 		Order("target_session_id").Pluck("target_session_id", &targets).Error
 	if err != nil || len(targets) == 0 {
 		return targets, err

@@ -329,9 +329,7 @@ func (s *Server) revalidateLoop() {
 	}
 }
 
-// revalidate drops connections whose key, account or sandbox access went
-// away, including changes made outside the API (config reload, a deleted
-// or reassigned session).
+// revalidate drops connections whose key, account or sandbox access was revoked.
 func (s *Server) revalidate() {
 	s.mu.Lock()
 	conns := make([]*gatewayConn, 0, len(s.conns))

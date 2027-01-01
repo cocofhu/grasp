@@ -63,7 +63,7 @@ cd grasp
 ./start.sh -d
 ```
 
-`./start.sh` 默认使用 `6.0.0-rc.1` 版 Grasp、Gateway 和沙箱镜像。Gateway 在首次使用时拉取沙箱镜像。需要热更新时可用 `./start.sh dev -d`。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
+`./start.sh` 默认使用 `6.0.0-rc.1` 版 Grasp、Gateway 和沙箱镜像。Gateway 在首次使用时拉取沙箱镜像。开发时需要前端热更新可用 `./start.sh dev -d`。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
 
 | | |
 | --- | --- |

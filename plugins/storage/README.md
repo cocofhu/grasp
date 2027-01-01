@@ -4,7 +4,7 @@
 
 ## 启动
 
-[New](service.go) 校验桶、密钥和端点。新安装先在数据库提交安装 ID，再通过条件写入创建 `<prefix>/<tenant>/installation`。安装中断后用同一配置重试。已有安装只校验标记。SQL 提交结果不明时保留标记，以免删掉其他节点已使用的对象。
+[New](service.go) 校验 S3 配置并打开数据库。每个节点在[数据库锁](database/schema_lock.go)内对已选插件的模型执行 GORM `AutoMigrate`，然后调用 `Seed` 补齐基础数据。任何一步出错都会中止启动。表结构快照仅用于测试。改名、删除和数据回填见[数据库与发布](../../deploy/README.md#数据库与发布)。
 
 [Register](plugin.go) 通过 `storage` 提供连接池，`storage.usage` 交付用量事件桶，`storage.ping` 检查数据库。关闭时先停止附件清理，再关闭文件发布和连接池。
 
@@ -18,4 +18,4 @@
 
 ## 验证
 
-`go test ./plugins/storage/...` 覆盖命名空间、启动重试、对象与文件契约。安装 `moto[server]==5.2.7` 后运行 `python3 scripts/check-object-store.py`，验证分段上传、跨节点读取、范围访问、归档清理和 Agent 版本恢复。
+`go test ./plugins/storage/...` 覆盖数据库迁移、重启、对象和文件存储。安装 `moto[server]==5.2.7` 后运行 `python3 scripts/check-object-store.py`，验证分段上传、跨节点读取、范围访问、归档清理和 Agent 版本恢复。

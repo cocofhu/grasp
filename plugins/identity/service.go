@@ -1,12 +1,10 @@
-// Package identity binds the tenant, account permissions and audit
-// to a single installation database for the lifetime of a node.
+// Package identity binds account permissions, settings and audit.
 package identity
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	accounts "github.com/cocofhu/grasp/plugins/identity/accounts"
@@ -18,7 +16,6 @@ import (
 
 type Storage interface{ Database() *gorm.DB }
 type Service struct {
-	tenant       string
 	Auth         accounts.AuthModule
 	SSHKeys      *accounts.SSHKeys
 	Audit        *audit.Service
@@ -26,24 +23,15 @@ type Service struct {
 	Settings     *installation.SettingsService
 }
 
-func New(ctx context.Context, current func() *config.Config, storage Storage) (*Service, error) {
+func New(current func() *config.Config, storage Storage, client *redis.Client) *Service {
 	db := storage.Database()
 	events := audit.New(db)
-	auth := accounts.NewAuth(db, current, accounts.AuditChanges(func(ctx context.Context, actor, action, target string) error {
+	auth := accounts.NewAuth(db, current, accounts.WithRedis(client), accounts.AuditChanges(func(ctx context.Context, actor, action, target string) error {
 		return events.Append(ctx, auditapi.Record{Actor: auditapi.ActorFromUsername(actor), Action: action, ResourceType: "account", ResourceID: target})
 	}))
-	id, err := auth.Ports.Installation.InstallationID(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load tenant identity: %w", err)
-	}
-	if id == "" {
-		return nil, errors.New("missing tenant identity")
-	}
 	return &Service{
-		tenant: id, Auth: auth, SSHKeys: accounts.NewSSHKeys(db),
+		Auth: auth, SSHKeys: accounts.NewSSHKeys(db),
 		Audit: events, Installation: installation.New(db),
-		Settings: installation.NewSettingsService(db, nil, current),
-	}, nil
+		Settings: installation.NewSettingsService(db, *current()),
+	}
 }
-
-func (s *Service) TenantID() string { return s.tenant }

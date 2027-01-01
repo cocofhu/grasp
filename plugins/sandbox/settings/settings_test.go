@@ -18,12 +18,15 @@ func TestSandboxDurationBounds(t *testing.T) {
 		config SandboxConfig
 	}{
 		{"idle_ttl_minutes", SandboxConfig{IdleTTLMinutes: limit + 1}},
+		{"idle_ttl_minutes", SandboxConfig{IdleTTLMinutes: -1}},
+		{"chat_idle_timeout_seconds", SandboxConfig{ChatIdleTimeoutSeconds: -1}},
+		{"max_sandboxes", SandboxConfig{MaxSandboxes: -1}},
 		{"memory_trim_idle_minutes", SandboxConfig{MemoryTrimIdleMinutes: -limit - 1}},
 		{"memory_trim_interval_minutes", SandboxConfig{MemoryTrimIntervalMinutes: limit + 1}},
 	} {
 		tc.config.SetDefaults()
 		if err := tc.config.Validate(); err == nil || !strings.Contains(err.Error(), tc.field) {
-			t.Errorf("%s overflow: %v", tc.field, err)
+			t.Errorf("expected validation error for %s, got %v", tc.field, err)
 		}
 	}
 }
@@ -54,5 +57,18 @@ func TestPoolControlOrigins(t *testing.T) {
 		if validControlURL(origin) {
 			t.Errorf("accepted %q", origin)
 		}
+	}
+}
+
+func TestInvalidChatIdleEnv(t *testing.T) {
+	var cfg SandboxConfig
+	err := cfg.ApplyEnv(func(key string) string {
+		if key == "GRASP_CHAT_IDLE_SEC" {
+			return "invalid"
+		}
+		return ""
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "GRASP_CHAT_IDLE_SEC") {
+		t.Fatalf("malformed timeout accepted: %v", err)
 	}
 }

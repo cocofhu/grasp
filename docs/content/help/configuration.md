@@ -14,7 +14,7 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 | API 账号与工具平台授权 | 「设置 → 凭据」 | Agent 运行时按绑定解析凭据；更新后按提示重开受影响的会话。 |
 | 模型、编码工具与推理参数 | 「设置 → 凭据 → 模型组」，再绑定至智能体 | 会话中切换从下一轮生效。 |
 | Git 仓库、克隆授权与提交身份 | 「设置 → 仓库」 | 沙箱下次启动或恢复时解析。 |
-| 沙箱容量、空闲回收、内存与 Agent 无活动超时 | 「设置 → 常规」 | 保存后由运行时应用，各字段时机见[常规设置](/help/settings/)。 |
+| 沙箱容量、空闲回收、内存与 Agent 无活动超时 | Grasp YAML 或支持的环境变量 | 重新发布后生效，在[常规设置](/help/settings/)查看。 |
 | 端口、数据库、用户与 Gateway 资源池 | Grasp YAML 或服务端环境变量 | 修改后重启对应服务。 |
 | 镜像、模板、CPU、内存、磁盘与网络 | 对应后端的 Gateway YAML | 重启 Gateway 后新建沙箱验证。 |
 
@@ -37,9 +37,9 @@ Gateway 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传�
 ## 判断哪个值生效 {#precedence}
 
 - 服务端常规配置按 **进程环境变量 → YAML → 内置默认值** 解析。
-- 支持在「设置 → 常规」中编辑的字段按 **进程环境变量 → 界面保存值 → YAML → 内置默认值** 解析；设置了对应环境变量时会锁定界面字段。
+- 「设置 → 常规」只展示本副本的运行参数，品牌文案和平台信息可以在页面中修改。
 - Compose 根目录的 `.env` 仅向编排模板传参，服务进程通过 `environment` 或挂载的配置文件读取实际值；新增变量时请核对容器侧的注入映射。
-- Grasp 的内存覆盖默认为 `0`（跟随 Gateway 或模板规格）。若历史安装曾在界面保存过非零覆盖值，改回 `0` 后新建沙箱即恢复跟随 Gateway 配置。
+- Grasp 的沙箱内存配置默认为 `0`，新建沙箱跟随 Gateway 或模板规格。
 
 ## 区分四类时限 {#time-limits}
 
@@ -73,6 +73,6 @@ Gateway 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传�
 ## 检查配置是否生效 {#verify}
 
 1. 访问 Grasp 的 `/api/health`。在每个 Compose Gateway 容器内执行 `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz`。成功表示 Gateway 本机控制端口的 `/readyz` 检查通过。再从启动日志核对资源池和驱动。
-2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
+2. 打开「设置 → 常规」，确认当前副本读取的沙箱和 Agent 运行参数。
 3. 使用目标 Agent 新建会话，核对所连资源池、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
 4. 如需查阅 Gateway 与沙箱内部完整参数，见[Gateway 参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

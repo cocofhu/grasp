@@ -103,11 +103,6 @@ def node_drill(work, primary, password):
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
-    tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
-                            capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
-    if not tenant.isalnum():
-        raise RuntimeError("init did not emit the installed tenant identifier")
-    common["GRASP_TENANT_ID"] = tenant
     readers = [f"127.0.0.1:{next(ports)}", common.pop("GRASP_BOOTSTRAP_ADDR")]
 
     def stop(proc):

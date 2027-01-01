@@ -11,43 +11,31 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
-// GetSettings returns scheduling params and instance brand overrides to every
-// authenticated shell user.
+// GetSettings displays startup limits alongside the current brand.
 func (h *Handlers) GetSettings(c *gin.Context) {
-	items := h.Settings.Effective()
-	c.JSON(http.StatusOK, installationapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
+	settings, err := h.Settings.Read()
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, settings)
 }
 
-// UpdateSettings persists a patch of platform scheduling params and applies
-// them at runtime. Only keys present are changed; env-locked keys are ignored.
+// UpdateSettings accepts only branding changes.
 func (h *Handlers) UpdateSettings(c *gin.Context) {
-	body, ok := decodeObject[installationapi.SettingsPatch](http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
+	patch, ok := decodeObject[installationapi.BrandPatch](http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10))
 	if !ok {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
-	if (body.BrandProductName != nil || body.BrandHomeSubtitle != nil) && !h.RequireAdmin(c) {
+	if !h.RequireAdmin(c) {
 		return
 	}
-	patch := map[string]int{}
-	for key, value := range map[string]*int{
-		installationapi.KeySandboxIdleTTLMin: body.SandboxIdleTTLMin,
-		installationapi.KeyMaxSandboxes:      body.MaxSandboxes,
-		installationapi.KeySandboxMemoryMB:   body.SandboxMemoryMB,
-		installationapi.KeyAgentIdleMin:      body.AgentIdleMin,
-	} {
-		if value != nil {
-			patch[key] = *value
-		}
-	}
-	items, err := h.Settings.UpdateWithBrand(patch, installationapi.BrandPatch{
-		ProductName: body.BrandProductName, HomeSubtitle: body.BrandHomeSubtitle,
-	})
-	if err != nil {
-		writeErrorStatus(c, http.StatusBadRequest, err)
+	if err := h.Settings.UpdateBrand(*patch); err != nil {
+		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, installationapi.SettingsResponse{Items: items, Brand: h.Settings.Brand()})
+	h.GetSettings(c)
 }
 
 // RequireAdmin writes 403 and returns false unless the session is an admin.

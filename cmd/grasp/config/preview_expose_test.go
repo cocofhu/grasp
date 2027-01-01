@@ -28,15 +28,12 @@ func selectedPolicy(t *testing.T, cfg *config.Config) func(string) string {
 }
 
 func TestPreviewExposeConfigAndEnv(t *testing.T) {
-	before := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(before) })
-
 	t.Run("subdomain base url from env; retired alias ignored", func(t *testing.T) {
 		t.Setenv("GRASP_SANDBOX_POOLS", `[{id: test, control_url: http://test.local, api_key: fixture}]`)
 		t.Setenv("GRASP_PUBLIC_ADVERTISE", "http://grasp.example.com")
 		t.Setenv("GRASP_PREVIEW_ADVERTISE", "http://alias.other-site.com")
 		path := filepath.Join(t.TempDir(), "config.yaml")
-		cfg, err := config.Reload(path)
+		cfg, err := config.Load(path)
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
@@ -45,12 +42,12 @@ func TestPreviewExposeConfigAndEnv(t *testing.T) {
 			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, first("test"))
 		}
 		t.Setenv("GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL", "http://primary.other-site.com")
-		cfg, err = config.Reload(path)
+		cfg, err = config.Load(path)
 		if err != nil {
 			t.Fatalf("parse override: %v", err)
 		}
 		if first("test") != previewsettings.StrategyNone {
-			t.Fatal("reload changed the running policy")
+			t.Fatal("second load changed the running policy")
 		}
 		second := selectedPolicy(t, cfg)
 		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || second("test") != "subdomain" {
@@ -86,7 +83,7 @@ sandbox:
 		if err := os.WriteFile(path, []byte(yamlBody), 0600); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := config.Reload(path)
+		cfg, err := config.Load(path)
 		if err != nil {
 			t.Fatalf("parse valid multi-runner: %v", err)
 		}
@@ -113,11 +110,8 @@ sandbox:
 		if err := os.WriteFile(path, []byte(badYAML), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := config.Reload(path); err == nil {
+		if _, err := config.Load(path); err == nil {
 			t.Fatal("expected direct exposure for a Runner to fail")
-		}
-		if config.GetConfig() != cfg {
-			t.Fatal("failed reload replaced the running snapshot")
 		}
 	})
 }

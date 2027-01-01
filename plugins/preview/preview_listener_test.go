@@ -22,7 +22,7 @@ func listenerTestService(t *testing.T, name string) (*Service, *sandboxtest.Fake
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(name)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	return New(db, mgr, Options{}), fg
 }
 

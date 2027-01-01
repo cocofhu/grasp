@@ -148,7 +148,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	defer cancel()
 	db := newTestDB(t)
 	mgr := gateway.NewManager(g, gateway.ManagerOptions{
-		InstallationID: sandboxtest.InstallationID, CreateTimeout: 10 * time.Second,
+		ResourceOwner: sandboxtest.ResourceOwner, CreateTimeout: 10 * time.Second,
 		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)),
 	})
 	svc := New(sandboxtest.ResidentStores(db), mgr, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)

@@ -75,7 +75,6 @@ type ArtifactRegistration struct {
 // ArtifactShare grants a single recipient read access to one immutable version.
 // Explicit references remain owned by the conversation that published them.
 type ArtifactShare struct {
-	TenantID        string `gorm:"primaryKey;size:32;not null;<-:create"`
 	TargetSessionID string `gorm:"primaryKey;size:191;not null"`
 	ArtifactID      string `gorm:"primaryKey;size:191;not null;index"`
 	Revision        int    `gorm:"primaryKey;autoIncrement:false;not null"`

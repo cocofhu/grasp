@@ -15,16 +15,14 @@ import (
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-func testNode(t *testing.T, root string, bucket config.S3Config, id string) *storage.Service {
+func testNode(t *testing.T, root string, bucket config.S3Config) *storage.Service {
 	t.Helper()
 	cfg := &config.Config{}
 	cfg.Database = databasetest.SQLite(filepath.Join(root, "node.db"))
-	cfg.Database.TenantID = id
 
 	cfg.Storage.S3 = bucket
 
@@ -48,9 +46,11 @@ func TestSharedS3Objects(t *testing.T) {
 func sharedObjects(t *testing.T, bucket config.S3Config) {
 	t.Helper()
 	dir := t.TempDir()
-	owner := testNode(t, dir, bucket, "")
-	peer := testNode(t, dir, bucket, database.TenantID(owner.DB))
-	other := testNode(t, t.TempDir(), bucket, "")
+	owner := testNode(t, dir, bucket)
+	peer := testNode(t, dir, bucket)
+	separate := bucket
+	separate.Prefix = "other"
+	other := testNode(t, t.TempDir(), separate)
 	data := bytes.Repeat([]byte("0123456789"), 900000)
 	ctx := t.Context()
 	ref, err := owner.Blobs.Put(ctx, bytes.NewReader(data), blob.Meta{Name: "large.bin"})
@@ -67,7 +67,7 @@ func sharedObjects(t *testing.T, bucket config.S3Config) {
 	}
 	if r, _, err := other.Blobs.Open(ctx, ref); err == nil {
 		_ = r.Close()
-		t.Fatal("read a different tenant's attachment")
+		t.Fatal("read a different bucket prefix's attachment")
 	}
 	r, meta, err := peer.Blobs.Open(ctx, ref)
 	if err != nil {

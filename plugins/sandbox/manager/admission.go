@@ -29,11 +29,11 @@ type Admission struct {
 	db         database.Handle
 	records    admissionRecords
 	lock       installationapi.CapacityPolicy
-	maximum    func() int
+	maximum    int
 	limitError func(int) error
 }
 
-func NewAdmission(db *gorm.DB, policy installationapi.CapacityPolicy, maximum func() int, limitError func(int) error) *Admission {
+func NewAdmission(db *gorm.DB, policy installationapi.CapacityPolicy, maximum int, limitError func(int) error) *Admission {
 	return &Admission{
 		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: policy,
 		maximum: maximum, limitError: limitError,
@@ -41,16 +41,12 @@ func NewAdmission(db *gorm.DB, policy installationapi.CapacityPolicy, maximum fu
 }
 
 func (a *Admission) checkCapacity(ctx context.Context) error {
-	limit, err := a.lock.Limit(ctx, a.maximum())
-	if err != nil {
-		return err
-	}
 	used, err := a.records.CountOccupied(ctx)
 	if err != nil {
 		return err
 	}
-	if used >= int64(limit) {
-		return a.limitError(limit)
+	if used >= int64(a.maximum) {
+		return a.limitError(a.maximum)
 	}
 	return nil
 }

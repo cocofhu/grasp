@@ -83,12 +83,7 @@ func (s *Service) restoreWorkspace(ctx context.Context, extract func(context.Con
 }
 
 func (s *Service) idleDue(row *sandboxrecord.Resident, now time.Time) bool {
-	ttl, err := s.sharedIdleTTL(context.Background())
-	return err == nil && !s.reclaimIdleSince(row).Add(ttl).After(now)
-}
-
-func (s *Service) sharedIdleTTL(ctx context.Context) (time.Duration, error) {
-	return s.policy.IdleTTL(ctx, s.IdleTTL())
+	return !s.reclaimIdleSince(row).Add(s.idleTTL).After(now)
 }
 
 func (s *Service) projectInUse(id uint) bool {

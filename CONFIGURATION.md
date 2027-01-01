@@ -20,7 +20,7 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 - Grasp：`CONFIG_PATH` 指定 YAML，默认 `config.yaml`；首个命令行参数可覆盖路径。文件不存在时使用环境变量和程序默认值。
 - Gateway：`-config` 优先于 `SBGW_CONFIG`。两者都未指定时，若存在镜像约定路径 `/etc/sandbox-gateway/config.yaml` 则加载它，否则使用 Docker 默认值及环境变量（启动日志会提示）；指定的文件必须存在。文件只接受一个 YAML 文档和一个匹配 `driver` 的后端段。
 - 普通配置：非空环境变量 > YAML > 程序默认值。Gateway 会拒绝未知字段、未知 `SBGW_*` 变量及其他后端的配置；无效数字/布尔值也会报错，不会静默忽略。
-- 设置页管理的参数：环境变量 > 数据库保存值 > YAML > 默认值。环境变量会锁定相应字段；已有内存覆盖需要在设置页改回 `0` 才会跟随网关。
+- 沙箱容量、内存、空闲回收和 Agent 无活动时限在启动时读取，设置页只读。更改 YAML 或环境变量后重新发布。
 - Compose `.env` 只是编排输入，须由 `environment` 或挂载文件传入程序。模板和资源只支持 YAML，密钥建议通过环境变量注入。修改 gateway 配置或进程环境后重启服务。
 
 ## 默认配置是什么
@@ -129,7 +129,7 @@ plugins:
 | `sandbox.ssh_key_path` | `GRASP_SANDBOX_SSH_KEY_PATH` | 必填 | 只读挂载的沙箱 SSH 私钥 |
 | `storage.s3.bucket` | `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有持久化业务文件共用的 S3 兼容桶，访问密钥由部署侧注入 |
 | `storage.max_file_bytes` | `GRASP_MAX_FILE_BYTES` | `134217728`（128 MiB） | 单个文件导入上限 |
-| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | 空 | 与安装 ID 一起划分对象命名空间 |
+| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | 空 | 和桶名共同确定文件存储范围及 Gateway 中的资源归属 |
 | `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
 | `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
@@ -141,7 +141,7 @@ plugins:
 
 ## 首次创建管理员
 
-使用空的 Grasp 数据库、Gateway 数据库和持久卷部署。各部署使用自己的 Gateway 资源范围。以发布镜像启动后，运行 `./start.sh setup-code` 获取安装码。源码栈使用 `./start.sh dev setup-code`。在登录页填入安装码、用户名和密码。安装码有效期为 30 分钟，创建首位管理员后即失效。登录后在账号设置修改密码，管理员可管理其他账号。
+使用空的 Grasp 数据库、Gateway 数据库和持久卷部署。各部署使用自己的 Gateway 资源范围。以发布镜像启动后，运行 `./start.sh setup-code` 获取安装码。源码栈使用 `./start.sh dev setup-code`。在登录页填入安装码、用户名和密码。安装码的摘要保存在 Redis，有效期为 30 分钟，创建首位管理员后即失效。登录后在账号设置修改密码，管理员可管理其他账号。
 
 通过反向代理部署时，必须在 `server.trusted_proxies` 或 `GRASP_TRUSTED_PROXIES` 中配置 Grasp 实际看到的代理 IP 或专用网段，并由代理设置可信客户端 IP 头。否则代理后的用户会共用来源 IP 的登录额度。直连部署可设置 `server.trusted_proxies: []`。修改后需重启 Grasp。
 
@@ -168,8 +168,8 @@ plugins:
 
 | YAML 路径 | 环境变量 | 程序默认值 | 含义 / 设置页 |
 | --- | --- | --- | --- |
-| `sandbox.sandbox_memory_mb` | `GRASP_SANDBOX_MEMORY_MB` | `0` | 跟随网关/模板；非零覆盖至少 `1024 MiB`，环境变量会锁定设置页 |
-| `sandbox.max_sandboxes` | — | `15` | 所有后端共用的沙箱并发上限，可在设置页调整。创建、恢复、运行中和未完成回收的沙箱均占用名额 |
+| `sandbox.sandbox_memory_mb` | `GRASP_SANDBOX_MEMORY_MB` | `0` | 跟随网关/模板；非零覆盖至少 `1024 MiB` |
+| `sandbox.max_sandboxes` | — | `15` | 所有后端共用的沙箱并发上限，随发版生效。创建、恢复、运行中和未完成回收的沙箱均占用名额 |
 | `sandbox.idle_ttl_minutes` | — | `360 分钟` | 仅 E2B：模型回合结束且无排队请求后开始计时，到期保存并释放运行资源；页面、预览和普通终端访问不续期。Grasp SSH 网关上的 IDE 连接会延后回收，最后一个连接断开后重新计时。设置页可改，会话/运行可单独开启「永不自动回收」。Docker/K8s 不因空闲回收 |
 | `sandbox.memory_trim_idle_minutes` | `GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN` | `10 分钟` | 仅 E2B：模型回合结束后多久首次清理沙箱页面缓存并整理内存，让空闲内存还给主机大页池；负数关闭 |
 | `sandbox.memory_trim_interval_minutes` | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `30 分钟` | 沙箱持续空闲时再次清理的间隔 |
@@ -177,9 +177,9 @@ plugins:
 | `sandbox.chat_idle_timeout_seconds` | `GRASP_CHAT_IDLE_SEC` | `1200 秒` | Agent 无输出且无 CPU/IO 活动的时限；设置页以分钟显示，默认 `20 分钟` |
 | `sandbox.sandbox_create_timeout_seconds` | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200 秒` | Grasp 等待沙箱创建就绪的时限，应不小于 gateway 的 finalize 时限 |
 
-Grasp 默认不覆盖 CPU、内存或磁盘。设置页将内存填回 `0` 会清除覆盖，后续创建跟随网关；已存在的沙箱不会调整规格。E2B 的非零内存必须等于选中模板的规格，Docker/K8s 则受各自的 `resources.max` 限制。
+Grasp 默认不覆盖 CPU、内存或磁盘。配置文件将内存设为 `0` 会清除覆盖，后续创建跟随网关；已存在的沙箱不会调整规格。E2B 的非零内存必须等于选中模板的规格，Docker/K8s 则受各自的 `resources.max` 限制。
 
-可在设置页调整沙箱空闲时长和容量。同一项目中的会话共享沙箱，后台探测失败时保留资源。
+沙箱空闲时长和容量按启动配置生效。同一项目中的会话共享沙箱，后台探测失败时保留资源。
 
 Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行资源（K8s 包括 PVC），空闲不回收；E2B 空闲到期或停止时等完整快照持久化后暂停，不重复打包文件。`sandbox_backup.keep` 默认 1；运行中无周期备份，恢复始终使用最新成功版本。完整失败、恢复和取消语义见 [沙箱生命周期](docs/content/help/sandbox-lifecycle.md)。
 
@@ -346,7 +346,7 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 
 | 现象 | 检查项 |
 | --- | --- |
-| 改了 YAML 内存仍不生效 | 先检查环境变量，再看设置页的数据库覆盖；改回 `0` 跟随网关 |
+| 改了 YAML 内存仍不生效 | 检查环境变量和发布时加载的文件，设为 `0` 跟随网关 |
 | gateway 启动报配置错误 | 检查 `driver`、文件是否存在、是否混入其他后端字段或未知变量；按独立示例重写 |
 | E2B 模板规格不匹配 | 清除 Grasp 镜像/内存覆盖；需要覆盖时必须匹配选中模板 |
 | 多模板不知选哪个 | 填 `e2b.defaultTemplate`，或在 Grasp 命名连接中选 `profile` |

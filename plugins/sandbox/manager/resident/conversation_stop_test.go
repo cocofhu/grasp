@@ -84,9 +84,14 @@ type stopFixture struct {
 
 func newStopFixture(t *testing.T) *stopFixture {
 	t.Helper()
+	return newStopFixtureWithMax(t, 2)
+}
+
+func newStopFixtureWithMax(t *testing.T, maxSandboxes int) *stopFixture {
+	t.Helper()
 	db := newTestDB(t)
 	ds := &dockerState{}
-	sbx := newSandboxService(t, db, ds)
+	sbx := newLimitedService(t, db, ds, maxSandboxes)
 	store, err := databasetest.NewBucket(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)

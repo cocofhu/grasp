@@ -15,13 +15,12 @@ import (
 // Run recovery cleanup between reserving the last slot and starting the guest.
 func TestRecoverySweepPreservesRemoteReservation(t *testing.T) {
 	ctx := t.Context()
-	f := newStopFixture(t)
+	f := newStopFixtureWithMax(t, 1)
 	a := f.sbx
-	b := newSandboxService(t, f.db, &dockerState{})
+	b := newLimitedService(t, f.db, &dockerState{}, 1)
 	b.mgr = a.mgr
 	b.SetBackupStore(f.store)
-	a.SetMaxSandboxes(1)
-	b.SetMaxSandboxes(1)
+
 	row := f.stop(t)
 	var checked bool
 	resume := a.resumeGuest

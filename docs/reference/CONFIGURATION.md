@@ -12,7 +12,7 @@ configured as installation credentials, not in this platform config table.
 | --- | --- | --- | --- | --- | --- |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
-| `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database, explicit secrets key and pinned tenant on all cluster replicas. |
+| `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database and explicit shared secrets key on all cluster replicas. |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
 | `GRASP_MCP_LISTEN` | `server.mcp_listen` | host:port | `:8094` | Public | Dedicated HTTP listener for Runner platform tools and authorized references |
 | `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | HTTP(S) origin of the restricted listener as reached by the Runner |
@@ -23,21 +23,20 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_CODEX_LOGIN_REFRESH_LEAD` | `codex_login.refresh_lead` | duration | `96h` | Public | How long before the access token expires the platform renews a Codex ChatGPT login |
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
-| `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Reloads affect new starts while active turns continue. |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
-| `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Required on every Server for device login. All replicas must share the same Redis database. Environment only. |
+| `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Required for administrator setup, account coordination and device login. Replicas share a Redis database within each deployment. Environment only. |
 | `GRASP_SANDBOX_POOLS` | `sandbox.pools` | string | `Not set` | Sensitive | Required YAML or JSON array of pools with id, control_url and a distinct credential (prefer api_key_env). HTTPS can use a private ca_file. |
 | `GRASP_SANDBOX_DEFAULT_POOL` | `sandbox.default_pool` | string | `Not set` | Public | Gateway pool for new sandboxes; existing sandboxes retain their binding |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |
-| `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped; locks the settings page value |
+| `GRASP_CHAT_IDLE_SEC` | `sandbox.chat_idle_timeout_seconds` | integer | `1200` | Public | Agent no-activity limit in seconds: after this long with no output, CPU or IO the turn is resumed once, then stopped |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `sandbox.sandbox_create_timeout_seconds` | integer | `1200` | Public | Timeout waiting for sandbox readiness in seconds |
 | `GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN` | `sandbox.memory_trim_idle_minutes` | integer | `10` | Public | Minutes after the last model turn before an E2B guest's page cache is first dropped and its memory compacted, returning it to the host; negative disables |
 | `GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN` | `sandbox.memory_trim_interval_minutes` | integer | `30` | Public | Minutes between later trims while an E2B guest stays idle |
 | `GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB` | `sandbox.memory_trim_min_cache_mb` | integer | `1024` | Public | Skip a trim while the guest page cache is below this many MiB |
-| `GRASP_SANDBOX_MEMORY_MB` | `sandbox.sandbox_memory_mb` | integer | `0` | Public | Sandbox memory override in MiB; 0 follows the gateway/template, otherwise at least 1024 and E2B must match its template; env overrides and locks the settings page |
+| `GRASP_SANDBOX_MEMORY_MB` | `sandbox.sandbox_memory_mb` | integer | `0` | Public | Sandbox memory override in MiB; 0 follows the gateway/template, otherwise at least 1024 and E2B must match its template |
 | `GRASP_SANDBOX_SSH_KEY_PATH` | `sandbox.ssh_key_path` | path | `Not set` | Sensitive | Required path to the read-only SSH private key used to reach sandboxes |
 | `GRASP_SANDBOX_WORK_DIR` | `sandbox.work_dir` | path | `Not set` | Public | Host work directory for ConfigHome |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
@@ -49,7 +48,6 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SSH_GATEWAY_MAX_CONNS` | `plugins.ssh-gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
 | `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `plugins.ssh-gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
 | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `plugins.ssh-gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
-| `GRASP_TENANT_ID` | `database.tenant_id` | string | `Not set` | Public | Pin this node to an existing installation. A mismatched database fails startup. |
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `postgres` | Public | Defaults to PostgreSQL. Set mysql to use a MySQL server. |
 | `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. |
 | `GRASP_DB_DSN` | `database.dsn` | string | `postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable` | Sensitive | PostgreSQL connection string or a custom MySQL DSN. |

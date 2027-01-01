@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -33,8 +32,6 @@ const (
 )
 
 type Service struct {
-	legacyProjectWriters bool
-
 	lifecycleProbe func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error)
 	lifecycleApply func(context.Context, string, string, projectstate.LifecycleAction) error
 	clearPreviews  func(context.Context, string, []string, bool) error
@@ -60,7 +57,6 @@ var _ api.Service = (*Service)(nil)
 func New(db *gorm.DB, repositories api.Catalog, acquire api.Acquire, resolve envauth.GitCredentialFunc) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Service{
-		legacyProjectWriters: os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") == "46",
 
 		store: store.New(db), repositories: repositories, acquire: acquire, resolve: resolve,
 		setupCtx: ctx, cancelSetups: cancel,

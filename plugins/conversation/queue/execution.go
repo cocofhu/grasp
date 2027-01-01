@@ -113,11 +113,6 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 	if row.ReviewID != "" || (next != "" && row.ActionState != "" && row.TurnID != turn) {
 		return 0, ErrQueueReplaced
 	}
-	if next != "" && next != prev {
-		if err := p.reserveExecution(tx, key); err != nil {
-			return 0, err
-		}
-	}
 	now, err := databaseMillis(tx)
 	if err != nil {
 		return 0, err
@@ -193,9 +188,6 @@ func (p *PendingStore) renew(ctx context.Context, key, claim string, epoch int64
 			return ErrQueueReplaced
 		}
 		if err != nil {
-			return err
-		}
-		if _, err := p.lockCapacity(tx); err != nil {
 			return err
 		}
 		return renewLease(tx, key, claim, epoch)

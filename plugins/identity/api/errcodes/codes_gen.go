@@ -43,9 +43,6 @@ const (
 	SSHKeyRSATooShort         apperr.Code = "ssh_key_rsa_too_short"
 	SSHKeyTypeUnsupported     apperr.Code = "ssh_key_type_unsupported"
 	SSHKeysUnavailable        apperr.Code = "ssh_keys_unavailable"
-	SettingAboveMax           apperr.Code = "setting_above_max"
-	SettingBelowMin           apperr.Code = "setting_below_min"
-	SettingMemoryTooSmall     apperr.Code = "setting_memory_too_small"
 	SetupComplete             apperr.Code = "setup_complete"
 )
 
@@ -94,9 +91,6 @@ func init() {
 		{SSHKeyRSATooShort, "Identity.SSHKeyRSATooShort", apperr.KindInvalidArgument},
 		{SSHKeyTypeUnsupported, "Identity.SSHKeyTypeUnsupported", apperr.KindInvalidArgument},
 		{SSHKeysUnavailable, "Identity.SSHKeysUnavailable", apperr.KindUnavailable},
-		{SettingAboveMax, "Identity.SettingAboveMax", apperr.KindInvalidArgument},
-		{SettingBelowMin, "Identity.SettingBelowMin", apperr.KindInvalidArgument},
-		{SettingMemoryTooSmall, "Identity.SettingMemoryTooSmall", apperr.KindInvalidArgument},
 		{SetupComplete, "Identity.SetupComplete", apperr.KindConflict},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)

@@ -11,9 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/identity/installation"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	identityconfig "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -81,33 +78,18 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 	if accepted != 3 {
 		t.Fatalf("independent connections admitted %d, want 3", accepted)
 	}
-	checkLivePolicy(t, services[0], services[1])
-}
-
-func checkLivePolicy(t *testing.T, a, b *SandboxService) {
-	t.Helper()
-	settings := installation.NewSettingsService(a.db, a, func() *identityconfig.Config { return &identityconfig.Config{} })
-	set := func(n int) {
-		if _, err := settings.UpdateWithBrand(map[string]int{installationapi.KeyMaxSandboxes: n}, installationapi.BrandPatch{}); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := b.Capacity(); err != nil || got.Limit != n || got.Used != 3 {
-			t.Fatalf("stale capacity: %+v %v", got, err)
-		}
-	}
-	add := func() error {
-		return b.createSandboxRow(&sandboxrecord.Resident{Name: "late", ProjectOwner: "alice", ProjectID: "late", Status: "creating"})
-	}
-	set(1)
+	replacement := NewSandboxService(sandboxtest.ResidentStores(services[0].db), nil, nil, SandboxOptions{Max: 4}, ledgertest.Writer(services[0].db))
+	row := &sandboxrecord.Resident{Name: "late", ProjectOwner: "alice", ProjectID: "late", Status: "creating"}
 	var limit ErrSandboxLimit
-	if err := add(); !errors.As(err, &limit) || limit.Max != 1 {
-		t.Fatalf("stale low limit: %v", err)
+	if err := services[1].createSandboxRow(row); !errors.As(err, &limit) || limit.Max != 3 {
+		t.Fatalf("original replica lost its startup limit: %v", err)
 	}
-	set(4)
-	if err := add(); err != nil {
+	if err := replacement.createSandboxRow(row); err != nil {
 		t.Fatal(err)
 	}
-
+	if got, err := services[1].Capacity(); err != nil || got.Limit != 3 || got.Used != 4 {
+		t.Fatalf("expected shared occupancy and replica-local limit: %+v %v", got, err)
+	}
 }
 
 func TestSharedCapacityConcurrentProjects(t *testing.T) {
@@ -137,7 +119,7 @@ func TestSharedCapacityConcurrentProjects(t *testing.T) {
 	if success != 3 {
 		t.Fatalf("admitted %d, want 3", success)
 	}
-	svc.SetMaxSandboxes(1)
+	svc = NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	capacity, err := svc.Capacity()
 	if err != nil || capacity.Used != 3 || capacity.Limit != 1 {
 		t.Fatalf("lowering cap evicted resources: %+v %v", capacity, err)
@@ -290,40 +272,23 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	}
 }
 
-type admissionPolicy struct {
-	installationapi.CapacityPolicy
-	db           database.Handle
-	locked       *gorm.DB
-	limitFailure error
-}
+type failingLock struct{ err error }
 
-func (p *admissionPolicy) Acquire(ctx context.Context) error {
+func (p failingLock) Acquire(ctx context.Context) error {
 	if !database.InTransaction(ctx) {
 		return errors.New("missing capacity transaction")
 	}
-	p.locked = p.db.For(ctx)
-	return p.CapacityPolicy.Acquire(ctx)
+	return p.err
 }
 
-func (p *admissionPolicy) Limit(ctx context.Context, fallback int) (int, error) {
-	if !database.InTransaction(ctx) {
-		return p.CapacityPolicy.Limit(ctx, fallback)
-	}
-	if p.locked == nil || p.locked != p.db.For(ctx) {
-		return 0, errors.New("capacity limit read before lock or on another transaction")
-	}
-	p.locked = nil
-	return 0, p.limitFailure
-}
-
-func TestInjectedCapacityPolicyBlocksCreationAndRestoration(t *testing.T) {
+func TestCapacityLockFailureBlocksCreationAndRestoration(t *testing.T) {
 	db := newTestDB(t)
 	stores := sandboxtest.ResidentStores(db)
-	failure := errors.New("installation policy unavailable")
-	stores.Capacity = &admissionPolicy{CapacityPolicy: stores.Capacity, db: database.NewHandle(db), limitFailure: failure}
+	failure := errors.New("capacity lock unavailable")
+	stores.Capacity = failingLock{err: failure}
 	svc := NewSandboxService(stores, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
 	if err := svc.createSandboxRow(&sandboxrecord.Resident{Name: "new", ProjectID: "new", ProjectOwner: "alice", Status: "creating"}); !errors.Is(err, failure) {
-		t.Fatalf("creation ignored policy failure: %v", err)
+		t.Fatalf("creation ignored lock failure: %v", err)
 	}
 	row := sandboxschema.Sandbox{Name: "restore", Status: "stopped", ProjectID: "existing", ProjectOwner: "alice"}
 	if err := db.Create(&row).Error; err != nil {
@@ -335,7 +300,7 @@ func TestInjectedCapacityPolicyBlocksCreationAndRestoration(t *testing.T) {
 	}
 	defer unpin()
 	if release, err := svc.reserveSandbox(row.ID, owner); !errors.Is(err, failure) || release != nil {
-		t.Fatalf("recovery ignored policy failure: %v", err)
+		t.Fatalf("recovery ignored lock failure: %v", err)
 	}
 	if c, err := svc.Capacity(); err != nil || c.Used != 0 {
 		t.Fatalf("failed admission leaked a slot: %+v %v", c, err)

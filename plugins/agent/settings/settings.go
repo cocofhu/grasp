@@ -85,8 +85,7 @@ func (s *SecurityConfig) ApplyEnv(env source.Env) {
 	}
 }
 
-// Config holds catalog locations and login settings. The client ID
-// is resolved for each login so a config reload applies to new flows.
+// Config holds catalog locations and login settings.
 type Config struct {
 	OpenCodeCatalogURL  string
 	GitHubOAuthClientID func() string

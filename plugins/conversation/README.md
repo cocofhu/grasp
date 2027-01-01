@@ -8,7 +8,7 @@
 
 共享沙箱中的工作目录、运行进程和已登录的浏览器会话可能包含敏感内容。请只向可信协作者开放执行权限。私聊历史的访问限制不隔离沙箱内的文件。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、读取当前并发上限的函数 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Preview 通过 `PreviewQueries` 获取限定账号和项目的分页查询，以及回收时保留的全部会话 ID。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收 Storage，以及可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Preview 通过 `PreviewQueries` 获取限定账号和项目的分页查询，以及回收时保留的全部会话 ID。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 
@@ -18,7 +18,7 @@
 2. [队列](queue/MODULE.md) 维护请求回执、执行租约与事件游标。[Agent Loop](../agent-loop/README.md) 取得执行权后才向运行中的 Agent 派发任务。
 3. [记录模块](records/MODULE.md) 负责消息和历史数据。[通知模块](notification/MODULE.md) 负责用户通知，和节点之间的队列唤醒分开处理。
 
-节点每次准备启动回合时读取当前的 `engine.max_concurrent_turns`。同一租户的节点共用一把数据库行锁，按活跃租约总数判断是否有空位。配置文件重载后，调低上限不会中断已在运行的回合。各节点重载期间可以暂时采用不同的上限。
+不同会话可以同时执行，队列按会话维护执行租约。同一会话的多个请求按顺序执行，多个副本不能同时接管同一回合。
 
 普通聊天提交在用户消息、队列条目和回执同事务提交后返回 HTTP 202。同一业务域和会话内，使用原客户端消息号和相同内容重发会返回原消息 ID。等待期间只有队列展示输入，消息历史、引用和 Agent 上下文要到轮次开始才可见。撤销后保留回执，重发不会恢复已撤销的轮次。
 

@@ -167,7 +167,7 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, httpClient *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
-	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	mgr := NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner})
 	handle, err := mgr.sandboxFromGW(sb)
 	if err != nil || handle.IDE == nil || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
 		t.Fatal("expected IDE and desktop streams without adapters", err, sb.Endpoints)
@@ -258,7 +258,7 @@ func checkRuntimeCDP(t *testing.T, ctx context.Context, g *GatewayClient, sb *GW
 
 func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, httpClient *http.Client, channels *atomic.Int32, keyLeaked *atomic.Bool) {
 	t.Helper()
-	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	mgr := NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner})
 	before := channels.Load()
 	id := qualifiedGatewayID("local", "sb-one")
 	preview, err := mgr.ApplicationDialer(ctx, id, 5173)
