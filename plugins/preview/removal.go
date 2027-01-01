@@ -55,17 +55,7 @@ func (s *Service) RemovePreview(ctx context.Context, session string, id uint, st
 				result = previewapi.PreviewShared
 			}
 		}
-		deleted := tx.Where("session_id = ? AND id = ?", session, id).Delete(&previewschema.SessionPreviewPort{})
-		if deleted.Error != nil {
-			return deleted.Error
-		}
-		if deleted.RowsAffected != 1 {
-			return previewapi.ErrRegistrationGone
-		}
-		if err := tx.Where("registration_id = ?", id).Delete(&previewschema.PreviewAccessGrant{}).Error; err != nil {
-			return err
-		}
-		if err := clearShot(tx, id, &old); err != nil {
+		if err := revokeRegistration(tx, session, id, &old); err != nil {
 			return err
 		}
 		// Hold the registration until the listener check completes. A failed
@@ -85,6 +75,20 @@ func (s *Service) RemovePreview(ctx context.Context, session string, id uint, st
 	}
 	s.sweepFiles(old.Files)
 	return result, nil
+}
+
+func revokeRegistration(tx *gorm.DB, session string, id uint, old *previewschema.PreviewShot) error {
+	deleted := tx.Where("session_id = ? AND id = ?", session, id).Delete(&previewschema.SessionPreviewPort{})
+	if deleted.Error != nil {
+		return deleted.Error
+	}
+	if deleted.RowsAffected != 1 {
+		return previewapi.ErrRegistrationGone
+	}
+	if err := tx.Where("registration_id = ?", id).Delete(&previewschema.PreviewAccessGrant{}).Error; err != nil {
+		return err
+	}
+	return clearShot(tx, id, old)
 }
 
 func (s *Service) canStopListener(ctx context.Context, rec previewtypes.PreviewPort) bool {
