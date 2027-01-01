@@ -79,7 +79,8 @@ type activeTurn struct {
 	childrenMu     sync.Mutex
 	childrenClosed bool
 	children       map[string]childRun
-	childNames     map[string]string
+	childUsage     map[turnRef]turnUsage
+	childThreads   map[string]childThread
 	activities     map[childActivity]bool
 	collabs        map[string]map[string]string
 }
@@ -624,7 +625,7 @@ func (s *session) threadActive(ctx context.Context, threadID string) (bool, erro
 		return false, err
 	}
 	if out.Thread.ID == threadID {
-		s.noteChildName(out.Thread.childThread)
+		s.noteChildThread(out.Thread.childThread)
 	}
 	return out.Thread.Status.Type == "active", nil
 }

@@ -263,7 +263,7 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     await flushPromises()
     expect(q('sandbox-ide-picker-trigger')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')).toBeNull()
   })
 
   it('guides users without a key or permission, and blocks closed chats', async () => {
@@ -293,7 +293,8 @@ describe('SandboxInfoButton with the SSH gateway', () => {
     expect(q('sandbox-ide-trae-cn')).toBeNull()
     expect(q('sandbox-info-action')!.textContent).toContain('重新')
     expect(q('sandbox-ide-info')).toBeNull()
-    expect(q('sandbox-info-keep-alive')).not.toBeNull()
+    expect(q('sandbox-info-keep-alive')).toBeNull()
+    expect(q('sandbox-info-project-settings')?.getAttribute('href')).toBe('/project?project=app&tab=projects.settings')
     expect(panel.textContent).toContain('2.0 KiB')
     expect(q('sandbox-info-reclaim')).toBeNull()
     expect(q('sandbox-info-web-ide')).toBeNull()

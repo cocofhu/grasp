@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"backend/internal/provider"
@@ -14,26 +15,28 @@ import (
 
 // Optional attribution must not cause unbounded buffering or RPC fan-out.
 const (
-	maxPendingChildNames = 128
-	maxChildHistoryReads = 32
+	maxPendingChildReports = 128
+	maxChildHistoryReads   = 32
 )
 
-// Only an explicit parent, never a fork or a matching working directory,
-// authorizes the use of a thread's nickname in this transcript.
+// Only an explicit parent confirms the child thread. Thread settings are
+// mutable, so use the resolved model on the activity itself.
 type childThread struct {
 	ID       string `json:"id"`
 	ParentID string `json:"parentThreadId"`
 	Nickname string `json:"agentNickname"`
 	Role     string `json:"agentRole"`
+	Path     string `json:"path"`
 }
 
-func (s *session) noteChildName(th childThread) {
+func (child *childRun) identify(th childThread) {
+	child.name = firstNonEmpty(child.name, th.Nickname, th.Role)
+	child.path = firstNonEmpty(th.Path, child.path)
+}
+
+func (s *session) noteChildThread(th childThread) {
 	t := s.currentTurn(turnRef{})
 	if t == nil || th.ParentID == "" || th.ParentID != s.threadID || th.ID == "" || th.ID == s.threadID {
-		return
-	}
-	name := firstNonEmpty(th.Nickname, th.Role)
-	if name == "" {
 		return
 	}
 	t.childrenMu.Lock()
@@ -42,27 +45,49 @@ func (s *session) noteChildName(th childThread) {
 		return
 	}
 	if child, ok := t.children[th.ID]; ok {
-		if child.name == "" {
-			child.name = name
-			t.children[th.ID] = child
-			s.emitChild(provider.SubagentEvent{ID: th.ID, RunID: child.runID, Name: name})
+		previousName := child.name
+		child.identify(th)
+		t.children[th.ID] = child
+		if child.name != previousName {
+			s.emitChild(provider.SubagentEvent{ID: th.ID, RunID: child.runID, Name: child.name})
 		}
 		return
 	}
-	if len(t.childNames) >= maxPendingChildNames {
+	if len(t.childThreads) >= maxPendingChildReports {
 		return
 	}
-	if t.childNames == nil {
-		t.childNames = make(map[string]string)
+	if t.childThreads == nil {
+		t.childThreads = make(map[string]childThread)
 	}
-	t.childNames[th.ID] = name
+	t.childThreads[th.ID] = th
 }
 
 // childRun belongs to a single parent turn. A follow-up can wake the same
 // thread, so the terminal status of its previous run must remain intact.
 type childRun struct {
 	runID, name, status       string
+	model, effort, path       string
 	answered, historyEligible bool
+}
+
+// Usage notifications can precede the parent activity. Keep only bounded
+// numeric snapshots. Reading a unique child turn with the matching root,
+// thread and native turn ID is required before publishing any of them.
+func (t *activeTurn) observeChildUsage(ref turnRef, total, last usageSnapshot) {
+	t.childrenMu.Lock()
+	defer t.childrenMu.Unlock()
+	if t.childrenClosed {
+		return
+	}
+	if t.childUsage == nil {
+		t.childUsage = make(map[turnRef]turnUsage)
+	}
+	u, seen := t.childUsage[ref]
+	if !seen && len(t.childUsage) >= maxPendingChildReports {
+		return
+	}
+	u.observe(total, last)
+	t.childUsage[ref] = u
 }
 
 func childStatus(status string) string {
@@ -216,11 +241,12 @@ func (t *activeTurn) childUpdate(item threadItem, id, status, message string) pr
 			return provider.SubagentEvent{}
 		}
 	}
-	// v2 identifies the root turn, never an individual follow-up. After
-	// reuse, even a matching root could yield a previous run's answer.
+	// Interacting with a running v2 child can steer its only turn. Keep
+	// the single-turn check below for that case. A wake after a terminal
+	// state resets childRun above and must never reuse the old answer.
 	if !known {
 		child.historyEligible = activity && item.Kind == "started"
-	} else if start {
+	} else if start && (!activity || item.Kind != "interacted" || child.status != "running") {
 		child.historyEligible = false
 	}
 	if child.runID == "" {
@@ -228,11 +254,14 @@ func (t *activeTurn) childUpdate(item threadItem, id, status, message string) pr
 	}
 	if activity {
 		child.name = firstNonEmpty(strings.TrimPrefix(item.AgentPath, "/root/"), child.name)
+		if item.Kind == "started" {
+			child.model, child.effort = item.Model, item.ReasoningEffort
+		}
 	}
-	if child.name == "" {
-		child.name = t.childNames[id]
+	if th, ok := t.childThreads[id]; ok {
+		child.identify(th)
 	}
-	delete(t.childNames, id)
+	delete(t.childThreads, id)
 	if state != "completed" {
 		message = ""
 	}
@@ -244,13 +273,15 @@ func (t *activeTurn) childUpdate(item threadItem, id, status, message string) pr
 	if previous == child {
 		return provider.SubagentEvent{}
 	}
-	return provider.SubagentEvent{ID: id, RunID: child.runID, Name: child.name, Status: state, Result: message}
+	return provider.SubagentEvent{ID: id, RunID: child.runID, Name: child.name, Status: state, Result: message,
+		ModelID: child.model, ReasoningEffort: child.effort}
 }
 
 func (s *session) emitChild(ev provider.SubagentEvent) {
 	if ev.ID == "" || ev.ID == s.threadID {
 		return
 	}
+	ev.Backend = provider.Codex
 	if update := provider.SubagentUpdate(ev, s.env...); update != nil {
 		s.emitUpdate(update)
 	}
@@ -270,26 +301,61 @@ func (s *session) finishChildren(ctx context.Context, t *activeTurn, readResults
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
+	// A slow lookup must not consume the entire deadline before the next
+	// sibling even starts. Emit on the prompt goroutine in stable order.
+	type report struct {
+		event provider.SubagentEvent
+		steps []provider.SubagentEvent
+	}
+	var reports []*report
+	var reads sync.WaitGroup
+	slots := make(chan struct{}, 4)
 	remaining := maxChildHistoryReads
 	for _, id := range slices.Sorted(maps.Keys(children)) {
 		child := children[id]
 		if child.answered || child.status == "failed" || child.status == "cancelled" {
 			continue
 		}
-		ev := provider.SubagentEvent{ID: id, RunID: child.runID, Status: child.status}
+		r := &report{event: provider.SubagentEvent{ID: id, RunID: child.runID, Status: child.status}}
+		reports = append(reports, r)
+		ev := &r.event
 		if ev.Status == "running" {
 			ev.Status = "unknown"
 		}
 		if readResults && child.historyEligible && remaining > 0 && ctx.Err() == nil {
 			remaining--
-			raw, err := s.conn.Call(ctx, "thread/turns/list", map[string]any{"threadId": id, "itemsView": "full", "limit": 1})
-			if err == nil {
-				for _, step := range readChildReply(raw, t.id, &ev) {
-					s.emitChild(step)
+			reads.Go(func() {
+				select {
+				case slots <- struct{}{}:
+					defer func() { <-slots }()
+				case <-ctx.Done():
+					return
 				}
-			}
+				if ctx.Err() != nil {
+					return
+				}
+				raw, err := s.conn.Call(ctx, "thread/turns/list", map[string]any{"threadId": id, "itemsView": "full", "limit": 1})
+				if err != nil {
+					return
+				}
+				var turnID string
+				r.steps, turnID = t.readChildReply(raw, ev)
+				if turnID == "" || child.path == "" || ctx.Err() != nil {
+					return
+				}
+				if usage := s.childTurnUsage(child.path, id, turnID, t.id); usage != nil {
+					ev.Usage = usage
+				}
+			})
 		}
-		if ev.Result != "" || ev.Status != child.status {
+	}
+	reads.Wait()
+	for _, r := range reports {
+		for _, step := range r.steps {
+			s.emitChild(step)
+		}
+		ev := r.event
+		if ev.Result != "" || ev.Status != children[ev.ID].status || ev.Usage != nil || ev.DurationMs != nil || !ev.StartedAt.IsZero() || !ev.EndedAt.IsZero() {
 			s.emitChild(ev)
 		}
 	}
@@ -307,40 +373,60 @@ type childItem struct {
 
 // readChildReply never imports user prompts, tool input, internal reasoning,
 // hidden messages, or the result of an unrelated turn from a reused thread.
-func readChildReply(raw json.RawMessage, parentID string, ev *provider.SubagentEvent) []provider.SubagentEvent {
+func (t *activeTurn) readChildReply(raw json.RawMessage, ev *provider.SubagentEvent) ([]provider.SubagentEvent, string) {
 	var page struct {
 		NextCursor string `json:"nextCursor"`
 		Data       []struct {
-			RootTurnID string      `json:"rootTurnId"`
-			Status     string      `json:"status"`
-			Items      []childItem `json:"items"`
+			ID          string      `json:"id"`
+			RootTurnID  string      `json:"rootTurnId"`
+			Status      string      `json:"status"`
+			StartedAt   int64       `json:"startedAt"`
+			CompletedAt int64       `json:"completedAt"`
+			DurationMs  *int64      `json:"durationMs"`
+			Items       []childItem `json:"items"`
 		}
 	}
-	if parentID == "" || json.Unmarshal(raw, &page) != nil || page.NextCursor != "" || len(page.Data) != 1 || page.Data[0].RootTurnID != parentID {
-		return nil
+	if t.id == "" || json.Unmarshal(raw, &page) != nil || page.NextCursor != "" || len(page.Data) != 1 || page.Data[0].RootTurnID != t.id {
+		return nil, ""
 	}
 	turn := page.Data[0]
 	state := childStatus(turn.Status)
 	if ev.Status != "" && ev.Status != "unknown" && ev.Status != "running" && ev.Status != state {
-		return nil
+		return nil, ""
 	}
 	if state == "completed" || state == "failed" || state == "cancelled" {
 		ev.Status = state
 	}
 	if turn.Status != "completed" {
-		return nil
+		return nil, ""
+	}
+	if turn.StartedAt > 0 {
+		ev.StartedAt = time.Unix(turn.StartedAt, 0)
+	}
+	if turn.CompletedAt > 0 && turn.CompletedAt >= turn.StartedAt {
+		ev.EndedAt = time.Unix(turn.CompletedAt, 0)
+	}
+	if turn.DurationMs != nil && *turn.DurationMs >= 0 {
+		ev.DurationMs = turn.DurationMs
+	}
+	// A nonzero inferred baseline can mean inherited context or missed
+	// requests within this very turn. Only the completed rollout can
+	// resolve that ambiguity. Never report the last request as the turn.
+	u := t.childUsage[turnRef{ThreadID: ev.ID, TurnID: turn.ID}]
+	if !u.partial && u.initial != nil && *u.initial == (provider.TokenUsage{}) {
+		ev.Usage = u.latest
 	}
 	for _, item := range slices.Backward(turn.Items) {
 		if item.Type != "agentMessage" || item.Phase != "" && item.Phase != "final_answer" {
 			continue
 		}
 		if m := item.Moderation; m != nil && (m.Moderated || m.Display != nil && m.Display.Mode != "show") {
-			return nil
+			return nil, turn.ID
 		}
 		ev.Result = item.Text
 		break
 	}
-	return childSteps(turn.Items, ev)
+	return childSteps(turn.Items, ev), turn.ID
 }
 
 func childSteps(items []childItem, ev *provider.SubagentEvent) []provider.SubagentEvent {

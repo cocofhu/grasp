@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
+import { h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadAppMessages } from '@/test/appMessages'
@@ -13,6 +14,7 @@ import type { Project, Space } from '../../api/projectsClient'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { resetProjects, useProjects } from '../../contracts/useProjects'
 import ProjectManager from '../../contracts/ProjectManager.vue'
+import ProjectNameSetting from '../../views/ProjectNameSetting.vue'
 import TaskRow from './TaskRow.vue'
 import RepoReview from './RepoReview.vue'
 import SpaceRetry from './SpaceRetry.vue'
@@ -105,6 +107,93 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('renaming projects', () => {
+  it('keeps the draft on conflict and requires a second save with the refreshed revision', async () => {
+    const current = { ...project, revision: 2, name: 'Latest' }
+    vi.mocked(projectsApi.listProjects).mockResolvedValueOnce({ projects: [current] })
+    const rename = vi.spyOn(projectsApi, 'renameProject')
+      .mockRejectedValueOnce({ status: 409 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...project, name: 'Saved', revision: 3 })
+    const view = mount(() => h(ProjectNameSetting, { project: tree.projects.value[0]! }), { global })
+    await view.get('button').trigger('click')
+    const input = view.get('input')
+    const submit = async () => {
+      await view.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await input.setValue('🚀'.repeat(161))
+    await submit()
+    expect(rename).not.toHaveBeenCalled()
+    expect(view.get('[role=alert]').text()).toBe(t('invalidName'))
+    await input.setValue('🚀'.repeat(160))
+    expect(view.get('[type=submit]').attributes('disabled')).toBeUndefined()
+    await input.setValue(' Saved ')
+    await submit()
+    expect(view.get('[role=alert]').text()).toContain('Latest')
+    expect(input.element.value).toBe(' Saved ')
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(rename).toHaveBeenCalledWith('f', { name: 'Saved', revision: 1 })
+    await submit()
+    expect(view.get('[role=alert]').text()).toBe(t('renameProjectFailed'))
+    expect(tree.projects.value[0]?.name).toBe('Latest')
+    await submit()
+    expect(rename).toHaveBeenLastCalledWith('f', { name: 'Saved', revision: 2 })
+    expect(view.find('form').exists()).toBe(false)
+    expect(tree.projects.value[0]?.name).toBe('Saved')
+    view.unmount()
+  })
+
+  it('retries only the read after a conflict if the project list was unavailable', async () => {
+    vi.mocked(projectsApi.listProjects)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ projects: [{ ...project, revision: 2, name: 'Latest' }] })
+    const rename = vi.spyOn(projectsApi, 'renameProject')
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce({ ...project, revision: 3, name: 'Draft' })
+    const view = mount(() => h(ProjectNameSetting, { project: tree.projects.value[0]! }), { global })
+    await view.get('button').trigger('click')
+    await view.get('input').setValue('Draft')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(view.get('[role=alert]').text()).toBe(t('renameRefreshFailed'))
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(view.get('input').element.value).toBe('Draft')
+    expect(view.get('[role=alert]').text()).toContain('Latest')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(rename).toHaveBeenLastCalledWith('f', { name: 'Draft', revision: 2 })
+    expect(view.find('form').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('keeps newer workspaces and discards an old list refresh after a rename', async () => {
+    const list = deferred<{ projects: Project[] }>()
+    vi.mocked(projectsApi.listProjects).mockReturnValueOnce(list.promise)
+    const pending = tree.refresh()
+    const newer = { ...child, name: 'Later', revision: 2 }
+    tree.projects.value[0]!.spaces[1] = newer
+    vi.spyOn(projectsApi, 'renameProject').mockResolvedValueOnce({ ...project, name: 'Saved', revision: 2 })
+    await tree.renameProject('f', { name: 'Saved', revision: 1 })
+    list.resolve({ projects: [project] })
+    await pending
+    expect(tree.projects.value[0]).toMatchObject({ name: 'Saved', revision: 2, spaces: [root, newer] })
+  })
+
+  it.each(['reset', 'newer revision'])('ignores a late project rename after a %s', async (reason) => {
+    const first = deferred<Project>()
+    vi.spyOn(projectsApi, 'renameProject').mockReturnValueOnce(first.promise)
+    const pending = tree.renameProject('f', { name: 'Old', revision: 1 })
+    if (reason === 'reset') resetProjects()
+    tree.save({ ...project, name: 'Current', revision: reason === 'reset' ? 1 : 3 })
+    first.resolve({ ...project, name: 'Old', revision: 2 })
+    await pending
+    expect(tree.projects.value[0]?.name).toBe('Current')
+  })
 })
 
 describe('renaming tasks and workspaces', () => {

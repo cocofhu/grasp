@@ -29,6 +29,6 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, 找不�
 
 ## 排查空闲回收与恢复状态 {#restore}
 
-E2B 后端会自动回收空闲沙箱并在下次使用时按快照恢复。请先在沙箱信息面板核对当前状态（已停止、保存中或恢复中）；如需保活开发服务器，请确认「保持运行」开关或本地 IDE SSH 连接状态。Docker 与 Kubernetes 不参与自动空闲回收，完整对比见[沙箱生命周期](/help/sandbox-lifecycle/)。
+E2B 后端会自动回收空闲沙箱并在下次使用时按快照恢复。请先在沙箱信息面板核对当前状态（已停止、保存中或恢复中）。如需让开发服务器持续运行，请检查「项目 → 设置」中的「保持沙箱运行」开关或本地 IDE 的 SSH 连接状态。Docker 与 Kubernetes 不参与自动空闲回收，完整对比见[沙箱生命周期](/help/sandbox-lifecycle/)。
 
 提交问题反馈时，请附上 Grasp 与 Gateway 版本、后端类型、复现步骤及最早出现的报错信息：[提交问题](https://github.com/cocofhu/grasp/issues/new)。

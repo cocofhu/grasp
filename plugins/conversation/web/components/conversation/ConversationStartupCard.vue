@@ -8,7 +8,7 @@ import { serverNow } from '@/plugins/api/transport/httpCore'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 
 /** Boot progress of a session's sandbox, in the sandbox boot checklist's look. */
-const props = defineProps<{ session: Conversation }>()
+const props = defineProps<{ session: Conversation; hasMessage?: boolean }>()
 const { t } = useI18n()
 
 // Polls can briefly lose the live container status; never step backwards
@@ -30,7 +30,10 @@ const context = computed(() => {
   if (phase.value >= 2) return t('pages.clarifyBootLoader.stepAcp.title')
   return pulling.value ? t('pages.clarifyBootLoader.stepPulling.title') : t('pages.clarifyBootLoader.stepSandbox.title')
 })
-const hint = computed(() => t(pulling.value ? 'pages.conversation.startup.hintPulling' : 'pages.conversation.startup.hint'))
+const hint = computed(() => {
+  if (props.hasMessage) return pulling.value ? t('pages.conversation.startup.pullDuration') : ''
+  return t(pulling.value ? 'pages.conversation.startup.hintPulling' : 'pages.conversation.startup.hint')
+})
 
 // Elapsed since the sandbox row was created, on the server clock (serverNow).
 const nowMs = ref(serverNow())
@@ -54,6 +57,7 @@ onBeforeUnmount(() => tick && clearInterval(tick))
     testid-prefix="conversation-startup"
     :title="t('pages.clarifyBootLoader.checklist.title')"
     :steps="steps"
+    :initially-collapsed="hasMessage"
     :context="context"
     :elapsed="elapsed"
     :hint="hint"

@@ -17,7 +17,8 @@ function session(sandbox: Partial<ConversationSandboxInfo> | null, status: Conve
     sandbox: sandbox ? { id: 7, name: 'sb', status: 'creating', connected: false, keepAlive: false, hasCodeServer: false, createdAt: T0, ...sandbox } : undefined,
   }
 }
-const mountCard = (s: Conversation) => mount(ConversationStartupCard, { props: { session: s }, global: { plugins: [i18n()] } })
+const mountCard = (s: Conversation, hasMessage = false) =>
+  mount(ConversationStartupCard, { props: { session: s, hasMessage }, global: { plugins: [i18n()] } })
 const states = (w: ReturnType<typeof mountCard>) =>
   w.findAll('[data-testid="conversation-startup-step"]').map((s) => s.attributes('data-state'))
 
@@ -35,6 +36,19 @@ describe('conversationBootPhase', () => {
 
 describe('ConversationStartupCard', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('keeps the steps expandable below a sent message without prompting a second send', async () => {
+    const w = mountCard(session({ status: 'pulling' }), true)
+    const head = w.get('[data-testid="conversation-startup-head"]')
+    expect(head.attributes('aria-expanded')).toBe('false')
+    expect(states(w)).toEqual([])
+    expect(w.get('[data-testid="conversation-startup-hint"]').text()).toBe('首次拉取镜像可能需要几分钟。')
+    await head.trigger('click')
+    expect(states(w)).toEqual(['running', 'pending', 'pending'])
+    await w.setProps({ session: session({ status: 'creating' }) })
+    expect(w.find('[data-testid="conversation-startup-hint"]').exists()).toBe(false)
+    w.unmount()
+  })
 
   it('uses the session boot checklist steps and advances only on real states', async () => {
     vi.useFakeTimers()

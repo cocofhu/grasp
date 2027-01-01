@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
@@ -99,6 +99,40 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
+  it.each(['task', 'workspace', 'side chat'])('shows the first message before %s creation and restores the draft on failure', async (source) => {
+    const side = source === 'side chat'
+    const { wrapper, router } = side
+      ? { wrapper: mount(SideChatDraft, { attachTo: document.body, props: { parent: chat }, global: { plugins: [i18n], stubs: { RouterLink: true } } }), router: undefined }
+      : await render()
+    onTestFinished(() => wrapper.unmount())
+    if (source === 'workspace') await router!.push('/dashboard?space=mobile')
+    await flushPromises()
+    let fail!: (error: Error) => void
+    const pending = new Promise<never>((_, reject) => { fail = reject })
+    const create = source === 'task' ? projectsApi.createSpace : conversationApi.createConversation
+    vi.mocked(create).mockReturnValueOnce(pending)
+    const prefix = side ? 'side-chat' : 'home'
+    const input = wrapper.get<HTMLTextAreaElement>(`[data-testid="${prefix}-input"]`)
+    const send = wrapper.get(`[data-testid="${prefix}-send"]`)
+    await input.setValue('Review updates')
+    await input.trigger('keydown', { key: 'Enter' })
+    await send.trigger('click')
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(input.isVisible()).toBe(false)
+    const launching = wrapper.get('[data-testid="launching-conversation"]')
+    expect(launching.get('.chat-user-message').text()).toBe('Review updates')
+    expect(launching.get('[data-testid="conversation-agent-activity"]').text()).toBe(i18n.global.t('pages.conversation.phase.preparing'))
+    expect(launching.find('.conversation-toolbar').exists()).toBe(!side)
+    expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+    fail(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="launching-conversation"]').exists()).toBe(false)
+    expect(input.isVisible()).toBe(true)
+    expect(input.element.value).toBe('Review updates')
+    expect(send.attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('offline')
+  })
+
   it('waits for confirmation after sharing changes while editing, including after navigation', async () => {
     const first = await render()
     expect(first.wrapper.getComponent(ChatComposer).props('scope')).not.toHaveProperty('projectId', 'notes')
@@ -374,9 +408,14 @@ describe('project dashboard', () => {
     first.wrapper.unmount()
     const { wrapper, router } = await render()
     const input = wrapper.get<HTMLTextAreaElement>('[data-testid="home-input"]')
+    expect(wrapper.get('[data-testid="launching-conversation"]').isVisible()).toBe(true)
     await wrapper.get('[data-testid="home-send"]').trigger('click')
     expect(conversationApi.createConversation).toHaveBeenCalledTimes(1)
     if (edit) {
+      await router.push('/dashboard?new=1')
+      await flushPromises()
+      expect(input.isVisible()).toBe(true)
+      expect(input.element.value).toBe('')
       await input.setValue('New draft')
       useProjects().selection.value = 'shop'
       await flushPromises()
@@ -386,11 +425,75 @@ describe('project dashboard', () => {
     useProjects().selection.value = 'notes'
     await flushPromises()
     expect(input.element.value).toBe(edit ? 'New draft' : '')
-    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(router.currentRoute.value.path).toBe(edit ? '/dashboard' : '/conversations/new')
     if (!edit) await wrapper.get('[data-testid="home-send"]').trigger('click')
     expect(conversationApi.sendConversationTurn).toHaveBeenCalledTimes(1)
     expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Original' }))
     wrapper.unmount()
+  })
+
+  it('allows a second new request immediately and only follows the visible one', async () => {
+    let first!: () => void
+    let second!: () => void
+    vi.mocked(conversationApi.createConversation)
+      .mockImplementationOnce(() => new Promise(resolve => { first = () => resolve({ ...chat, id: 'first' }) }))
+      .mockImplementationOnce(() => new Promise(resolve => { second = () => resolve({ ...chat, id: 'second' }) }))
+    const { wrapper, router } = await render()
+    onTestFinished(() => wrapper.unmount())
+    const input = wrapper.get('[data-testid="home-input"]')
+    const send = wrapper.get('[data-testid="home-send"]')
+    await input.setValue('First')
+    await send.trigger('click')
+    await flushPromises()
+    await router.push('/dashboard?new=1')
+    await flushPromises()
+    expect(document.activeElement).toBe(input.element)
+    await input.setValue('Second')
+    await send.trigger('click')
+    await flushPromises()
+    expect(conversationApi.createConversation).toHaveBeenCalledTimes(2)
+    first()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(wrapper.get('.chat-user-message').text()).toBe('Second')
+    second()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/conversations/second')
+    expect(vi.mocked(conversationApi.sendConversationTurn).mock.calls.map(([id, body]) => [id, body.text]))
+      .toEqual([['first', 'First'], ['second', 'Second']])
+  })
+
+  it('preserves a failed background request for retry without replacing the new draft', async () => {
+    let fail!: () => void
+    vi.mocked(conversationApi.createConversation).mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = () => reject(new Error('offline'))
+    }))
+    const { wrapper, router } = await render()
+    onTestFinished(() => wrapper.unmount())
+    const input = wrapper.get<HTMLTextAreaElement>('[data-testid="home-input"]')
+    const send = wrapper.get('[data-testid="home-send"]')
+    await input.setValue('First')
+    await send.trigger('click')
+    await flushPromises()
+    await router.push('/dashboard?new=1')
+    await flushPromises()
+    await input.setValue('Second')
+    fail()
+    await flushPromises()
+    expect(input.element.value).toBe('Second')
+    const failure = wrapper.get('[data-testid="home-failed-draft"]')
+    const recover = failure.get('button')
+    expect(failure.text()).toContain('offline')
+    expect(recover.attributes('disabled')).toBeDefined()
+    await input.setValue('')
+    await recover.trigger('click')
+    expect(input.element.value).toBe('First')
+    await send.trigger('click')
+    await flushPromises()
+    expect(projectsApi.createSpace).toHaveBeenCalledTimes(1)
+    const creates = vi.mocked(conversationApi.createConversation).mock.calls
+    expect(creates[1]).toEqual(creates[0])
+    expect(conversationApi.sendConversationTurn).toHaveBeenCalledTimes(1)
   })
 
   it.each([true, false])('recovers the selected model and create ID unless explicitly changed (change=%s)', async (change) => {

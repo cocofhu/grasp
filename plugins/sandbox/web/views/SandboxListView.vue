@@ -681,9 +681,9 @@ onBeforeUnmount(() => {
             </div>
             <label v-if="detailView.recoveryKind === 'snapshot' && detailView.status === 'running' && !detailView.cleanupPending"
               class="flex items-center justify-between gap-2 px-3 py-2 text-[12px]">
-              {{ t('pages.conversation.sandboxInfo.lifecycle.keepAlive') }}
+              {{ t('pages.sandboxes.keepAlive') }}
               <AppSwitch :model-value="detailView.keepAlive" :disabled="savingKeepAlive"
-                :aria-label="t('pages.conversation.sandboxInfo.lifecycle.keepAlive')" data-testid="sandbox-detail-keep-alive"
+                :aria-label="t('pages.sandboxes.keepAlive')" data-testid="sandbox-detail-keep-alive"
                 @update:model-value="saveKeepAlive" />
             </label>
           </div>

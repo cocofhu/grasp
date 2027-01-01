@@ -127,7 +127,7 @@ async function onHideNav() {
 
       <AppSidebarNav rail :workspace-lists="!isMobile" />
 
-      <div class="sidebar-footer mt-auto flex flex-col gap-1 border-t border-line p-3">
+      <div class="sidebar-footer mt-auto flex flex-col gap-1 px-3 pb-2.5">
         <ShellChromeControls layout="sidebar" />
       </div>
     </div>
@@ -191,9 +191,6 @@ async function onHideNav() {
   font-weight: 600;
   letter-spacing: -.02em;
 }
-.is-settings .sidebar-footer {
-  background: transparent;
-}
 .app-sidebar-brand-row {
   padding-left: 18px;
   padding-right: 8px;
@@ -206,24 +203,11 @@ async function onHideNav() {
   background: rgb(var(--c-txt) / .04);
   color: rgb(var(--c-txt2));
 }
-.sidebar-footer {
-  padding: 10px 12px 12px;
-  gap: 4px;
-  border-color: rgb(var(--c-line) / .6);
-  background: linear-gradient(180deg, transparent, rgb(var(--c-surface) / .55));
-}
-.sidebar-footer :deep(.shell-chrome-controls) { gap: 4px; }
-.sidebar-footer :deep([data-testid="status-metrics-compact"]) {
-  min-height: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: rgb(var(--c-txt) / .025);
-}
 .sidebar-footer :deep([data-testid="lang-select-trigger"]),
 .sidebar-footer :deep([data-testid="shell-theme-toggle"]),
 .sidebar-footer :deep([data-testid="session-notifications-bell"]) {
   border-radius: 8px;
-  color: rgb(var(--c-txt2));
+  color: light-dark(rgb(var(--c-txt3)), rgb(var(--c-txt2)));
 }
 /* Resting secondary text above must not cover the theme button's hover
    and keyboard-focus body color. Language and the bell keep their own rules. */

@@ -18,7 +18,11 @@ const filtered = computed(() => props.nodes.filter((node) => node.label.toLocale
     <div class="shrink-0 p-2"><input v-model="query" class="input w-full text-xs" type="search" :aria-label="searchPlaceholder || title" :placeholder="searchPlaceholder" /></div>
     <div class="scroll-area min-h-0 flex-1 overflow-auto p-1.5" :aria-busy="loading">
       <button v-for="node in filtered" :key="node.id" :data-resource-key="node.id" type="button" class="flex min-h-9 w-full items-center gap-2 rounded px-2 text-left text-[12px] hover:bg-overlay" :class="activeKey === node.id ? 'bg-accent-dim text-accent-2' : 'text-txt2'" :aria-current="activeKey === node.id ? 'true' : undefined" :title="node.label" @click="emit('select', node.id)" @contextmenu="emit('contextmenu', $event, node.id)">
-        <Icon v-if="node.icon" :name="node.icon" :size="14" class="shrink-0" /><span class="min-w-0 flex-1 truncate">{{ node.label }}</span><span v-if="node.count !== undefined" class="text-[11px] tabular-nums text-txt3">{{ node.count }}</span>
+        <slot name="item" :node="node" :selected="activeKey === node.id">
+          <Icon v-if="node.icon" :name="node.icon" :size="14" class="shrink-0" />
+          <span class="min-w-0 flex-1 truncate">{{ node.label }}</span>
+          <span v-if="node.count !== undefined" class="text-[11px] tabular-nums text-txt3">{{ node.count }}</span>
+        </slot>
       </button>
       <p v-if="!loading && !filtered.length && emptyMessage" class="px-2 py-4 text-center text-xs text-txt3" data-testid="resource-list-empty">{{ emptyMessage }}</p>
     </div>

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import { isManagedRegionKey } from '@/plugins/api/shared/regionPolicy'
-import { tabIcons, type StudioTab } from '../../lib/agent/agentStudioTabs'
+import type { StudioTab } from '../../lib/agent/agentStudioTabs'
 import type { AgentStudioDraft } from '../../lib/agent/agentStudioDraft'
 
 const props = defineProps<{
@@ -11,6 +11,7 @@ const props = defineProps<{
   modelValue: K
   draft: AgentStudioDraft
   touch: boolean
+  changed?: ReadonlySet<StudioTab | 'icon'>
 }>()
 const emit = defineEmits<{ 'update:modelValue': [key: K] }>()
 const { t } = useI18n()
@@ -87,18 +88,19 @@ onBeforeUnmount(() => observer?.disconnect())
           v-for="(key, i) in tabs" :key="key" type="button" role="tab"
           :aria-selected="modelValue === key" :tabindex="modelValue === key ? 0 : -1"
           :data-studio-tab="key"
-          class="group relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-          :class="[touch ? 'min-h-11' : 'h-11', modelValue === key ? 'font-semibold text-accent-2' : 'font-medium text-txt2 hover:text-txt']"
+          class="group relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] first:pl-0 last:pr-0 sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+          :aria-description="changed?.has(key) ? t('pages.agentStudio.unsaved') : undefined"
+          :class="[touch ? 'min-h-11' : 'h-11', modelValue === key ? 'agent-studio-emphasis font-semibold text-accent-2' : 'font-normal text-txt2/85 hover:text-txt']"
           @click="emit('update:modelValue', key)" @keydown="navigate($event, i)"
         >
-          <Icon v-if="!touch" :name="tabIcons[key]" :size="16" :interactive="false" />
-          <span>{{ t('pages.agentStudio.tabs.' + key) }}</span>
+          <span class="tracking-[0.01em]">{{ t('pages.agentStudio.tabs.' + key) }}</span>
+          <span v-if="changed?.has(key)" data-test="tab-unsaved" :title="t('pages.agentStudio.unsaved')" class="absolute right-[2px] top-2 size-1.5 rounded-full bg-warn" />
           <span
-            v-if="counts[key]" class="min-w-[18px] rounded-md px-1 text-center text-[11px] leading-[18px] tabular-nums"
-            :class="modelValue === key ? 'bg-accent-dim text-accent-2' : 'bg-elevated text-txt3'"
+            v-if="counts[key]" class="min-w-[19px] rounded-full px-1 text-center text-[11px] leading-[18px] tabular-nums"
+            :class="modelValue === key ? 'bg-accent-dim text-accent-2' : 'bg-elevated text-txt2/85'"
           >{{ counts[key] }}</span>
           <span
-            class="pointer-events-none absolute inset-x-1.5 bottom-0 h-0.5 rounded-full transition-colors"
+            class="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-colors group-first:left-0 group-last:right-0"
             :class="modelValue === key ? 'bg-accent' : 'group-hover:bg-line-strong'" aria-hidden="true"
           />
         </button>

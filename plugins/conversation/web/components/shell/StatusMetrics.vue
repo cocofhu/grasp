@@ -234,7 +234,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
     <div
       v-else
       class="sm-compact relative inline-flex w-full items-center gap-0 rounded-md border-0 bg-elevated px-1 py-0.5 text-[11px] text-inherit"
-      :class="suppressCompactTip ? 'tip-suppressed' : ''"
+      :class="{ 'tip-suppressed': suppressCompactTip, 'sm-sidebar': variant === 'compact' }"
       data-testid="status-metrics-compact"
       @mouseleave="onCompactStripLeave"
       @focusout="onCompactStripFocusOut"
@@ -251,11 +251,12 @@ function onCompactStripFocusOut(ev: FocusEvent) {
         @mouseenter="onCompactZoneEnter('token')"
         @focus="onCompactZoneEnter('token')"
       >
+        <Icon v-if="variant === 'compact'" name="token" :size="14" :interactive="false" />
         <span
           class="sm-val text-xs font-semibold leading-none"
           :class="cumulative == null ? 'text-txt3' : 'text-txt'"
         >{{ fmtCompactTokenCount(cumulative) }}<span v-if="accountingIncomplete" aria-hidden="true">*</span></span>
-        <span class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.cardTokenTitle') }}</span>
+        <span v-if="variant !== 'compact'" class="sm-lab font-sans text-[11px] leading-none text-txt3">{{ t('shell.statusMetrics.cardTokenTitle') }}</span>
         <span
           v-if="!usePortaledCompactTip"
           class="sm-tip sm-kpi pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-40 hidden min-w-[220px] -translate-x-1/2 border border-line-strong bg-surface px-3 py-2.5 text-left font-sans shadow-card"
@@ -276,7 +277,7 @@ function onCompactStripFocusOut(ev: FocusEvent) {
           </div>
         </span>
       </button>
-      <span class="mx-1 h-3.5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
+      <span v-if="variant !== 'compact'" class="mx-1 h-3.5 w-px shrink-0 bg-line-strong" aria-hidden="true" />
       <button
         ref="compactRunTrigger"
         type="button"
@@ -366,6 +367,49 @@ function onCompactStripFocusOut(ev: FocusEvent) {
 </template>
 
 <style scoped>
+.sm-sidebar {
+  container-type: inline-size;
+  padding: 0;
+  background: transparent;
+  font-family: Inter, system-ui, sans-serif;
+}
+.sm-sidebar .sm-zone {
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  min-height: 32px;
+  color: light-dark(rgb(var(--c-txt3)), rgb(var(--c-txt2)));
+}
+.sm-sidebar .sm-zone :is(.sm-lab, .sm-val) {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.sm-sidebar .sm-zone:is(:hover, :focus-visible) {
+  color: rgb(var(--c-txt));
+  background: rgb(var(--c-txt) / .045);
+}
+.sm-sidebar .sm-zone:focus-visible {
+  outline: 2px solid rgb(var(--c-accent) / .65);
+  outline-offset: -2px;
+}
+@container (max-width: 190px) {
+  .sm-sidebar .sm-zone {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .sm-sidebar .sm-zone:last-child {
+    padding-inline-end: 2px;
+  }
+  .sm-sidebar .sm-zone :is(.sm-lab, .sm-val) {
+    font-size: 11px;
+  }
+}
+.sm-sidebar .sm-zone:first-child {
+  padding-inline-start: 11px;
+}
 .sm-item:hover .sm-ico,
 .sm-item:focus-visible .sm-ico,
 .sm-item.tip-open .sm-ico {

@@ -291,6 +291,33 @@ func (s *Service) CreateProject(ctx context.Context, user string, in api.Project
 	if err != nil {
 		return api.Project{}, err
 	}
+	return s.projectView(ctx, project)
+}
+
+// RenameProject changes the owner's display name for the project. Its
+// workspaces have independent names, including the default workspace.
+func (s *Service) RenameProject(ctx context.Context, user, projectID string, in projectstate.RenameInput) (api.Project, error) {
+	project, unlock, err := s.mutate(ctx, user, projectID)
+	if err != nil {
+		return api.Project{}, err
+	}
+	defer unlock()
+	name := strings.TrimSpace(in.Name)
+	if !validName(name) || strings.ContainsAny(in.Name, "\r\n") || in.Revision == nil || *in.Revision < 0 {
+		return api.Project{}, invalid("expected a project name and revision")
+	}
+	if name != project.Name {
+		if *in.Revision != project.Revision {
+			return api.Project{}, conflict("project changed")
+		}
+		if err := s.store.RenameProject(ctx, &project, name); err != nil {
+			return api.Project{}, err
+		}
+	}
+	return s.projectView(ctx, project)
+}
+
+func (s *Service) projectView(ctx context.Context, project store.Project) (api.Project, error) {
 	list, err := s.views(ctx, []store.Project{project})
 	if err != nil {
 		return api.Project{}, err

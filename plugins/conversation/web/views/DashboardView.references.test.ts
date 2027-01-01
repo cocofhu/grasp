@@ -25,7 +25,8 @@ vi.mock('@plugins/identity/web/contracts/useInstallationContext', async () => {
 })
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/dashboard', meta: {} }),
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, resolve: (path: string) => ({ path }) }),
+  loadRouteLocation: vi.fn(async () => undefined),
   RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
 vi.mock('@/plugins/api/composables/useToast', () => ({ useToast: () => ({ warn: vi.fn(), error: vi.fn(), success: vi.fn() }) }))

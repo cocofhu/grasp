@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
+import { getFeatures } from '@/plugins/api/features'
 import { errorCode, type ErrorBody } from '@/plugins/api/transport/apiErrors'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
@@ -24,11 +25,14 @@ const deleteTask = ref(false)
 const deleteSessions = ref(false)
 const busy = ref(false)
 const error = ref('')
+const cleanup = getFeatures().widgets('projects.removalServices')[0]
+const serviceBlocked = ref(false)
 // Freeze the preview when opened. A background refresh must never silently
 // expand the deletion scope under the user's cursor.
 const copies = space.kind === 'default' ? project.spaces.filter(row => row.kind === 'isolated' && row.taskId === space.taskId) : []
 const removed = [space, ...copies]
-const confirmed = computed(() => !!preview.value && (!copies.length || deleteTask.value))
+const removalSpaces = removed.map(s => s.id)
+const confirmed = computed(() => !!preview.value && !serviceBlocked.value && (!copies.length || deleteTask.value))
 const preview = ref<Awaited<ReturnType<typeof api.previewSpaceRemoval>>>()
 const affected = computed(
   () => preview.value?.sessions.filter((s) => removed.some((item) => item.id === s.spaceId)) ?? [],
@@ -45,6 +49,10 @@ onMounted(loadPreview)
 function dismiss() {
   if (!busy.value) manager.value = undefined
 }
+function servicesCleared() {
+  serviceBlocked.value = false
+  error.value = ''
+}
 async function remove() {
   if (!confirmed.value || busy.value || space.id === project.defaultSpaceId) return
   busy.value = true
@@ -56,7 +64,7 @@ async function remove() {
       closeSessions: true,
       deleteSessions: deleteSessions.value,
       expectedSessionIds: affected.value.map((s) => s.id),
-      expectedSpaceIds: removed.map((s) => s.id),
+      expectedSpaceIds: removalSpaces,
     })
     if (start !== manager.value) return
     for (const session of affected.value) {
@@ -77,6 +85,7 @@ async function remove() {
     const code = errorCode(body)
     if (body?.status === 409 && (!code || code === 'request_conflict')) {
       const reason = (body.params as { reason?: string })?.reason
+      serviceBlocked.value = reason === 'services' && !!cleanup && !project.shared
       const key = 'projects.deleteReason.' + reason
       error.value = reason && te(key) ? t(key) : t('projects.deleteBlocked')
     } else {
@@ -132,6 +141,8 @@ async function remove() {
         <p title=".grasp-spaces/.retained">{{ t('projects.deleteHint') }}</p>
       </div>
       <p v-if="error" role="alert" class="danger rounded-lg bg-err/5 px-3 py-2">{{ error }}</p>
+      <component v-if="serviceBlocked && cleanup" :is="cleanup.component" :project-id="project.id"
+        :owner="!project.shared" :removal-spaces="removalSpaces" @cleared="servicesCleared" />
     </div>
     <template #footer>
       <AppButton :disabled="busy" @click="dismiss">{{ t('common.buttons.cancel') }}</AppButton>

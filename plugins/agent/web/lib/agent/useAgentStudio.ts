@@ -14,10 +14,8 @@ import { downloadZip } from '@/plugins/api/shared/downloadZip'
 import { validateAgentName, normalizeAgentName } from './agentIO'
 import { fitsAgentFiles } from './skillUploads'
 import { useAgentImport } from './useAgentImport'
-import {
-  fromDraft, hydrateStudioDraft, draftPayloadJson,
-  type AgentStudioDraft as Draft,
-} from './agentStudioDraft'
+import { hydrateStudioDraft, type AgentStudioDraft as Draft } from './agentStudioDraft'
+import { useStudioPersistence } from './useStudioPersistence'
 import { capabilityIssueKey, validateCapabilities } from '../../contracts/agentCapabilities'
 
 export function useAgentStudio(opts?: {
@@ -32,7 +30,6 @@ const { ensureLoaded: loadInstallation } = useInstallationContext()
 const embedded = computed(() => toValue(opts?.embedded) === true)
 function filterAgentsByScope(list: Agent[] | null | undefined): Agent[] { return list || [] }
 
-const justSaved = ref(false)
 const agentNameEl = ref<HTMLElement | null>(null)
 const agentNameTruncated = ref(false)
 const showFullNameTip = ref(false)
@@ -52,13 +49,17 @@ type LeaveConfirmCfg = {
   /** Return true only when leave may proceed (e.g. save succeeded). */
   onSave: () => boolean | Promise<boolean>
   onDiscard: () => void
+  onCancel?: () => void
 }
 const leaveConfirmCfg = ref<LeaveConfirmCfg | null>(null)
 
 const agents = ref<Agent[]>([])
 const activeName = ref('')
 const draft = ref<Draft | null>(null)
-const originalJson = ref('')
+const {
+  dirty, changed, saving, justSaved, autoError, retrySettings, invalidJson, envError,
+  waitForWrites, saveAll, saveMcp: persistMcp,
+} = useStudioPersistence(draft, agents)
 const tab = ref<StudioTab>('instructions')
 /** Skip one URL write while applying deep-link query on load. */
 let applyingStudioQuery = false
@@ -92,7 +93,6 @@ const loadFailed = ref(false)
 const loadDenied = ref(false)
 const studioSeq = createListRequestSeq()
 const error = ref('')
-const saving = ref(false)
 const initialLoading = computed(() => loading.value && !hasInitialLoaded.value)
 const showRefreshProgress = computed(
   () => loading.value && hasInitialLoaded.value && agents.value.length > 0,
@@ -163,7 +163,6 @@ async function onBundleImported(_result: InstallationAgentsImportResult) {
     const a = agents.value.find((x) => x.name === activeName.value)
     if (a) {
       const loaded = hydrateStudioDraft(a)
-      originalJson.value = draftPayloadJson(loaded)
       draft.value = loaded
     } else {
       selectFirstAgent()
@@ -211,14 +210,6 @@ const {
   confirmBatchOverwrite,
 } = agentImport
 
-const dirty = computed(
-  () => !!draft.value && draftPayloadJson(draft.value) !== originalJson.value,
-)
-
-watch(dirty, (d) => {
-  if (d) justSaved.value = false
-})
-
 watch(isMobile, (mobile) => {
   if (!mobile) {
     showSidebarSheet.value = false
@@ -227,7 +218,7 @@ watch(isMobile, (mobile) => {
   nextTick(measureAgentNameTruncation)
 })
 
-const treeNodes = computed(() => agents.value.map(({ name }) => ({ id: name, label: name, icon: 'robot' })))
+const treeNodes = computed(() => agents.value.map(({ name, icon }) => ({ id: name, label: name, agentIcon: icon })))
 const activeTreeKey = activeName
 function onTreeSelect(key: string) { chooseAgent(key) }
 function onSheetTreeSelect(key: string) { chooseAgentFromSheet(key) }
@@ -259,9 +250,7 @@ function discardUnsavedChanges() {
   const a = agents.value.find((x) => x.name === activeName.value)
   if (!a) return
   const loaded = hydrateStudioDraft(a)
-  originalJson.value = draftPayloadJson(loaded)
   draft.value = loaded
-  justSaved.value = false
   error.value = ''
 }
 
@@ -287,12 +276,14 @@ async function leaveConfirmSave() {
 
 function leaveConfirmDiscard() {
   const c = leaveConfirmCfg.value
-  if (!c) return
+  if (!c || saving.value) return
   c.onDiscard()
   if (leaveConfirmCfg.value === c) leaveConfirmCfg.value = null
 }
 
 function leaveConfirmCancel() {
+  if (saving.value) return
+  leaveConfirmCfg.value?.onCancel?.()
   leaveConfirmCfg.value = null
 }
 async function load() {
@@ -341,11 +332,10 @@ function select(
   const a = agents.value.find((x) => x.name === name)
   if (!a) return
   activeName.value = name
+  error.value = ''
   const loaded = hydrateStudioDraft(a)
-  originalJson.value = draftPayloadJson(loaded)
   draft.value = loaded
   tab.value = opts?.tab ?? 'instructions'
-  justSaved.value = false
   leaveConfirmCfg.value = null
   if (!opts?.skipQuerySync) syncStudioQuery()
 }
@@ -355,55 +345,74 @@ function selectKeepingTab(name: string) {
   select(name, { tab: tab.value })
 }
 
-// guard agent switches when there are unsaved changes
-function chooseAgent(name: string) {
-  if (name === activeName.value) return
-  if (dirty.value) {
-    confirmCfg.value = {
-      title: t('pages.agentStudio.dialogs.discardTitle'),
-      message: t('pages.agentStudio.dialogs.discardMessage', { name: activeName.value }),
-      confirmText: t('pages.agentStudio.dialogs.discardConfirm'),
-      danger: true,
-      ok: () => selectKeepingTab(name),
-    }
-    return
-  }
-  selectKeepingTab(name)
-}
-
-/** Narrow-screen sheet switch: leaveConfirm-style save / discard / cancel. */
-function chooseAgentFromSheet(name: string) {
-  if (name === activeName.value) {
-    closeSidebarSheet()
-    return
-  }
-  if (!dirty.value) {
-    selectKeepingTab(name)
-    closeSidebarSheet()
-    return
-  }
+function confirmLeave(next: () => void, switching = false, cancel?: () => void) {
   leaveConfirmCfg.value = {
     title: t('pages.agentStudio.dialogs.leaveUnsavedTitle'),
-    message: t('pages.agentStudio.dialogs.leaveUnsavedSwitchMessage', { name: activeName.value }),
-    saveText: t('pages.agentStudio.dialogs.saveAndSwitch'),
-    discardText: t('pages.agentStudio.dialogs.discardAndSwitch'),
+    message: t(switching ? 'pages.agentStudio.dialogs.leaveUnsavedSwitchMessage' : 'pages.agentStudio.dialogs.leaveMessage', { name: activeName.value }),
+    saveText: t(switching ? 'pages.agentStudio.dialogs.saveAndSwitch' : 'pages.agentStudio.dialogs.saveContinue'),
+    discardText: t(switching ? 'pages.agentStudio.dialogs.discardAndSwitch' : 'pages.agentStudio.dialogs.discardContinue'),
     onSave: async () => {
-      const ok = await save()
-      if (!ok) return false
-      justSaved.value = true
-      selectKeepingTab(name)
-      closeSidebarSheet()
+      if (!await save() || dirty.value) return false
+      next()
       return true
     },
-    onDiscard: () => {
-      selectKeepingTab(name)
-      closeSidebarSheet()
-    },
+    onDiscard: next,
+    onCancel: cancel,
   }
 }
 
+async function chooseAgent(name: string) {
+  if (name === activeName.value) return closeSidebarSheet()
+  if (saving.value) await waitForWrites()
+  const proceed = () => {
+    selectKeepingTab(name)
+    closeSidebarSheet()
+  }
+  if (dirty.value) confirmLeave(proceed, true)
+  else proceed()
+}
+
+const chooseAgentFromSheet = chooseAgent
+
+// Tab query changes keep the same draft. A different settings page unmounts it.
+const removeLeaveGuard = router.beforeEach(async (to, from) => {
+  if (to.path === from.path) return
+  if (saving.value) await waitForWrites()
+  if (!dirty.value) return
+  if (leaveConfirmCfg.value) return false
+  return new Promise<boolean>(resolve => confirmLeave(() => resolve(true), false, () => resolve(false)))
+})
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = true
+}
+watch(() => dirty.value || saving.value, (guard, _, onCleanup) => {
+  if (!guard) return
+  window.addEventListener('beforeunload', beforeUnload)
+  onCleanup(() => window.removeEventListener('beforeunload', beforeUnload))
+}, { flush: 'sync' })
+
+const inputProblem = computed(() => {
+  const invalid = invalidJson.value.mcp !== undefined ? 'mcp' : invalidJson.value.env !== undefined ? 'env' : null
+  if (invalid) return {
+    tab: invalid,
+    message: t('pages.agentStudio.invalidJson', { tab: t('pages.agentStudio.tabs.' + invalid) }),
+  } as const
+  return envError.value ? { tab: 'env', message: t(envError.value) } as const : null
+})
+watch(inputProblem, (_, previous) => {
+  if (previous?.message === error.value) error.value = ''
+})
+
 async function save() {
+  // Validate and capture this edit now. The persistence queue orders the PUTs.
   if (!dirty.value) return false
+  if (inputProblem.value) {
+    requestStudioTab(inputProblem.value.tab)
+    error.value = inputProblem.value.message
+    return false
+  }
   if (draft.value && !fitsAgentFiles(draft.value.files)) {
     error.value = t('pages.agentStudio.library.uploadLimit')
     return false
@@ -417,24 +426,19 @@ async function save() {
     syncStudioQuery()
     return false
   }
-  saving.value = true
   error.value = ''
   try {
-    if (draft.value) {
-      const payload = fromDraft(draft.value)
-      await api.saveAgent(payload)
-      const i = agents.value.findIndex((x) => x.name === payload.name)
-      if (i >= 0) agents.value[i] = payload
-      originalJson.value = JSON.stringify(payload)
-    }
-    justSaved.value = true
-    return true
+    return await saveAll()
   } catch (e: any) {
     error.value = String(e?.message || e)
     return false
-  } finally {
-    saving.value = false
   }
+}
+
+async function saveMcp(services: Draft['mcp']) {
+  const saved = await persistMcp(services)
+  if (saved && dirty.value) showToast(t('pages.agentStudio.mcp.saved'))
+  return saved
 }
 
 async function reloadAgentFromServer(name: string) {
@@ -445,8 +449,6 @@ async function reloadAgentFromServer(name: string) {
     if (activeName.value === name) {
       const loaded = hydrateStudioDraft(fresh)
       draft.value = loaded
-      originalJson.value = draftPayloadJson(loaded)
-      justSaved.value = false
     }
   } catch (e: any) {
     error.value = String(e?.message || e)
@@ -542,8 +544,13 @@ function onImportInstallation() {
 }
 
 const showCreateWizard = ref(false)
-function openCreateAgent() {
-  showCreateWizard.value = true
+async function openCreateAgent() {
+  if (saving.value) await waitForWrites()
+  if (!dirty.value) {
+    showCreateWizard.value = true
+    return
+  }
+  confirmLeave(() => { showCreateWizard.value = true })
 }
 
 function onWizardCreated(created: Agent) {
@@ -575,6 +582,7 @@ function openRenameAgent(name: string) {
     submit: async (v) => {
       const normalized = normalizeAgentName(v)
       if (normalized === name) return
+      if (saving.value) await waitForWrites()
       const agent = await api.renameAgent(name, normalized)
       const wasActive = activeName.value === name
       agents.value = agents.value.filter((a) => a.name !== name)
@@ -582,7 +590,10 @@ function openRenameAgent(name: string) {
       agents.value.sort((a, b) => a.name.localeCompare(b.name))
       // Only the agent currently open should follow the new name. Selecting
       // any other row would replace the open draft.
-      if (wasActive) select(agent.name)
+      if (wasActive && draft.value) {
+        activeName.value = draft.value.name = agent.name
+        syncStudioQuery()
+      }
       showToast(t('pages.agentStudio.dialogs.renameSuccess'))
     },
   }
@@ -596,6 +607,7 @@ function confirmDeleteAgent(name: string) {
     confirmText: t('pages.agentStudio.dialogs.delete'),
     danger: true,
     ok: async () => {
+      if (saving.value) await waitForWrites()
       await api.deleteAgent(name)
       agents.value = agents.value.filter((a) => a.name !== name)
       // Clear selection when the open agent is removed; do not auto-select the next one.
@@ -662,7 +674,7 @@ function placeFullNameTip() {
 
 function onAgentNameClick() {
   measureAgentNameTruncation()
-  if (!agentNameTruncated.value) return
+  if (!agentNameTruncated.value) return openSidebarSheet()
   showFullNameTip.value = !showFullNameTip.value
   if (showFullNameTip.value) nextTick(placeFullNameTip)
 }
@@ -690,6 +702,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  removeLeaveGuard()
+  leaveConfirmCfg.value?.onCancel?.()
   document.removeEventListener('keydown', onChromeKeydown)
   window.removeEventListener('resize', onChromeReposition)
   window.removeEventListener('scroll', onChromeReposition, true)
@@ -762,6 +776,10 @@ onBeforeUnmount(() => {
   confirmBatchRename,
   confirmBatchOverwrite,
   dirty,
+  changed,
+  autoError,
+  retrySettings,
+  invalidJson,
   studioTabLabel,
   showToast,
   discardUnsavedChanges,
@@ -774,6 +792,7 @@ onBeforeUnmount(() => {
   chooseAgent,
   chooseAgentFromSheet,
   save,
+  saveMcp,
   triggerExport,
   cancelUnsavedExport,
   discardAndExport,

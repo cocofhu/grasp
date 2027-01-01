@@ -86,8 +86,8 @@
       "otherSessions": "Others’ private chats",
       "title": "Settings",
       "archives": "Archived projects",
-      "back": "Back to projects",
       "empty": "No archived projects",
+      "emptyHint": "You can restore projects here after archiving them.",
       "archive": "Archive project",
       "restore": "Restore project",
       "delete": "Delete permanently",
@@ -137,7 +137,7 @@
       "checkFailed": "Could not check project resources. Try again.",
       "changed": "Project files or resources have changed. Review the affected resources again before confirming.",
       "conflict": "This confirmation is no longer valid. Check the project status and affected resources again.",
-      "unconfirmed": "Could not confirm the result. Check the archived projects list before trying again.",
+      "unconfirmed": "Could not confirm the result. Open Archived projects in the project switcher and check the status before trying again.",
       "recheck": "Check again"
     },
     "shellLabel": {
@@ -166,7 +166,9 @@
       "removeFailed": "Couldn’t confirm removal. Refresh the list and try again.",
       "refresh": "Retake screenshot",
       "clear": "Clear screenshot",
-      "auto": "Auto screenshots",
+      "auto": "Automatic screenshots",
+      "autoHint": "Capture thumbnails for project previews. Turning this off deletes existing preview screenshots for this project.",
+      "autoError": "Could not confirm the screenshot setting. Try again.",
       "reachable": "Last check succeeded",
       "unreachable": "Last check failed",
       "unknown": "No recorded check",
@@ -203,7 +205,6 @@
       "remove": "Remove",
       "leave": "Leave project",
       "user": "Exact account name",
-      "note": "Members can view the project overview. Admins can manage developers and viewers. Only the project owner can enable collaboration for developers and admins.",
       "check": "Check account",
       "checking": "Checking account…",
       "available": "This account can be added.",
@@ -233,7 +234,7 @@
       "retry": "Retry",
       "missing": "Project unavailable",
       "empty": "No repositories yet",
-      "totals": "{spaces} workspaces · {repos} repositories"
+      "repositories": "Repositories"
     },
     "avatar": {
       "edit": "Change chat avatar",
@@ -309,9 +310,13 @@
     "missingSpace": "Workspace not found. Please choose another.",
     "backIndependent": "Back to new request",
     "more": "More actions",
-    "renameTask": "Rename",
+    "renameAction": "Rename",
+    "renameProject": "Rename project",
+    "renameProjectFailed": "Could not save the project name. Try again.",
+    "renameRefreshFailed": "Could not load the latest project name. Your draft is still here. Try again.",
+    "renameProjectChanged": "The project changed. Its current name is “{name}”. Review it before saving again.",
     "renameSpace": "Rename workspace",
-    "invalidSpaceName": "Enter 1 to 160 characters without line breaks or null characters.",
+    "invalidName": "Enter 1 to 160 characters without line breaks or null characters.",
     "renameSpaceFailed": "Could not rename this workspace. Reopen the editor and try again.",
     "inspect": "View workspace",
     "inspectProject": "View project",
@@ -398,7 +403,7 @@
     "deleteReason": {
       "local": "Local changes were found or files could not be verified. Back up your work and check the workspace.",
       "setup": "Wait for workspace setup to finish, then try again.",
-      "services": "Remove the services that use this workspace in the project’s Services tab first.",
+      "services": "Remove the linked services before deleting the workspace.",
       "changed": "Workspaces or chats have changed. Reopen the dialog to review them.",
       "retry": "Removal was interrupted. Retry with the original choices."
     },

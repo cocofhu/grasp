@@ -349,6 +349,8 @@ test('Agent distinguishes the default configuration from the configurations allo
   await expect(useAll).toHaveAttribute('title', '先选择默认使用的模型配置')
   await expect(page.getByTestId('model-binding-no-default')).toHaveText('选择默认使用的模型配置后，可以添加其他配置，或使用系统中全部已启用配置。')
   await chooseBoundConfiguration(page, 'team-codex')
+  await expect.poll(() => state.agentWrites.length).toBe(1)
+  expect(state.agentWrites[0]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
   await expect(scope.getByRole('radio')).toHaveText(['全部已启用配置', '仅选定配置'])
   await expect(useAll).toHaveAccessibleName('全部已启用配置')
   await expect(useAll).toBeEnabled()
@@ -381,13 +383,13 @@ test('Agent distinguishes the default configuration from the configurations allo
   await expect(page.getByTestId('model-binding-configuration-select')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-groups')).toHaveCount(0)
   await expect(page.getByTestId('model-binding-add-select')).toHaveCount(0)
-  await page.locator('[data-test="studio-save"]:visible').click()
-  await expect.poll(() => state.agentWrites.length).toBe(1)
-  expect(state.agentWrites[0]).toMatchObject({
+  await expect.poll(() => state.agentWrites.length).toBe(2)
+  await expect(page.locator('[data-test="studio-save"]')).toBeDisabled()
+  expect(state.agentWrites[1]).toMatchObject({
     acpBackend: 'codex',
     modelBinding: { kind: 'configuration', configurationId: 'team-codex', allConfigurations: true },
   })
-  expect(state.agentWrites[0]!.modelBinding).not.toHaveProperty('configurationIds')
+  expect(state.agentWrites[1]!.modelBinding).not.toHaveProperty('configurationIds')
 
   await page.reload()
   await expect(useAll).toHaveAttribute('aria-checked', 'true')
@@ -454,9 +456,9 @@ test('Agent distinguishes the default configuration from the configurations allo
   await expect(page.getByTestId('model-binding-add-select')).toBeVisible()
   await expect(page.getByTestId('model-binding-add-select')).toContainText('添加模型配置')
   await page.screenshot({ path: testInfo.outputPath('agent-selected-model-groups-1440.png'), fullPage: true, animations: 'disabled' })
-  await page.locator('[data-test="studio-save"]:visible').click()
-  await expect.poll(() => state.agentWrites.length).toBe(2)
-  expect(state.agentWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
+  await expect.poll(() => state.agentWrites.length).toBe(3)
+  await expect(page.locator('[data-test="studio-save"]')).toBeDisabled()
+  expect(state.agentWrites[2]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
   await page.goto('/installation-config.html?view=/dashboard')
   await trigger.click()
   await expect(page.getByTestId(`conversation-model-option-${primary.models[0]!.id}`)).toBeEnabled()

@@ -69,7 +69,6 @@ async function bootstrap() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
   createApp({
     setup() {
-      const keepAlive = ref(!!variant.session.sandbox?.keepAlive)
       const events = ref<string[]>([])
       return () => h('div', { class: 'min-h-screen' }, [
         h('header', { class: 'flex h-12 items-center gap-2 border-b border-line px-4', 'data-testid': 'toolbar' }, [
@@ -77,10 +76,9 @@ async function bootstrap() {
           h('div', { class: 'ml-auto flex items-center gap-0.5' }, [
             h(SandboxInfoButton, {
               loadTask: conversationApi.getConversationTaskInfo,
-              session: { ...variant.session, sandbox: variant.session.sandbox && { ...variant.session.sandbox, keepAlive: keepAlive.value } },
+              session: variant.session,
               busy: !!variant.busy, paused: !!variant.paused, waking: !!variant.waking,
               onAction: (a: string) => events.value.push(`action:${a}`),
-              onKeepAlive: (v: boolean) => { keepAlive.value = v; events.value.push(`keepAlive:${v}`) },
             }),
             h('span', { class: 'inline-flex h-8 w-8 items-center justify-center text-txt3' }, '▦'),
             h('span', { class: 'inline-flex h-8 w-8 items-center justify-center text-txt3' }, '▤'),

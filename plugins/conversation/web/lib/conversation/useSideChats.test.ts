@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { sideParent, workspaceChats } from '../../contracts/sideChatTree'
+import { beginSubmission, finishSubmission, discardDrafts } from '../../contracts/sessionDrafts'
 import type { Subagent } from './subagents'
 import { draftTab, subagentsTab, useSideChats } from './useSideChats'
 
@@ -15,6 +16,28 @@ const sibling = { ...main, id: 'legacy', createdAt: '2026-01-02T00:00:00Z' }
 const copy: Conversation = { ...review, id: 'copy', workspaceKind: 'isolated', spaceId: 'other' }
 
 describe('shared chats', () => {
+  it.each([false, true])('replaces a submitted draft tab without stealing focus (switched=%s)', async switched => {
+    const scope = effectScope()
+    const rows = ref([main, sibling])
+    const key = 'side:' + main.id
+    try {
+      const chats = scope.run(() => useSideChats(ref(main), { sessions: rows, loaded: ref(true) }, () => '', vi.fn()))!
+      chats.open()
+      const request = beginSubmission(key, { text: 'Review', images: [], tokens: [], picks: [] })
+      if (switched) chats.open(sibling.id)
+      rows.value.push(review)
+      await finishSubmission(key, request, review)
+      expect(chats.active.value).toBe(switched ? sibling.id : review.id)
+      expect(chats.tabs.value).toContain(review.id)
+      expect(chats.tabs.value).not.toContain(draftTab)
+      expect(chats.pending.value).toBe(false)
+    } finally {
+      scope.stop()
+      discardDrafts()
+      sessionStorage.removeItem('grasp.sideTabs:' + main.id)
+    }
+  })
+
   it('keeps a private chat apart from a shared thread on the same checkout', () => {
     const shared = { ...sibling, shared: true }
     const child = { ...review, sourceSessionId: shared.id, shared: true }

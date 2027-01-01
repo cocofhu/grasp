@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import { relTime } from '@/plugins/api/shared/format'
 import SessionAvatarIcon from '../../contracts/SessionAvatarIcon.vue'
-import type { Subagent } from '../../lib/conversation/subagents'
+import { subagentReplyNotice, type Subagent } from '../../lib/conversation/subagents'
 import { agentStatuses, subagentAvatar } from './subagentDisplay'
 
 const props = defineProps<{
@@ -17,6 +17,10 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [key: string]; older: []; all: []; back: [] }>()
 const { t } = useI18n()
 const pageSize = 5
+function summary(agent: Subagent) {
+  const notice = subagentReplyNotice(agent)
+  return notice ? t(notice) : agent.summary
+}
 const expanded = ref(new Set<Subagent['status']>())
 const groups = computed(() => agentStatuses.map(status => ({
   status,
@@ -73,7 +77,7 @@ onActivated(() => {
             <time v-if="agent.updatedAt" class="text-xs text-txt3" :datetime="agent.updatedAt">{{ relTime(agent.updatedAt) }}</time>
             <Icon v-else name="chevron-right" :size="14" class="text-txt3" />
           </span>
-          <span v-if="agent.summary" class="truncate text-[13px] text-txt2">{{ agent.summary }}</span>
+          <span v-if="agent.summary || agent.status === 'completed'" class="truncate text-[13px]" :class="agent.summary ? 'text-txt2' : 'text-txt3'">{{ summary(agent) }}</span>
         </span>
       </button>
       <button

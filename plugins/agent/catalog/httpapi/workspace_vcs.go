@@ -61,5 +61,5 @@ func (h Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "restored", "sha": newSha, "agent": a})
+	c.JSON(http.StatusOK, gin.H{"status": "restored", "sha": newSha, "agent": forStudio(a)})
 }

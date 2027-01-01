@@ -140,8 +140,9 @@ async function configureSetup(projectId: string, repositoryId: string, script: s
 
   if (project.revision > result.revision) return project.setupScripts?.[repositoryId] ?? ''
 
-  // Only this repository's script belongs to the write. Other fields can already be newer.
+  // A newer project revision can include a rename. Merge only this repository's script.
   invalidateRefresh()
+  if (result.revision > project.revision) project.name = result.name
   project.revision = result.revision
   const value = result.setupScripts?.[repositoryId]
   if (value === undefined) delete project.setupScripts?.[repositoryId]
@@ -169,6 +170,19 @@ async function retrySetup(space: Space, repo: SpaceRepo) {
   latest.name = result.name
   latest.revision = result.revision
   current.setup = updated.setup
+}
+
+async function renameProject(...args: Parameters<typeof api.renameProject>) {
+  const [id] = args
+  const account = accountGeneration
+  const result = await api.renameProject(...args)
+  if (account !== accountGeneration || result.id !== id) return
+  const current = projects.value.find(row => row.id === id && !row.shared)
+  if (!current || current.revision > result.revision) return
+  // Workspaces have their own revisions and may already be newer.
+  invalidateRefresh()
+  current.name = result.name
+  current.revision = result.revision
 }
 
 async function renameSpace(...args: Parameters<typeof api.renameSpace>) {
@@ -206,6 +220,7 @@ async function setProjectIcon(id: string, icon: NonNullable<Project['icon']>) {
   const target = projects.value.find((row) => row.id === id)
   if (!target || !result || target.revision > result.revision) return
   invalidateRefresh()
+  if (result.revision > target.revision) target.name = result.name
   target.icon = result.icon
   target.revision = result.revision
 }
@@ -237,6 +252,7 @@ export function useProjects() {
     save,
     configureSetup,
     retrySetup,
+    renameProject,
     renameSpace,
     retrySpace,
     setProjectIcon,

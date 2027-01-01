@@ -36,13 +36,26 @@ type Transport struct {
 	InvalidBody, FileRequired error
 }
 
+type studioAgent struct {
+	agentapi.Agent
+	Revision string `json:"revision"`
+}
+
+func forStudio(a agentapi.Agent) studioAgent {
+	return studioAgent{Agent: a, Revision: agentapi.StudioRevision(a)}
+}
+
 func (h Handlers) ListAgents(c *gin.Context) {
 	agents, err := h.Catalog.List()
 	if err != nil {
 		h.WriteError(c, catalogUnavailable(err))
 		return
 	}
-	c.JSON(http.StatusOK, agents)
+	result := make([]studioAgent, len(agents))
+	for i, agent := range agents {
+		result[i] = forStudio(agent)
+	}
+	c.JSON(http.StatusOK, result)
 }
 
 func catalogUnavailable(err error) error {
@@ -63,7 +76,7 @@ func (h Handlers) lookupAgent(c *gin.Context, name string) (agentapi.Agent, bool
 
 func (h Handlers) GetAgent(c *gin.Context) {
 	if a, ok := h.lookupAgent(c, c.Param("name")); ok {
-		c.JSON(http.StatusOK, a)
+		c.JSON(http.StatusOK, forStudio(a))
 	}
 }
 
@@ -79,6 +92,7 @@ type agentBody struct {
 	Capabilities       *grants.AgentCapabilities  `json:"capabilities"`
 	Icon               *agentapi.AgentIcon        `json:"icon,omitempty"`
 	Reason             string                     `json:"reason,omitempty"`
+	Revision           *string                    `json:"revision,omitempty"`
 }
 
 func (b *agentBody) UnmarshalJSON(data []byte) error {
@@ -140,7 +154,7 @@ func (h Handlers) CreateAgent(c *gin.Context) {
 		h.WriteErrorStatus(c, agentSaveStatus(err), err)
 		return
 	}
-	c.JSON(http.StatusCreated, a)
+	c.JSON(http.StatusCreated, forStudio(a))
 }
 
 func (h Handlers) SaveAgent(c *gin.Context) {
@@ -153,6 +167,19 @@ func (h Handlers) SaveAgent(c *gin.Context) {
 	agent := b.toAgent(name)
 	if err := envauth.RejectSecretEnvKeys(agent.Env); err != nil {
 		h.WriteError(c, err)
+		return
+	}
+	if b.Revision != nil {
+		revision, err := h.Catalog.SaveStudioAgent(agent, *b.Revision, h.Username(c), strings.TrimSpace(b.Reason))
+		if errors.Is(err, agentapi.ErrStudioConflict) {
+			h.WriteError(c, apperr.Wrap(err, http.StatusConflict, apperr.RequestConflict, "agent changed since it was opened", nil))
+			return
+		}
+		if err != nil {
+			h.WriteErrorStatus(c, agentSaveStatus(err), err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "saved", "revision": revision})
 		return
 	}
 	if _, err := h.Catalog.SaveAgentWithVcs(agent, h.Username(c), strings.TrimSpace(b.Reason), true); err != nil {
@@ -169,11 +196,6 @@ func (h Handlers) DeleteAgent(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
-}
-
-// renameAgentResp is the RenameAgent success payload.
-type renameAgentResp struct {
-	agentapi.Agent
 }
 
 // RenameAgent atomically renames an existing Agent to the name in the body.
@@ -206,7 +228,7 @@ func (h Handlers) RenameAgent(c *gin.Context) {
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, renameAgentResp{Agent: a})
+	c.JSON(http.StatusOK, forStudio(a))
 }
 
 // ExportAgent streams a ZIP export of one agent (on-disk state only).
@@ -269,5 +291,5 @@ func (h Handlers) ImportAgent(c *gin.Context) {
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, agent)
+	c.JSON(http.StatusOK, forStudio(agent))
 }
