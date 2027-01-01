@@ -1457,6 +1457,15 @@ export interface components {
             shared?: boolean;
             spaces: components["schemas"]["TaskSpace"][];
         };
+        ProjectCreationProgress: {
+            activeRepositoryId?: string;
+            /** @description Repository IDs with a recorded checkout error. */
+            failed?: string[];
+            /** Format: uuid */
+            projectId?: string;
+            /** @description Repository IDs with a confirmed checkout. */
+            ready?: string[];
+        };
         ProjectIcon: {
             color: number;
             /** @description A preset or glyph name or a PNG data URL up to 128 by 128 pixels. */

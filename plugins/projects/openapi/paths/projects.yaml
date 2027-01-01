@@ -4,6 +4,11 @@
     tags: [projects]
     summary: List the signed-in account’s projects and workspaces
     security: [{InstallationSession: []}]
+    parameters:
+      - name: creationRequestId
+        in: query
+        description: Return only checkout progress for this owner's creation request. The projects list will be empty.
+        schema: {type: string, format: uuid}
     responses:
       '200':
         description: Owned projects, newest first, then shared projects with execution access. Listing creates no projects or sandboxes.
@@ -13,10 +18,14 @@
               type: object
               required: [projects]
               properties:
+                creation: {$ref: '#/components/schemas/ProjectCreationProgress'}
                 projects:
                   type: array
                   items: {$ref: '#/components/schemas/Project'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
       '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
   post:

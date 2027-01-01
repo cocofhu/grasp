@@ -83,6 +83,13 @@ ProjectInput:
           branch:
             type: string
             description: Omit or leave blank to follow the remote HEAD at initial checkout.
+ProjectCreationProgress:
+  type: object
+  properties:
+    projectId: {type: string, format: uuid}
+    activeRepositoryId: {type: string}
+    ready: {type: array, items: {type: string}, description: Repository IDs with a confirmed checkout.}
+    failed: {type: array, items: {type: string}, description: Repository IDs with a recorded checkout error.}
 TaskSpace:
   type: object
   required: [id, name, projectId, taskId, kind, revision, ready, repos]

@@ -11,6 +11,7 @@ defineProps<{
   activeDescription?: string
   destructive?: boolean
   disabled?: boolean
+  inlineFields?: boolean
   testId?: string
 }>()
 const switchId = useId()
@@ -22,14 +23,14 @@ const descriptionId = switchId + '-description'
     :is="$slots.default ? 'div' : 'label'"
     class="items-center px-4 py-2.5 transition-colors [overflow-wrap:anywhere]"
     :class="[
-      $slots.default ? 'row-with-fields grid gap-x-3 gap-y-2.5' : 'flex gap-4',
+      $slots.default && !inlineFields ? 'row-with-fields grid gap-x-3 gap-y-2.5' : 'flex gap-4',
       description ? 'min-h-[60px]' : 'min-h-[50px]',
       disabled ? 'cursor-not-allowed' : 'hover:bg-elevated/70 focus-within:bg-elevated/70',
       { 'cursor-pointer': !disabled && !$slots.default },
     ]"
   >
     <component :is="$slots.default ? 'label' : 'span'" :for="$slots.default ? switchId : undefined"
-      class="flex min-w-0 flex-1 items-center gap-2.5" :class="{ 'cursor-pointer': $slots.default && !disabled }">
+      class="flex min-w-0 flex-1 items-center gap-2.5" :class="{ 'cursor-pointer': $slots.default && !disabled, 'self-stretch': inlineFields }">
       <Icon v-if="icon" :name="icon" class="shrink-0 text-accent-2" :size="16" :interactive="false" />
       <span class="min-w-0">
         <span class="block text-sm font-medium leading-5 text-txt" :class="{ truncate: $slots.default }"
@@ -46,7 +47,8 @@ const descriptionId = switchId + '-description'
         </span>
       </span>
     </component>
-    <AppSwitch :id="switchId" v-model="active" class="row-switch" :aria-label="label" :aria-describedby="description ? descriptionId : undefined"
+    <AppSwitch :id="switchId" v-model="active" class="row-switch" :class="{ 'order-last': inlineFields }"
+      :aria-label="label" :aria-describedby="description ? descriptionId : undefined"
       :disabled="disabled" :data-testid="testId" />
     <div v-if="$slots.default" class="row-fields min-w-0"><slot /></div>
   </component>
