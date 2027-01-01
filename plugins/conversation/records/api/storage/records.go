@@ -180,6 +180,7 @@ type WorkspaceLifecycle interface {
 	ChatBinding(ctx context.Context, id string) (api.ChatBinding, error)
 	VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error
 	WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error)
+	ProjectSessionsForRemoval(ctx context.Context, user, projectID string) ([]api.Session, error)
 	RetireWorkspaceRows(ctx context.Context, rows []api.Session, remove bool, deleteChanges func(context.Context, *gorm.DB, string) error, retire func(*gorm.DB) error) error
 }
 

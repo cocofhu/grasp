@@ -1670,34 +1670,74 @@ test('project lifecycle requires the exact name and restores the last archived p
   await expect.poll(() => chatsRefreshed).toBe(true)
 })
 
-test('project deletion requires explicit consent to skip local checks and to resume after a lost response', { tag: '@mobile-ci' }, async ({ page }) => {
+test('project deletion requests a fresh confirmation for expired or invalid tokens', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  const conflicts = [
+    { reason: 'changed', message: '重新检查影响范围' },
+    { reason: undefined, message: '当前确认已失效' },
+  ]
+  let reviews = 0
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (!input.confirmation) {
+      return route.fulfill({ json: {
+        id: shop.id, name: shop.name, action: 'delete', running: true, blockers: [],
+        spaces: 1, sessions: 0, points: 0, confirmation: 'review-' + ++reviews, expires: 123,
+      } })
+    }
+    expect(input.confirmation).toBe('review-' + reviews)
+    const { reason } = conflicts[reviews - 1]
+    return route.fulfill({ status: 409, json: { code: 'request_conflict', params: reason ? { reason } : undefined } })
+  })
+  await page.goto('/installation-config.html?view=/project')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: '设置', exact: true }).first().click()
+  await panel.getByRole('button', { name: '永久删除', exact: true }).click()
+  const modal = page.getByTestId('project-confirm')
+  const submit = modal.getByTestId('project-lifecycle-submit')
+  const name = modal.getByTestId('project-delete-name')
+  for (const [i, conflict] of conflicts.entries()) {
+    if (i) await modal.getByRole('button', { name: '重新检查' }).click()
+    await expect(name).toHaveValue('')
+    await expect(submit).toBeDisabled()
+    await name.fill(shop.name)
+    await submit.click()
+    await expect(modal.getByRole('alert')).toContainText(conflict.message)
+    await expect(submit).toBeDisabled()
+  }
+  expect(reviews).toBe(conflicts.length)
+})
+
+test('project deletion warns about activity and resumes after a lost response without another switch', { tag: '@mobile-ci' }, async ({ page }) => {
   await mockInstallationApi(page)
   const info = { id: 'shop', name: 'Grasp', action: 'delete', members: 1, spaces: 8, isolatedSpaces: 2, busySpaces: 0,
     repositories: 1, sessions: 8, otherSessions: 0, services: 0, points: 1, running: false, blockers: [] }
-  let blocked = true
   let pending = false
   let resumed = false
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: resumed ? [] : [{ ...shop, name: info.name }] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
   await routeApi(page, '**/api/projects/archives', route => route.fulfill({
-    json: pending ? [{ ...info, direct: true, pending: true, failed: true, operation: 'op-1' }] : [],
+    json: pending ? [{ ...info, pending: true, failed: true, operation: 'op-1' }] : [],
   }))
   await routeApi(page, '**/api/projects/shop/lifecycle', route => {
     const input = route.request().postDataJSON()
     if (input.resume) {
-      expect(input).toEqual({ action: 'delete', name: info.name, resume: 'op-1', direct: true, cascade: true })
+      expect(input).toEqual({ action: 'delete', name: info.name, resume: 'op-1', cascade: true })
       resumed = true
       return route.fulfill({ json: { ...info, complete: true } })
     }
     if (input.confirmation) {
-      expect(input).toEqual({ action: 'delete', name: info.name, confirmation: 'direct-check', expires: 123, direct: true, cascade: true })
+      expect(input).toEqual({ action: 'delete', name: info.name, confirmation: 'ordinary-check', expires: 123, cascade: true })
       pending = true
       return route.fulfill({ status: 503, json: {} })
     }
     expect(input).toEqual({ action: 'delete', cascade: true })
     return route.fulfill({ json: {
-      ...info, blockers: blocked ? ['runtime', 'unknown'] : ['unknown', 'checkout'], confirmation: 'ordinary-check',
-      directConfirmation: blocked ? '' : 'direct-check', expires: 123,
+      ...info, running: true, warnings: ['runtime', 'changes', 'team', 'workspace', 'sessions'],
+      confirmation: 'ordinary-check', expires: 123,
     } })
   })
   await page.goto('/installation-config.html?view=/project')
@@ -1706,35 +1746,19 @@ test('project deletion requires explicit consent to skip local checks and to res
   await panel.getByRole('button', { name: '永久删除', exact: true }).click()
   const modal = page.getByTestId('project-confirm')
   const submit = modal.getByRole('button', { name: '永久删除', exact: true })
-  await expect(modal.getByRole('alert')).toContainText('活动终端')
-  await expect(modal.getByRole('textbox')).toHaveCount(0)
-  await expect(submit).toBeDisabled()
-  const direct = modal.getByTestId('project-delete-direct')
+  const warnings = modal.getByRole('alert')
+  await expect(warnings).toContainText('活动终端')
+  await expect(warnings).toContainText('发现本地改动或未推送的提交')
+  await expect(warnings).toContainText('其他账号的私人会话会保留')
+  await expect(warnings).toContainText('工作区操作尚未完成')
+  await expect(warnings).toContainText('活动会话或排队中的任务')
+  await expect(modal).toContainText('包括本次检查后新增的内容')
+  await expect(modal.getByRole('switch')).toHaveCount(0)
   const name = modal.getByRole('textbox')
-  await expect(direct).toHaveCount(0)
-  blocked = false
-  await modal.getByRole('button', { name: '重新检查' }).click()
-  await expect(modal.getByRole('button', { name: '唤醒沙箱' })).toBeVisible()
-  await expect(modal.getByText('未推送的提交、本地改动和恢复点将永久丢失')).toBeVisible()
-  await expect(direct).toHaveRole('switch')
-  await expect(direct).toHaveAccessibleName(/直接删除/)
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
+  await expect(name).toBeVisible()
+  await expect(submit).toBeDisabled()
   await name.fill(info.name)
-  await expect(submit).toBeDisabled()
-  await page.evaluate(() => document.fonts.ready)
-  await direct.scrollIntoViewIfNeeded()
-  const layout = () => Promise.all([modal.getByRole('dialog'), direct, name, submit].map(element => element.boundingBox()))
-  const initial = await layout()
-  await direct.click()
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
   await expect(submit).toBeEnabled()
-  expect(await layout()).toEqual(initial)
-  await direct.press('Space')
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
-  await expect(submit).toBeDisabled()
-  expect(await layout()).toEqual(initial)
-  await direct.press('Enter')
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
   await submit.click()
   await expect(modal.getByRole('alert')).toContainText('操作结果未确认')
   await expect(submit).toBeDisabled()
@@ -1743,15 +1767,43 @@ test('project deletion requires explicit consent to skip local checks and to res
   await panel.getByRole('button', { name: '继续处理' }).click()
   await expect(modal).toContainText('op-1')
   await expect(name).toHaveValue('')
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
-  await direct.click()
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
+  await expect(modal.getByRole('switch')).toHaveCount(0)
   await name.fill('grasp')
   await expect(submit).toBeDisabled()
   await name.fill(info.name)
   await submit.click()
   await expect(modal).toHaveCount(0)
   expect(resumed).toBe(true)
+})
+
+test('project deletion can proceed with an offline sandbox without waking it', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  let confirmed = false
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: confirmed ? [] : [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (input.confirmation) {
+      expect(input).toEqual({ action: 'delete', name: shop.name, confirmation: 'review', expires: 123, cascade: true })
+      confirmed = true
+    }
+    return route.fulfill({ json: {
+      ...shop, action: 'delete', running: false, blockers: [], warnings: ['unknown', 'checkout'],
+      confirmation: 'review', directConfirmation: 'legacy', expires: 123, complete: confirmed,
+    } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await panel.getByRole('button', { name: 'Delete permanently', exact: true }).click()
+  const modal = page.getByTestId('project-confirm')
+  await expect(modal.getByRole('alert')).toContainText('You can delete now')
+  await expect(modal.getByRole('button', { name: 'Wake sandbox', exact: true })).toBeVisible()
+  await modal.getByRole('textbox').fill(shop.name)
+  await modal.getByTestId('project-lifecycle-submit').click()
+  await expect(modal).toHaveCount(0)
+  expect(confirmed).toBe(true)
 })
 
 test('project deletion wakes only its stopped sandbox and checks the checkout again', async ({ page }) => {
@@ -1779,7 +1831,7 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
     const running = guest.status === 'running'
     reviews++
     return route.fulfill({ json: {
-      id: 'shop', name: 'Shop', action: 'delete', running, blockers: running ? [] : ['checkout'],
+      id: 'shop', name: 'Shop', action: 'delete', running, blockers: [], warnings: running ? [] : ['checkout'],
       members: 1, spaces: 1, repositories: 1, sessions: 0, otherSessions: 0, services: 0, points: 1,
       confirmation: 'review-' + reviews, expires: 123,
     } })
@@ -1792,10 +1844,11 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
   const wake = review.getByRole('button', { name: 'Wake sandbox', exact: true })
   const submit = review.getByRole('button', { name: 'Delete permanently', exact: true })
   await expect(submit).toBeDisabled()
-  await expect(review.locator('input')).toHaveCount(0)
+  await review.locator('input').fill('Shop')
+  await expect(submit).toBeEnabled()
   await wake.click()
   await expect(review.getByText('The sandbox is not ready. Check its status and try again.')).toBeVisible()
-  await expect(submit).toBeDisabled()
+  await expect(submit).toBeEnabled()
   await wake.click()
   await expect(review.locator('input')).toHaveValue('')
   await expect(wake).toHaveCount(0)

@@ -83,6 +83,9 @@ func (s *Service) allocateResident(ctx context.Context, projectOwner, projectID 
 	if row == nil {
 		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: projectOwner, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
+			if errors.Is(err, errSandboxNotReady) {
+				return nil, err
+			}
 			if existing, getErr := records.ProjectResident(ctx, projectOwner, projectID); getErr == nil && existing != nil {
 				return s.checkProjectPool(existing, pool)
 			}
@@ -92,9 +95,7 @@ func (s *Service) allocateResident(ctx context.Context, projectOwner, projectID 
 		previous := row.Name
 		row.Name, row.Token, row.Status = gateway.NewContainerName(), mcp.NewToken(), sandboxstate.SandboxStatusCreating
 		row.StartState, row.Error, row.Repos = sandboxstate.SandboxStartAllocating, "", repos
-		if err := s.admitSandbox(func(txCtx context.Context) error {
-			return records.RetryProjectStart(txCtx, previous, row)
-		}); err != nil {
+		if err := s.reserveProjectStart(row, previous); err != nil {
 			return nil, err
 		}
 	}

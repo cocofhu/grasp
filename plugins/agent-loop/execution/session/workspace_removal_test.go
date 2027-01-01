@@ -48,11 +48,11 @@ func TestWorkspaceRemovalPreviewExceedsSidebarLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", ids)
+	got, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", projectapi.RemovalScope{SpaceIDs: ids})
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("preview did not match all 201 selected chats: %d rows, %v", len(got), err)
 	}
-	empty, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", []string{"empty"})
+	empty, err := s.PreviewWorkspaceSessions(t.Context(), "alice", "work", projectapi.RemovalScope{SpaceIDs: []string{"empty"}})
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("wrong empty preview: %+v %v", empty, err)
 	}
@@ -78,7 +78,7 @@ func TestCloseWorkspaceSessionsRequiresExactScope(t *testing.T) {
 		}
 	}
 	closeSelected := func(ctx context.Context, expected []string) error {
-		return s.CloseWorkspaceSessions(ctx, "alice", "work", spaces, expected)
+		return s.CloseWorkspaceSessions(ctx, "alice", "work", projectapi.RemovalScope{SpaceIDs: spaces}, expected)
 	}
 	for _, stale := range [][]string{nil, {}, ids[:3], {"running", "starting", "closed", "private"}, {"running", "starting", "closed", "closed"}} {
 		requireConversationConflict(t, closeSelected(ctx, stale), apperr.RequestConflict)
@@ -109,7 +109,7 @@ func TestCloseWorkspaceSessionsRequiresExactScope(t *testing.T) {
 		rows[i].ChatVersion += 2
 	}
 	check()
-	if err := s.CloseWorkspaceSessions(ctx, "alice", "work", []string{"empty"}, []string{}); err != nil {
+	if err := s.CloseWorkspaceSessions(ctx, "alice", "work", projectapi.RemovalScope{SpaceIDs: []string{"empty"}}, []string{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -129,10 +129,10 @@ func TestCloseWorkspaceSessionsDrainsTurnsAndPreservesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaces := []string{main.SpaceID}
-	if err := s.CloseWorkspaceSessions(ctx, main.UserID, main.ProjectID, spaces, []string{child, main.ID}); err != nil {
+	if err := s.CloseWorkspaceSessions(ctx, main.UserID, main.ProjectID, projectapi.RemovalScope{SpaceIDs: spaces}, []string{child, main.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CheckWorkspaceSessions(ctx, main.UserID, main.ProjectID, spaces); err != nil {
+	if err := s.CheckWorkspaceSessions(ctx, main.UserID, main.ProjectID, projectapi.RemovalScope{SpaceIDs: spaces}); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := pendingTurnCount(t, s, main.ID); n != 0 || chat.count() != 1 {
@@ -152,7 +152,7 @@ func TestCloseWorkspaceSessionsDrainsTurnsAndPreservesHistory(t *testing.T) {
 func TestCloseWorkspaceSessionsRetriesWorkerRelease(t *testing.T) {
 	s, row := readySource(t)
 	closeSelected := func() error {
-		return s.CloseWorkspaceSessions(t.Context(), row.UserID, row.ProjectID, []string{row.SpaceID}, []string{row.ID})
+		return s.CloseWorkspaceSessions(t.Context(), row.UserID, row.ProjectID, projectapi.RemovalScope{SpaceIDs: []string{row.SpaceID}}, []string{row.ID})
 	}
 	env := s.env
 	s.env = failedSideRelease{env}
@@ -232,11 +232,11 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	}
 	s.runtime.Acquire(id)
 	spaces := []string{space}
-	if err := s.CheckWorkspaceSessions(ctx, user, project, spaces); err != nil {
+	if err := s.CheckWorkspaceSessions(ctx, user, project, projectapi.RemovalScope{SpaceIDs: spaces}); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := s.RetireWorkspaceSessions(ctx, user, project, spaces, false); err != nil {
+		if err := s.RetireWorkspaceSessions(ctx, user, project, projectapi.RemovalScope{SpaceIDs: spaces}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -337,10 +337,10 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 	}
 	for _, status := range []sessionstate.Status{sessionstate.Starting, sessionstate.Running, sessionstate.Closing} {
 		set(status)
-		if err := s.CheckWorkspaceSessions(ctx, "user", "project", ids); err == nil {
+		if err := s.CheckWorkspaceSessions(ctx, "user", "project", projectapi.RemovalScope{SpaceIDs: ids}); err == nil {
 			t.Fatalf("accepted %s", status)
 		}
-		if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err == nil {
+		if err := s.RetireWorkspaceSessions(ctx, "user", "project", projectapi.RemovalScope{SpaceIDs: ids}, true); err == nil {
 			t.Fatalf("deleted %s", status)
 		}
 	}
@@ -357,10 +357,10 @@ func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing
 		t.Fatalf("partial deletion after rollback: %+v %v", messages, err)
 	}
 	set(sessionstate.Closed)
-	if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err != nil {
+	if err := s.RetireWorkspaceSessions(ctx, "user", "project", projectapi.RemovalScope{SpaceIDs: ids}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RetireWorkspaceSessions(ctx, "user", "project", ids, true); err != nil {
+	if err := s.RetireWorkspaceSessions(ctx, "user", "project", projectapi.RemovalScope{SpaceIDs: ids}, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {
@@ -389,7 +389,7 @@ func TestArchivedHistoryDoesNotEvictOtherProjects(t *testing.T) {
 			first = row
 		}
 	}
-	if err := s.RetireWorkspaceSessions(t.Context(), "alice", "work", []string{"child"}, false); err != nil {
+	if err := s.RetireWorkspaceSessions(t.Context(), "alice", "work", projectapi.RemovalScope{SpaceIDs: []string{"child"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := s.ListOwned("alice", false)
@@ -421,7 +421,9 @@ func TestRemovalWithoutWorkspacePlugin(t *testing.T) {
 		}
 		return refused
 	})
-	retire := func() error { return s.RetireWorkspaceSessions(t.Context(), "alice", "work", []string{"one"}, true) }
+	retire := func() error {
+		return s.RetireWorkspaceSessions(t.Context(), "alice", "work", projectapi.RemovalScope{SpaceIDs: []string{"one"}}, true)
+	}
 	if err := retire(); !errors.Is(err, refused) {
 		t.Fatalf("retirement did not fail: %v", err)
 	}

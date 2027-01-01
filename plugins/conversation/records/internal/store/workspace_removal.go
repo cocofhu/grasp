@@ -16,11 +16,21 @@ import (
 // WorkspaceSessions reads every matching session, including those older than
 // the sidebar's page limit. No work directory or sandbox ID is used as a key.
 func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
+	return removalSessions(ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+		Where("project_id = ? AND space_id IN ?", projectID, ids))
+}
+
+// ProjectSessionsForRemoval includes history whose original space no longer
+// exists. Never infer project-wide consent from an empty list of space IDs.
+func (s *Records) ProjectSessionsForRemoval(ctx context.Context, user, projectID string) ([]api.Session, error) {
+	return removalSessions(ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+		Where("project_id = ? AND project_id <> ''", projectID))
+}
+
+func removalSessions(q *gorm.DB) ([]api.Session, error) {
 	var rows []conversationschema.Conversation
-	err := ownedSessions(s.db.For(ctx).WithContext(ctx), user).
-		Select("id", "user_id", "project_id", "space_id", "title", "status", "chat_version", "workspace_deleted",
-			"sandbox_id", "chat_id", "restarts").
-		Where("project_id = ? AND space_id IN ?", projectID, ids).
+	err := q.Select("id", "user_id", "project_id", "space_id", "title", "status", "chat_version", "workspace_deleted",
+		"sandbox_id", "chat_id", "restarts").
 		Order("id").Find(&rows).Error
 	return sessionsFromRows(rows), err
 }
