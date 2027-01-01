@@ -309,7 +309,7 @@ const resources = ref<ConversationResources>()
 watch(session, (s) => { if (s && !props.embedded) store.upsert(s) })
 watch(canSend, (ready) => { if (ready) emit('ready') })
 
-const title = computed(() => session.value?.title || t('pages.conversation.untitled'))
+const title = computed(() => chat.openingTitle.value || session.value?.title || t('pages.conversation.untitled'))
 const editTargets = computed(() => {
   const seen = new Set<string>()
   const out: { id: string; name: string }[] = []
@@ -342,7 +342,7 @@ const stageSandbox = computed(() => {
 const showStartup = computed(() => status.value === 'starting' && !!session.value)
 
 // --- transcript scroll ----------------------------------------------------
-watch(turns, () => scrollDown(), { deep: true })
+watch(turns, () => scrollDown(), { deep: true, immediate: true })
 
 // --- message rail: one tick per user turn, previewing the last agent reply ----
 const messageRailItems = computed(() => {
@@ -700,11 +700,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
               @change="sides.openAgent"
             />
           </KeepAlive>
-          <SideChatDraft
-            v-if="sides.active.value === draftTab"
-            :parent="session"
-            @created="sides.created"
-          />
+          <SideChatDraft v-if="sides.active.value === draftTab" :parent="session" />
           <ConversationPane
             v-else-if="sides.byId.value.has(sides.active.value) && !sides.selectedAgent.value && sides.active.value !== subagentsTab"
             :key="sides.active.value"
@@ -812,7 +808,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
             :turns="turns"
             :shared-chat-links-only="session.shared && session.userId !== user?.username"
             :default-repo="defaultRepo"
-            :online="link === 'open'"
+            :online="link === 'open' || (link === 'connecting' && phase === 'preparing')"
             :preparation-label="preparationLabel"
             @resize="scrollDown()"
           >
@@ -1131,44 +1127,5 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
   border: 1px dashed rgb(var(--c-line));
   border-radius: 12px;
   padding: 12px 14px;
-}
-</style>
-
-<style>
-/* The desktop sidebar starts at 14px. The conversation page starts at 12px. */
-.conversation-pane .conversation-heading {
-  color: rgb(var(--c-txt));
-  font-size: 15px;
-  line-height: 22px;
-  gap: 10px;
-}
-@media (min-width: 768px) {
-  .conversation-pane .conversation-toolbar {
-    margin-top: 2px;
-    min-height: 64px;
-    padding-top: 5px; /* Balance the 1px bottom border. */
-  }
-  .conversation-pane .conversation-heading > button { margin-inline: -2px; }
-  .conversation-pane .conversation-heading .session-avatar { width: 28px; height: 28px; }
-}
-@media (max-width: 767px) {
-  .conversation-pane .conversation-toolbar { padding-inline: 0; gap: 4px; }
-  .conversation-pane .conversation-nav { margin: 0; }
-  .conversation-pane .conversation-heading { font-size: 14px; line-height: 20px; gap: 6px; }
-}
-/* Give the toolbar the outer gutter, keeping the transcript and composer inset. */
-@media (max-width: 345px) {
-  .workspace-shell-content:has(.conversation-pane .conversation-nav) { padding-inline: 4px; }
-  .conversation-pane .conversation-toolbar:has(.conversation-nav) + .conversation-body { margin-inline: 12px; }
-}
-@container chat-pane (max-width: 640px) {
-  .conversation-pane .conversation-heading > .truncate {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-wrap: balance;
-  }
 }
 </style>

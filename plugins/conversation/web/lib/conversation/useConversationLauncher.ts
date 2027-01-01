@@ -320,12 +320,13 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
       if (draft && (draft.text.trim() || draft.images.length || references.length)) {
         const clientMessageId = submission?.id ?? newClientMessageId()
         try {
-          await conversationApi.sendConversationTurn(row.id, {
+          const receipt = await conversationApi.sendConversationTurn(row.id, {
             clientMessageId,
             text: draft.text,
             images: draft.images,
             references,
           })
+          if (submission) submission.userMsgId = receipt?.userMsgId
         } catch (e) {
           if (user.value?.username !== owner) return null
           const code = Number((e as { status?: number })?.status)

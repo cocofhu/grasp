@@ -46,6 +46,7 @@ vi.mock('../../lib/conversation/useSessionModelCatalog', () => ({
 vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
+    openingTitle: ref(''),
     session: ref({
       id: 's1', title: 'Conversation', agentName: 'Coder', status: 'running', projectId: 'shop',
       repos: [{ position: 0, repositoryId: 'p1', name: 'web', repoUrl: 'https://github.com/acme/web.git', repoDirName: 'web', branch: 'main' }],

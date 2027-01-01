@@ -1,9 +1,10 @@
-import { ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
-import type { ConversationCreateBody } from '@/plugins/api/transport/apiTypes'
+import { nextTick, ref, shallowReactive, watch, onBeforeUnmount, type Ref } from 'vue'
+import type { Conversation, ConversationCreateBody } from '@/plugins/api/transport/apiTypes'
 import type { ChatComposerDraft } from '../lib/chat/useChatComposerDraft'
 import type { ClarifyImage, PreviewPick } from '@/plugins/api/shared/types'
 import type { ReferenceToken } from './referenceTokens'
 import { useAuth } from '@/plugins/api/composables/useAuth'
+import { newClientMessageId } from './clientMessageId'
 
 export interface Draft {
   text: string
@@ -33,9 +34,56 @@ export interface HomeSubmission {
   pending: boolean
   workspace?: { name: string; requestId: string }
   attempt?: { body: ConversationCreateBody; modelRoute: string }
+  session?: Conversation
+  userMsgId?: string
   error?: string
 }
 export const homeSubmissions = shallowReactive(new Map<string, HomeSubmission>())
+
+export function beginSubmission(key: string, draft: Draft): HomeSubmission {
+  const previous = homeSubmissions.get(key)
+  // File reads have finished. Copy the entries without serializing large base64 strings.
+  const request: HomeSubmission = previous && previous.id === draft.restoredId
+    ? { ...previous, pending: true, error: '' }
+    : {
+        id: newClientMessageId(),
+        snapshot: {
+          ...draft,
+          tokens: draft.tokens.map(token => ({ ...token, ref: { ...token.ref } })),
+          images: draft.images.map(image => ({ ...image })),
+          picks: draft.picks.map(pick => ({ ...pick })),
+        },
+        pending: true,
+      }
+  homeSubmissions.set(key, request)
+  return request
+}
+
+// Keep the snapshot through the route change or side-tab replacement. The
+// old composer saves its last revision on unmount, before the new pane mounts.
+export async function finishSubmission(key: string, request: HomeSubmission, session: Conversation, open?: () => Promise<void>) {
+  if (homeSubmissions.get(key) !== request) return
+  const ready = { ...request, session }
+  homeSubmissions.set(key, ready)
+  try {
+    if (open) await open()
+    await nextTick()
+  } finally {
+    if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
+    if (homeSubmissions.get(key) === ready) homeSubmissions.delete(key)
+  }
+}
+
+// Only an acknowledged send can seed a transcript. Never post it again.
+export function takeFirstTurn(sessionId: string) {
+  for (const request of homeSubmissions.values()) {
+    if (request.session?.id !== sessionId || !request.userMsgId) continue
+    const { session, userMsgId, snapshot, id } = request
+    delete request.userMsgId
+    return { session, userMsgId, snapshot, id }
+  }
+}
+
 let epoch = 0
 // Clear only the deleted chats after their composers have unmounted.
 export function discardChatDrafts(ids: string[]) {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
@@ -99,6 +99,40 @@ afterEach(() => {
 })
 
 describe('project dashboard', () => {
+  it.each(['task', 'workspace', 'side chat'])('shows the first message before %s creation and restores the draft on failure', async (source) => {
+    const side = source === 'side chat'
+    const { wrapper, router } = side
+      ? { wrapper: mount(SideChatDraft, { attachTo: document.body, props: { parent: chat }, global: { plugins: [i18n], stubs: { RouterLink: true } } }), router: undefined }
+      : await render()
+    onTestFinished(() => wrapper.unmount())
+    if (source === 'workspace') await router!.push('/dashboard?space=mobile')
+    await flushPromises()
+    let fail!: (error: Error) => void
+    const pending = new Promise<never>((_, reject) => { fail = reject })
+    const create = source === 'task' ? projectsApi.createSpace : conversationApi.createConversation
+    vi.mocked(create).mockReturnValueOnce(pending)
+    const prefix = side ? 'side-chat' : 'home'
+    const input = wrapper.get<HTMLTextAreaElement>(`[data-testid="${prefix}-input"]`)
+    const send = wrapper.get(`[data-testid="${prefix}-send"]`)
+    await input.setValue('Review updates')
+    await input.trigger('keydown', { key: 'Enter' })
+    await send.trigger('click')
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(input.isVisible()).toBe(false)
+    const launching = wrapper.get('[data-testid="launching-conversation"]')
+    expect(launching.get('.chat-user-message').text()).toBe('Review updates')
+    expect(launching.get('[data-testid="conversation-agent-activity"]').text()).toBe(i18n.global.t('pages.conversation.phase.preparing'))
+    expect(launching.find('.conversation-toolbar').exists()).toBe(!side)
+    expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
+    fail(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="launching-conversation"]').exists()).toBe(false)
+    expect(input.isVisible()).toBe(true)
+    expect(input.element.value).toBe('Review updates')
+    expect(send.attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('offline')
+  })
+
   it('waits for confirmation after sharing changes while editing, including after navigation', async () => {
     const first = await render()
     expect(first.wrapper.getComponent(ChatComposer).props('scope')).not.toHaveProperty('projectId', 'notes')

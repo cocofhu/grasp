@@ -41,6 +41,17 @@ export function emptyAgentTurn(id: string, streaming: boolean, startedAt?: strin
   return { id, turnId, role: 'agent', text: '', tools: [], steps: [], plan: [], streaming, startedAt }
 }
 
+export function optimisticTurns(id: string, text: string, images: ClarifyImage[], references?: MessageReference[], annotations?: ReactAnnotation[]): ConversationTurn[] {
+  const started = new Date().toISOString()
+  return [
+    {
+      id: `u:${id}`, role: 'user', text, tools: [], steps: [], plan: [], streaming: false,
+      images: images.length ? images : undefined, references, annotations, createdAt: started,
+    },
+    emptyAgentTurn(`live:${id}`, true, started),
+  ]
+}
+
 /** Only a successful reply consumes the latest context command. A queued send
  * or an empty optimistic reply doesn't mean the next turn has started. */
 export function compactStates(turns: readonly ConversationTurn[]) {

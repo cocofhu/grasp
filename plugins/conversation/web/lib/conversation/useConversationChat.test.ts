@@ -46,6 +46,7 @@ vi.mock('@plugins/sandbox/web/contracts/client', async () => {
 })
 
 import { useConversationChat } from './useConversationChat'
+import { beginSubmission, discardDrafts, takeFirstTurn } from '../../contracts/sessionDrafts'
 import { useConversations } from '../../contracts/useConversations'
 import { modelRouteValue } from '@plugins/agent/web/contracts/modelBindings'
 
@@ -125,6 +126,44 @@ describe('useConversationChat', () => {
     mocks.listConversationMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listConversationMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('adopts the first receipt once and reconciles a slow history read with the active turn', async () => {
+    const images = [{ name: 'preview.png', data: 'aW1hZ2U=', mimeType: 'image/png' }]
+    const request = beginSubmission('home:shop:', { text: 'Review', images, tokens: [], picks: [] })
+    request.session = session({ status: 'running' as const })
+    request.userMsgId = 'saved'
+    mocks.getConversation.mockResolvedValueOnce(session({ title: 'Server title' }))
+    let finish!: () => void
+    mocks.listConversationMessages.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve([{ id: 'saved', role: 'user', content: 'Review', images: [{ ref: 'blob:1' }] }])
+    }))
+    expect(takeFirstTurn('other')).toBeUndefined()
+    const { chat, app } = mountChat()
+    try {
+      expect(takeFirstTurn('s1')).toBeUndefined()
+      expect(chat.session.value?.id).toBe('s1')
+      expect(chat.openingTitle.value).toBe('Review')
+      expect(chat.session.value?.title).toBe('T')
+      expect(chat.turns.value.map(row => row.id)).toEqual(['u:' + request.id, 'live:' + request.id])
+      expect(chat.phase.value).toBe('preparing')
+      expect(chat.displayQueued.value).toEqual([])
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'queue_state', busy: true, items: [],
+        activeItem: { id: 'saved', clientMessageId: request.id, text: 'Review' } })
+      finish()
+      await flushPromises()
+      expect(chat.turns.value.map(row => row.id)).toEqual(['u:saved', 'live:saved'])
+      expect(chat.turns.value[0]?.images).toEqual(images)
+      expect(chat.confirmedActiveId.value).toBe('saved')
+      expect(chat.openingTitle.value).toBe('')
+      expect(chat.session.value?.title).toBe('Server title')
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+      discardDrafts()
+    }
+  })
 
   it('reloads the persisted title after subscribing late and after a native update', async () => {
     const { chat, app } = mountChat()

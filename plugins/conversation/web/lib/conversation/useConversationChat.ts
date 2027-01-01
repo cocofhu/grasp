@@ -16,11 +16,12 @@ import {
   type LocalSend, type ConversationQueueItem,
 } from './conversationMessageSync'
 import { newClientMessageId } from '../../contracts/clientMessageId'
+import { takeFirstTurn } from '../../contracts/sessionDrafts'
 import { applyAcp } from './acpReply'
-import { emptyAgentTurn, turnsFromMessages, type ConversationTurn } from './acpTurn'
+import { emptyAgentTurn, optimisticTurns, turnsFromMessages, type ConversationTurn } from './acpTurn'
 import { conversationErrorText } from '../../contracts/conversationErrors'
 import { defaultReasoningEffort, listedEfforts } from './configuredModels'
-import { useConversations } from '../../contracts/useConversations'
+import { provisionalTitle, useConversations } from '../../contracts/useConversations'
 import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 import { hasReferenceSource } from '../../contracts/referenceSources'
 import { toReferenceInput } from '../../contracts/referenceTokens'
@@ -109,6 +110,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   const projects = useProjects()
 
   const session = shallowRef<Conversation | null>(null)
+  const openingTitle = ref('')
   const turns = ref<ConversationTurn[]>([])
   const queued = ref<ConversationQueueItem[]>([])
   const actionReview = shallowRef<components['schemas']['ConversationActionReview']>()
@@ -239,6 +241,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   function setSession(v: Conversation) {
     if (v.id !== sessionId.value) return
+    openingTitle.value = ''
     const preserveSelection = pendingSettings > 0 && session.value
     const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
     const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
@@ -1302,6 +1305,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   }
 
   function resetChat() {
+    openingTitle.value = ''
     cancelOfflineDetails()
     stops.reset()
     actionReview.value = undefined
@@ -1374,9 +1378,22 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const controller = new AbortController()
     initialRead = controller
     try {
-      const v = await readWithTimeout(controller, signal => transport.getConversation(id, signal))
+      // A create response already contains the session. Start history and
+      // subscription together, keeping the first send visible across both.
+      const first = transport === api ? takeFirstTurn(id) : undefined
+      const v = first?.session ?? await readWithTimeout(controller, signal => transport.getConversation(id, signal))
       if (id !== sessionId.value || generation !== sessionGeneration || disposed) return
       setSession(v)
+      if (first && sessionOpen.value) {
+        // Creation predates the first turn. Keep its local heading until
+        // the subscription refreshes the server's initial agent/date label.
+        openingTitle.value = provisionalTitle(first.snapshot)
+        const { text, images, tokens } = first.snapshot
+        openSends.push({ localId: first.id, receiptId: first.userMsgId, images, started: false })
+        turns.value = optimisticTurns(first.id, text, images, tokens.map(token => token.ref).filter(hasReferenceSource))
+        activeId.value = first.id
+        phase.value = 'preparing'
+      }
       if (v.workspaceDeleted) {
         void refetchMessages()
       } else {
@@ -1405,27 +1422,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const send: LocalSend = { localId: local.id, images, started: false }
     reportedSend = ''
     openSends.push(send)
-    const started = new Date().toISOString()
     // A send behind a running turn stays in the queue until its turn_begin,
     // matching the persisted transcript a reload shows.
     if (!activeId.value && !session.value?.busy) {
-      turns.value = [
-        ...turns.value,
-        {
-          id: `u:${local.id}`,
-          role: 'user',
-          text,
-          tools: [],
-          steps: [],
-          plan: [],
-          streaming: false,
-          images: images.length ? images : undefined,
-          references: refs,
-          annotations,
-          createdAt: started,
-        },
-        emptyAgentTurn(`live:${local.id}`, true, started),
-      ]
+      turns.value = [...turns.value, ...optimisticTurns(local.id, text, images, refs, annotations)]
       activeId.value = local.id
       if (!phase.value) phase.value = 'preparing'
     }
@@ -1766,6 +1766,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     }
     if (Date.parse(row.updatedAt) >= Date.parse(current.updatedAt) &&
         (row.title !== current.title || row.avatar?.shape !== current.avatar?.shape || row.avatar?.color !== current.avatar?.color)) {
+      if (row.title !== current.title) openingTitle.value = ''
       current = { ...current, title: row.title, avatar: row.avatar, updatedAt: row.updatedAt }
       session.value = current
     }
@@ -1798,6 +1799,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   return {
     session,
+    openingTitle,
     turns,
     queued,
     displayQueued,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import SessionAvatarIcon from '../contracts/SessionAvatarIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { loadRouteLocation, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import HomeYumeCharacter from '../components/dashboard/HomeYumeCharacter.vue'
 import HomeProjectPicker from '../components/dashboard/HomeProjectPicker.vue'
@@ -14,13 +14,14 @@ import ComposerPrimaryAction from '../components/conversation/ComposerPrimaryAct
 import ConversationAgentSelect from '../components/conversation/ConversationAgentSelect.vue'
 import ConversationModelSelect from '../components/conversation/ConversationModelSelect.vue'
 import ConversationLimitModal from '../components/conversation/ConversationLimitModal.vue'
+import LaunchingConversation from '../components/conversation/LaunchingConversation.vue'
 import { useChatComposerDraft } from '../lib/chat/useChatComposerDraft'
 import { newClientMessageId } from '../contracts/clientMessageId'
 import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
 import { useConversationLauncher } from '../lib/conversation/useConversationLauncher'
 import { useConversations } from '../contracts/useConversations'
-import { useSessionDraft, drafts, homeSubmissions, type HomeSubmission } from '../contracts/sessionDrafts'
+import { beginSubmission, finishSubmission, useSessionDraft, homeSubmissions } from '../contracts/sessionDrafts'
 import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 
 const { t } = useI18n()
@@ -44,7 +45,6 @@ const {
 } = launcher
 const attentive = ref(false)
 const typingTick = ref(0)
-const cheerTick = ref(0)
 const { newRequestPending } = useSidebarNavigation()
 // Keep the active draft's original destination while leaving the dashboard.
 const targetId = ref('')
@@ -110,6 +110,7 @@ function confirmAudience() {
   }
 }
 const submission = computed(() => homeSubmissions.get(draftKey.value))
+const launching = computed(() => submission.value?.pending && submission.value.id === restored.value ? submission.value : undefined)
 watch(
   draftKey,
   () => {
@@ -154,20 +155,17 @@ let mounted = true
 async function submit() {
   if (!canSubmit.value || !space.value || draft.attach.blockSendIfOversized()) return
   const key = draftKey.value
-  const previous = submission.value
-  const request: HomeSubmission =
-    previous && previous.id === restored.value
-      ? { ...previous, pending: true, error: '' }
-      : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  const request = beginSubmission(key, capture())
+  restored.value = request.id
+  // Load just the route component alongside creation. Only the real session
+  // ID will be used for navigation, which can retry a failed module load.
+  const pageReady = loadRouteLocation(router.resolve('/conversations/' + request.id)).catch(() => undefined)
   if (!targetId.value && !request.workspace) {
     // A workspace and its branches can become visible before chat creation
     // succeeds. Keep the draft out of project metadata, even on a retry.
     const requestId = newClientMessageId()
     request.workspace = { name: `${t('projects.newTask')} ${requestId.slice(0, 8)}`, requestId }
   }
-  restored.value = request.id
-  homeSubmissions.set(key, request)
-  cheerTick.value++
   // Reuse the first attempt's placement even if a refresh saw a successful POST before its response.
   const used = shared.value && sessions.value.some(row =>
     row.projectId === shared.value?.projectId && row.spaceId === shared.value?.id && !row.workspaceDeleted,
@@ -184,13 +182,12 @@ async function submit() {
     homeSubmissions.set(key, { ...request, pending: false, error: error.value })
     return
   }
-  if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
-  homeSubmissions.delete(key)
   if (row.workspaceKind === 'isolated') void refresh()
-  if (mounted && key === draftKey.value && restored.value === request.id) {
-    restore()
-    void router.push('/conversations/' + row.id)
-  }
+  await finishSubmission(key, request, row, async () => {
+    if (!mounted || launching.value?.id !== request.id) return
+    await pageReady
+    if (mounted && current() && launching.value?.id === request.id) await router.push('/conversations/' + row.id)
+  })
 }
 onMounted(() => {
   void refresh()
@@ -210,7 +207,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="fd-home scroll-area" data-testid="dashboard">
+  <LaunchingConversation v-if="launching" :request="launching" @preview="openChatImagePreview" />
+  <section v-show="!launching" class="fd-home scroll-area" data-testid="dashboard">
     <div
       class="home-content"
       :class="{ 'in-workspace': shared && home, 'with-chats': shared && workspaceChats.length }"
@@ -231,11 +229,11 @@ onBeforeUnmount(() => {
           <h1 data-testid="home-workspace-name" :title="workspaceName">{{ workspaceName }}</h1>
         </div>
         <div class="workspace-yume">
-          <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
+          <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" />
         </div>
       </header>
       <div v-else class="mascot">
-        <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" :cheer-tick="cheerTick" />
+        <HomeYumeCharacter :attentive="attentive" :typing-tick="typingTick" />
         <h1>{{ home ? t('projects.newInProject', { name: home.name }) : t('projects.newTask') }}</h1>
       </div>
       <div v-if="empty" class="flex flex-col items-center gap-4 text-center">

@@ -6,9 +6,8 @@ import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
-import { newClientMessageId } from '../../contracts/clientMessageId'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
-import { drafts, homeSubmissions, useSessionDraft, type HomeSubmission } from '../../contracts/sessionDrafts'
+import { beginSubmission, finishSubmission, homeSubmissions, useSessionDraft } from '../../contracts/sessionDrafts'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
 import { useConversationLauncher } from '../../lib/conversation/useConversationLauncher'
 import ChatComposer from '../chat/ChatComposer.vue'
@@ -16,9 +15,9 @@ import ComposerPrimaryAction from './ComposerPrimaryAction.vue'
 import ConversationAgentSelect from './ConversationAgentSelect.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
 import ConversationModelSelect from './ConversationModelSelect.vue'
+import LaunchingConversation from './LaunchingConversation.vue'
 
 const props = defineProps<{ parent: Conversation }>()
-const emit = defineEmits<{ created: [row: Conversation] }>()
 const { t } = useI18n()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const launcher = useConversationLauncher({ rememberAgent: false })
@@ -54,12 +53,8 @@ async function submit() {
   const { projectId, spaceId } = props.parent
   if (!canSubmit.value || !projectId || !spaceId || draft.attach.blockSendIfOversized()) return
   const key = draftKey.value
-  const previous = submission.value
-  const request: HomeSubmission = previous && previous.id === restored.value
-    ? { ...previous, pending: true, error: '' }
-    : { id: newClientMessageId(), snapshot: JSON.parse(JSON.stringify(capture())), pending: true }
+  const request = beginSubmission(key, capture())
   restored.value = request.id
-  homeSubmissions.set(key, request)
   const row = await launcher.start(
     { projectId, id: spaceId, ready: true },
     { ...request.snapshot, expectedShared: !!props.parent.shared },
@@ -71,17 +66,19 @@ async function submit() {
     homeSubmissions.set(key, { ...request, pending: false, error: error.value })
     return
   }
-  if (drafts.get(key)?.restoredId === request.id) drafts.delete(key)
-  homeSubmissions.delete(key)
-  if (mounted && draftKey.value === key) {
-    restore()
-    emit('created', row)
-  }
+  await finishSubmission(key, request, row)
 }
 </script>
 
 <template>
-  <section class="side-chat-draft" data-testid="side-chat-draft">
+  <LaunchingConversation
+    v-if="submission?.pending"
+    :request="submission"
+    side
+    :default-repo="draft.defaultRepo.value"
+    @preview="openChatImagePreview"
+  />
+  <section v-show="!pending" class="side-chat-draft" data-testid="side-chat-draft">
     <div class="scroll-area flex min-h-0 flex-1 flex-col overflow-y-auto text-center">
       <div class="mx-auto my-auto flex max-w-xs flex-col items-center gap-2 px-3 py-5">
         <Icon name="chat" :size="24" class="text-txt3" />
