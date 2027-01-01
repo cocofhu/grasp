@@ -1596,6 +1596,15 @@ export interface components {
             }[];
             total: number;
         };
+        ProjectRenameInput: {
+            /** @description Single-line project name. Whitespace is trimmed and the result must be nonempty. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Project revision seen at the start of editing.
+             */
+            revision: number;
+        };
         ProjectRoster: {
             actor: string;
             members: {

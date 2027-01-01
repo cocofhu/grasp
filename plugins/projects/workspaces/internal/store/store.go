@@ -253,6 +253,18 @@ func (s *Store) RenameSpace(ctx context.Context, row *TaskSpace, name string) er
 	return nil
 }
 
+// RenameProject preserves the creation digest and all workspace identities.
+func (s *Store) RenameProject(ctx context.Context, project *Project, name string) error {
+	change := projectRevision(s.dbFor(ctx), project).
+		Select("Name", "Revision").Updates(&Project{Name: name, Revision: project.Revision + 1})
+	if err := requireChanged(change, 1); err != nil {
+		return err
+	}
+	project.Name = name
+	project.Revision++
+	return nil
+}
+
 // SaveIcon updates only the owner's icon, leaving repository settings untouched.
 func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
 	change := projectRevision(s.dbFor(ctx), project).

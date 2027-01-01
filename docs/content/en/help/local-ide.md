@@ -77,7 +77,7 @@ One workstation can attach to multiple sandboxes concurrently in separate IDE wi
 - **Paused E2B sandboxes** wake automatically on SSH connect, which can take tens of seconds. VS Code defaults to a 15-second timeout; raise `remote.SSH.connectTimeout` to `60` if connections time out while waking.
 - If the sandbox was stopped manually, resume it in Grasp before reconnecting.
 - **Active IDE connections pause the idle countdown**: An E2B sandbox stays awake with its memory cache intact while any local IDE connection remains open. The Auto-pause row displays "Timer paused" along with the active connection count, and restarts once the last connection closes.
-- The info panel displays the environment type, idle countdown, and latest save timestamp, with **Wake** for paused sandboxes and **Keep running** for E2B. Expand **Details** to inspect recent model activity and workspace path.
+- The info panel displays the environment type, idle countdown, and latest save timestamp, with **Wake** for paused sandboxes. For E2B, project owners can select **Auto-pause** to open project settings and change **Keep sandbox running**. Expand **Details** to inspect recent model activity and workspace path.
 
 ## Resource use {#resources}
 

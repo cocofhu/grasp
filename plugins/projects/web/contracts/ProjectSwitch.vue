@@ -7,23 +7,36 @@ import ProjectIcon from './ProjectIcon.vue'
 import { useProjects } from './useProjects'
 
 defineProps<{ occupied: (id: string) => boolean }>()
-const emit = defineEmits<{ select: [id: string] }>()
+const emit = defineEmits<{ select: [id: string]; navigate: [] }>()
 const { t } = useI18n()
 const router = useRouter()
 const { projects, home, manager } = useProjects()
+
+function openArchives() {
+  emit('navigate')
+  void router.push({ path: '/project', query: { tab: 'archives' } })
+}
 </script>
 <template>
   <div class="project-slot">
     <ConversationPickerShell
       class="task-project"
       test-id="task-project"
-      :label="home?.shared ? home.name + ' · ' + t('projects.members.shared') : home?.name || t('projects.pick')"
+      :label="home?.name || t('projects.pick')"
       :search-placeholder="t('projects.find')"
-      :panel-width="268"
+      :panel-width="280"
       flat
+      compact
     >
       <template #trigger>
-        <ProjectIcon :project-id="home?.id" :draft="home?.icon" :size="17" />
+        <ProjectIcon class="switch-icon" :project-id="home?.id" :draft="home?.icon" :size="19" />
+      </template>
+      <template #label="{ label }">
+        <span class="switch-name min-w-0 flex-1 truncate" :title="label">{{ label }}</span>
+        <span v-if="home?.shared" class="shrink-0 text-txt3" :title="t('projects.members.shared')">
+          <Icon name="users" :size="15" :interactive="false" />
+          <span class="sr-only">{{ t('projects.members.shared') }}</span>
+        </span>
       </template>
       <template #default="{ close, query }">
         <button
@@ -36,11 +49,11 @@ const { projects, home, manager } = useProjects()
           :aria-selected="home?.id === p.id"
           @click="close(false); emit('select', p.id)"
         >
-          <ProjectIcon :project-id="p.id" :draft="p.icon" :size="18" />
-          <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+          <ProjectIcon class="switch-icon" :project-id="p.id" :draft="p.icon" :size="17" />
+          <span class="switch-name min-w-0 flex-1 truncate" :title="p.name">{{ p.name }}</span>
           <small v-if="p.shared" class="text-txt3">{{ t('projects.members.shared') }}</small>
           <i v-if="occupied(p.id)" class="busy" :title="t('shell.statusMetrics.running')"></i>
-          <Icon v-if="home?.id === p.id" name="check" :size="15" />
+          <Icon v-if="home?.id === p.id" name="check" :size="15" :interactive="false" />
         </button>
         <div v-if="!projects.some((p) => p.name.toLowerCase().includes(query))" class="conversation-picker-empty">
           {{ t('projects.noMatch') }}
@@ -48,9 +61,6 @@ const { projects, home, manager } = useProjects()
       </template>
       <template #footer="{ close }">
         <div class="project-actions">
-          <button type="button" data-picker-opt data-testid="project-archives" @click="close(); router.push({ path: '/project', query: { tab: 'archives' } })">
-            <Icon name="folder" :size="16" />{{ t('projects.life.archives') }}
-          </button>
           <button
             type="button"
             data-picker-opt
@@ -59,6 +69,9 @@ const { projects, home, manager } = useProjects()
           >
             <Icon name="plus" :size="16" />{{ t('projects.newProject') }}
           </button>
+          <button type="button" data-picker-opt data-testid="project-archives" @click="close(); openArchives()">
+            <Icon name="folder" :size="15" />{{ t('projects.life.archives') }}
+          </button>
         </div>
       </template>
     </ConversationPickerShell>
@@ -66,42 +79,48 @@ const { projects, home, manager } = useProjects()
 </template>
 <style scoped>
 .project-slot {
-  display: flex;
   min-width: 0;
-  max-width: calc(100% - 74px);
 }
 .project-slot .task-project {
-  max-width: 100%;
-  min-width: 0;
+  max-width: none;
 }
 .project-slot :deep(.conversation-picker__trigger) {
-  background: transparent;
-  display: flex;
-  gap: 7px;
-  max-width: 100%;
-  min-width: 0;
-  height: 32px;
+  height: 34px;
+  gap: 10px;
   padding: 0 8px;
-  border-radius: 8px;
-  align-items: center;
-  justify-content: flex-start;
-  color: rgb(var(--c-txt2));
+  outline-offset: -2px;
 }
-.project-slot :deep(.conversation-picker__trigger:is(:hover, [aria-expanded='true'])) {
-  background: rgb(var(--c-txt) / 0.055);
-  color: rgb(var(--c-txt));
+.project-slot .task-project :deep(.conversation-picker__trigger:is(:hover, [aria-expanded='true'])) {
+  background: rgb(var(--c-txt) / .045);
 }
-.project-slot :deep(.conversation-picker__label) {
-  font-weight: 550;
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  flex: 0 1 auto;
+.switch-name {
+  font-family: Inter, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  text-autospace: normal;
 }
 .project-slot :deep(.conversation-picker__chev) {
-  margin-left: 0;
+  width: 16px;
+  height: 16px;
+  color: rgb(var(--c-txt2));
+  opacity: .64;
+  transition-property: opacity, transform;
 }
-.project-slot :deep(.project-icon) {
-  flex-shrink: 0;
+@media (hover: hover) and (pointer: fine) {
+  .project-slot :deep(.conversation-picker__chev) {
+    opacity: 0;
+  }
+}
+.project-slot :deep(.conversation-picker__trigger:is(:hover, :focus-visible, [aria-expanded='true']) .conversation-picker__chev) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-slot :deep(.conversation-picker__chev) {
+    transition: none;
+  }
+}
+.switch-icon, .busy {
+  flex: none;
 }
 .busy {
   display: block;
@@ -112,80 +131,68 @@ const { projects, home, manager } = useProjects()
 }
 @media (pointer: coarse) {
   .project-slot :deep(.conversation-picker__trigger) {
-    height: 38px;
+    height: 44px;
   }
 }
 </style>
 
 <style>
 /* The project picker is teleported, so keep these rules local to its panel. */
-.project-slot .task-project .conversation-picker__trigger {
-  min-height: 34px;
-}
-.project-slot .task-project .conversation-picker__label {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
 .conversation-picker__panel[data-testid='task-project-panel'] {
-  --project-row-height: 42px;
-  --project-type: 14px;
-  --project-leading: 20px;
+  --project-row-height: 36px;
+}
+[data-testid='task-project-panel'] .conversation-picker__search-wrap {
+  margin: 0 3px 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgb(var(--c-line) / .75);
+}
+[data-testid='task-project-panel'] .conversation-picker__search-wrap:focus-within {
+  border-color: rgb(var(--c-line-strong));
+}
+[data-testid='task-project-panel'] .conversation-picker__search-wrap:focus-within .conversation-picker__search-icon {
+  color: rgb(var(--c-txt));
 }
 [data-testid='task-project-panel'] .conversation-picker__search {
-  height: 36px;
-  padding-left: 37px;
-  font-size: var(--project-type);
-  line-height: var(--project-leading);
+  height: var(--project-row-height);
+  padding-left: 33px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
 }
 [data-testid='task-project-panel'] .conversation-picker__search-icon {
-  top: 50%;
-  left: 11px;
+  top: calc(var(--project-row-height) / 2);
+  left: 6px;
   width: 16px;
   height: 16px;
   transform: translateY(-50%);
 }
-[data-testid='task-project-panel']
+.conversation-picker__panel[data-testid='task-project-panel']
   :is(.conversation-picker__list, .conversation-picker__footer)
   button[data-picker-opt] {
   min-height: var(--project-row-height);
-  font-size: var(--project-type);
-  font-weight: 500;
-  line-height: var(--project-leading);
   gap: 10px;
 }
-[data-testid='task-project-panel'] .conversation-picker__list button[data-picker-opt][aria-selected='true'] {
-  font-weight: 600;
-}
-[data-testid='task-project-panel'] button[data-picker-opt] > :is(svg, .project-icon, .busy) {
-  flex: none;
-}
-[data-testid='task-project-panel'] .conversation-picker__footer {
-  margin-top: 3px;
-  padding-top: 3px;
-}
-[data-testid='task-project-panel'] .conversation-picker__footer button > svg {
-  width: 18px;
-  height: 18px;
+[data-testid='task-project-panel'] .conversation-picker__list button[aria-selected='true'] {
+  font-weight: 500;
 }
 @media (pointer: coarse) {
   .conversation-picker__panel[data-testid='task-project-panel'] {
     --project-row-height: 44px;
-    --project-type: 15px;
-    --project-leading: 22px;
   }
   [data-testid='task-project-panel'] .conversation-picker__search {
     font-size: 16px;
   }
 }
 [data-testid='task-project-panel'] .project-actions {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
-[data-testid='task-project-panel'] .project-actions button[data-picker-opt] {
+.conversation-picker__panel[data-testid='task-project-panel'] .project-actions button[data-picker-opt] {
   width: auto;
-  gap: 6px;
-  padding-inline: 9px;
+  gap: 5px;
+  padding-inline: 7px;
+  color: rgb(var(--c-txt2));
   white-space: nowrap;
 }
 [role='dialog']:has(.new-identity, .mark-editor) > div:first-child > button:focus-visible {

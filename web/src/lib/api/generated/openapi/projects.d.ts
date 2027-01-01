@@ -58,6 +58,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename an active project as its owner without changing workspace names or chat titles */
+        patch: operations["renameProject"];
+        trace?: never;
+    };
     "/projects/{projectId}/icon": {
         parameters: {
             query?: never;
@@ -516,6 +535,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"][];
+                };
+            };
+            400: components["responses"]["ProjectFailure"];
+            401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
+            500: components["responses"]["ProjectFailure"];
+            503: components["responses"]["ProjectFailure"];
+        };
+    };
+    renameProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectRenameInput"];
+            };
+        };
+        responses: {
+            /** @description The updated project. Repeating the current name leaves the revision unchanged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             400: components["responses"]["ProjectFailure"];

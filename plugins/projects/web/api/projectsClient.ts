@@ -31,10 +31,17 @@ export const projectsClient = {
   addRepository: (id: string, input: Schemas['AddProjectRepository']) =>
     post<Project>('/projects/' + enc(id) + '/repositories', input),
   sharedProjects: (signal?: AbortSignal) => req<Project[]>('/projects/shared', { signal }),
+  projectPreviews: (id: string, signal: AbortSignal, cursor = 0, spaceId = '') => {
+    const query = new URLSearchParams({ cursor: String(cursor), spaceId })
+    return req<Schemas['ProjectPreviews']>(`/projects/${enc(id)}/previews?${query}`, { signal })
+  },
+  setPreviewPolicy: (id: string, input: Schemas['ProjectPreviewPolicy'], signal: AbortSignal) =>
+    req<{ ok: boolean }>(`/projects/${enc(id)}/preview-policy`, { method: 'PATCH', body: JSON.stringify(input), signal }),
   members: (id: string, signal?: AbortSignal) => req<Schemas['ProjectRoster']>('/projects/' + enc(id) + '/members', { signal }),
   changeMember: (id: string, input: Schemas['ProjectMemberChange']) => post<{ ok: boolean }>('/projects/' + enc(id) + '/members', input),
   listProjects: () => req<{ projects: Project[] }>('/projects'),
   createProject: (input: Schemas['ProjectInput']) => post<Project>('/projects', input),
+  renameProject: (id: string, input: Schemas['ProjectRenameInput']) => patch<Project>('/projects/' + enc(id), input),
   projectCreationProgress: (requestId: string, signal: AbortSignal) =>
     req<{ creation?: Schemas['ProjectCreationProgress'] }>(`/projects?creationRequestId=${enc(requestId)}`, { signal }),
   createSpace: (projectId: string, input: Schemas['TaskSpaceInput']) => post<Space>(spaces(projectId), input),

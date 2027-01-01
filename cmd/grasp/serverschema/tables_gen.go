@@ -56,4 +56,4 @@ func SeedInstallation(db *gorm.DB) error {
 }
 func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
 
-const ProductID = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
+const ProductID = "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40"

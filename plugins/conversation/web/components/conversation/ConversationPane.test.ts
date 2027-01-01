@@ -12,7 +12,6 @@ import type { ConversationTurn } from '../../lib/conversation/acpTurn'
 import { applySubagent } from '../../lib/conversation/subagents'
 import { emptyAgentTurn, turnsFromMessages } from '../../lib/conversation/acpTurn'
 import { bindTurnIdentity, reconcileTranscript } from '../../lib/conversation/conversationMessageSync'
-import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import type { ConversationResources, ConversationSandboxInfo } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 import ConversationStage from './ConversationStage.vue'
@@ -55,7 +54,6 @@ const box = vi.hoisted(() => ({
   send: vi.fn(async (..._args: unknown[]) => true),
   restartConversation: vi.fn(),
   requestDelete: vi.fn(),
-  updateSandbox: vi.fn(),
   load: vi.fn(),
   historyState: undefined as undefined | import('vue').Ref<string>,
   historySyncFailed: undefined as undefined | import('vue').Ref<boolean>,
@@ -87,7 +85,7 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), updateSandbox: box.updateSandbox, requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
@@ -1087,7 +1085,6 @@ describe('ConversationPane', () => {
     sandboxPaused.value = true
     box.wake.mockClear()
     box.send.mockClear()
-    const save = vi.spyOn(sandboxApi, 'setSandboxKeepAlive').mockRejectedValue(new Error('unexpected keep-alive'))
     const wrapper = mountPane(pages, { ReviewShell: false })
     try {
       await flushPromises()
@@ -1096,13 +1093,14 @@ describe('ConversationPane', () => {
       expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'stopped' })
       expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(false)
       stage.vm.$emit('resume')
-      wrapper.getComponent({ name: 'SandboxInfoButton' }).vm.$emit('keepAlive', true)
+      await wrapper.get('[data-testid="sandbox-info-toggle"]').trigger('click')
+      expect(document.querySelector('[data-testid="sandbox-info-project-settings"]')).toBeNull()
+      await wrapper.get('[data-testid="sandbox-info-toggle"]').trigger('click')
       const input = wrapper.get('[data-testid="conversation-input"]')
       await input.setValue('continue')
       await input.trigger('keydown', { key: 'Enter' })
       expect(box.send).toHaveBeenCalledWith('continue', [], [], [], expect.any(Object))
       expect(box.wake).not.toHaveBeenCalled()
-      expect(save).not.toHaveBeenCalled()
       sandboxWaking.value = true
       await flushPromises()
       expect(stage.props('sandboxUnavailable')).toEqual({ id: 12, kind: 'waking' })
@@ -1113,7 +1111,6 @@ describe('ConversationPane', () => {
       expect(wrapper.find('[data-testid="conversation-wake-sandbox"]').exists()).toBe(true)
     } finally {
       wrapper.unmount()
-      save.mockRestore()
       auth.setUser(previousUser)
       sessionState.value = previous
       sandboxPaused.value = sandboxWaking.value = false
@@ -1122,14 +1119,12 @@ describe('ConversationPane', () => {
     }
   })
 
-  it('detaches live surfaces on close but still saves the idle policy for the project', async () => {
+  it('detaches live surfaces on close but keeps the link to the project idle policy', async () => {
     const previous = sessionState.value
     const sandbox = {
       id: 12, name: 'shared', status: 'running', containerStatus: 'running', keepAlive: false,
       connected: true, hasCodeServer: true, recoveryKind: 'snapshot',
     }
-    const saved = { ...sandbox, keepAlive: true, hasAcp: true, busy: false, createdAt: '', updatedAt: '' }
-    const save = vi.spyOn(sandboxApi, 'setSandboxKeepAlive').mockResolvedValue(saved)
     const summary = { ...previous, sandboxId: sandbox.id, spaceId: 'space' }
     const row = { ...summary, sandbox }
     sessionState.value = summary
@@ -1155,21 +1150,17 @@ describe('ConversationPane', () => {
       await flushPromises()
       expect(stage.props('sandbox')).toBeNull()
       expect(stage.props('sandboxUnavailable')).toBeUndefined()
-      const info = wrapper.getComponent({ name: 'SandboxInfoButton' })
-      info.vm.$emit('keepAlive', true)
-      await flushPromises()
-      expect(save).toHaveBeenCalledWith(12, true)
-      expect(box.updateSandbox).toHaveBeenCalledWith(saved)
+      await wrapper.get('[data-testid="sandbox-info-toggle"]').trigger('click')
+      expect(document.querySelector('[data-testid="sandbox-info-project-settings"]')).not.toBeNull()
+      expect(document.querySelector('[data-testid="sandbox-info-keep-alive"]')).toBeNull()
       sessionState.value = { ...summary, status: 'closed' }
       await flushPromises()
       expect(stage.props('sandbox')).toBeNull()
       sessionState.value = { ...row, status: 'closed', workspaceDeleted: true }
-      info.vm.$emit('keepAlive', false)
       await flushPromises()
-      expect(save).toHaveBeenCalledTimes(1)
+      expect(document.querySelector('[data-testid="sandbox-info-project-settings"]')).toBeNull()
       expect(wrapper.find('[data-testid="sandbox-info-toggle"]').exists()).toBe(false)
     } finally {
-      save.mockRestore()
       wrapper.unmount()
       sessionState.value = previous
       statusState.value = 'running'

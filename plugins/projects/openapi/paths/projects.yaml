@@ -51,6 +51,31 @@
       '409': {$ref: '#/components/responses/ProjectFailure'}
       '500': {$ref: '#/components/responses/ProjectFailure'}
       '503': {$ref: '#/components/responses/ProjectFailure'}
+/projects/{projectId}:
+  parameters:
+    - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+  patch:
+    operationId: renameProject
+    tags: [projects]
+    summary: Rename an active project as its owner without changing workspace names or chat titles
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProjectRenameInput'}
+    responses:
+      '200':
+        description: The updated project. Repeating the current name leaves the revision unchanged.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Project'}
+      '400': {$ref: '#/components/responses/ProjectFailure'}
+      '401': {$ref: '#/components/responses/ProjectFailure'}
+      '404': {$ref: '#/components/responses/ProjectFailure'}
+      '409': {$ref: '#/components/responses/ProjectFailure'}
+      '500': {$ref: '#/components/responses/ProjectFailure'}
+      '503': {$ref: '#/components/responses/ProjectFailure'}
 /projects/{projectId}/spaces:
   parameters:
     - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}

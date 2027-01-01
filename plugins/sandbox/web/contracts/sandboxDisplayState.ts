@@ -1,4 +1,4 @@
-import type { Conversation, ConversationStatus } from '@/plugins/api/transport/apiTypes'
+import type { Conversation, ConversationStatus, SandboxView } from '@/plugins/api/transport/apiTypes'
 
 export const SANDBOX_WORKSPACE = '/root/workspace'
 
@@ -130,9 +130,8 @@ export function sandboxTarget(session: Conversation | null, readonly: boolean) {
 }
 
 /** Idle policy can change even when all chats are closed or the guest is stopped. */
-export function sandboxKeepAliveTarget(session: Conversation | null, readonly: boolean): number | undefined {
-  const sb = sandboxTarget(session, readonly)
-  if (sb?.recoveryKind === 'snapshot' && !session?.idleReclaimExempt && sb.status !== 'deleting') return sb.id
+export function canSetSandboxKeepAlive(sb?: Pick<SandboxView, 'id' | 'recoveryKind' | 'status' | 'cleanupPending'>): boolean {
+  return sb?.recoveryKind === 'snapshot' && sb.id > 0 && sb.status !== 'deleting' && !sb.cleanupPending
 }
 
 /** How idle reclaim applies to the sandbox right now. */
