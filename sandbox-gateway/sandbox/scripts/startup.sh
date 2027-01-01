@@ -575,6 +575,9 @@ install -d -m 0755 /run/sshd
 ssh-keygen -A
 /usr/sbin/sshd -t
 
+# The backend reads and writes the clipboard on the preview's X11 display.
+export DISPLAY="${DISPLAY:-:99}"
+
 # 预览栈（headed Chromium + CDP:9222 + vnc-ws:6080 画面与声音；桌面镜像另起桌面壳）始终启动。
 # 浏览器 MCP 等全部 MCP 由平台写入的 $CONFIG_ROOT/mcp.json 决定，这里不改写。
 if [ -x /usr/local/bin/vnc-preview.sh ]; then
