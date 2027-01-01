@@ -185,6 +185,52 @@ func TestChildHistoryDoesNotOverrideTerminalState(t *testing.T) {
 	}
 }
 
+func TestUsageReplayDuringThreadBinding(t *testing.T) {
+	// The fake sends a usage update immediately after each resume response.
+	// Exercise the concurrent reader and openThread writer under -race.
+	s, _ := open(t, provider.OpenOptions{ResumeSessionID: "resume-usage"})
+	for range 100 {
+		if err := s.openThread(t.Context(), "thread/resume", map[string]any{"threadId": "resume-usage"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.CumulativeUsage()) != 0 {
+		t.Fatal("replayed usage attributed before a turn started")
+	}
+}
+
+func TestChildUsageRequiresUnambiguousBaseline(t *testing.T) {
+	ref := turnRef{ThreadID: "child", TurnID: "one"}
+	first := usageSnapshot{Input: new(int64(100)), Output: new(int64(20))}
+	last := usageSnapshot{Input: new(int64(150)), Output: new(int64(30))}
+	total := usageSnapshot{Input: new(int64(250)), Output: new(int64(50))}
+	read := func(turn *activeTurn) *provider.TokenUsage {
+		event := provider.SubagentEvent{ID: ref.ThreadID, Status: "completed"}
+		turn.readChildReply(json.RawMessage(`{"data":[{"id":"one","rootTurnId":"parent","status":"completed","items":[{"type":"agentMessage","text":"done"}]}]}`), &event)
+		if event.Result != "done" {
+			t.Fatalf("lost reply: %+v", event)
+		}
+		return event.Usage
+	}
+	missing := &activeTurn{id: "parent"}
+	missing.observeChildUsage(ref, total, last)
+	missing.observeChildUsage(ref, total, last)
+	if got := read(missing); got != nil {
+		t.Fatalf("last request mistaken for full turn: %+v", got)
+	}
+	complete := &activeTurn{id: "parent"}
+	complete.observeChildUsage(ref, first, first)
+	complete.observeChildUsage(ref, total, last)
+	complete.observeChildUsage(ref, total, last)
+	if got := read(complete); got == nil || *got != *total.counters() {
+		t.Fatalf("full turn: %+v", got)
+	}
+	complete.observeChildUsage(ref, first, first)
+	if got := read(complete); got != nil {
+		t.Fatalf("regressed usage: %+v", got)
+	}
+}
+
 func TestChildReportsSurviveSteeringAndSlowSibling(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("CODEX_HOME", home)

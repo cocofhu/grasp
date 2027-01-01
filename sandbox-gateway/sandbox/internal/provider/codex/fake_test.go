@@ -151,6 +151,10 @@ func runFakeAppServer() {
 				thread["turns"] = []any{map[string]any{"id": "old", "items": []any{item}}}
 			}
 			reply(map[string]any{"thread": thread, "model": "fake-model"})
+			if f.thread == "resume-usage" {
+				f.turn = "previous"
+				f.usage(250, 50, 150, 30, 0, 0)
+			}
 		case "config/read":
 			config := map[string]any{"model": nil, "service_tier": nil}
 			if entry := os.Getenv("GRASP_FAKE_CODEX_MCP"); entry != "" {
@@ -426,6 +430,11 @@ func (f *fakeServer) play(text string) {
 			f.notify("thread/tokenUsage/updated", map[string]any{"threadId": "prs", "turnId": turn,
 				"tokenUsage": map[string]any{"total": u, "last": u}})
 		}
+		f.notify("thread/tokenUsage/updated", map[string]any{"threadId": "queue", "turnId": "queue-turn",
+			"tokenUsage": map[string]any{
+				"total": map[string]any{"inputTokens": 250, "outputTokens": 50},
+				"last":  map[string]any{"inputTokens": 150, "outputTokens": 30},
+			}})
 		f.complete("completed", "")
 	case strings.Contains(text, "delegate"):
 		kind, child := "started", "child-1"

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardDrafts } from '../../contracts/sessionDrafts'
 beforeEach(discardDrafts)
 import type { ConversationTurn } from '../../lib/conversation/acpTurn'
-import { applySubagent } from '../../lib/conversation/subagents'
+import { applySubagent, settleSubagents } from '../../lib/conversation/subagents'
 import { emptyAgentTurn, turnsFromMessages } from '../../lib/conversation/acpTurn'
 import { bindTurnIdentity, reconcileTranscript } from '../../lib/conversation/conversationMessageSync'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
@@ -1392,6 +1392,44 @@ describe('ConversationPane', () => {
 })
 
 describe('subagent transcripts', () => {
+  it.each([true, false])('waits for the parent to finish collecting child replies (answer delivered: %s)', async (delivered) => {
+    turns.value = [emptyAgentTurn('live:parent', true)]
+    const parent = turns.value[0]!
+    const completed = { version: 1, id: 'check', name: 'Check', backend: 'codex', status: 'completed' }
+    applySubagent(parent, completed)
+    const wrapper = mountPane(pages, { ReviewShell: false, AgentTimeline: false })
+    const pending = catalogText(pages, 'pages.conversation.subagents.awaitingReply')
+    const missing = catalogText(pages, 'pages.conversation.subagents.noReply')
+    try {
+      await flushPromises()
+      await wrapper.get('[data-testid="subagents-inline"]').trigger('click')
+      const row = () => wrapper.get('[data-testid="subagent-row"]')
+      expect(row().text()).toContain(pending)
+      await row().trigger('click')
+      const detail = () => wrapper.get('[data-testid="subagent-chat"]')
+      expect(detail().text()).toContain(pending)
+      expect(detail().text()).not.toContain(missing)
+      expect(detail().find('[data-testid="chat-message-info"]').exists()).toBe(false)
+      if (delivered) {
+        applySubagent(parent, { ...completed, result: 'Verified' })
+        await flushPromises()
+        expect(detail().text()).toContain('Verified')
+        expect(detail().text()).not.toContain(pending)
+      }
+      parent.streaming = false
+      settleSubagents(parent)
+      await flushPromises()
+      expect(detail().text()).toContain(delivered ? 'Verified' : missing)
+      expect(detail().text()).not.toContain(pending)
+      expect(detail().findAll('[data-testid="chat-message-info"]')).toHaveLength(1)
+      await detail().get('[data-testid="subagent-back"]').trigger('click')
+      expect(row().text()).toContain(delivered ? 'Verified' : missing)
+    } finally {
+      wrapper.unmount()
+      turns.value = []
+    }
+  })
+
   it('keeps the current turn separate from loaded history and reuses the timeline without a composer', async () => {
     const latest = turn('parent2', 'agent', 'Parent answer')
     const older = turn('parent1', 'agent', 'Earlier answer')

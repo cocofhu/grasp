@@ -409,9 +409,12 @@ func (t *activeTurn) readChildReply(raw json.RawMessage, ev *provider.SubagentEv
 	if turn.DurationMs != nil && *turn.DurationMs >= 0 {
 		ev.DurationMs = turn.DurationMs
 	}
-	if u := t.childUsage[turnRef{ThreadID: ev.ID, TurnID: turn.ID}]; !u.partial && u.initial != nil && u.latest != nil {
-		delta := subtract(*u.latest, *u.initial)
-		ev.Usage = &delta
+	// A nonzero inferred baseline can mean inherited context or missed
+	// requests within this very turn. Only the completed rollout can
+	// resolve that ambiguity. Never report the last request as the turn.
+	u := t.childUsage[turnRef{ThreadID: ev.ID, TurnID: turn.ID}]
+	if !u.partial && u.initial != nil && *u.initial == (provider.TokenUsage{}) {
+		ev.Usage = u.latest
 	}
 	for _, item := range slices.Backward(turn.Items) {
 		if item.Type != "agentMessage" || item.Phase != "" && item.Phase != "final_answer" {

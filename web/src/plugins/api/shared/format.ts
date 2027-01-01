@@ -1,4 +1,5 @@
 import { i18n } from './i18n'
+import type { ChatMessageMetadata } from './types'
 
 export function fmtTime(iso: string): string {
   if (!iso) return '—'
@@ -42,11 +43,16 @@ export function wallClockSec(start?: string | null, end?: string | null): number
   return (b - a) / 1000
 }
 
-/** Use the same measured duration in the timeline and the statistics panel. */
-export function fmtReplyDuration(ms?: number, start?: string, end?: string): string {
-  if (ms === 0) return '0s'
+/** A child tool or progress message can arrive long before the child ends.
+ * Only a parent message can use its creation timestamp as the completion. */
+export function replyTiming(metadata?: ChatMessageMetadata) {
+  const valid = (stamp?: string) => stamp && Number.isFinite(Date.parse(stamp)) ? stamp : ''
+  const start = valid(metadata?.execution?.startedAt) || valid(metadata?.startedAt)
+  const end = valid(metadata?.endedAt) || (metadata?.isSubagent ? '' : valid(metadata?.createdAt) || valid(metadata?.at))
+  const ms = metadata?.durationMs
   const sec = ms != null && Number.isFinite(ms) && ms > 0 ? ms / 1000 : wallClockSec(start, end)
-  return sec == null ? '' : fmtTurnElapsed(sec)
+  const duration = ms === 0 ? '0s' : sec == null ? '' : fmtTurnElapsed(sec)
+  return { start, end, duration }
 }
 
 /**

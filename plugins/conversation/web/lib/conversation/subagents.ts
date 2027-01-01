@@ -11,6 +11,7 @@ export type Subagent = {
   runId?: string
   name: string
   status: Status
+  replyPending?: boolean
   summary: string
   turns: ConversationTurn[]
   updatedAt?: string
@@ -87,6 +88,11 @@ export function subagentMetadata(agent: Subagent): ChatMessageMetadata {
   }
 }
 
+export function subagentReplyNotice(agent: Subagent) {
+  if (agent.status !== 'completed' || agent.turns.some(turn => turn.role === 'agent' && turn.text)) return
+  return agent.replyPending ? 'pages.conversation.subagents.awaitingReply' : 'pages.conversation.subagents.noReply'
+}
+
 function observeMetadata(agent: Subagent, event: Observation, backend?: string) {
   const at = timestamp(event.updatedAt)
   // Older events carry only the observation time. A later tool, name or
@@ -120,14 +126,14 @@ function updateTool(reply: ConversationTurn, event: Observation) {
   if (output) tool.output = output
 }
 
-function project(agent: Subagent, event: Observation) {
+function project(agent: Subagent, event: Observation, streaming: boolean) {
   const prompt = text(event.prompt, 2049)
   if (prompt && agent.turns[0]?.role !== 'user') {
     agent.turns.unshift({ ...message('u:' + agent.key, 'user', agent.updatedAt), text: prompt })
   }
   const result = text(event.result, 16385)
   const last = agent.turns.at(-1)
-  const reply = last?.role === 'agent' ? last : message('a:' + agent.key, 'agent', agent.updatedAt)
+  const reply = last?.role === 'agent' ? last : message('a:' + agent.key, 'agent')
   updateTool(reply, event)
   if (result.trim()) {
     reply.text = result
@@ -135,13 +141,16 @@ function project(agent: Subagent, event: Observation) {
   }
   if (reply.steps.length && reply !== agent.turns.at(-1)) agent.turns.push(reply)
   reply.streaming = agent.status === 'running'
+  // Codex sends the terminal activity first and reads public replies as
+  // the parent finishes. Keep the task outcome separate from delivery.
+  agent.replyPending = streaming && agent.status === 'completed' && !reply.text
   Object.assign(reply, subagentMetadata(agent))
   agent.summary = (reply.text || prompt || reply.tools.at(-1)?.title || agent.summary).slice(0, 200)
 }
 
 // The stream cursor orders updates and filters replayed positions before this
 // fold. Wall time is display metadata only, and may drift across workers.
-export function applySubagent(parent: AcpReply & Partial<Pick<ConversationTurn, 'turnId' | 'id' | 'execution'>>, raw: unknown) {
+export function applySubagent(parent: AcpReply & Partial<Pick<ConversationTurn, 'turnId' | 'id' | 'execution' | 'streaming'>>, raw: unknown) {
   if (!raw || typeof raw !== 'object') return
   const event = raw as Observation
   if (event.version !== 1 || !identifier(event.id) || (event.runId !== undefined && !identifier(event.runId))) return
@@ -160,12 +169,13 @@ export function applySubagent(parent: AcpReply & Partial<Pick<ConversationTurn, 
   if (status) agent.status = status
   observeMetadata(agent, event, parent.execution?.backend)
   agent.name = text(event.name, 257) || agent.name
-  project(agent, event)
+  project(agent, event, !!parent.streaming)
 }
 
 /** End of a parent turn alone is not proof the child succeeded. */
 export function settleSubagents(parent: AcpReply) {
   for (const agent of parent.subagents ?? []) {
+    agent.replyPending = false
     if (agent.status !== 'running') continue
     agent.status = 'unknown'
     const last = agent.turns.at(-1)
@@ -221,7 +231,7 @@ function mergeChild(current: Subagent, saved: Subagent): Subagent {
   const keepLonger = first?.text.startsWith(result) && earlier.status === newer.status
   const answer = (keepLonger || !result ? first?.text : result) || ''
   if (tools.size || answer) {
-    const reply = message('a:' + next.key, 'agent', last?.createdAt || first?.createdAt)
+    const reply = message('a:' + next.key, 'agent')
     Object.assign(reply, subagentMetadata(next))
     reply.tools = [...tools.values()]
     reply.steps = reply.tools.map((_, tool) => ({ kind: 'tool', tool }))

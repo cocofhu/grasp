@@ -64,6 +64,10 @@ type threadItem struct {
 func (s *session) currentTurn(ref turnRef) *activeTurn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.currentTurnLocked(ref)
+}
+
+func (s *session) currentTurnLocked(ref turnRef) *activeTurn {
 	t := s.turn
 	if t == nil || (ref.ThreadID != "" && ref.ThreadID != s.threadID) {
 		return nil
@@ -196,18 +200,23 @@ func (s *session) applyNotification(n notification) {
 			} `json:"tokenUsage"`
 		}
 		err := json.Unmarshal(n.Params, &p)
-		if t := s.currentTurn(p.turnRef); t != nil {
-			s.mu.Lock()
+		// A resume can replay usage while openThread is binding threadID.
+		// Choose the recipient under the same lock, then release it before
+		// taking the child lock.
+		var parent *activeTurn
+		s.mu.Lock()
+		if t := s.currentTurnLocked(p.turnRef); t != nil {
 			if err != nil {
 				t.usage.partial = true
 			} else {
 				t.usage.observe(p.TokenUsage.Total, p.TokenUsage.Last)
 			}
-			s.mu.Unlock()
 		} else if err == nil && p.ThreadID != "" && p.ThreadID != s.threadID && p.TurnID != "" {
-			if t := s.currentTurn(turnRef{}); t != nil {
-				t.observeChildUsage(p.turnRef, p.TokenUsage.Total, p.TokenUsage.Last)
-			}
+			parent = s.currentTurnLocked(turnRef{})
+		}
+		s.mu.Unlock()
+		if parent != nil {
+			parent.observeChildUsage(p.turnRef, p.TokenUsage.Total, p.TokenUsage.Last)
 		}
 	case "turn/plan/updated":
 		var p struct {
