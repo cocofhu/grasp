@@ -15,6 +15,7 @@ type Profiles interface {
 	List() ([]Agent, error)
 	Exists(name string) bool
 	Create(Agent) (Agent, error)
+	SaveStudioAgent(agent Agent, expectedRevision, author, reason string) (string, error)
 	Delete(name string) error
 	Rename(old, name string) error
 }
@@ -29,7 +30,6 @@ type Workspace interface {
 	DiffRevision(agent, sha string) (string, error)
 	RestoreWorkspaceVcs(agent, sha, author, reason string) (string, error)
 	SaveAgentWithVcs(agent Agent, author, reason string, recordVcs bool) ([]string, error)
-	SaveStudioAgent(agent Agent, expectedRevision, author, reason string) (string, error)
 }
 
 // Provisioning provisions the default Assistant without replacing user edits.

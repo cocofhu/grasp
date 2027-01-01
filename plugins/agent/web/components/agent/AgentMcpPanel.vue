@@ -163,7 +163,7 @@ watch([() => props.draft, () => props.draft.name], () => {
 <template>
   <section class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="agent-mcp">
     <header class="toolbar-inline-row flex flex-wrap items-center gap-2 justify-end sm:my-1.5">
-      <AppButton v-if="!mcpRaw" size="sm" variant="ghost" icon="help" class="mcp-utility min-h-9" data-test="mcp-help-link" @click="mcpHelpOpen = true">
+      <AppButton v-if="!mcpRaw" size="sm" variant="outline" icon="help" class="mcp-utility min-h-9" data-test="mcp-help-link" @click="mcpHelpOpen = true">
         {{ t('pages.agentStudio.mcpHelp.link') }}
       </AppButton>
       <AppButton size="sm" variant="ghost" class="mcp-utility min-h-9" :icon="mcpRaw ? 'layout' : 'terminal'" data-test="mcp-toggle-raw" @click="toggleMcpRaw">
