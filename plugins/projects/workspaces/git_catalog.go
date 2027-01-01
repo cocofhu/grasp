@@ -45,13 +45,13 @@ func (s *Service) publishGitCatalog(ctx context.Context, project store.Project, 
 			return err
 		}
 		if candidate != "" {
-			if len(credentials) == 0 {
-				return nil
-			}
-			// An invalid or cancelled checkout must never enter a peer's
-			// catalog. Publish only after validation, under the same lease.
+			// Track every validated checkout under its lease, even when
+			// there is no credential catalog to install in the guest.
 			if err := binding.Publish(work); err != nil {
 				return err
+			}
+			if len(credentials) == 0 {
+				return nil
 			}
 			update.reconcile = true
 		}

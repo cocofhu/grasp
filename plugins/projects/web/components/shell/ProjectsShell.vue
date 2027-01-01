@@ -3,10 +3,10 @@ import ProjectIconEditor from '../../contracts/ProjectIconEditor.vue'
 import ProjectManager from '../../contracts/ProjectManager.vue'
 import { useProjects } from '../../contracts/useProjects'
 
-const { manager } = useProjects()
+const { manager, creations } = useProjects()
 </script>
 
 <template>
   <ProjectIconEditor />
-  <ProjectManager v-if="manager" :key="manager.kind" />
+  <ProjectManager v-if="manager || creations.size" :key="manager?.kind ?? 'project'" />
 </template>
