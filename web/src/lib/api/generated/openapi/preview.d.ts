@@ -22,7 +22,11 @@ export interface paths {
         get: operations["getSessionPreview"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove one session's preview, optionally stopping its sandbox listener
+         * @description Requires access to the conversation and the exact registration from the project catalog. External URLs, inactive allocations and listeners in use by another preview are never stopped.
+         */
+        delete: operations["deleteSessionPreview"];
         options?: never;
         head?: never;
         patch?: never;
@@ -201,6 +205,49 @@ export interface operations {
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
+        };
+    };
+    deleteSessionPreview: {
+        parameters: {
+            query: {
+                registration: number;
+                stop?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registration revoked. Only stopped confirms termination of the listener. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        result: "removed" | "stopped" | "shared";
+                    };
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            /** @description Conversation or registration unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Shutdown unconfirmed. The registration was retained for retry. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listSessionPreviewIssues: {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -32,10 +33,19 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 		}
 	}
 	routes.GET("/projects", auth(func(c *gin.Context, user string) (any, error) {
+		var result struct {
+			Projects []api.Project     `json:"projects"`
+			Creation *creationProgress `json:"creation,omitempty"`
+		}
+		if id, ok := c.GetQuery("creationRequestId"); ok {
+			c.Header("Cache-Control", "no-store")
+			progress, err := s.creationProgress(c.Request.Context(), user, id)
+			result.Projects, result.Creation = []api.Project{}, &progress
+			return result, err
+		}
 		projects, err := s.List(c.Request.Context(), user)
-		return struct {
-			Projects []api.Project `json:"projects"`
-		}{projects}, err
+		result.Projects = projects
+		return result, err
 	}))
 	routes.GET("/projects/shared", auth(func(c *gin.Context, user string) (any, error) {
 		return s.SharedProjects(c.Request.Context(), user)
@@ -73,6 +83,48 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 }
 
 type action func(*gin.Context, string) (any, error)
+
+type creationProgress struct {
+	ProjectID          string   `json:"projectId,omitempty"`
+	ActiveRepositoryID string   `json:"activeRepositoryId,omitempty"`
+	Ready              []string `json:"ready,omitempty"`
+	Failed             []string `json:"failed,omitempty"`
+}
+
+// A slow initial checkout publishes each result before the POST returns.
+// An unpublished request and one belonging to someone else look identical.
+func (s *Service) creationProgress(ctx context.Context, user, id string) (creationProgress, error) {
+	var result creationProgress
+	if parsed, err := uuid.Parse(id); err != nil || parsed == uuid.Nil || parsed.String() != id {
+		return result, invalid("expected request UUID")
+	}
+	project, found, err := s.store.Existing(ctx, user, id)
+	if err != nil || !found {
+		return result, err
+	}
+	root, err := s.space(ctx, project, project.DefaultSpaceID)
+	if err != nil {
+		return result, err
+	}
+	result.ProjectID = project.ID
+	if root.CheckoutRepoID != "" {
+		now, err := s.store.Now(ctx)
+		if err != nil {
+			return result, err
+		}
+		if root.CheckoutUntil > now.Unix() {
+			result.ActiveRepositoryID = root.CheckoutRepoID
+		}
+	}
+	for _, repo := range root.Repos {
+		if repo.Ready {
+			result.Ready = append(result.Ready, repo.RepositoryID)
+		} else if repo.Error != "" {
+			result.Failed = append(result.Failed, repo.RepositoryID)
+		}
+	}
+	return result, nil
+}
 
 func post[In, Out any](fn func(context.Context, string, string, string, In) (Out, error)) action {
 	return func(c *gin.Context, user string) (any, error) {

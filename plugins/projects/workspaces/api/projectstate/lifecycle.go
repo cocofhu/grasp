@@ -8,8 +8,8 @@ const (
 	ArchiveProject LifecycleAction = "archive"
 	RestoreProject LifecycleAction = "restore"
 	DeleteProject  LifecycleAction = "delete"
-	// DiscardProject is the stored and internal action for an owner-confirmed
-	// deletion without a checkout. It is never accepted as a wire action.
+	// DiscardProject preserves receipts for the legacy direct deletion flow.
+	// It is never accepted as a wire action.
 	DiscardProject LifecycleAction = "discard"
 )
 
@@ -50,16 +50,16 @@ type LifecycleView struct {
 	Failed             bool            `json:"failed"`
 	Complete           bool            `json:"complete"`
 	Blockers           []string        `json:"blockers"`
+	Warnings           []string        `json:"warnings,omitempty"`
 }
 
 // ResourceImpact identifies the live allocation and saved material without
 // returning credentials, file contents or session titles.
 type ResourceImpact struct {
-	CanDiscard       bool // A stopped or failed resident eligible for separately confirmed removal.
 	Allocated        bool
 	Stamp            string
 	Running          bool
 	Points, Services int
 	Busy, Unverified bool
-	ChatsOnly        bool // Busy solely with conversation work, subject to a fresh probe after closure.
+	LocalChanges     bool
 }

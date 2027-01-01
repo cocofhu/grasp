@@ -67,51 +67,61 @@ func TestCascadeWorkspaceProtectsRunningChatsUntilPreflight(t *testing.T) {
 	}
 }
 
-func TestCascadeProjectRechecksActivityAroundClose(t *testing.T) {
+func TestDeleteProjectClosesCurrentSessionsAndResumesAfterFailure(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
-	chats := &sessionRemoval{chats: []api.RemovalSession{{ID: "one", SpaceID: f.root.DefaultSpaceID}}}
+	chats := &sessionRemoval{busy: f.root.DefaultSpaceID, chats: []api.RemovalSession{{ID: "one", SpaceID: f.root.DefaultSpaceID}}}
 	f.service.SetWorkspaceSessions(chats)
-	var before, after bool
-	f.service.SetLifecycle(func(ctx context.Context, owner, id string, _ projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
-		busy := chats.busy != ""
-		r := projectstate.ResourceImpact{Allocated: true, Running: true, Busy: busy, ChatsOnly: busy, Stamp: "clean"}
-		if before && !f.service.ProjectActive(ctx, owner, id) || after && !busy {
-			r.Stamp = "edited"
+	probes, applied := 0, 0
+	f.service.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
+		probes++
+		return projectstate.ResourceImpact{Allocated: true, Running: true, Busy: true, Stamp: "edited"}, nil
+	}, func(ctx context.Context, owner, id string, action projectstate.LifecycleAction) error {
+		if f.service.ProjectActive(ctx, owner, id) || action != projectstate.DeleteProject {
+			t.Fatal("cleanup outside the project fence", action)
 		}
-		return r, nil
-	}, func(context.Context, string, string, projectstate.LifecycleAction) error {
-		t.Fatal("released a guest despite a failed precondition")
+		if applied > 0 {
+			// Once the provider releases the unreachable guest, the remaining
+			// session records can be closed without a live worker.
+			chats.closeErr = nil
+		}
+		applied++
 		return nil
 	}, func(context.Context, string, []string, bool) error { return nil })
-	for _, phase := range []string{"before", "failure", "after"} {
-		before, after = phase == "before", phase == "after"
-		chats.busy, chats.closeErr = f.root.DefaultSpaceID, nil
-		if phase == "failure" {
-			chats.closeErr = errors.New("release unavailable")
+	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name}
+	send := func() projectstate.LifecycleView {
+		t.Helper()
+		view, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", in)
+		if err != nil {
+			t.Fatal(err)
 		}
-		in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name, Cascade: true}
-		send := func() (projectstate.LifecycleView, error) {
-			return f.service.Lifecycle(ctx, "alice", f.root.ID, "", in)
-		}
-		v, err := send()
-		if err != nil || len(v.Blockers) != 0 || v.Sessions != 1 || v.Confirmation == "" {
-			t.Fatal(v, err)
-		}
-		in.Confirmation, in.Expires = v.Confirmation, v.Expires
-		if _, err := send(); err == nil || !f.service.ProjectActive(ctx, "alice", f.root.ID) || chats.retired != nil ||
-			(chats.closed != nil) != after || chats.closeErr != nil && !errors.Is(err, chats.closeErr) {
-			t.Fatal(phase, err, chats)
-		}
+		return view
+	}
+	v := send()
+	if len(v.Blockers) != 0 || !slices.Equal(v.Warnings, []string{"sessions", "runtime"}) || v.Sessions != 1 || v.Confirmation == "" {
+		t.Fatal(v)
+	}
+	task := f.create(api.SpaceInput{Name: "Added since preview"})
+	chats.chats = append(chats.chats, api.RemovalSession{ID: "two", SpaceID: task.ID})
+	chats.closeErr = errors.New("worker unavailable")
+	in.Confirmation, in.Expires = v.Confirmation, v.Expires
+	failed := send()
+	if !failed.Pending || !failed.Failed || failed.Operation == "" || applied != 1 || chats.retired != nil || f.service.ProjectActive(ctx, "alice", f.root.ID) {
+		t.Fatal("interrupted cleanup lost its operation", failed)
+	}
+	in.Confirmation, in.Resume = "", failed.Operation
+	if done := send(); !done.Complete || done.Operation != failed.Operation || probes != 1 || applied != 2 ||
+		!slices.Equal(chats.closed, []string{"one", "two"}) || !slices.Contains(chats.retired, task.ID) {
+		t.Fatal(done, probes, applied, chats.retired)
 	}
 }
 
-func TestDirectProjectDeletionRequiresSeparateConfirmation(t *testing.T) {
+func TestLegacyDirectProjectDeletionBindsConfirmationAndResumes(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t, "web")
 	chats := &sessionRemoval{busy: f.root.DefaultSpaceID, chats: []api.RemovalSession{{ID: "one", SpaceID: f.root.DefaultSpaceID}}}
 	f.service.SetWorkspaceSessions(chats)
-	state := projectstate.ResourceImpact{Allocated: true, CanDiscard: true, Unverified: true, Stamp: "stopped"}
+	state := projectstate.ResourceImpact{Allocated: true, Unverified: true, Stamp: "stopped"}
 	attempts := 0
 	f.service.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
 		return state, nil
@@ -133,7 +143,7 @@ func TestDirectProjectDeletionRequiresSeparateConfirmation(t *testing.T) {
 		return v
 	}
 	view := send(in, 200)
-	if view.DirectConfirmation == "" || view.DirectConfirmation == view.Confirmation || !slices.Contains(view.Blockers, "checkout") {
+	if view.DirectConfirmation == "" || view.DirectConfirmation == view.Confirmation || len(view.Blockers) > 0 || !slices.Contains(view.Warnings, "checkout") {
 		t.Fatal(view)
 	}
 	preview := in
@@ -151,20 +161,9 @@ func TestDirectProjectDeletionRequiresSeparateConfirmation(t *testing.T) {
 		change(&wrong)
 		send(wrong, 409)
 	}
-	chats.chats[0].ID = "other"
-	send(in, 409)
-	chats.chats[0].ID = "one"
-	for _, blocker := range []string{"team", "runtime"} {
-		if blocker == "team" {
-			chats.foreign = 1
-		} else {
-			state.Busy = true
-		}
-		if v := send(preview, 200); v.DirectConfirmation != "" || !slices.Contains(v.Blockers, blocker) {
-			t.Fatal(v)
-		}
-		send(in, 409)
-		chats.foreign, state.Busy = 0, false
+	chats.foreign, state.Busy = 1, true
+	if v := send(preview, 200); len(v.Blockers) != 0 || !slices.Contains(v.Warnings, "runtime") || !slices.Contains(v.Warnings, "team") {
+		t.Fatal(v)
 	}
 	if attempts != 0 || chats.closed != nil || chats.retired != nil || !f.service.ProjectActive(ctx, "alice", f.root.ID) {
 		t.Fatal("invalid authorization affected a worker or checkout")
@@ -176,12 +175,8 @@ func TestDirectProjectDeletionRequiresSeparateConfirmation(t *testing.T) {
 	resume := projectstate.LifecycleRequest{Action: in.Action, Name: in.Name, Cascade: true, Resume: failed.Operation}
 	send(resume, 409)
 	resume.Direct = true
-	state.Busy = true
-	send(resume, 409)
-	state.Busy = false
+	state.Running = true
 	chats.busy = f.root.DefaultSpaceID
-	send(resume, 409)
-	chats.busy = ""
 	done := send(resume, 200)
 	if !done.Complete || !done.Direct || done.Name != "" || done.Operation != failed.Operation || !chats.remove ||
 		send(in, 200).Operation != done.Operation || attempts != 2 {
@@ -236,7 +231,7 @@ func TestCascadeProjectDeletesRetainedAndActiveChats(t *testing.T) {
 	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name}
 	var blocked, preview, done projectstate.LifecycleView
 	request(t, f.router, "alice", "POST", path, in, 200, &blocked)
-	if !slices.Contains(blocked.Blockers, "sessions") {
+	if len(blocked.Blockers) != 0 || !slices.Contains(blocked.Warnings, "sessions") {
 		t.Fatal(blocked)
 	}
 	in.Cascade = true
@@ -253,6 +248,78 @@ func TestCascadeProjectDeletesRetainedAndActiveChats(t *testing.T) {
 		var n int64
 		if err := db.Unscoped().Model(model).Count(&n).Error; err != nil || n != 0 {
 			t.Fatalf("remaining %T rows=%d err=%v", model, n, err)
+		}
+	}
+}
+
+func TestDeleteProjectPreservesPrivateChats(t *testing.T) {
+	t.Run("with workspace", func(t *testing.T) { checkProjectChatRemoval(t, false) })
+	t.Run("missing workspace", func(t *testing.T) { checkProjectChatRemoval(t, true) })
+}
+
+func checkProjectChatRemoval(t *testing.T, missing bool) {
+	ctx := t.Context()
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "private.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	f := newFixtureWithDB(t, db)
+	chats := session.Open(sessiontest.Stores(db, nil), nil, nil, nil)
+	f.service.SetWorkspaceSessions(chats)
+	f.service.SetLifecycle(func(context.Context, string, string, projectstate.LifecycleAction) (projectstate.ResourceImpact, error) {
+		return projectstate.ResourceImpact{}, errors.New("sandbox offline")
+	}, func(context.Context, string, string, projectstate.LifecycleAction) error { return nil },
+		func(_ context.Context, _ string, ids []string, _ bool) error {
+			if !slices.Equal(ids, []string{"alice-chat", "orphan"}) {
+				t.Fatal("unexpected preview removal", ids)
+			}
+			return nil
+		})
+	for _, row := range []conversationapi.Session{
+		{ID: "alice-chat", SpaceID: f.root.DefaultSpaceID, UserID: "alice", ProjectID: f.root.ID, Status: sessionstate.Closed},
+		{ID: "orphan", SpaceID: "missing", UserID: "alice", ProjectID: f.root.ID, Status: sessionstate.Running},
+		{ID: "bob-chat", SpaceID: f.root.DefaultSpaceID, UserID: "bob", ProjectID: f.root.ID, Status: sessionstate.Closed},
+		{ID: "other", SpaceID: "missing", UserID: "alice", ProjectID: "elsewhere", Status: sessionstate.Closed},
+	} {
+		if err := chats.CreateSession(&row); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&conversationschema.ConversationMessage{ID: "msg-" + row.ID, SessionID: row.ID, Content: "private"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if missing {
+		if err := db.Unscoped().Where("project_id = ?", f.root.ID).Delete(&store.TaskSpace{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, err := chats.PreviewWorkspaceSessions(ctx, "alice", f.root.ID, api.RemovalScope{}); err != nil || len(rows) != 0 {
+		t.Fatal("empty workspace selection included project chats", rows, err)
+	}
+	in := projectstate.LifecycleRequest{Action: projectstate.DeleteProject, Name: f.root.Name, Cascade: true}
+	review, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", in)
+	if err != nil || review.OtherSessions != 1 || review.Sessions != 2 || len(review.Blockers) != 0 || !slices.Contains(review.Warnings, "sessions") ||
+		!slices.Contains(review.Warnings, "team") || !slices.Contains(review.Warnings, "unknown") {
+		t.Fatal(review, err)
+	}
+	in.Confirmation, in.Expires = review.Confirmation, review.Expires
+	done, err := f.service.Lifecycle(ctx, "alice", f.root.ID, "", in)
+	if err != nil || !done.Complete {
+		t.Fatal(done, err)
+	}
+	for _, id := range []string{"alice-chat", "orphan"} {
+		if _, err := chats.Load(id); err == nil {
+			t.Fatal("project chat survived deletion", id)
+		}
+		var count int64
+		if err := db.Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 0 {
+			t.Fatal("project messages survived deletion", id, count, err)
+		}
+	}
+	for id, owner := range map[string]string{"bob-chat": "bob", "other": "alice"} {
+		if history, err := chats.Messages(id, owner); err != nil || len(history) != 1 || history[0].Content != "private" {
+			t.Fatal("unrelated chat lost its history", id, err)
 		}
 	}
 }
