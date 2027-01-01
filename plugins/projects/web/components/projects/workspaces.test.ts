@@ -207,7 +207,103 @@ describe('default workspace checkout', () => {
     await flushPromises()
     expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
     expect(tree.creation.value).toBeUndefined()
+    expect(tree.creations.size).toBe(0)
     reopened.unmount()
+  })
+
+  it('starts a fresh checkout from another repository and only resumes a failure from its notice', async () => {
+    const first = deferred<Project>()
+    const create = vi.spyOn(projectsApi, 'createProject').mockReturnValueOnce(first.promise).mockResolvedValue(project)
+    tree.manager.value = { kind: 'project', repositoryId: 'api' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    const name = () => w.get<HTMLInputElement>('[data-testid=workspace-name]')
+    const submit = () => w.get('[data-testid=workspace-create]').trigger('click')
+    await name().setValue('Backend')
+    await submit()
+    await w.get('[data-testid=project-background]').trigger('click')
+    first.reject(new Error('offline'))
+    await flushPromises()
+
+    tree.manager.value = { kind: 'project', repositoryId: 'web' }
+    await flushPromises()
+    expect(name().element.value).toBe('')
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    await name().setValue('Shop')
+    await submit()
+    await flushPromises()
+    const next = create.mock.calls[1]![0]
+    expect(next.requestId).not.toBe(create.mock.calls[0]![0].requestId)
+    expect(next.repos).toEqual([{ repositoryId: 'web', branch: 'stable' }])
+    expect(tree.creations.size).toBe(1)
+    await w.get('[data-testid=project-creation-notice]').trigger('click')
+    await flushPromises()
+    expect(name().element.value).toBe('Backend')
+    expect(w.get('[role=alert]').text()).toContain('offline')
+    expect(w.get('[data-testid=repository-switch-api]').attributes('aria-checked')).toBe('true')
+    w.unmount()
+  })
+
+  it('keeps the second checkout active when a background request finishes', async () => {
+    const first = deferred<Project>()
+    const second = deferred<Project>()
+    vi.spyOn(projectsApi, 'createProject').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    tree.selection.value = project.id
+    tree.manager.value = { kind: 'project', repositoryId: 'api' }
+    const w = mount(ProjectManager, { global })
+    const submit = async (name: string) => {
+      await flushPromises()
+      await w.get('[data-testid=workspace-name]').setValue(name)
+      await w.get('[data-testid=workspace-create]').trigger('click')
+    }
+    await submit('Backend')
+    await w.get('[data-testid=project-background]').trigger('click')
+    tree.manager.value = { kind: 'project', repositoryId: 'web' }
+    await submit('Frontend')
+    first.resolve({ ...project, id: 'backend', name: 'Backend', spaces: [{ ...root, projectId: 'backend' }] })
+    await flushPromises()
+    expect(tree.creation.value?.request.name).toBe('Frontend')
+    expect(tree.selection.value).toBe(project.id)
+    expect(router.currentRoute.value.path).toBe('/conversations/source')
+    await w.get('[data-testid=project-background]').trigger('click')
+    expect(w.findAll('[data-testid=project-creation-notice]')).toHaveLength(2)
+    second.reject(new Error('offline'))
+    await flushPromises()
+    const backend = w.findAll('[data-testid=project-creation-notice]').find(button => button.text().includes('Backend'))!
+    await backend.trigger('click')
+    await flushPromises()
+    expect(tree.selection.value).toBe('backend')
+    expect(w.get('[data-testid=project-creation-notice]').text()).toContain('Frontend')
+    w.unmount()
+  })
+
+  it('replays the original request after reordering switches but uses a fresh ID for a branch change', async () => {
+    const create = vi.spyOn(projectsApi, 'createProject').mockRejectedValue(new Error('offline'))
+    tree.manager.value = { kind: 'project', repositoryId: 'web' }
+    const w = mount(ProjectManager, { global })
+    await flushPromises()
+    const submit = async () => {
+      await w.get('[data-testid=workspace-create]').trigger('click')
+      await flushPromises()
+    }
+    await w.get('[data-testid=workspace-name]').setValue('Shop')
+    await w.get('[data-testid=repository-branch-web]').setValue('')
+    await w.get('[data-testid=repository-switch-api]').trigger('click')
+    await w.get('[data-testid=repository-switch-docs]').trigger('click')
+    await submit()
+    const original = create.mock.calls[0]![0]
+    expect(original.repos?.map(repo => repo.repositoryId)).toEqual(['web', 'api', 'docs'])
+    for (const action of ['creation.clear', 'creation.selectAll']) {
+      await w.findAll('button').find(button => button.text() === t(action))!.trigger('click')
+    }
+    await submit()
+    expect(create.mock.calls[1]![0]).toEqual(original)
+    await w.get('[data-testid=repository-branch-web]').setValue('topic')
+    await submit()
+    const edited = create.mock.calls[2]![0]
+    expect(edited.requestId).not.toBe(original.requestId)
+    expect([...tree.creations.keys()]).toEqual([edited.requestId])
+    w.unmount()
   })
 
   it('ignores a pending creation after switching accounts', async () => {
@@ -223,6 +319,7 @@ describe('default workspace checkout', () => {
     await flushPromises()
     expect(tree.projects.value).toEqual([])
     expect(tree.creation.value).toBeUndefined()
+    expect(tree.creations.size).toBe(0)
     expect(router.currentRoute.value.path).toBe('/conversations/source')
     w.unmount()
   })

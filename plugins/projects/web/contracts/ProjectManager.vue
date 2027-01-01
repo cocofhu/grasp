@@ -18,7 +18,7 @@ import WorkspaceDelete from '../components/projects/WorkspaceDelete.vue'
 import WorktreeSetup from '../components/projects/WorktreeSetup.vue'
 import RepoReview from '../components/projects/RepoReview.vue'
 
-const { projects, manager, save, refresh, loading, creation } = useProjects()
+const { projects, manager, save, refresh, loading, creations } = useProjects()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const project = computed(() => {
@@ -102,7 +102,7 @@ function startChat() {
 </script>
 
 <template>
-  <ProjectCreate v-if="manager?.kind === 'project' || (!manager && creation)" />
+  <ProjectCreate v-if="manager?.kind === 'project' || (!manager && creations.size)" />
   <WorkspaceDelete
     v-else-if="manager?.kind === 'delete' && project && !project.shared && space"
     :key="space.id"

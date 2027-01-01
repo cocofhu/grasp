@@ -161,7 +161,7 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
 
 async function holdProjectCreation(page: Page) {
   await mockInstallationApi(page)
-  const repositories = ['api', 'web', 'docs'].map(id => ({ id, name: id, defaultBranch: 'main' }))
+  const repositories = ['api', 'web', 'docs'].map(id => ({ id, name: id, repoUrl: `https://example.org/${id}.git`, defaultBranch: 'main' }))
   const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
   const created = { id: 'new', name: '多仓项目', defaultSpaceId: 'new-root', spaces: [{ ...root, id: 'new-root', projectId: 'new' }] }
   const projects = [shop, notes]
@@ -182,6 +182,32 @@ async function holdProjectCreation(page: Page) {
   })
   return { finish, requests, repositories }
 }
+
+test('starting from a different repository keeps its own draft while the first checkout finishes', async ({ page }) => {
+  const { finish } = await holdProjectCreation(page)
+  await page.goto('/installation-config.html?view=/settings/repositories')
+  const name = page.getByTestId('workspace-name')
+  await page.getByTestId('repository-start-api').click()
+  await name.fill('多仓项目')
+  await page.getByTestId('workspace-create').click()
+  await page.getByTestId('project-background').click()
+  const notice = page.getByTestId('project-creation-notice')
+  await expect(notice).toContainText('查看进度')
+  await page.getByTestId('repository-start-web').click()
+  await expect(name).toHaveValue('')
+  await expect(page.getByTestId('repository-switch-api')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('repository-switch-web')).toHaveAttribute('aria-checked', 'true')
+  await name.fill('前端草稿')
+  const response = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST')
+  finish()
+  await (await response).finished()
+  await expect(name).toHaveValue('前端草稿')
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(notice).toContainText('打开项目')
+  await expect(page.getByTestId('repository-start-web')).toBeVisible()
+  await notice.click()
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+})
 
 test('a multi-repository creation can run in the background without switching drafts', { tag: '@mobile-ci' }, async ({ page }) => {
   const { finish, requests, repositories } = await holdProjectCreation(page)

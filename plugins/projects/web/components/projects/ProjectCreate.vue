@@ -18,22 +18,32 @@ import ProjectCreationProgress from './ProjectCreationProgress.vue'
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const { newRequestPending } = useSidebarNavigation()
-const { projects, manager, creation, loading, refresh, save, selection, home } = useProjects()
+const { projects, manager, creation, creations, loading, refresh, save, selection, home } = useProjects()
 const modal = ref<InstanceType<typeof AppModal>>()
 const fields = ref<InstanceType<typeof SpaceFields>>()
 const background = ref<InstanceType<typeof AppButton>>()
-const notification = ref<HTMLElement>()
-const pending = computed(() => !!creation.value && !creation.value.resultId && creation.value.error === undefined)
+const cards = ref<HTMLElement[]>([])
+const isPending = (task: ProjectCreation) => !task.resultId && task.error === undefined
+const pending = computed(() => !!creation.value && isPending(creation.value))
 const finishing = ref(false)
 const closing = ref(false)
 const showProgress = computed(() => pending.value || finishing.value)
-const result = computed(() => projects.value.find(row => row.id === creation.value?.resultId))
-const root = computed(() => result.value?.spaces.find(space => space.id === result.value?.defaultSpaceId))
+function resultOf(task: ProjectCreation) {
+  const project = task.resultId ? projects.value.find(row => row.id === task.resultId) : undefined
+  return { project, root: project?.spaces.find(space => space.id === project.defaultSpaceId) }
+}
 const resume = computed(() => creation.value?.error !== undefined ? creation.value : undefined)
-const notice = computed(() => {
-  if (pending.value) return 'projects.creation.view'
-  if (resume.value) return 'projects.creation.edit'
-  return root.value?.ready ? 'projects.creation.open' : 'projects.creation.fix'
+const notices = computed(() => {
+  const items = []
+  for (const task of creations.values()) {
+    const { project, root } = resultOf(task)
+    if (task.resultId && !project) continue
+    const running = isPending(task)
+    const label = running ? 'projects.creation.view' : task.error !== undefined ? 'projects.creation.edit'
+      : root?.ready ? 'projects.creation.open' : 'projects.creation.fix'
+    items.push({ task, label, ready: root?.ready, running })
+  }
+  return items.reverse()
 })
 
 watch(pending, (active) => {
@@ -43,6 +53,7 @@ watch(pending, (active) => {
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 watch(showProgress, async (visible) => {
+  if (manager.value?.kind !== 'project') return
   const area = modal.value?.scrollAreaEl
   const dialog = area?.closest<HTMLElement>('[role="dialog"]')
   if (!area || !dialog) return
@@ -62,8 +73,8 @@ watch(showProgress, async (visible) => {
 watch(() => creation.value?.resultId, (id, _, onCleanup) => {
   const task = creation.value
   if (!id || !task || manager.value?.kind !== 'project') return
-  if (!root.value?.ready || Date.now() - task.startedAt < 500 || document.hidden || reducedMotion()) {
-    void openResult()
+  if (!resultOf(task).root?.ready || Date.now() - task.startedAt < 500 || document.hidden || reducedMotion()) {
+    void openResult(task)
     return
   }
   finishing.value = true
@@ -81,15 +92,18 @@ const dialogElement = () => modal.value?.scrollAreaEl?.closest<HTMLElement>('[ro
 
 // AppModal keeps its leaving layer inert until the fade ends. Measure the
 // actual notice so the movement also follows its mobile, bottom-right position.
-async function toggleProgress(minimize: boolean) {
-  const leaving = minimize ? dialogElement() : notification.value
-  manager.value = minimize ? undefined : { kind: 'project' }
-  if (!pending.value || !leaving?.isConnected || reducedMotion()) return
-  const origin = leaving.getBoundingClientRect()
+async function toggleProgress(task: ProjectCreation, minimize: boolean) {
+  const { requestId } = task.request
+  const card = () => cards.value.find(el => el.dataset.requestId === requestId)
+  const leaving = minimize ? dialogElement() : card()
+  manager.value = minimize ? undefined : { kind: 'project', requestId }
+  if (!isPending(task)) return
+  const origin = leaving?.isConnected && !reducedMotion() ? leaving.getBoundingClientRect() : undefined
   await nextTick()
   const dialog = minimize ? leaving : dialogElement()
-  const destination = minimize ? notification.value : dialog
-  if (!dialog?.isConnected || !destination) return
+  const destination = minimize ? card() : dialog
+  if (minimize) destination?.scrollIntoView({ block: 'nearest' })
+  if (!origin || !dialog?.isConnected || !destination) return
   const target = destination.getBoundingClientRect()
   const large = minimize ? origin : target
   const small = minimize ? target : origin
@@ -106,20 +120,31 @@ async function toggleProgress(minimize: boolean) {
 }
 
 function dismiss() {
-  if (pending.value) return toggleProgress(true)
-  creation.value = undefined
+  const task = creation.value
+  if (task && isPending(task)) return toggleProgress(task, true)
+  if (task) creations.delete(task.request.requestId)
   manager.value = undefined
 }
 
-async function openResult() {
-  const row = result.value
+async function openResult(task = creation.value) {
+  if (!task) return
+  const { project: row, root: space } = resultOf(task)
   if (!row) return
-  const space = root.value
   selection.value = row.id
-  creation.value = undefined
+  creations.delete(task.request.requestId)
   manager.value = space && !space.ready ? { kind: 'inspect', spaceId: space.id, projectId: row.id } : undefined
   await router.push('/dashboard')
   if (space?.ready && selection.value === row.id && !manager.value) newRequestPending.value = true
+}
+
+// Reordering switches doesn't change the selection. A replay must still send
+// the original order, since the server compares the entire request body.
+function sameInput(previous: ProjectCreation['request'], input: Omit<ProjectCreation['request'], 'requestId'>) {
+  if (previous.name !== input.name || previous.icon?.type !== input.icon?.type ||
+    previous.icon?.name !== input.icon?.name || previous.icon?.color !== input.icon?.color) return false
+  const original = previous.repos ?? []
+  const branches = new Map(input.repos?.map(repo => [repo.repositoryId, repo.branch ?? '']))
+  return original.length === branches.size && original.every(repo => branches.get(repo.repositoryId) === (repo.branch ?? ''))
 }
 
 async function create() {
@@ -127,23 +152,23 @@ async function create() {
   const { name, repos } = fields.value.input
   const input = { name, repos, icon: fields.value.identity?.snapshot() }
   const previous = resume.value?.request
-  const same = previous && JSON.stringify(input) === JSON.stringify({
-    name: previous.name, repos: previous.repos, icon: previous.icon,
-  })
-  const request = same ? previous : { ...input, requestId: newClientMessageId() }
+  const request = previous && sameInput(previous, input) ? previous : { ...input, requestId: newClientMessageId() }
+  const { requestId } = request
   const names = fields.value.repositoryNames
   const task: ProjectCreation = {
     request,
-    names: new Map(request.repos?.map(({ repositoryId: id }) => [id, names.get(id) ?? id])),
+    names: new Map(request.repos?.map(({ repositoryId: id }) => [id, names.get(id) ?? resume.value?.names.get(id) ?? id])),
     startedAt: Date.now(),
     progress: shallowRef(),
   }
-  creation.value = task
+  if (previous && previous.requestId !== requestId) creations.delete(previous.requestId)
+  creations.set(requestId, task)
+  manager.value = { kind: 'project', requestId }
   try {
     const row = await api.createProject(request)
-    if (creation.value !== task) return
+    if (creations.get(requestId) !== task) return
     if (loading.value) await refresh()
-    if (creation.value !== task) return
+    if (creations.get(requestId) !== task) return
     // A list response can see the reservation or even a newer retry.
     // Only advance the baseline, keeping other workspaces and their revisions.
     if (!projects.value.some(project => project.id === row.id)) save(row)
@@ -152,9 +177,11 @@ async function create() {
       if (baseline) save(baseline)
     }
     if (!home.value) selection.value = row.id
-    creation.value = { ...task, resultId: row.id }
+    creations.set(requestId, { ...task, resultId: row.id })
   } catch (cause) {
-    if (creation.value === task) creation.value = { ...task, error: conversationErrorText(cause, t, te, locale.value) }
+    if (creations.get(requestId) === task) {
+      creations.set(requestId, { ...task, error: conversationErrorText(cause, t, te, locale.value) })
+    }
   }
 }
 
@@ -172,7 +199,7 @@ function submitOnEnter(event: KeyboardEvent) {
       <span v-if="showProgress" class="creation-caption sr-only" :class="{ pending }">{{ t(finishing ? 'projects.creation.created' : 'projects.creation.creating') }}</span>
       <ProjectIntro v-else :name="fields?.input.name ?? ''" :count="fields?.input.repos?.length ?? 0" />
     </template>
-    <ProjectCreationProgress v-if="showProgress && creation" :task="creation" :complete="finishing" />
+    <ProjectCreationProgress v-if="showProgress && creation" :key="creation.request.requestId" :task="creation" :complete="finishing" />
     <div v-else-if="manager?.kind === 'project'" @keydown.enter="submitOnEnter">
       <SpaceFields ref="fields" :repository-id="manager.repositoryId" :resume="resume?.request" :saved-names="resume?.names" />
       <p v-if="creation?.error" role="alert" class="mt-3 break-words text-sm text-err">{{ creation.error }}</p>
@@ -203,20 +230,24 @@ function submitOnEnter(event: KeyboardEvent) {
       </template>
     </template>
   </AppModal>
-  <div v-if="creation && !manager && (!creation.resultId || result)" ref="notification" class="creation-notice" role="status" :class="{ pending }">
-    <button type="button" class="flex min-w-0 items-center gap-2.5 p-3" data-testid="project-creation-notice"
-      @click="result ? openResult() : toggleProgress(false)">
-      <span v-if="pending" class="notice-icon">
-        <ProjectIcon :draft="creation.request.icon" :size="17" />
-      </span>
-      <Icon v-else-if="creation.error || !root?.ready" name="alert" :size="17" class="shrink-0 text-warn" />
-      <Icon v-else name="check-circle" :size="17" class="shrink-0 text-ok" />
-      <span class="min-w-0 truncate font-medium">{{ creation.request.name }}</span>
-      <span class="notice-label">{{ t(notice) }}<Icon :name="pending ? 'expand' : 'arrow-right'" :size="14" /></span>
-    </button>
-    <button v-if="!pending" type="button" class="mr-1.5 p-1.5 text-txt3 hover:text-txt" :aria-label="t('common.buttons.close')" @click="dismiss">
-      <Icon name="close" :size="15" />
-    </button>
+  <div v-if="!manager && notices.length" class="creation-notices">
+    <div v-for="{ task, label, ready, running } in notices" :key="task.request.requestId" ref="cards"
+      :data-request-id="task.request.requestId" class="creation-notice" role="status" :class="{ pending: running }">
+      <button type="button" class="flex min-w-0 items-center gap-2.5 p-3" data-testid="project-creation-notice"
+        @click="task.resultId ? openResult(task) : toggleProgress(task, false)">
+        <span v-if="running" class="notice-icon">
+          <ProjectIcon :draft="task.request.icon" :size="17" />
+        </span>
+        <Icon v-else-if="!ready" name="alert" :size="17" class="shrink-0 text-warn" />
+        <Icon v-else name="check-circle" :size="17" class="shrink-0 text-ok" />
+        <span class="min-w-0 truncate font-medium">{{ task.request.name }}</span>
+        <span class="notice-label">{{ t(label) }}<Icon :name="running ? 'expand' : 'arrow-right'" :size="14" /></span>
+      </button>
+      <button v-if="!running" type="button" class="mr-1.5 p-1.5 text-txt3 hover:text-txt" :aria-label="t('common.buttons.close')"
+        @click="creations.delete(task.request.requestId)">
+        <Icon name="close" :size="15" />
+      </button>
+    </div>
   </div>
 </template>
 
@@ -269,12 +300,25 @@ function submitOnEnter(event: KeyboardEvent) {
   color: light-dark(rgb(var(--c-txt3)), rgb(var(--c-txt2)));
 }
 .creation-hint :deep(svg) { color: light-dark(#7562bd, #baacfc); }
-.creation-notice {
+.creation-notices {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 56px);
-  right: 16px;
+  top: calc(env(safe-area-inset-top) + 40px);
+  right: 0;
   z-index: 35;
-  max-width: min(360px, 100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(392px, 100vw);
+  max-height: 50dvh;
+  padding: 16px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+.creation-notice {
+  pointer-events: auto;
+  max-width: 100%;
+  flex: none;
   display: flex;
   align-items: center;
   background: rgb(var(--c-surface));
@@ -333,12 +377,10 @@ function submitOnEnter(event: KeyboardEvent) {
 }
 @media (max-width: 600px) {
   .action-modal .app-modal-footer button:is(.create-action, .background-action) { height: 42px; }
-}
-@media (max-width: 600px) {
-  .creation-notice {
+  .creation-notices {
     top: auto;
-    bottom: calc(env(safe-area-inset-bottom) + 18px);
-    max-width: calc(100vw - 94px);
+    bottom: calc(env(safe-area-inset-bottom) + 2px);
+    max-width: calc(100vw - 62px);
   }
 }
 </style>

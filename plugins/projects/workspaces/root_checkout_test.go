@@ -152,9 +152,17 @@ func (c rootCheckoutHook) acquire(_ context.Context, _, _ string, _ []reporef.Se
 }
 
 func TestProjectCreationProgressByOwnerAndRequest(t *testing.T) {
+	t.Run("public", func(t *testing.T) { checkProjectCreationProgress(t, false) })
+	t.Run("with credentials", func(t *testing.T) { checkProjectCreationProgress(t, true) })
+}
+
+func checkProjectCreationProgress(t *testing.T, withCredentials bool) {
+	t.Helper()
 	f := newProjectFixture(t, projectDB(t))
-	f.repositories["web"].CredentialID = "first"
-	f.repositories["api"].CredentialID = "second"
+	if withCredentials {
+		f.repositories["web"].CredentialID = "first"
+		f.repositories["api"].CredentialID = "second"
+	}
 	in := rootInput(reporef.RepoChoice{RepositoryID: "web"}, reporef.RepoChoice{RepositoryID: "api", Branch: "typo"})
 	path := "/projects?creationRequestId=" + in.RequestID
 	type progress struct {

@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch, type ShallowRef } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { api } from '@plugins/projects/web/contracts/client'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
@@ -8,7 +8,7 @@ export function spacePath(project: Project, space: Space) {
 }
 
 type Manager =
-  | { kind: 'project'; repositoryId?: string }
+  | { kind: 'project'; repositoryId?: string; requestId?: string }
   | { kind: 'workspace'; projectId: string }
   | { kind: 'inspect' | 'delete'; projectId: string; spaceId: string }
 
@@ -28,7 +28,12 @@ export type ProjectCreation = {
   error?: string
   resultId?: string
 }
-const creation = shallowRef<ProjectCreation>()
+// Only a submission or its own notice binds the dialog to an existing request.
+const creations = shallowReactive(new Map<string, ProjectCreation>())
+const creation = computed(() => {
+  const target = manager.value
+  return target?.kind === 'project' && target.requestId ? creations.get(target.requestId) : undefined
+})
 const collapsed = ref(new Set<string>())
 const home = computed(() => projects.value.find((row) => row.id === selection.value))
 const loaded = ref(false)
@@ -53,7 +58,7 @@ export function resetProjects() {
   editingIcon.value = undefined
   selection.value = ''
   manager.value = undefined
-  creation.value = undefined
+  creations.clear()
   collapsed.value = new Set()
 }
 
@@ -225,6 +230,7 @@ export function useProjects() {
     selection,
     manager,
     creation,
+    creations,
     error,
     collapsed,
     refresh,
