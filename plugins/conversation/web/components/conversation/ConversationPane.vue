@@ -340,13 +340,26 @@ const stageSandbox = computed(() => {
   return { resource: { id: source.id, hasCodeServer: source.hasCodeServer } }
 })
 const showStartup = computed(() => status.value === 'starting' && !!session.value)
+// The first receipt can be queued before a worker claims it. Project its
+// queue row into an empty transcript without inventing an active turn.
+const queuedOpening = computed<ConversationTurn | undefined>(() => {
+  const item = displayQueued.value[0]
+  if (!item || busy.value || turns.value.length || item.id !== chat.openingId.value || closed.value || closing.value) return
+  return {
+    id: 'u:' + item.id, role: 'user', text: item.text, sender: item.sender,
+    images: item.images, references: item.references, annotations: item.annotations,
+    tools: [], steps: [], plan: [], streaming: false,
+  }
+})
+const inlineQueue = computed(() => !!queuedOpening.value && displayQueued.value.length === 1)
+const visibleTurns = computed(() => queuedOpening.value ? [queuedOpening.value] : turns.value)
 
 // --- transcript scroll ----------------------------------------------------
-watch(turns, () => scrollDown(), { deep: true, immediate: true })
+watch(visibleTurns, () => scrollDown(), { deep: true, immediate: true })
 
 // --- message rail: one tick per user turn, previewing the last agent reply ----
 const messageRailItems = computed(() => {
-  const rows = turns.value
+  const rows = visibleTurns.value
   return rows.flatMap((turn, index) => {
     if (turn.role !== 'user') return []
     let preview = ''
@@ -472,7 +485,10 @@ function submitAskForms() {
 
 // --- queue ------------------------------------------------------------------
 const queueRows = computed<PendingQueueRow[]>(() =>
-  displayQueued.value.map((q) => ({ id: q.id, text: q.text, annotations: q.annotations || [], images: q.images, locked: !!q.local, steer: q.steer })),
+  displayQueued.value.map((q, index) => ({
+    id: q.id, text: index === 0 && queuedOpening.value ? t('pages.conversation.phase.queued') : q.text,
+    annotations: q.annotations || [], images: q.images, locked: !!q.local, steer: q.steer,
+  })),
 )
 
 function cancelQueued(index: number) {
@@ -776,8 +792,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
               {{ t(loadingOlder ? 'pages.chatNavigation.loadingEarlier' : 'pages.chatNavigation.loadEarlier') }}
             </AppButton>
           </div>
-          <ConversationStartupCard v-if="showStartup" :session="session" />
-
           <div v-if="status === 'error'" class="conversation-errcard" data-testid="conversation-error-card">
             <div class="flex items-start gap-2">
               <Icon name="alert" :size="15" class="mt-0.5 shrink-0 text-err" />
@@ -805,7 +819,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
           </div>
 
           <ConversationTurns
-            :turns="turns"
+            :turns="visibleTurns"
             :shared-chat-links-only="session.shared && session.userId !== user?.username"
             :default-repo="defaultRepo"
             :online="link === 'open' || (link === 'connecting' && phase === 'preparing')"
@@ -868,6 +882,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
               </div>
             </template>
           </ConversationTurns>
+          <div v-if="inlineQueue" class="flex items-center gap-2 text-sm text-txt2" data-testid="conversation-opening-queued">
+            <Icon name="clock" :size="14" />
+            <span role="status">{{ t('pages.conversation.phase.queued') }}</span>
+            <template v-if="!actionReview">
+              <AppButton size="sm" variant="ghost" icon="edit" :aria-label="t('pages.clarify.queueEditAria')"
+                data-testid="clarify-queue-edit" @click="editQueued(0)" />
+              <AppButton size="sm" variant="ghost" icon="close" :aria-label="t('pages.clarify.queueCancelAria')"
+                data-testid="clarify-queue-cancel" @click="cancelQueued(0)" />
+            </template>
+          </div>
+          <ConversationStartupCard v-if="showStartup" :session="session" :has-message="!!visibleTurns.length" />
         </div>
       </div>
 
@@ -906,7 +931,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
       </div>
 
       <!-- queue -->
-      <div v-if="displayQueued.length && !closed && !closing" class="chat-pane-composer shrink-0 pt-3" data-testid="conversation-queue">
+      <div v-if="displayQueued.length && !inlineQueue && !closed && !closing" class="chat-pane-composer shrink-0 pt-3" data-testid="conversation-queue">
         <div class="chat-pane-column">
           <PendingSendQueuePanel
             :items="queueRows"

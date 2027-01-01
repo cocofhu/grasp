@@ -44,7 +44,7 @@
 | Ask another Agent to check uncommitted work | Current workspace | Both Agents see the files immediately. Concurrent edits to the same file can overwrite each other. |
 | Compare two implementations | New workspace | Each selected repository gets a separate Git worktree. Branches start from `main` by default and receive a unique name. You can override both per repository. |
 
-When you start a chat from the home page, a task, or a side panel, your first message and attachments appear while Grasp prepares the chat. If creation fails, you can retry with the same draft. To resume an existing chat, select it on the task page.
+When you start a chat from the home page, a task, or a side panel, your first message and attachments appear while Grasp prepares the chat. Select **New request** to start another draft. The first chat can finish loading without interrupting your typing. If creation fails in the background, you can recover the original draft when the composer is empty. To resume an existing chat, select it on the task page.
 
 A project shares one sandbox. The first chat in a task uses its default workspace. Starting another chat from the task page copies that workspace, including staged changes, unstaged edits and untracked files outside the ignore rules. The left sidebar lists one main chat per workspace. Closing a chat keeps its files. See [Tasks and workspaces](docs/content/en/guide/workspaces.md).
 

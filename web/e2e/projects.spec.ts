@@ -390,6 +390,37 @@ async function checkSharingChange(page: Page, grantAt: 'workspace' | 'chat') {
   }
 }
 
+test('a new request keeps its draft when the previous workspace fails to start', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/agents', route => route.fulfill({ json: [{ name: 'Assistant' }] }))
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  const creation = Promise.withResolvers<void>()
+  await routeApi(page, '**/api/projects/shop/spaces', async route => {
+    await creation.promise
+    await route.fulfill({ status: 409, json: { message: 'Workspace is recovering' } })
+  })
+  await page.goto('/installation-config.html?view=/dashboard')
+  const input = page.getByTestId('home-input')
+  await expect(page.getByTestId('conversation-agent-select')).toContainText('Assistant')
+  await input.fill('原任务')
+  await page.getByTestId('home-send').click()
+  await expect(page.getByTestId('launching-conversation')).toBeVisible()
+  await (await openSidebar(page)).getByTestId('nav-new-request').click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+  await input.fill('另一个任务')
+  creation.resolve()
+  const failed = page.getByTestId('home-failed-draft')
+  await expect(failed).toContainText('原任务')
+  await expect(input).toHaveValue('另一个任务')
+  const recover = failed.getByRole('button', { name: '取回草稿' })
+  await expect(recover).toBeDisabled()
+  await input.clear()
+  await recover.click()
+  await expect(input).toHaveValue('原任务')
+  await expect(failed).toHaveCount(0)
+})
+
 test('a first message stays visible through workspace creation, delivery and history', { tag: '@mobile-ci' }, async ({ page }) => {
   await checkFirstMessage(page, 'home')
 })
@@ -398,8 +429,14 @@ test('a first message stays visible while copying an occupied task workspace', a
   await checkFirstMessage(page, 'task')
 })
 
-async function checkFirstMessage(page: Page, source: 'home' | 'task') {
+test('a first message stays in place through sandbox startup and a queued receipt', { tag: '@mobile-ci' }, async ({ page }) => {
+  await checkFirstMessage(page, 'cold')
+})
+
+async function checkFirstMessage(page: Page, source: 'home' | 'task' | 'cold') {
   await mockInstallationApi(page)
+  const cold = source === 'cold'
+  let waiting = cold
   const text = '请检查这张截图里的布局'
   const current = {
     id: 'current', projectId: shop.id, taskId: mobile.taskId, spaceId: mobile.id, agentName: 'Assistant',
@@ -407,6 +444,7 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   }
   const session = {
     ...current, id: 'new', title: 'Assistant · 12-31 10:00',
+    status: cold ? 'starting' : 'running',
     ...(source === 'task' && { spaceId: 'copy', workspaceKind: 'isolated' }),
   }
   const rows = source === 'task' ? [current] : []
@@ -418,7 +456,7 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   await routeApi(page, '**/api/agents', route => route.fulfill({ json: [{ name: 'Assistant' }] }))
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
   await routeApi(page, '**/api/projects/shop/spaces', async route => {
-    expect(source).toBe('home')
+    expect(source).not.toBe('task')
     await creation.promise
     await route.fulfill({ json: mobile })
   })
@@ -431,7 +469,7 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   })
   await routeApi(page, '**/api/conversations/new', async route => {
     await history.promise
-    await route.fulfill({ json: { ...session, title: '截图布局检查', busy: true } })
+    await route.fulfill({ json: waiting ? session : { ...session, status: 'running', title: '截图布局检查', busy: true } })
   })
   await routeApi(page, '**/api/conversations/*/turns', async route => {
     sends.push(route.request().postDataJSON())
@@ -440,15 +478,31 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   })
   await routeApi(page, '**/api/conversations/new/messages*', async route => {
     await history.promise
-    await route.fulfill({ json: { messages: [{ id: 'first', role: 'user', content: text }], hasMore: false } })
+    const messages = waiting ? [] : [{ id: 'first', role: 'user', content: text }]
+    await route.fulfill({ json: { messages, hasMore: false } })
   })
+  let admit!: () => void
   await page.routeWebSocket('**/api/conversations/new/chat*', socket => {
-    socket.send(JSON.stringify({
-      type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1,
-      busy: true, phase: 'preparing', activeItem: { id: 'first', clientMessageId: sends[0]?.clientMessageId, text }, items: [],
-    }))
+    const frame = { type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1 }
+    const item = { id: 'first', clientMessageId: sends[0]?.clientMessageId, text }
+    admit = () => {
+      waiting = false
+      socket.send(JSON.stringify({
+        ...frame, revision: cold ? 2 : 1, busy: true, phase: 'preparing', activeItem: item, items: [],
+        sessionChanged: cold, historyChanged: cold,
+      }))
+    }
+    if (waiting) socket.send(JSON.stringify({ ...frame, revision: 1, busy: false, items: [item] }))
+    else admit()
   })
-  const view = source === 'home' ? '/dashboard' : '/dashboard?space=mobile'
+  const previous = { id: 'old', role: 'user', content: '上次讨论的内容' }
+  if (source === 'task') {
+    await routeApi(page, '**/api/conversations/current', route => route.fulfill({ json: current }))
+    await routeApi(page, '**/api/conversations/current/messages*', route =>
+      route.fulfill({ json: { messages: [previous], hasMore: false } }))
+    await page.routeWebSocket('**/api/conversations/current/chat*', () => { /* No active turn. */ })
+  }
+  const view = source === 'task' ? '/dashboard?space=mobile' : '/dashboard'
   await page.goto('/installation-config.html?view=' + encodeURIComponent(view))
   await expect(page.getByTestId('conversation-agent-select')).toContainText('Assistant')
   if (source === 'task') await expect(page.getByTestId('workspace-conversations')).toContainText(current.title)
@@ -462,10 +516,10 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   if (source === 'home') await page.getByTestId('home-send').click()
   else await page.getByTestId('home-input').press('Enter')
   const transcript = page.getByTestId('conversation-transcript')
-  async function expectFirstMessage() {
+  async function expectFirstMessage(activity = '正在准备回复…') {
     await expect(transcript.locator('.chat-user-message')).toHaveText(text)
     await expect(transcript.getByAltText('layout.png')).toBeInViewport()
-    await expect(transcript.getByTestId('conversation-agent-activity')).toHaveText('正在准备回复…')
+    await expect(transcript.getByTestId('conversation-agent-activity')).toHaveText(activity)
   }
   await expect(dashboard).toBeHidden()
   await expectFirstMessage()
@@ -473,6 +527,14 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   const position = await bubble.boundingBox()
   await expect(page.getByTestId('conversation-title')).toHaveText(text)
   expect(sends).toHaveLength(0)
+  if (source === 'task') {
+    // The original dashboard is unmounted. The returning one owns navigation.
+    await (await openSidebar(page)).getByTestId('project-chat-current').click()
+    await expect(bubble).toHaveText(previous.content)
+    await (await openSidebar(page)).getByTestId('space-toggle-mobile').click()
+    await expectFirstMessage()
+    await expect(dashboard).toBeHidden()
+  }
   creation.resolve()
   await expect.poll(() => sends.length).toBe(1)
   expect(creates).toHaveLength(1)
@@ -481,22 +543,32 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task') {
   await expectFirstMessage()
   delivery.resolve()
   await expect(page.getByTestId('conversation-view')).toBeVisible()
-  await expectFirstMessage()
+  await expectFirstMessage(cold ? '等待沙箱就绪…' : '正在准备回复…')
   await expect.poll(() => bubble.boundingBox()).toEqual(position)
   await expect(page.getByTestId('conversation-title')).toHaveText(text)
   await expect(page.getByTestId('conversation-history-loading')).toHaveCount(0)
   history.resolve()
+  if (cold) {
+    const queue = transcript.getByTestId('conversation-opening-queued')
+    await expect(queue).toContainText('已排队')
+    await expect(queue.getByTestId('clarify-queue-edit')).toBeEnabled()
+    await expect(queue.getByTestId('clarify-queue-cancel')).toBeEnabled()
+    await expect(page.getByTestId('conversation-queue')).toHaveCount(0)
+    await expect(transcript.getByTestId('conversation-startup-card')).toBeVisible()
+    await expect(transcript.getByAltText('layout.png')).toBeInViewport()
+    await expect(page.getByTestId('conversation-title')).toHaveText(text)
+    await expect.poll(() => bubble.boundingBox()).toEqual(position)
+    admit()
+    await expect(queue).toHaveCount(0)
+    await expect(transcript.getByTestId('conversation-startup-card')).toHaveCount(0)
+    await expect.poll(() => bubble.boundingBox()).toEqual(position)
+  }
   await expect(transcript.locator('[data-chat-message-id="u:first"]')).toBeVisible()
   await expect(page.getByTestId('conversation-title')).toHaveText('截图布局检查')
   await expectFirstMessage()
   expect(sends).toHaveLength(1)
 
   if (source === 'task') {
-    const previous = { id: 'old', role: 'user', content: '上次讨论的内容' }
-    await routeApi(page, '**/api/conversations/current', route => route.fulfill({ json: current }))
-    await routeApi(page, '**/api/conversations/current/messages*', route =>
-      route.fulfill({ json: { messages: [previous], hasMore: false } }))
-    await page.routeWebSocket('**/api/conversations/current/chat*', () => { /* No active turn. */ })
     await (await openSidebar(page)).getByTestId('space-toggle-mobile').click()
     await page.getByTestId('workspace-conversations').getByText(current.title).click()
     await expect(transcript.locator('.chat-user-message')).toHaveText(previous.content)

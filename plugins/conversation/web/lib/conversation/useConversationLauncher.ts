@@ -31,8 +31,14 @@ import { toReferenceInput } from '../../contracts/referenceTokens'
 import { DEFAULT_AGENT_NAME } from '@plugins/agent/web/contracts/onboardingWizard'
 import { firstInstallCompletedAt } from '@plugins/agent/web/contracts/firstInstall'
 
+interface LauncherOptions {
+  rememberAgent?: boolean
+  /** The dashboard locks each draft separately and can start a new one while an older request runs. */
+  isCurrentSubmission?: (request: HomeSubmission) => boolean
+}
+
 /** Loads the available agent/model catalog for a new chat. */
-export function useConversationLauncher({ rememberAgent = true } = {}) {
+export function useConversationLauncher({ rememberAgent = true, isCurrentSubmission }: LauncherOptions = {}) {
   const { t, te, locale } = useI18n()
   const store = useConversations()
   const projects = useProjects()
@@ -237,8 +243,14 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     workspaceMode?: ConversationCreateBody['workspaceMode'],
     parentSessionId?: string,
   ) {
-    if (creating.value || !space.ready) return null
+    const isForeground = submission && isCurrentSubmission ? () => isCurrentSubmission(submission) : undefined
+    if ((!isForeground && creating.value) || !space.ready) return null
     error.value = ''
+    const report = (message: string) => {
+      if (isForeground && submission) submission.error = message
+      else error.value = message
+      return null
+    }
     const owner = user.value?.username
     const previous = submission ? submission.attempt : attempt
     const workspace = submission?.workspace
@@ -247,7 +259,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
       : !!projects.projects.value.find((project) => project.id === space.projectId)?.collaborative)
     async function sharingChanged() {
       if (user.value?.username === owner) {
-        error.value = t('pages.conversation.sharingChanged')
+        report(t('pages.conversation.sharingChanged'))
         await projects.refresh()
       }
       return null
@@ -272,7 +284,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     const settings = reuse ? previous.body : prepare()
     if (!settings) return null
     const modelRoute = initialModelId.value
-    creating.value = true
+    if (!isForeground) creating.value = true
     try {
       const selected = draft?.tokens.map(token => token.ref).filter(hasReferenceSource) ?? []
       const references = selected.map(toReferenceInput)
@@ -286,10 +298,7 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
         })
         if (user.value?.username !== owner) return null
         const invalid = chats.find(ref => !result.items.some(row => row.target === ref.target))
-        if (invalid) {
-          error.value = t('pages.conversation.home.invalidReference', { title: invalid.title || invalid.target })
-          return null
-        }
+        if (invalid) return report(t('pages.conversation.home.invalidReference', { title: invalid.title || invalid.target }))
       }
       if (workspace) {
         // Retries never allocate another worktree after the chat POST has started.
@@ -299,9 +308,10 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
           if (user.value?.username !== owner) return null
           projects.save(created)
           if (!created.ready || created.removalPending) {
-            error.value = t('projects.notReady')
-            projects.manager.value = { kind: 'inspect', projectId: created.projectId, spaceId: created.id }
-            return null
+            if (!isForeground || isForeground()) {
+              projects.manager.value = { kind: 'inspect', projectId: created.projectId, spaceId: created.id }
+            }
+            return report(t('projects.notReady'))
           }
           placement.spaceId = created.id
         }
@@ -342,12 +352,13 @@ export function useConversationLauncher({ rememberAgent = true } = {}) {
     } catch (e) {
       if (isSharingChanged(e)) return await sharingChanged()
       if (isSandboxLimitError(e)) {
-        limitOpen.value = true
+        if (!isForeground || isForeground()) limitOpen.value = true
         void store.refresh()
-      } else error.value = conversationErrorText(e, t, te, locale.value)
-      return null
+        return isForeground ? report(t('pages.conversation.limitTitle')) : null
+      }
+      return report(conversationErrorText(e, t, te, locale.value))
     } finally {
-      creating.value = false
+      if (!isForeground) creating.value = false
     }
   }
 

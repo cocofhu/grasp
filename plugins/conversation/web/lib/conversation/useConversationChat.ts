@@ -111,6 +111,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   const session = shallowRef<Conversation | null>(null)
   const openingTitle = ref('')
+  const openingId = ref('')
   const turns = ref<ConversationTurn[]>([])
   const queued = ref<ConversationQueueItem[]>([])
   const actionReview = shallowRef<components['schemas']['ConversationActionReview']>()
@@ -241,7 +242,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   function setSession(v: Conversation) {
     if (v.id !== sessionId.value) return
-    openingTitle.value = ''
+    // A detail read may still carry the create-time agent/date label while
+    // the first message is waiting for admission. Only adopt a changed title.
+    if (v.title !== session.value?.title || v.workspaceDeleted || v.status === 'closed' || v.status === 'error') openingTitle.value = ''
     const preserveSelection = pendingSettings > 0 && session.value
     const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
     const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
@@ -425,6 +428,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   function forgetSend(send: LocalSend, preserveServer = false) {
     const key = sendKey(send)
+    if (send.receiptId === openingId.value && !send.started) {
+      openingTitle.value = ''
+      openingId.value = ''
+    }
     const index = openSends.indexOf(send)
     if (index >= 0) openSends.splice(index, 1)
     missingQueuedIds.delete(key)
@@ -953,6 +960,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const serverItems: ConversationQueueItem[] = Array.isArray(frame.items) ? frame.items.map(queueItem) : []
     for (const item of serverItems) {
       const send = adoptLocalSend(item)
+      if (send && item.id === openingId.value && send.images.some(image => image.data)) item.images = send.images
       if (send && !send.started && activeId.value === item.id) removePlaceholder(item.id)
     }
     if (frame.userMsgId) {
@@ -1306,6 +1314,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   function resetChat() {
     openingTitle.value = ''
+    openingId.value = ''
     cancelOfflineDetails()
     stops.reset()
     actionReview.value = undefined
@@ -1388,6 +1397,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         // Creation predates the first turn. Keep its local heading until
         // the subscription refreshes the server's initial agent/date label.
         openingTitle.value = provisionalTitle(first.snapshot)
+        openingId.value = first.userMsgId
         const { text, images, tokens } = first.snapshot
         openSends.push({ localId: first.id, receiptId: first.userMsgId, images, started: false })
         turns.value = optimisticTurns(first.id, text, images, tokens.map(token => token.ref).filter(hasReferenceSource))
@@ -1800,6 +1810,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   return {
     session,
     openingTitle,
+    openingId,
     turns,
     queued,
     displayQueued,

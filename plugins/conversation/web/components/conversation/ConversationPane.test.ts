@@ -92,6 +92,7 @@ vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
     openingTitle: ref(''),
+    openingId: ref(''),
     turns: box.turns,
     queued: box.queued,
     displayQueued: ref([]),

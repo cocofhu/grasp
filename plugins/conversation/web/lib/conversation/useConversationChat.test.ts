@@ -165,6 +165,37 @@ describe('useConversationChat', () => {
     }
   })
 
+  it('keeps the first title and local preview while queued and retires them on withdrawal', async () => {
+    const images = [{ name: 'layout.png', data: 'aW1hZ2U=', mimeType: 'image/png' }]
+    const request = beginSubmission('home:shop:', { text: 'Review', images, tokens: [], picks: [] })
+    request.session = session({ status: 'running' as const })
+    request.userMsgId = 'first'
+    const { chat, app } = mountChat()
+    try {
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [
+        { id: 'first', clientMessageId: request.id, text: 'Review', images: [{ ref: 'blob:1' }] },
+      ] })
+      await flushPromises()
+      expect(chat.openingTitle.value).toBe('Review')
+      expect(chat.openingId.value).toBe('first')
+      expect(chat.confirmedActiveId.value).toBe('')
+      expect(chat.busy.value).toBe(false)
+      expect(chat.displayQueued.value[0]?.images).toEqual(images)
+      expect(await chat.takeQueued('first')).toMatchObject({ text: 'Review', images })
+      expect(mocks.removeConversationQueued).toHaveBeenCalledWith('s1', 'first')
+      expect(chat.openingTitle.value).toBe('')
+      expect(chat.openingId.value).toBe('')
+      expect(chat.turns.value).toEqual([])
+      expect(chat.displayQueued.value).toEqual([])
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+      discardDrafts()
+    }
+  })
+
   it('reloads the persisted title after subscribing late and after a native update', async () => {
     const { chat, app } = mountChat()
     try {
