@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { defineComponent } from 'vue'
+import { defineComponent, shallowRef } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
@@ -11,6 +11,7 @@ import { selectedPlugins } from '@/plugins/api/product'
 import { getFeatures } from '@/plugins/api/features'
 import type { Artifact } from '@/plugins/api/shared/types'
 import { ensureConversationDrawer, resetConversationDrawers, stageLinksFor } from '@plugins/conversation/web/contracts/artifact-host'
+import { sidebarKey, type SidebarStage } from '@plugins/conversation/web/contracts/sidebar'
 import ReactArtifactStage from './ReactArtifactStage.vue'
 import ArtifactCardThumbnail from './ArtifactCardThumbnail.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -1850,6 +1851,38 @@ describe('ReactArtifactStage split drawer', () => {
     await restored.get('[data-testid="artifact-grid-search"]').setValue('IDE')
     expect(cardTestIds(restored)).toEqual(['react-artifact-card-ide'])
     restored.unmount()
+  })
+
+  it('keeps sidebar searches when the first file arrives and resets them on session change', async () => {
+    const stage = shallowRef<SidebarStage>()
+    const nextSession = testSessionId + '-next'
+    for (const id of [testSessionId, nextSession]) {
+      const drawer = ensureConversationDrawer(id)!
+      drawer.split = true
+      drawer.mode = 'artifacts'
+    }
+    const page = vi.mocked(api.sessionArtifactPage).mockReset().mockResolvedValue({ items: [], nextCursor: '' })
+    const wrapper = mount(ReactArtifactStage, {
+      props: { sessionId: testSessionId, artifacts: [] },
+      global: { plugins: [i18n()], provide: { [sidebarKey]: { stage } }, stubs },
+    })
+    const field = wrapper.get<HTMLInputElement>('[data-testid="artifact-grid-search"]')
+    await field.setValue('IDE')
+    stage.value!.newTab()
+    await flushPromises()
+    await field.setValue('notes')
+    await wrapper.setProps({ artifacts: [art({ id: 'own', name: 'notes.md', local: true })] })
+    expect(field.element.value).toBe('notes')
+    expect(page.mock.calls[0]![1].get('q')).toBe('notes')
+    stage.value!.tabs[0]!.select()
+    await flushPromises()
+    expect(field.element.value).toBe('IDE')
+    page.mockClear()
+    await wrapper.setProps({ sessionId: nextSession })
+    expect(field.element.value).toBe('')
+    expect(stage.value!.tabs).toHaveLength(1)
+    expect(page).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it.runIf(hasDesktop)('opens HTTP URLs in the sandbox without submitting them as artifact searches', async () => {

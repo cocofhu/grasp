@@ -7,9 +7,10 @@ const pageSize = 24
 
 // The resources snapshot is authoritative for open tabs and revocations. Fetch
 // pages for the visible grid only, never using a search result as a grant.
-export function useArtifactGrid(rows: ComputedRef<Artifact[]>, session: ComputedRef<string>, visible: ComputedRef<boolean>) {
-  const search = ref('')
-  const source = ref('')
+export function useArtifactGrid(
+  rows: ComputedRef<Artifact[]>, session: ComputedRef<string>, visible: ComputedRef<boolean>,
+  search: ComputedRef<string>, source: ComputedRef<string>,
+) {
   const keys = ref<string[]>([])
   const cursor = ref('')
   const loading = ref(false)
@@ -43,7 +44,6 @@ export function useArtifactGrid(rows: ComputedRef<Artifact[]>, session: Computed
     }
   }
 
-  watch(session, () => { search.value = ''; source.value = '' })
   watch([session, snapshot, search, source, visible], () => {
     controller?.abort()
     loading.value = false
@@ -53,5 +53,5 @@ export function useArtifactGrid(rows: ComputedRef<Artifact[]>, session: Computed
     if (visible.value && paged.value) void load()
   }, { immediate: true })
   onBeforeUnmount(() => controller?.abort())
-  return { items, source, search, filtered, cursor, load, failed, loading }
+  return { items, filtered, cursor, load, failed, loading }
 }
