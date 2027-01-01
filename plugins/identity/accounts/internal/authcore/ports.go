@@ -77,11 +77,17 @@ func (p authPorts) ListAccounts(ctx context.Context) ([]api.Account, error) {
 }
 
 func (p authPorts) CreateAccount(ctx context.Context, actor *api.Session, username, password string, admin bool) (api.Account, error) {
+	if actor == nil {
+		return api.Account{}, portAuthError(errForbidden)
+	}
 	row, err := p.service.createAccount(ctx, sessionRow(actor), username, password, admin)
 	return accountDTO(row), portAuthError(err)
 }
 
 func (p authPorts) UpdateAccount(ctx context.Context, actor *api.Session, username string, patch api.AccountPatch) (api.Account, error) {
+	if actor == nil {
+		return api.Account{}, portAuthError(errForbidden)
+	}
 	row, err := p.service.updateAccount(ctx, sessionRow(actor), accountname.Normalize(username), accountPatch(patch))
 	return accountDTO(row), portAuthError(err)
 }

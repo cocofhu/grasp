@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"

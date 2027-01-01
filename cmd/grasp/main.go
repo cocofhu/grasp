@@ -55,7 +55,7 @@ func main() {
 		log.Info().Msg("credential key rotated")
 		return
 	case setupCommand:
-		if err := printSetupCode(cfg); err != nil {
+		if err := printSetupCode(process, cfg); err != nil {
 			log.Fatal().Err(err).Msg("issue installation code")
 		}
 		return

@@ -40,10 +40,7 @@ func newAccount(username, password string, admin bool) (store.Account, error) {
 	return store.Account{Username: username, PasswordHash: hash, IsAdmin: admin, Version: 1}, err
 }
 
-func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admin bool, action, target, lock string, change func(*gorm.DB, store.Account) error) error {
-	if actor == nil {
-		return errForbidden
-	}
+func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admin bool, lock string, change func(*gorm.DB, store.Account) error) error {
 	return s.transaction(ctx, lock, func(tx *gorm.DB) error {
 		session, err := findActiveSession(tx, actor.ID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -59,10 +56,7 @@ func (s *Service) changeAccounts(ctx context.Context, actor *store.Session, admi
 		if admin && !user.IsAdmin {
 			return errForbidden
 		}
-		if err := change(tx, user); err != nil {
-			return err
-		}
-		return s.recordChange(tx, user.Username, action, target)
+		return change(tx, user)
 	})
 }
 
@@ -71,7 +65,7 @@ func (s *Service) createAccount(ctx context.Context, actor *store.Session, usern
 	if err != nil {
 		return account, err
 	}
-	err = s.changeAccounts(ctx, actor, true, "account.create", account.Username, "", func(tx *gorm.DB, _ store.Account) error {
+	err = s.changeAccounts(ctx, actor, true, "", func(tx *gorm.DB, user store.Account) error {
 		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account)
 		if result.Error != nil {
 			return result.Error
@@ -79,7 +73,7 @@ func (s *Service) createAccount(ctx context.Context, actor *store.Session, usern
 		if result.RowsAffected == 0 {
 			return errAccountExists
 		}
-		return nil
+		return s.recordChange(tx, user.Username, "account.create", account.Username)
 	})
 	return account, err
 }
@@ -90,22 +84,30 @@ type accountPatch struct {
 }
 
 func (s *Service) updateAccount(ctx context.Context, actor *store.Session, username string, patch accountPatch) (store.Account, error) {
-	account, err := findAccount(s.db.For(ctx).WithContext(ctx), username)
-	if err != nil {
-		return account, err
-	}
-	previous := account
-	if patch.IsAdmin != nil {
-		account.IsAdmin = *patch.IsAdmin
-	}
-	if patch.Disabled != nil {
-		account.Disabled = *patch.Disabled
+	// Choose the lock from the current role, but only disclose the target
+	// after authorizing the caller inside the transaction.
+	previous, lookupErr := findAccount(s.db.For(ctx).WithContext(ctx), username)
+	if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+		return store.Account{}, lookupErr
 	}
 	var lock string
-	if previous.IsAdmin && !previous.Disabled && (account.Disabled || !account.IsAdmin) {
+	demote := patch.IsAdmin != nil && !*patch.IsAdmin
+	disable := patch.Disabled != nil && *patch.Disabled
+	if previous.IsAdmin && !previous.Disabled && (demote || disable) {
 		lock = adminLock
 	}
-	err = s.changeAccounts(ctx, actor, true, "account.update", username, lock, func(tx *gorm.DB, _ store.Account) error {
+	var account store.Account
+	err := s.changeAccounts(ctx, actor, true, lock, func(tx *gorm.DB, user store.Account) error {
+		if lookupErr != nil {
+			return lookupErr
+		}
+		account = previous
+		if patch.IsAdmin != nil {
+			account.IsAdmin = *patch.IsAdmin
+		}
+		if patch.Disabled != nil {
+			account.Disabled = *patch.Disabled
+		}
 		if previous.IsAdmin == account.IsAdmin && previous.Disabled == account.Disabled {
 			return nil
 		}
@@ -120,7 +122,7 @@ func (s *Service) updateAccount(ctx context.Context, actor *store.Session, usern
 				return errLastAdmin
 			}
 		}
-		return saveAndRevoke(tx, &account)
+		return s.saveAndRevoke(tx, &account, user.Username, "account.update")
 	})
 	return account, err
 }
@@ -137,12 +139,12 @@ func (s *Service) changePassword(ctx context.Context, actor *store.Session, curr
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(ctx, actor, false, "account.password.change", actor.Username, "", func(tx *gorm.DB, currentAccount store.Account) error {
+	return s.changeAccounts(ctx, actor, false, "", func(tx *gorm.DB, currentAccount store.Account) error {
 		if currentAccount.PasswordHash != account.PasswordHash {
 			return errInvalidCredentials
 		}
 		currentAccount.PasswordHash = hash
-		return saveAndRevoke(tx, &currentAccount)
+		return s.saveAndRevoke(tx, &currentAccount, currentAccount.Username, "account.password.change")
 	})
 }
 
@@ -154,17 +156,17 @@ func (s *Service) resetPassword(ctx context.Context, actor *store.Session, usern
 	if err != nil {
 		return err
 	}
-	return s.changeAccounts(ctx, actor, true, "account.password.reset", username, "", func(tx *gorm.DB, _ store.Account) error {
+	return s.changeAccounts(ctx, actor, true, "", func(tx *gorm.DB, user store.Account) error {
 		account, err := findAccount(tx, username)
 		if err != nil {
 			return err
 		}
 		account.PasswordHash = hash
-		return saveAndRevoke(tx, &account)
+		return s.saveAndRevoke(tx, &account, user.Username, "account.password.reset")
 	})
 }
 
-func saveAndRevoke(tx *gorm.DB, account *store.Account) error {
+func (s *Service) saveAndRevoke(tx *gorm.DB, account *store.Account, actor, action string) error {
 	// A concurrent patch or password change invalidates the read used to
 	// decide whether this write needs the administrator lock.
 	version := account.Version
@@ -177,7 +179,10 @@ func saveAndRevoke(tx *gorm.DB, account *store.Account) error {
 	if result.RowsAffected == 0 {
 		return errAccountChanged
 	}
-	return tx.Delete(&store.Session{}, "username = ?", account.Username).Error
+	if err := tx.Delete(&store.Session{}, "username = ?", account.Username).Error; err != nil {
+		return err
+	}
+	return s.recordChange(tx, actor, action, account.Username)
 }
 
 func (s *Service) recordChange(tx *gorm.DB, actor, action, target string) error {

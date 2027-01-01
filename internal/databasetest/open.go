@@ -1,6 +1,8 @@
 package databasetest
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -31,9 +33,11 @@ func OpenSQLite(path string) (*gorm.DB, error) {
 func OpenWithFiles(cfg config.DatabaseConfig, root string) (*gorm.DB, error) {
 	db, err := migratedSchema.Open(cfg)
 	if endpoint := os.Getenv("GRASP_TEST_S3"); err == nil && endpoint != "" {
-		cfg := S3Config(endpoint)
-		cfg.Prefix = "payloads"
-		bucket, openErr := objectstore.NewS3(cfg, 0)
+		// Peers of one test database share a prefix, even across processes.
+		scope := sha256.Sum256(fmt.Appendf(nil, "%s/%v", cfg.DSN, cfg.Connector))
+		s3 := S3Config(endpoint)
+		s3.Prefix = fmt.Sprintf("%x/payloads", scope)
+		bucket, openErr := objectstore.NewS3(s3, 0)
 		if openErr == nil {
 			openErr = filestore.Attach(db, bucket)
 		}

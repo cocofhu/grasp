@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,13 +12,12 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-func printSetupCode(cfg *config.Config) (err error) {
+func printSetupCode(ctx context.Context, cfg *config.Config) (err error) {
 	db, err := serverschema.New().OpenExisting(cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, database.Close(db)) }()
-	ctx := db.Statement.Context
 	client, err := accounts.OpenRedis(ctx, os.Getenv("GRASP_REDIS_URL"))
 	if err != nil {
 		return err

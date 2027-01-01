@@ -14,7 +14,7 @@ import (
 func (in Inputs) newManager(client *gateway.GatewayClient, resourceOwner string, bundles sandboxrecords.Bundles, bundle *gateway.RuntimeBundle, key gateway.DataPlaneKey, password func(string) string) *gateway.Manager {
 	cfg := in.Config
 	return gateway.NewManager(client, gateway.ManagerOptions{
-		ResourceOwner:    resourceOwner,
+		ResourceOwner:     resourceOwner,
 		WorkspaceDir:      "/root/workspace",
 		InjectStore:       bundles,
 		CreateTimeout:     cfg.Sandbox.SandboxCreateTimeout(),

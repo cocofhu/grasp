@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
@@ -86,10 +87,9 @@ func (s *Service) setup(ctx context.Context, code, username, password string) (*
 	if err != nil {
 		return nil, err
 	}
-	// The committed account already prevents a second setup. Failed writes
-	// leave the code available for another attempt until its original expiry.
+	// Once the account exists, even an unexpired code cannot reopen setup.
 	if err := s.Redis.Del(ctx, setupCodeKey).Err(); err != nil {
-		return nil, err
+		log.Warn().Err(err).Msg("setup code cleanup failed, awaiting expiry")
 	}
 	return session, nil
 }

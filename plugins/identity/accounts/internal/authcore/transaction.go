@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -23,7 +24,7 @@ return 0`)
 
 // Only first-account setup and active administrator removal have a shared
 // invariant across usernames. Keep the transaction deadline inside the lease.
-func (s *Service) transaction(ctx context.Context, lock string, change func(*gorm.DB) error) (err error) {
+func (s *Service) transaction(ctx context.Context, lock string, change func(*gorm.DB) error) error {
 	db := s.db.For(ctx)
 	if lock == "" {
 		return db.WithContext(ctx).Transaction(change)
@@ -48,7 +49,9 @@ func (s *Service) transaction(ctx context.Context, lock string, change func(*gor
 	defer func() {
 		release, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer stop()
-		err = errors.Join(err, releaseLock.Run(release, s.Redis, []string{lock}, token).Err())
+		if err := releaseLock.Run(release, s.Redis, []string{lock}, token).Err(); err != nil {
+			log.Warn().Err(err).Str("lock", lock).Msg("account lock release failed, awaiting lease expiry")
+		}
 	}()
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := change(tx); err != nil {

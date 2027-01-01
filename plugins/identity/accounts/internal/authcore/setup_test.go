@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
@@ -361,5 +363,109 @@ func TestAdministratorLeaseLossRollsBackAndPreservesNewOwner(t *testing.T) {
 		return nil
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("interrupted lock request: %v", err)
+	}
+}
+
+func TestCommittedAccountChangesSurviveRedisCleanupFailure(t *testing.T) {
+	s, _, cache := freshAuth(t)
+	ctx := t.Context()
+	code, err := s.IssueSetupCode(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lock ownership reads still work. Only release and digest deletion fail.
+	cache.Server().SetPreHook(func(peer *server.Peer, cmd string, _ ...string) bool {
+		switch cmd {
+		case "EVALSHA", "EVAL", "DEL":
+			peer.WriteError("ERR cleanup unavailable")
+			return true
+		}
+		return false
+	})
+	const password = "long setup password"
+	owner, err := s.setup(ctx, code, "owner", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ValidateSession(ctx, owner.Token); err != nil {
+		t.Fatal(err)
+	}
+	if !cache.Exists(setupLock) || !cache.Exists(setupCodeKey) {
+		t.Fatal("expected Redis cleanup failures")
+	}
+	cache.FastForward(31 * time.Second)
+	if _, err := s.setup(ctx, code, "other", password); !errors.Is(err, errSetupComplete) {
+		t.Fatalf("setup reopened: %v", err)
+	}
+	if _, err := s.createAccount(ctx, owner.Session, "backup", password, true); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := s.Login(ctx, "backup", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	demote := false
+	if _, err := s.updateAccount(ctx, owner.Session, "backup", accountPatch{IsAdmin: &demote}); err != nil {
+		t.Fatal(err)
+	}
+	if !cache.Exists(adminLock) || s.IsAdmin(ctx, "backup") {
+		t.Fatal("expected committed demotion and unreleased Redis lease")
+	}
+	if _, err := s.ValidateSession(ctx, backup.Token); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("demotion did not revoke the old session: %v", err)
+	}
+}
+
+func TestUpdateAccountAuthorizationAndAudit(t *testing.T) {
+	s, _, _ := freshAuth(t)
+	ctx := t.Context()
+	auth := s.Ports()
+	code, err := auth.Setup.IssueSetupCode(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const password = "initial-password"
+	owner, err := auth.Setup.Setup(ctx, code, "owner", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := auth.Accounts.CreateAccount(ctx, owner.Session, "member", password, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := auth.Sessions.Login(ctx, member.Username, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates int
+	s.Audit = func(_ context.Context, actor, action, target string) error {
+		if actor != "owner" || action != "account.update" || target != "member" {
+			t.Fatalf("unexpected audit %s %s %s", actor, action, target)
+		}
+		updates++
+		return nil
+	}
+	for _, actor := range []*api.Session{nil, login.Session} {
+		for _, name := range []string{"missing", "owner"} {
+			if _, err := auth.Accounts.UpdateAccount(ctx, actor, name, api.AccountPatch{}); !errors.Is(err, errForbidden) {
+				t.Fatalf("unauthorized update of %s: %v", name, err)
+			}
+		}
+	}
+	if _, err := auth.Accounts.UpdateAccount(ctx, owner.Session, "missing", api.AccountPatch{}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing account: %v", err)
+	}
+	disabled := false
+	patch := api.AccountPatch{Disabled: &disabled}
+	unchanged, err := auth.Accounts.UpdateAccount(ctx, owner.Session, member.Username, patch)
+	if err != nil || unchanged.Version != member.Version || updates != 0 {
+		t.Fatalf("unchanged account: version=%d audits=%d err=%v", unchanged.Version, updates, err)
+	}
+	if _, err := auth.Sessions.ValidateSession(ctx, login.Token); err != nil {
+		t.Fatal(err)
+	}
+	disabled = true
+	if _, err := auth.Accounts.UpdateAccount(ctx, owner.Session, member.Username, patch); err != nil || updates != 1 {
+		t.Fatalf("disable account: audits=%d err=%v", updates, err)
 	}
 }
