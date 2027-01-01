@@ -24,6 +24,7 @@ func onlinePlan() database.OnlineUpgradePlan {
 			{ProductID: sharedAgentProduct, Fingerprint: schema55}:      additions[sharedAgentProduct],
 			{ProductID: sharedAgentProduct, Fingerprint: schema56}:      {},
 			{ProductID: independentAgentProduct, Fingerprint: schema56}: {},
+			{ProductID: previewRemovalProduct, Fingerprint: schema56}:   {},
 		},
 	}
 }

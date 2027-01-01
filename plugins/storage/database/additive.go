@@ -88,7 +88,7 @@ func (s *Schema) upgradeAdditions(state bootstrap, expected string, actual snaps
 	// The same product may have shipped before and after an additive
 	// migration. Only the explicitly compatible, already complete schema
 	// can advance its product ID without treating live tables as additions.
-	if s.acceptsPreviousProduct(state.ProductID) && state.Fingerprint == fingerprint(expected) {
+	if s.previousProduct(state.ProductID) && state.Fingerprint == fingerprint(expected) {
 		return nil, nil
 	}
 	return extras, nil

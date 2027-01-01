@@ -2,12 +2,35 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
+
+var (
+	ErrRegistrationGone = errors.New("preview registration unavailable")
+	ErrStopFailed       = errors.New("could not confirm preview listener shutdown")
+)
+
+// Removal describes the effect on the application after revoking its preview.
+//
+//grasp:enum
+type Removal string
+
+const (
+	RemovalUnknown Removal = ""
+	PreviewRemoved Removal = "removed"
+	PreviewStopped Removal = "stopped"
+	PreviewShared  Removal = "shared"
+)
+
+// Remover revokes one registration without granting shutdown to proxy readers.
+type Remover interface {
+	RemovePreview(ctx context.Context, sessionID string, registration uint, stop bool) (Removal, error)
+}
 
 // Upstream carries one registered app across the probe and proxy request.
 // Target supplies the app's HTTP authority. Only RoundTrip opens a stream.

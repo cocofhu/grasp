@@ -22,12 +22,19 @@ type RemovalSession struct {
 	Title   string `json:"title"`
 }
 
-// WorkspaceSessions is provided by the conversation owner. All operations
-// are scoped to exactly the selected spaces within the authenticated project.
+// RemovalScope selects conversations within one owner's project. Only
+// permanent project deletion includes sessions without a workspace row.
+// SpaceIDs always identifies the actual workspaces for archive cleanup.
+type RemovalScope struct {
+	SpaceIDs     []string
+	WholeProject bool
+}
+
+// WorkspaceSessions is provided by the conversation owner.
 type WorkspaceSessions interface {
-	PreviewWorkspaceSessions(ctx context.Context, user, projectID string, spaceIDs []string) ([]RemovalSession, error)
+	PreviewWorkspaceSessions(ctx context.Context, user, projectID string, scope RemovalScope) ([]RemovalSession, error)
 	// CloseWorkspaceSessions drains only a confirmed set, outside database locks.
-	CloseWorkspaceSessions(ctx context.Context, user, projectID string, spaceIDs, expectedSessionIDs []string) error
-	CheckWorkspaceSessions(ctx context.Context, user, projectID string, spaceIDs []string) error
-	RetireWorkspaceSessions(ctx context.Context, user, projectID string, spaceIDs []string, deleteSessions bool) error
+	CloseWorkspaceSessions(ctx context.Context, user, projectID string, scope RemovalScope, expectedSessionIDs []string) error
+	CheckWorkspaceSessions(ctx context.Context, user, projectID string, scope RemovalScope) error
+	RetireWorkspaceSessions(ctx context.Context, user, projectID string, scope RemovalScope, deleteSessions bool) error
 }

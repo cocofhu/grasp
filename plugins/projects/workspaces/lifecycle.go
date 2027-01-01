@@ -98,7 +98,7 @@ func (s *Service) RemovalPreview(ctx context.Context, user, projectID, spaceID s
 	if s.sessions == nil {
 		return api.RemovalPreview{}, unavailable()
 	}
-	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, project.ID, plan.ids)
+	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, project.ID, api.RemovalScope{SpaceIDs: plan.ids})
 	return api.RemovalPreview{Sessions: sessions}, err
 }
 
@@ -160,14 +160,14 @@ func (s *Service) checkRemovalSessions(ctx context.Context, user, projectID stri
 		return removalConflict("services", "remove dependent project services first")
 	}
 	if requireIdle {
-		if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, plan.ids); err != nil {
+		if err := s.sessions.CheckWorkspaceSessions(ctx, user, projectID, api.RemovalScope{SpaceIDs: plan.ids}); err != nil {
 			return err
 		}
 	}
 	if !in.CloseSessions && !in.DeleteSessions {
 		return nil
 	}
-	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, projectID, plan.ids)
+	sessions, err := s.sessions.PreviewWorkspaceSessions(ctx, user, projectID, api.RemovalScope{SpaceIDs: plan.ids})
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 		// A failed checkout preflight must leave running chats alone. Stop
 		// workers outside SQL locks, only for the confirmed selection.
 		if closeChats {
-			if err := s.sessions.CloseWorkspaceSessions(ctx, user, project.ID, plan.ids, in.ExpectedSessionIDs); err != nil {
+			if err := s.sessions.CloseWorkspaceSessions(ctx, user, project.ID, api.RemovalScope{SpaceIDs: plan.ids}, in.ExpectedSessionIDs); err != nil {
 				return api.Project{}, err
 			}
 		}
@@ -240,7 +240,7 @@ func (s *Service) DeleteSpace(ctx context.Context, user, projectID, spaceID stri
 	if err := sb.RemoveWorktrees(ctx, plan.trees, false); err != nil {
 		return api.Project{}, removalConflict("retry", "worktree removal incomplete")
 	}
-	if err := s.sessions.RetireWorkspaceSessions(ctx, user, project.ID, plan.ids, in.DeleteSessions); err != nil {
+	if err := s.sessions.RetireWorkspaceSessions(ctx, user, project.ID, api.RemovalScope{SpaceIDs: plan.ids}, in.DeleteSessions); err != nil {
 		return api.Project{}, err
 	}
 	if err := s.store.FinishRemoval(ctx, &project, plan.ids, plan.key); err != nil {

@@ -140,6 +140,35 @@ func (s *Records) AcquireWorkspace(ctx context.Context, id uint, owner string, e
 	})
 }
 
+// AcquireProjectRemoval revokes readers and connections after project
+// admission is fenced. Never steal a writer performing a provider transition.
+func (s *Records) AcquireProjectRemoval(ctx context.Context, target *sandboxrecord.Resident, owner string, ttl time.Duration) error {
+	if !target.HasProject() || target.ID == 0 || target.Name == "" || owner == "" {
+		return errLeaseLost
+	}
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row sandboxschema.Sandbox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, target.ID).Error; err != nil {
+			return err
+		}
+		if row.Name != target.Name || row.ProjectID != target.ProjectID || row.ProjectOwner != target.ProjectOwner {
+			return errLeaseLost
+		}
+		now, err := leaseTime(tx)
+		if err != nil {
+			return err
+		}
+		leases := &row.WorkspaceLeases
+		expireWorkspaceLeases(leases, now)
+		if leases.Writer != "" {
+			return sandboxapi.ErrWorkspaceBusy
+		}
+		leases.Users, leases.External = nil, nil
+		leases.Writer, leases.Until = owner, now.Add(ttl)
+		return tx.Model(&row).Select("workspace_leases").UpdateColumns(&row).Error
+	})
+}
+
 // AcquireExternal serializes registration with the idle writer's final
 // check. A connection cannot attach to a guest already being released.
 func (s *Records) AcquireExternal(ctx context.Context, id uint, owner string, ttl time.Duration) error {

@@ -33,14 +33,14 @@ func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) e
 	return &Schema{productID: productID, tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
 }
 
-// WithPreviousProduct returns a copy that can reopen a completed installation
-// of one more compatible predecessor. All schema and tenant checks still apply.
+// WithPreviousProduct adds one compatible predecessor to a copy of the
+// schema. All completion, schema and tenant checks still apply.
 func (s Schema) WithPreviousProduct(id string) *Schema {
-	s.previousProductIDs = append(slices.Clone(s.previousProductIDs), id)
+	s.previousProductIDs = slices.Concat(s.previousProductIDs, []string{id})
 	return &s
 }
 
-func (s *Schema) acceptsPreviousProduct(id string) bool {
+func (s *Schema) previousProduct(id string) bool {
 	return len(id) == 64 && slices.Contains(s.previousProductIDs, id)
 }
 

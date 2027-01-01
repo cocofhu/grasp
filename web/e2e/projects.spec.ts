@@ -167,6 +167,214 @@ test('the first project is opt-in and opens an empty, usable composer', async ({
   await expect(page.getByTestId('workspace-name')).toBeEditable()
 })
 
+async function holdProjectCreation(page: Page) {
+  await mockInstallationApi(page)
+  const repositories = ['api', 'web', 'docs'].map(id => ({ id, name: id, repoUrl: `https://example.org/${id}.git`, defaultBranch: 'main' }))
+  const notes = { id: 'notes', name: 'Notes', defaultSpaceId: 'home', spaces: [{ ...root, id: 'home', projectId: 'notes' }] }
+  const created = { id: 'new', name: '多仓项目', defaultSpaceId: 'new-root', spaces: [{ ...root, id: 'new-root', projectId: 'new' }] }
+  const projects = [shop, notes]
+  const requests: { requestId: string }[] = []
+  let finish!: () => void
+  const checkout = new Promise<void>(resolve => { finish = resolve })
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: repositories }))
+  await routeApi(page, '**/api/projects', async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { projects } })
+    requests.push(route.request().postDataJSON())
+    await checkout
+    projects.unshift(created)
+    await route.fulfill({ json: created })
+  })
+  await routeApi(page, '**/api/projects?creationRequestId=*', route => {
+    expect(new URL(route.request().url()).searchParams.get('creationRequestId')).toBe(requests[0]?.requestId)
+    return route.fulfill({ json: { projects: [], creation: { projectId: 'new', ready: ['api'], activeRepositoryId: 'web' } } })
+  })
+  return { finish, requests, repositories }
+}
+
+test('starting from a different repository keeps its own draft while the first checkout finishes', async ({ page }) => {
+  const { finish } = await holdProjectCreation(page)
+  await page.goto('/installation-config.html?view=/settings/repositories')
+  const name = page.getByTestId('workspace-name')
+  await page.getByTestId('repository-start-api').click()
+  await name.fill('多仓项目')
+  await page.getByTestId('workspace-create').click()
+  await page.getByTestId('project-background').click()
+  const notice = page.getByTestId('project-creation-notice')
+  await expect(notice).toContainText('查看进度')
+  await page.getByTestId('repository-start-web').click()
+  await expect(name).toHaveValue('')
+  await expect(page.getByTestId('repository-switch-api')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('repository-switch-web')).toHaveAttribute('aria-checked', 'true')
+  await name.fill('前端草稿')
+  const response = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST')
+  finish()
+  await (await response).finished()
+  await expect(name).toHaveValue('前端草稿')
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(notice).toContainText('打开项目')
+  await expect(page.getByTestId('repository-start-web')).toBeVisible()
+  await notice.click()
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+})
+
+test('a multi-repository creation can run in the background without switching drafts', { tag: '@mobile-ci' }, async ({ page }) => {
+  const { finish, requests, repositories } = await holdProjectCreation(page)
+  await page.goto('/installation-config.html?view=/dashboard')
+  const composer = page.getByTestId('home-input')
+  await composer.fill('保留在原项目')
+  await page.getByTestId('home-create-project').click()
+  const name = page.getByTestId('workspace-name')
+  await expect(name).toBeFocused()
+  const intro = page.getByRole('dialog', { name: /新建项目/ })
+  await expect(intro).toBeVisible()
+  await expect(intro.getByText('给项目起个名字，仓库可稍后添加。')).toBeVisible()
+  await expect(page.getByTestId('workspace-create')).toBeDisabled()
+  await name.fill('多仓项目')
+  await name.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await page.getByTestId('project-icon-trigger').click()
+  const picker = page.getByRole('dialog', { name: '选择项目图标' })
+  await picker.getByRole('button', { name: '图标库' }).click()
+  await picker.locator('button:has([data-icon="flask"])').click()
+  await picker.getByRole('button', { name: '应用' }).click()
+  await expect(page.getByTestId('new-project-mark')).toHaveAttribute('data-mark', 'flask')
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  const branch = page.getByTestId('repository-branch-web')
+  const repo = page.getByTestId('repository-switch-web')
+  const row = intro.getByRole('group', { name: 'web', exact: true })
+  await expect(repo).toHaveRole('switch')
+  await expect(repo).toHaveAccessibleName('web')
+  const switchBox = await repo.boundingBox()
+  const branchBox = await branch.boundingBox()
+  expect(switchBox!.x).toBeGreaterThan(branchBox!.x + branchBox!.width)
+  await branch.fill('feature')
+  await row.getByText('web', { exact: true }).click()
+  await expect(repo).toHaveAttribute('aria-checked', 'false')
+  await expect(branch).toBeDisabled()
+  await repo.click()
+  await expect(repo).toHaveAttribute('aria-checked', 'true')
+  await expect(branch).toHaveValue('feature')
+  await expect(intro.getByText('已选 3 个')).toBeVisible()
+  expect(await intro.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByRole('button', { name: '取消全选', exact: true }).click()
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  await name.press('Enter')
+  const progress = page.getByTestId('project-creation-progress')
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await expect(progress.getByRole('listitem').filter({ hasText: 'feature' })).toContainText('检出中')
+  await expect(page.getByTestId('workspace-create')).toHaveCount(0)
+  const minimize = page.getByTestId('project-background')
+  await expect(minimize).toHaveAccessibleName('收起到后台')
+  await minimize.click()
+  const notice = page.getByTestId('project-creation-notice')
+  await expect(notice).toContainText('查看进度')
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  await composer.fill('继续写草稿')
+  await notice.click()
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await page.keyboard.press('Escape')
+  await expect(notice).toBeVisible()
+  finish()
+  await expect(notice).toContainText('打开项目')
+  await expect(composer).toHaveValue('继续写草稿')
+  await expect(page.getByTestId('home-project-trigger')).toContainText('Shop')
+  await notice.click()
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('')
+  expect(requests).toEqual([{
+    requestId: expect.any(String), name: '多仓项目', icon: expect.objectContaining({ type: 'icon', name: 'flask' }),
+    repos: repositories.map(({ id }) => ({ repositoryId: id, branch: id === 'web' ? 'feature' : 'main' })),
+  }])
+})
+
+test('foreground project creation follows motion preferences and confirms checkout before opening', { tag: '@mobile-ci' }, async ({ page }) => {
+  const { finish } = await holdProjectCreation(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/installation-config.html?view=/dashboard')
+  await page.getByTestId('home-create-project').click()
+  await page.getByTestId('workspace-name').fill('多仓项目')
+  const form = page.getByRole('dialog', { name: /新建项目/ })
+  expect(await form.evaluate(el => el.getAnimations({ subtree: true }).some(a =>
+    a.effect?.getTiming().iterations === Infinity))).toBe(false)
+  await page.getByRole('button', { name: '全选', exact: true }).click()
+  await page.getByTestId('workspace-create').click()
+  const progress = page.getByTestId('project-creation-progress')
+  const hasLoop = () => progress.evaluate(el => el.getAnimations({ subtree: true }).some(animation =>
+    animation.effect?.getTiming().iterations === Infinity))
+  await expect(progress).toContainText('1 / 3 已就绪')
+  await expect(page.getByTestId('project-background')).toBeFocused()
+  await expect(progress.getByRole('listitem').last()).toBeInViewport()
+  expect(await hasLoop()).toBe(false)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(hasLoop).toBe(true)
+  await expect(progress).toContainText('检出中')
+  finish()
+  await expect(page.getByRole('dialog', { name: '项目已创建' })).toContainText('3 / 3 已就绪')
+  await expect(progress).toHaveCount(0)
+  await expect(page.getByTestId('home-project-trigger')).toContainText('多仓项目')
+  await expect(page.getByTestId('home-input')).toBeFocused()
+})
+
+test('repository search reaches the whole catalog and keeps the branch draft while scrolling', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  const repositories = Array.from({ length: 120 }, (_, i) => ({
+    id: String(i), name: 'repo-' + i, defaultBranch: 'main', repoUrl: `https://example.org/${i > 117 ? 'studio' : 'app'}/repo-${i}.git`,
+  }))
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: repositories }))
+  await page.goto('/installation-config.html?view=/dashboard')
+  await page.getByTestId('home-new-project').click()
+  const name = page.getByTestId('workspace-name')
+  await name.fill('Studio')
+  const search = page.getByTestId('repository-search')
+  const dialog = page.getByRole('dialog')
+  const list = dialog.locator('.repo-list')
+  const buttons = list.getByRole('switch')
+  await expect(buttons.first()).toBeVisible()
+  const rendered = await buttons.count()
+  expect(rendered).toBeLessThan(repositories.length)
+  const height = await dialog.evaluate(el => el.clientHeight)
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect.poll(() => buttons.count()).toBeGreaterThan(rendered)
+  await expect(search).toBeInViewport()
+  await search.fill('STUDIO')
+  await expect(buttons).toHaveCount(2)
+  await expect(list.getByText('example.org/studio/repo-119')).toBeVisible()
+  await page.getByTestId('repository-bulk').click()
+  const branch = page.getByTestId('repository-branch-119')
+  await branch.fill('feature/search')
+  await search.fill('no matching repository')
+  await expect(dialog.getByText('没有匹配的仓库')).toBeVisible()
+  expect(await dialog.evaluate(el => el.clientHeight)).toBe(height)
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await page.getByTestId('repository-selected-only').click()
+  await expect(buttons).toHaveCount(2)
+  await expect(branch).toHaveValue('feature/search')
+  await expect(name).toHaveValue('Studio')
+  expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('adding a repository inside project creation keeps the project draft', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [] } }))
+  await routeApi(page, '**/api/repositories', route => route.fulfill({
+    json: route.request().method() === 'POST' ? { ...route.request().postDataJSON(), id: 'repo' } : [],
+  }))
+  await routeApi(page, '**/api/installation/credentials', route => route.fulfill({ json: { items: [] } }))
+  await page.goto('/installation-config.html?view=/dashboard')
+  await page.getByTestId('home-new-project').click()
+  await page.getByTestId('workspace-name').fill('Shop')
+  await page.getByRole('button', { name: '添加仓库' }).click()
+  const form = page.getByTestId('repository-form')
+  await form.getByTestId('repository-form-name').fill('Backend')
+  await form.getByTestId('repository-form-repo').fill('https://example.org/backend.git')
+  await form.getByTestId('repository-form-save').click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId('repository-switch-repo')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('workspace-name')).toHaveValue('Shop')
+})
+
 test('clearing a failed default checkout retries the remote branch before enabling chat', async ({ page }) => {
   await mockInstallationApi(page)
   const repo = { repositoryId: 'api', repoDirName: 'api', name: 'API', branch: 'typo', ready: false, error: 'cloneFailed' }
@@ -1562,7 +1770,12 @@ test('the owner changes automatic screenshots in Settings and manages thumbnails
   const toggle = hub.getByRole('switch', { name: 'Automatic screenshots' })
   await tab('Previews')
   await expect(hub.getByText('Shop app')).toBeVisible()
-  await expect(hub.getByRole('button', { name: 'Retake screenshot' })).toBeEnabled()
+  const menu = hub.getByTestId('preview-actions-1-trigger')
+  const retake = page.getByRole('button', { name: 'Retake screenshot' })
+  await menu.click()
+  await expect(retake).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await expect(toggle).toHaveCount(0)
   await tab('Settings')
   await expect(toggle).toBeChecked()
@@ -1571,12 +1784,97 @@ test('the owner changes automatic screenshots in Settings and manages thumbnails
   await expect(toggle).not.toBeChecked()
   await tab('Previews')
   await expect(hub.getByText('Shop app')).toBeVisible()
-  await expect(hub.getByRole('button', { name: 'Retake screenshot' })).toHaveCount(0)
+  await menu.click()
+  await expect(page.getByTestId('preview-actions-1-panel')).toBeVisible()
+  await expect(retake).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await tab('Settings')
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
   await expect(toggle).toBeChecked()
   expect(writes).toEqual([false, true])
+})
+
+test('project previews link to the right chat and confirm before stopping a service @mobile-ci', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics**', route =>
+    route.fulfill({ json: { summary: {}, points: [], step: 10000 } }))
+  const app = {
+    sessionId: 'checkout', registration: 71, spaceId: 'mobile', title: '调整结账页按钮在小屏设备上的位置与文字换行',
+    label: '结账页 · 手机布局', port: 5173, running: true, healthy: true,
+    thumbnail: { version: 'v1', takenAt: 1798673400000 },
+  }
+  const external = {
+    sessionId: 'docs', registration: 72, spaceId: 'root', title: '订单接口文档', label: '开发文档', domain: 'docs.example.org', port: 0,
+  }
+  let stopped = false
+  await routeApi(page, '**/api/projects/shop/previews?*', route => {
+    const items = stopped ? [external] : [app, external]
+    return route.fulfill({ json: { items, total: items.length, auto: true } })
+  })
+  await routeApi(page, '**/api/conversations/checkout/preview?*', route => {
+    const url = new URL(route.request().url())
+    expect(route.request().method()).toBe('DELETE')
+    expect(url.searchParams.get('registration')).toBe('71')
+    expect(url.searchParams.get('stop')).toBe('true')
+    stopped = true
+    return route.fulfill({ json: { result: 'stopped' } })
+  })
+  await page.goto('/installation-config.html?view=/project')
+  const hub = page.locator('.project-hub')
+  const tab = hub.getByRole('button', { name: '预览', exact: true })
+  await tab.waitFor()
+  const screenshot = await hub.screenshot()
+  await routeApi(page, '**/api/conversations/checkout/preview/thumbnail?*', route =>
+    route.fulfill({ contentType: 'image/png', body: screenshot }))
+  await tab.click()
+  const card = hub.getByRole('article').filter({ hasText: app.label })
+  const link = card.getByRole('link', { name: /进入会话/ })
+  await expect(link).toHaveAttribute('href', '/conversations/checkout')
+  await expect(link).toContainText(app.title)
+  await expect(hub.getByRole('switch', { name: '自动截图' })).toHaveCount(0)
+  const options = card.getByTestId('preview-actions-71-trigger')
+  await options.click()
+  await expect(page.getByRole('link', { name: '进入会话', exact: true })).toHaveAttribute('href', '/conversations/checkout')
+  await expect(page.getByRole('button', { name: '刷新缩略图' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清除缩略图' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await card.getByRole('button', { name: '停止预览' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText(app.title)
+  await expect(dialog.getByRole('switch')).toBeChecked()
+  expect(stopped).toBe(false)
+  await dialog.getByRole('button', { name: '停止预览' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(hub.getByRole('link', { name: /进入会话/ })).toHaveAttribute('href', '/conversations/docs')
+  await expect(hub.getByRole('button', { name: '移除预览' })).toBeVisible()
+  expect(stopped).toBe(true)
+  // The conversation is not in the sidebar's initial page.
+  const chat = {
+    id: external.sessionId, projectId: shop.id, spaceId: root.id, taskId: root.taskId,
+    title: external.title, userId: 'installation-config-test', agentName: 'Assistant', status: 'running',
+  }
+  const message = { id: 'first', sessionId: chat.id, role: 'user', content: '请整理订单接口的参数', createdAt: '2026-12-29T00:00:00Z' }
+  await routeApi(page, '**/api/conversations/docs**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [message], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    if (path.endsWith('/preview')) return route.fulfill({ json: { preview: null } })
+    return route.fulfill({ json: chat })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'docs', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations/docs/messages' && response.ok()),
+    hub.getByRole('link', { name: /进入会话/ }).click(),
+  ])
+  await expect(page.getByText(message.content, { exact: true }).first()).toBeVisible()
 })
 
 test('the project roster uses current revisions and refreshes on removal', async ({ page }) => {
@@ -1890,34 +2188,74 @@ test('an incomplete archive opens the standalone archive list once and refreshes
   await expect(panel.getByRole('button', { name: 'Back to projects' })).toHaveCount(0)
 })
 
-test('project deletion requires explicit consent to skip local checks and to resume after a lost response', { tag: '@mobile-ci' }, async ({ page }) => {
+test('project deletion requests a fresh confirmation for expired or invalid tokens', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  const conflicts = [
+    { reason: 'changed', message: '重新检查影响范围' },
+    { reason: undefined, message: '当前确认已失效' },
+  ]
+  let reviews = 0
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (!input.confirmation) {
+      return route.fulfill({ json: {
+        id: shop.id, name: shop.name, action: 'delete', running: true, blockers: [],
+        spaces: 1, sessions: 0, points: 0, confirmation: 'review-' + ++reviews, expires: 123,
+      } })
+    }
+    expect(input.confirmation).toBe('review-' + reviews)
+    const { reason } = conflicts[reviews - 1]
+    return route.fulfill({ status: 409, json: { code: 'request_conflict', params: reason ? { reason } : undefined } })
+  })
+  await page.goto('/installation-config.html?view=/project')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: '设置', exact: true }).first().click()
+  await panel.getByRole('button', { name: '永久删除', exact: true }).click()
+  const modal = page.getByTestId('project-confirm')
+  const submit = modal.getByTestId('project-lifecycle-submit')
+  const name = modal.getByTestId('project-delete-name')
+  for (const [i, conflict] of conflicts.entries()) {
+    if (i) await modal.getByRole('button', { name: '重新检查' }).click()
+    await expect(name).toHaveValue('')
+    await expect(submit).toBeDisabled()
+    await name.fill(shop.name)
+    await submit.click()
+    await expect(modal.getByRole('alert')).toContainText(conflict.message)
+    await expect(submit).toBeDisabled()
+  }
+  expect(reviews).toBe(conflicts.length)
+})
+
+test('project deletion warns about activity and resumes after a lost response without another switch', { tag: '@mobile-ci' }, async ({ page }) => {
   await mockInstallationApi(page)
   const info = { id: 'shop', name: 'Grasp', action: 'delete', members: 1, spaces: 8, isolatedSpaces: 2, busySpaces: 0,
     repositories: 1, sessions: 8, otherSessions: 0, services: 0, points: 1, running: false, blockers: [] }
-  let blocked = true
   let pending = false
   let resumed = false
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: resumed ? [] : [{ ...shop, name: info.name }] } }))
   await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
   await routeApi(page, '**/api/projects/archives', route => route.fulfill({
-    json: pending ? [{ ...info, direct: true, pending: true, failed: true, operation: 'op-1' }] : [],
+    json: pending ? [{ ...info, pending: true, failed: true, operation: 'op-1' }] : [],
   }))
   await routeApi(page, '**/api/projects/shop/lifecycle', route => {
     const input = route.request().postDataJSON()
     if (input.resume) {
-      expect(input).toEqual({ action: 'delete', name: info.name, resume: 'op-1', direct: true, cascade: true })
+      expect(input).toEqual({ action: 'delete', name: info.name, resume: 'op-1', cascade: true })
       resumed = true
       return route.fulfill({ json: { ...info, complete: true } })
     }
     if (input.confirmation) {
-      expect(input).toEqual({ action: 'delete', name: info.name, confirmation: 'direct-check', expires: 123, direct: true, cascade: true })
+      expect(input).toEqual({ action: 'delete', name: info.name, confirmation: 'ordinary-check', expires: 123, cascade: true })
       pending = true
       return route.fulfill({ status: 503, json: {} })
     }
     expect(input).toEqual({ action: 'delete', cascade: true })
     return route.fulfill({ json: {
-      ...info, blockers: blocked ? ['runtime', 'unknown'] : ['unknown', 'checkout'], confirmation: 'ordinary-check',
-      directConfirmation: blocked ? '' : 'direct-check', expires: 123,
+      ...info, running: true, warnings: ['runtime', 'changes', 'team', 'workspace', 'sessions'],
+      confirmation: 'ordinary-check', expires: 123,
     } })
   })
   await page.goto('/installation-config.html?view=/project')
@@ -1926,35 +2264,19 @@ test('project deletion requires explicit consent to skip local checks and to res
   await panel.getByRole('button', { name: '永久删除', exact: true }).click()
   const modal = page.getByTestId('project-confirm')
   const submit = modal.getByRole('button', { name: '永久删除', exact: true })
-  await expect(modal.getByRole('alert')).toContainText('活动终端')
-  await expect(modal.getByRole('textbox')).toHaveCount(0)
-  await expect(submit).toBeDisabled()
-  const direct = modal.getByTestId('project-delete-direct')
+  const warnings = modal.getByRole('alert')
+  await expect(warnings).toContainText('活动终端')
+  await expect(warnings).toContainText('发现本地改动或未推送的提交')
+  await expect(warnings).toContainText('其他账号的私人会话会保留')
+  await expect(warnings).toContainText('工作区操作尚未完成')
+  await expect(warnings).toContainText('活动会话或排队中的任务')
+  await expect(modal).toContainText('包括本次检查后新增的内容')
+  await expect(modal.getByRole('switch')).toHaveCount(0)
   const name = modal.getByRole('textbox')
-  await expect(direct).toHaveCount(0)
-  blocked = false
-  await modal.getByRole('button', { name: '重新检查' }).click()
-  await expect(modal.getByRole('button', { name: '唤醒沙箱' })).toBeVisible()
-  await expect(modal.getByText('未推送的提交、本地改动和恢复点将永久丢失')).toBeVisible()
-  await expect(direct).toHaveRole('switch')
-  await expect(direct).toHaveAccessibleName(/直接删除/)
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
+  await expect(name).toBeVisible()
+  await expect(submit).toBeDisabled()
   await name.fill(info.name)
-  await expect(submit).toBeDisabled()
-  await page.evaluate(() => document.fonts.ready)
-  await direct.scrollIntoViewIfNeeded()
-  const layout = () => Promise.all([modal.getByRole('dialog'), direct, name, submit].map(element => element.boundingBox()))
-  const initial = await layout()
-  await direct.click()
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
   await expect(submit).toBeEnabled()
-  expect(await layout()).toEqual(initial)
-  await direct.press('Space')
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
-  await expect(submit).toBeDisabled()
-  expect(await layout()).toEqual(initial)
-  await direct.press('Enter')
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
   await submit.click()
   await expect(modal.getByRole('alert')).toContainText('操作结果未确认。请从项目切换器打开「已归档项目」')
   await expect(submit).toBeDisabled()
@@ -1967,15 +2289,43 @@ test('project deletion requires explicit consent to skip local checks and to res
   await panel.getByRole('button', { name: '继续处理' }).click()
   await expect(modal).toContainText('op-1')
   await expect(name).toHaveValue('')
-  await expect(direct).toHaveAttribute('aria-checked', 'false')
-  await direct.click()
-  await expect(direct).toHaveAttribute('aria-checked', 'true')
+  await expect(modal.getByRole('switch')).toHaveCount(0)
   await name.fill('grasp')
   await expect(submit).toBeDisabled()
   await name.fill(info.name)
   await submit.click()
   await expect(modal).toHaveCount(0)
   expect(resumed).toBe(true)
+})
+
+test('project deletion can proceed with an offline sandbox without waking it', { tag: '@mobile-ci' }, async ({ page }) => {
+  await mockInstallationApi(page)
+  let confirmed = false
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: confirmed ? [] : [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/archives', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/lifecycle', route => {
+    const input = route.request().postDataJSON()
+    if (input.confirmation) {
+      expect(input).toEqual({ action: 'delete', name: shop.name, confirmation: 'review', expires: 123, cascade: true })
+      confirmed = true
+    }
+    return route.fulfill({ json: {
+      ...shop, action: 'delete', running: false, blockers: [], warnings: ['unknown', 'checkout'],
+      confirmation: 'review', directConfirmation: 'legacy', expires: 123, complete: confirmed,
+    } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const panel = page.locator('.project-hub')
+  await panel.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await panel.getByRole('button', { name: 'Delete permanently', exact: true }).click()
+  const modal = page.getByTestId('project-confirm')
+  await expect(modal.getByRole('alert')).toContainText('You can delete now')
+  await expect(modal.getByRole('button', { name: 'Wake sandbox', exact: true })).toBeVisible()
+  await modal.getByRole('textbox').fill(shop.name)
+  await modal.getByTestId('project-lifecycle-submit').click()
+  await expect(modal).toHaveCount(0)
+  expect(confirmed).toBe(true)
 })
 
 test('project deletion wakes only its stopped sandbox and checks the checkout again', async ({ page }) => {
@@ -2003,7 +2353,7 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
     const running = guest.status === 'running'
     reviews++
     return route.fulfill({ json: {
-      id: 'shop', name: 'Shop', action: 'delete', running, blockers: running ? [] : ['checkout'],
+      id: 'shop', name: 'Shop', action: 'delete', running, blockers: [], warnings: running ? [] : ['checkout'],
       members: 1, spaces: 1, repositories: 1, sessions: 0, otherSessions: 0, services: 0, points: 1,
       confirmation: 'review-' + reviews, expires: 123,
     } })
@@ -2016,10 +2366,11 @@ test('project deletion wakes only its stopped sandbox and checks the checkout ag
   const wake = review.getByRole('button', { name: 'Wake sandbox', exact: true })
   const submit = review.getByRole('button', { name: 'Delete permanently', exact: true })
   await expect(submit).toBeDisabled()
-  await expect(review.locator('input')).toHaveCount(0)
+  await review.locator('input').fill('Shop')
+  await expect(submit).toBeEnabled()
   await wake.click()
   await expect(review.getByText('The sandbox is not ready. Check its status and try again.')).toBeVisible()
-  await expect(submit).toBeDisabled()
+  await expect(submit).toBeEnabled()
   await wake.click()
   await expect(review.locator('input')).toHaveValue('')
   await expect(wake).toHaveCount(0)

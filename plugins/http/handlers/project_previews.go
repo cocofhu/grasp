@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -84,7 +85,7 @@ func (h *Handlers) previewPolicy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func thumbnailRegistration(c *gin.Context) (uint, bool) {
+func previewRegistration(c *gin.Context) (uint, bool) {
 	id, err := strconv.ParseUint(c.Query("registration"), 10, strconv.IntSize)
 	if err != nil || id == 0 {
 		return 0, false
@@ -92,12 +93,61 @@ func thumbnailRegistration(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
+// DeleteSessionPreview does not accept a sandbox, port or process ID from
+// the client. Shared chats use the same execution grant as the preview itself.
+func (h *Handlers) DeleteSessionPreview(c *gin.Context) {
+	session, ok := h.OwnedSession(c, c.Param("id"))
+	if !ok {
+		return
+	}
+	id, valid := previewRegistration(c)
+	remover, ok := h.Preview.(previewapi.Remover)
+	if !valid || !ok {
+		projectAbsent(c)
+		return
+	}
+	ctx := c.Request.Context()
+	const stopRequested = "true"
+	stop := c.Query("stop") == stopRequested
+	// Managed services have their own stop operation, revision and run ID.
+	// A preview of one of their ports must never bypass that control.
+	if services, ok := h.Sbx.(projectServiceProvider); ok && stop && session.ProjectID != "" {
+		rec := h.activePreview(session.ID)
+		if rec == nil || rec.RegistrationID != id {
+			projectAbsent(c)
+			return
+		}
+		rows, err := services.ProjectServices(ctx, session.ProjectID)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		for _, row := range rows {
+			if row.RunID != "" && row.Port == rec.Port && rec.Port > 0 {
+				stop = false
+				break
+			}
+		}
+	}
+	result, err := remover.RemovePreview(ctx, session.ID, id, stop)
+	switch {
+	case errors.Is(err, previewapi.ErrRegistrationGone):
+		projectAbsent(c)
+	case errors.Is(err, previewapi.ErrStopFailed):
+		writeError(c, apperr.Wrap(err, http.StatusConflict, apperr.RequestConflict, "preview shutdown unconfirmed", nil))
+	case err != nil:
+		writeError(c, err)
+	default:
+		c.JSON(http.StatusOK, gin.H{"result": result})
+	}
+}
+
 func (h *Handlers) GetThumbnail(c *gin.Context) {
 	if !h.previewSession(c) {
 		return
 	}
 	shots, ok := h.Preview.(previewapi.Shots)
-	reg, valid := thumbnailRegistration(c)
+	reg, valid := previewRegistration(c)
 	if !ok || !valid {
 		projectAbsent(c)
 		return
@@ -118,7 +168,7 @@ func (h *Handlers) changeThumbnail(c *gin.Context, refresh bool) {
 		return
 	}
 	shots, ok := h.Preview.(previewapi.Shots)
-	reg, valid := thumbnailRegistration(c)
+	reg, valid := previewRegistration(c)
 	if !ok || !valid || shots.ChangeShot(c.Request.Context(), c.Param("id"), reg, refresh) != nil {
 		projectAbsent(c)
 		return

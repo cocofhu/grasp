@@ -9,29 +9,30 @@ const (
 	rc1                     = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"
 	sharedAgentProduct      = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
 	independentAgentProduct = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
-	projectRenameProduct    = "2179fb3c0afe6688094f00e4dcd342bdaf7b0aa1b425386e596fe94e0c63b9f2"
+	previewRemovalProduct   = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
+	projectRenameProduct    = "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40"
 )
 
 // Adding PATCH /projects/:projectId preserves the schema of each shipped
 // profile. Only allow the exact predecessor of the selected profile.
 func projectRenamePredecessor(product string) string {
 	const (
-		projectRenameMinimal     = "38f8d3d93c75660e8d0fe4416b02cfc57ae26b09da907018118d7cd166dfdaae"
-		projectRenameDevelopment = "068b85209705c4b86865d9f4c258e809ecc8c4970dc1fcc5b4b1d61d51d4d375"
-		projectRenameHeadless    = "85cdad91bb7e9cdcc286928aaad6dcb5f12ccdfef60f34326f551ebc2f9b1b2a"
-		projectRenameDiagrams    = "ce6a3189eee444f3c7a92fa1893eaee433414aa6060c571f2725588ca3c14980"
+		projectRenameMinimal     = "2ee4f31bf692f567bd332220202d2b8d11382ab62e820268c646548f21b2c4d8"
+		projectRenameDevelopment = "a0899a470b894f88326690358c0f2a96f1b6b5d91c4b4de6a3053b0eae22d415"
+		projectRenameHeadless    = "fe2d4146629cf7e89d30b7dd9e510f232325a520b7b10d5c368019d20725bd28"
+		projectRenameDiagrams    = "d550c2ad1cd50e940752ce45886fa111c14bbe4ccc86d24febac0ce481ffffe2"
 	)
 	switch product {
 	case projectRenameProduct:
-		return independentAgentProduct
+		return previewRemovalProduct
 	case projectRenameMinimal:
-		return "7d47334110c5835922f77a32beedc0c47ffec19b1a85722efc72456b9afd3136"
+		return "c835968e71a434fef3f3885a9b5c2fc071402c5ce2330dc1210c6cee477b09fa"
 	case projectRenameDevelopment:
-		return "89902e21b4915053ade45dd9bc0c34dce5ce977e581e138ee4f034abc8b677e7"
+		return "d770423a1975bfbd0eb34f4f71a315824d2f32e5a9d3bfe860674dcbeec2c3f7"
 	case projectRenameHeadless:
-		return "1d6e8c05e0d0a8a127c5a021f7785cc8897681164ca7a677dbc7afb09b6a9c17"
+		return "d46923ed46a3421ede188edd23e047823fb07c4230ffb10a70c20177a64f6f5e"
 	case projectRenameDiagrams:
-		return "70ee3936f2dfe8267288327ead0fedc8460c32a46eb795029c5d1541276f5365"
+		return "e328edf49fcb4f3e634b2c4924b75ffea2e5fe45d379c1e27d902d02cfbfacb1"
 	}
 	return ""
 }
@@ -50,8 +51,12 @@ func New() *database.Schema {
 	}
 	// The 56-table predecessor can coexist during rollout. Opening it
 	// verifies the entire catalog without changing its bootstrap record.
-	if ProductID == independentAgentProduct || ProductID == projectRenameProduct {
+	if ProductID == independentAgentProduct {
 		return schema.WithPreviousProduct(sharedAgentProduct)
+	}
+	// Preview removal and project rename both preserve the 56-table schema.
+	if ProductID == previewRemovalProduct || ProductID == projectRenameProduct {
+		return schema.WithPreviousProduct(independentAgentProduct).WithPreviousProduct(sharedAgentProduct)
 	}
 	return schema
 }
@@ -77,6 +82,9 @@ func ProjectUpgradeSources() map[string][]string {
 	sources[sharedAgentProduct] = []string{"conversation_auto_titles"}
 	if prior := projectRenamePredecessor(ProductID); prior != "" {
 		sources[prior] = []string{}
+	}
+	if ProductID == previewRemovalProduct || ProductID == projectRenameProduct {
+		sources[independentAgentProduct] = []string{}
 	}
 	return sources
 }

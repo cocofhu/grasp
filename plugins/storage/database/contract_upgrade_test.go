@@ -16,11 +16,12 @@ import (
 // Agent routes. Keep the fixture independent of the production migration plan.
 const sharedAgentProduct = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
 
-const beforeProjectRename = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
+const beforePreviewRemoval = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
+const beforeProjectRename = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
 
 func contractInstallation(t *testing.T, driver config.DatabaseDriver, product string) config.DatabaseConfig {
 	t.Helper()
-	if serverschema.ProductID != "2179fb3c0afe6688094f00e4dcd342bdaf7b0aa1b425386e596fe94e0c63b9f2" {
+	if serverschema.ProductID != "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40" {
 		t.Skip("requires the full product with project rename")
 	}
 	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "main.db"))
@@ -73,6 +74,10 @@ func TestSharedAgentContractUpgrade(t *testing.T) {
 	checkContractUpgrade(t, sharedAgentProduct)
 }
 
+func TestPreviewRemovalContractUpgrade(t *testing.T) {
+	checkContractUpgrade(t, beforePreviewRemoval)
+}
+
 func TestProjectRenameContractUpgrade(t *testing.T) {
 	checkContractUpgrade(t, beforeProjectRename)
 }
@@ -95,6 +100,10 @@ func checkContractUpgrade(t *testing.T, source string) {
 
 func TestSharedAgentContractUpgradeOnline(t *testing.T) {
 	checkContractUpgradeOnline(t, sharedAgentProduct)
+}
+
+func TestPreviewRemovalContractUpgradeOnline(t *testing.T) {
+	checkContractUpgradeOnline(t, beforePreviewRemoval)
 }
 
 func TestProjectRenameContractUpgradeOnline(t *testing.T) {

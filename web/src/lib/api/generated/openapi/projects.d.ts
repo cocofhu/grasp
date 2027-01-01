@@ -432,7 +432,10 @@ export interface paths {
 export interface operations {
     listProjects: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return only checkout progress for this owner's creation request. The projects list will be empty. */
+                creationRequestId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -446,11 +449,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        creation?: components["schemas"]["ProjectCreationProgress"];
                         projects: components["schemas"]["Project"][];
                     };
                 };
             };
+            400: components["responses"]["ProjectFailure"];
             401: components["responses"]["ProjectFailure"];
+            404: components["responses"]["ProjectFailure"];
+            409: components["responses"]["ProjectFailure"];
             500: components["responses"]["ProjectFailure"];
             503: components["responses"]["ProjectFailure"];
         };

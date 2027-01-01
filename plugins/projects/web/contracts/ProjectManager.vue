@@ -11,13 +11,14 @@ import { newClientMessageId } from '@plugins/conversation/web/contracts/clientMe
 import { spacePath, useProjects } from './useProjects'
 import { conversationErrorText } from '@plugins/conversation/web/contracts/conversationErrors'
 import SpaceNameEditor from '../components/projects/SpaceNameEditor.vue'
+import ProjectCreate from '../components/projects/ProjectCreate.vue'
 import SpaceFields from '../components/projects/SpaceFields.vue'
 import SpaceRetry from '../components/projects/SpaceRetry.vue'
 import WorkspaceDelete from '../components/projects/WorkspaceDelete.vue'
 import WorktreeSetup from '../components/projects/WorktreeSetup.vue'
 import RepoReview from '../components/projects/RepoReview.vue'
 
-const { projects, manager, save, refresh, selection, loading } = useProjects()
+const { projects, manager, save, refresh, loading, creations } = useProjects()
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const project = computed(() => {
@@ -53,7 +54,7 @@ watch(
 const title = computed(() =>
   inspect.value
     ? space.value?.name || t('projects.inspect')
-    : t(project.value ? 'projects.newWorkspace' : 'projects.newProject'),
+    : t('projects.newWorkspace'),
 )
 const editor = shallowRef<{ id: string; back: () => void }>()
 watch(manager, () => { editor.value = undefined })
@@ -71,43 +72,22 @@ function dismiss() {
   if (!busy.value) manager.value = undefined
 }
 async function create() {
-  if (busy.value || !fields.value?.valid || !manager.value) return
+  if (busy.value || !fields.value?.valid || manager.value?.kind !== 'workspace') return
   const start = manager.value
   const input = fields.value.input
-  const icon = fields.value.identity?.snapshot()
-  const key = JSON.stringify([start, input, icon])
+  const key = JSON.stringify([start, input])
   if (attempt?.key !== key) attempt = { key, id: newClientMessageId() }
   const requestId = attempt.id
   creating.value = true
   error.value = ''
   try {
-    if (start.kind === 'project') {
-      const row = await api.createProject({ name: input.name, repos: input.repos, icon, requestId })
-      if (start !== manager.value) return
-      if (loading.value) await refresh()
-      if (start !== manager.value) return
-      const current = projects.value.find((p) => p.id === row.id)
-      // A list response can observe the project between reservation and checkout.
-      // Preserve other tasks and only advance the baseline's own revision.
-      if (!current) save(row)
-      else {
-        const baseline = row.spaces.find((s) => s.id === row.defaultSpaceId)
-        if (baseline) save(baseline)
-      }
-      selection.value = row.id
-      const saved = current ?? row
-      const root = saved.spaces.find((s) => s.id === saved.defaultSpaceId)
-      manager.value = root && !root.ready ? { kind: 'inspect', spaceId: root.id, projectId: row.id } : undefined
-      void router.push('/dashboard')
-    } else if (start.kind === 'workspace') {
-      const row = await api.createSpace(start.projectId, { ...input, requestId })
-      if (start !== manager.value) return
-      if (loading.value) await refresh()
-      if (start !== manager.value) return
-      // The list may already contain a later retry from another tab.
-      save(row)
-      manager.value = { kind: 'inspect', spaceId: row.id, projectId: row.projectId }
-    }
+    const row = await api.createSpace(start.projectId, { ...input, requestId })
+    if (start !== manager.value) return
+    if (loading.value) await refresh()
+    if (start !== manager.value) return
+    // The list may already contain a later retry from another tab.
+    save(row)
+    manager.value = { kind: 'inspect', spaceId: row.id, projectId: row.projectId }
   } catch (e) {
     error.value = conversationErrorText(e, t, te, locale.value)
   } finally {
@@ -122,14 +102,15 @@ function startChat() {
 </script>
 
 <template>
+  <ProjectCreate v-if="manager?.kind === 'project' || (!manager && creations.size)" />
   <WorkspaceDelete
-    v-if="manager?.kind === 'delete' && project && !project.shared && space"
+    v-else-if="manager?.kind === 'delete' && project && !project.shared && space"
     :key="space.id"
     :project="project"
     :space="space"
   />
   <AppModal
-    v-else-if="manager && manager.kind !== 'delete' && (manager.kind === 'project' || space)"
+    v-else-if="manager && manager.kind !== 'delete' && space"
     open
     :width="inspect ? 584 : 512"
     :appearance="inspect ? 'default' : 'action'"
@@ -219,7 +200,6 @@ function startChat() {
         ref="fields"
         :parent="space"
         :restricted="project?.shared"
-        :repository-id="manager.kind === 'project' ? manager.repositoryId : undefined"
       />
       <p v-if="error" role="alert" class="text-sm text-err">{{ error }}</p>
     </div>
