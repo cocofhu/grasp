@@ -32,6 +32,9 @@ async function openStudio(page: Page, view: string, width = 1440, extraFile?: { 
   await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
   await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
   await routeApi(page, '**/api/installation/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
+  await routeApi(page, '**/api/installation/tool-capabilities', route => route.fulfill({ json: { items: [
+    { toolId: MODEL_CONFIGURATION.backend, modes: ['platform', 'connection'], protocols: [MODEL_CONNECTION.protocol], adapterState: 'existing' },
+  ] } }))
   await routeApi(page, '**/api/agents', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({
       json: extraFile ? AGENTS.map(a => ({ ...a, files: [...a.files, extraFile] })) : AGENTS,
