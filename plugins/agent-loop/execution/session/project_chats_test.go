@@ -145,15 +145,7 @@ func TestProjectChatDelegationAndHistory(t *testing.T) {
 	if err != nil || len(page.Messages) != 4 || page.Messages[0].Sender != "bob" || page.Messages[2].Sender != "alice" {
 		t.Fatalf("senders: %v, %+v", err, page)
 	}
-	hits, err := peer.SearchMessages(ctx, "bob", row.ProjectID, "continue", "")
-	if err != nil || len(hits.Matches) == 0 || hits.Matches[0].SessionID != row.ID {
-		t.Fatalf("shared search = %+v, %v", hits, err)
-	}
 	grantProjectChat(t, s, row.ProjectID, false)
-	hits, err = peer.SearchMessages(ctx, "bob", row.ProjectID, "continue", "")
-	if err != nil || len(hits.Matches) != 0 {
-		t.Fatalf("search after revocation = %+v, %v", hits, err)
-	}
 	if _, err := peer.MessagePage(row.ID, "bob", "", 30); err == nil {
 		t.Fatal("read after revocation")
 	}
@@ -162,6 +154,38 @@ func TestProjectChatDelegationAndHistory(t *testing.T) {
 	}
 	if _, err := peer.Get(ctx, row.ID, "alice"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestProjectChatSearchRespectsMembership(t *testing.T) {
+	s, private, shared := sharedChatFixture(t)
+	ctx := t.Context()
+	s.SetChatterForTest(projectReplyChat{newGateChat(false)})
+	const query = "launch checklist"
+	for _, id := range []string{private.ID, shared.ID} {
+		turn, err := s.QueueTurn(id, "alice", conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: query})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "published turn", func() bool {
+			states, err := s.TurnStates(ctx, id, "alice", []string{turn.UserMsgID})
+			return err == nil && states[turn.UserMsgID] == conversationapi.TurnSucceeded
+		})
+	}
+	peer, _ := newSiblingController(t, s)
+	hits, err := peer.SearchMessages(ctx, "bob", shared.ProjectID, query, "")
+	if err != nil || len(hits.Matches) == 0 {
+		t.Fatalf("shared search = %+v, %v", hits, err)
+	}
+	for _, hit := range hits.Matches {
+		if hit.SessionID != shared.ID {
+			t.Fatalf("private result for member: %s", hit.SessionID)
+		}
+	}
+	grantProjectChat(t, s, shared.ProjectID, false)
+	hits, err = peer.SearchMessages(ctx, "bob", shared.ProjectID, query, "")
+	if err != nil || len(hits.Matches) != 0 {
+		t.Fatalf("search after revocation = %+v, %v", hits, err)
 	}
 }
 
