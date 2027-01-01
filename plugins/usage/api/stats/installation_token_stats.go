@@ -117,7 +117,7 @@ func bucketKey(local time.Time, width TokenStatsBucket) string {
 func fillHourBucketKeys(nowLocal, windowStart time.Time, hasStart bool, present map[string]struct{}) []string {
 	start := truncateLocalHour(nowLocal)
 	if hasStart {
-		start = truncateLocalHour(windowStart)
+		start = windowStart
 	} else {
 		for k := range present {
 			t, ok := parseHourKey(k, nowLocal.Location())
@@ -129,15 +129,30 @@ func fillHourBucketKeys(nowLocal, windowStart time.Time, hasStart bool, present 
 			}
 		}
 	}
-	end := truncateLocalHour(nowLocal)
+	// Offset changes can repeat a wall-clock hour or start one off the hour,
+	// so collect the distinct local hours between the transitions.
+	seen := map[string]struct{}{}
 	var keys []string
-	for t := start; !t.After(end); t = t.Add(time.Hour) {
-		// A DST fall-back repeats a wall-clock hour; both share one bucket.
-		if k := bucketKey(t, TokenStatsBucketHour); len(keys) == 0 || keys[len(keys)-1] != k {
+	for t := start; !t.After(nowLocal); t = nextLocalHourStep(t) {
+		k := bucketKey(t, TokenStatsBucketHour)
+		if _, ok := seen[k]; !ok {
+			seen[k] = struct{}{}
 			keys = append(keys, k)
 		}
 	}
+	sort.Strings(keys)
 	return keys
+}
+
+// nextLocalHourStep returns the next local hour boundary after t, or the next
+// offset transition if that comes first.
+func nextLocalHourStep(t time.Time) time.Time {
+	next := t.Add(time.Hour - time.Duration(t.Minute())*time.Minute -
+		time.Duration(t.Second())*time.Second - time.Duration(t.Nanosecond()))
+	if _, transition := t.ZoneBounds(); transition.After(t) && transition.Before(next) {
+		return transition
+	}
+	return next
 }
 
 func parseHourKey(key string, loc *time.Location) (time.Time, bool) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -426,5 +427,68 @@ func assertTokenPartsMatchModelTotals(t *testing.T, rows []TokenStatsModel) {
 		if parts != row.Total {
 			t.Fatalf("model %q parts=%d total=%d row=%+v", row.Name, parts, row.Total, row)
 		}
+	}
+}
+
+func TestGlobalTokenStatsHourTrendAcrossOffsetTransitions(t *testing.T) {
+	for _, tc := range []struct {
+		zone, day string
+		events    map[time.Time]int64
+	}{
+		// Clocks go back two hours, so 01:00 and 02:00 both repeat.
+		{"Antarctica/Troll", "2026-10-25", map[time.Time]int64{
+			time.Date(2026, 10, 24, 23, 30, 0, 0, time.UTC): 10,
+			time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC):  20,
+		}},
+		// Clocks shift by 30 minutes; the events fall in local hour 23.
+		{"Australia/Lord_Howe", "2026-04-05", map[time.Time]int64{
+			time.Date(2026, 4, 5, 13, 0, 0, 0, time.UTC): 30,
+		}},
+		{"Australia/Lord_Howe", "2026-10-04", map[time.Time]int64{
+			time.Date(2026, 10, 4, 12, 30, 0, 0, time.UTC): 30,
+		}},
+	} {
+		t.Run(tc.zone+"/"+tc.day, func(t *testing.T) {
+			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_dst.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := testStats(db)
+			if err := installationtest.SeedProfile(db, "GDst", ""); err != nil {
+				t.Fatal(err)
+			}
+			for at, input := range tc.events {
+				seedLedger(t, db, ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-dst", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: input})
+			}
+
+			res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+				From:     tc.day,
+				To:       tc.day,
+				Timezone: tc.zone,
+				Now:      time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.BucketWidth != TokenStatsBucketHour || res.KPI.Total != 30 {
+				t.Fatalf("bucketWidth=%s kpi.total=%d want hour/30", res.BucketWidth, res.KPI.Total)
+			}
+			var sum int64
+			got := make([]string, 0, len(res.Trend))
+			for _, b := range res.Trend {
+				got = append(got, b.Bucket)
+				sum += b.Total
+			}
+			want := make([]string, 24)
+			for h := range want {
+				want[h] = fmt.Sprintf("%sT%02d", tc.day, h)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("hour keys=%v want %v", got, want)
+			}
+			if sum != res.KPI.Total {
+				t.Errorf("trend sum=%d want %d", sum, res.KPI.Total)
+			}
+		})
 	}
 }
