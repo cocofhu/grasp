@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // ProjectLifecycle is both the write barrier and the operation receipt.
@@ -35,6 +36,35 @@ func activeProjects(q *gorm.DB) *gorm.DB {
 	blocked := q.Session(&gorm.Session{NewDB: true}).Model(&ProjectLifecycle{}).Select("project_id").Where("blocked = ?", true)
 	return q.Where("id NOT IN (?)", blocked)
 }
+
+// LockActiveProject orders a sandbox reservation with BeginLifecycle. Read
+// the barrier separately under a lock after waiting for the project row,
+// even when capacity checks already established a transaction snapshot.
+func (s *Store) LockActiveProject(ctx context.Context, owner, id string) error {
+	tx := s.dbFor(ctx)
+	if tx.Name() == sqlutil.SQLiteDialect {
+		if err := tx.Model(&Project{}).Where("id = ?", id).UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
+			return err
+		}
+	}
+	hold := clause.Locking{Strength: "UPDATE"}
+	var p Project
+	if err := tx.Clauses(hold).Select("id", "owner").Take(&p, "id = ?", id).Error; err != nil {
+		return err
+	}
+	if p.ID != id || p.Owner != owner || owner == "" {
+		return gorm.ErrRecordNotFound
+	}
+	var barrier ProjectLifecycle
+	if err := tx.Clauses(hold).Select("blocked").Where("project_id = ?", id).Limit(1).Find(&barrier).Error; err != nil {
+		return err
+	}
+	if barrier.Blocked {
+		return changed()
+	}
+	return nil
+}
+
 func (s *Store) AllSpaces(ctx context.Context, id string) ([]TaskSpace, error) {
 	var rows []TaskSpace
 	err := s.dbFor(ctx).Unscoped().Where("project_id = ?", id).Order("id").Find(&rows).Error
@@ -63,6 +93,18 @@ func (s *Store) MemberCount(ctx context.Context, id string) (int, error) {
 
 func (s *Store) BeginLifecycle(ctx context.Context, p Project, record *ProjectLifecycle, prior string, check func(context.Context) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
+		if record.Action.IsDeletion() {
+			// Refresh mutable revisions under the lock, but never transfer a
+			// confirmation across a rename or a change of project identity.
+			var current Project
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", p.ID).Take(&current).Error; err != nil {
+				return err
+			}
+			if current.ID != p.ID || current.Owner != p.Owner || current.Name != p.Name || current.RequestID != p.RequestID {
+				return changed()
+			}
+			p.Revision = current.Revision
+		}
 		result := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", p.ID, p.Owner, p.Revision).UpdateColumn("revision", p.Revision+1)
 		if err := requireChanged(result, 1); err != nil {
 			return err

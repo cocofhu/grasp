@@ -34,8 +34,21 @@ type sandboxAdmission interface {
 
 // createSandboxRow reserves capacity before any asynchronous provisioning.
 func (s *Service) createSandboxRow(row *sandboxrecord.Resident) error {
+	return s.reserveProjectStart(row, "")
+}
+
+// Check the project again inside the capacity transaction. A request can
+// wait on a peer or the gateway long after its first project lookup.
+func (s *Service) reserveProjectStart(row *sandboxrecord.Resident, previous string) error {
 	return s.admitSandbox(func(ctx context.Context) error {
-		return sandboxrecords.NewRecords(s.db).InsertAdmitted(ctx, row)
+		if !isDoctorProject(row) && s.blockedProject(ctx, row.ProjectOwner, row.ProjectID) {
+			return errSandboxNotReady
+		}
+		records := sandboxrecords.NewRecords(s.db)
+		if previous != "" {
+			return records.RetryProjectStart(ctx, previous, row)
+		}
+		return records.InsertAdmitted(ctx, row)
 	})
 }
 

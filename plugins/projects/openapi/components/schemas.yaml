@@ -83,6 +83,13 @@ ProjectInput:
           branch:
             type: string
             description: Omit or leave blank to follow the remote HEAD at initial checkout.
+ProjectCreationProgress:
+  type: object
+  properties:
+    projectId: {type: string, format: uuid}
+    activeRepositoryId: {type: string}
+    ready: {type: array, items: {type: string}, description: Repository IDs with a confirmed checkout.}
+    failed: {type: array, items: {type: string}, description: Repository IDs with a recorded checkout error.}
 TaskSpace:
   type: object
   required: [id, name, projectId, taskId, kind, revision, ready, repos]
@@ -445,8 +452,8 @@ ProjectLifecycleRequest:
   required: [action]
   properties:
     action: {type: string, enum: [archive, restore, delete]}
-    direct: {type: boolean, description: "Acknowledge loss of unverified local data. Requires delete, cascade and the direct confirmation or its recorded operation."}
-    cascade: {type: boolean, description: For delete only. Include in both preview and confirmation to close project chats and cancel queued turns.}
+    direct: {type: boolean, description: "Legacy direct deletion. Requires delete, cascade and the direct confirmation or its recorded operation."}
+    cascade: {type: boolean, description: "Legacy delete option. Keep consistent across preview and confirmation. Project deletion always closes project chats and cancels queued turns."}
     confirmation: {type: string}
     expires: {type: integer, format: int64}
     name: {type: string}
@@ -466,7 +473,7 @@ ProjectLifecycleView:
     repositories: {type: integer}
     sessions: {type: integer}
     direct: {type: boolean, description: This operation was authorized without restoring the sandbox.}
-    directConfirmation: {type: string, description: Separate confirmation for discarding the stopped or failed sandbox without waking it.}
+    directConfirmation: {type: string, description: Optional confirmation for legacy direct deletion clients.}
     otherSessions: {type: integer}
     isolatedSpaces: {type: integer, description: Isolated copies included in the workspace count.}
     busySpaces: {type: integer, description: Workspaces with unfinished checkout or setup or removal.}
@@ -477,3 +484,4 @@ ProjectLifecycleView:
     failed: {type: boolean}
     complete: {type: boolean}
     blockers: {type: array, items: {type: string}}
+    warnings: {type: array, items: {type: string}, description: Risks that do not prevent project deletion.}

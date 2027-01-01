@@ -19,6 +19,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
@@ -38,7 +39,7 @@ func TestClosingConflictsRemainDistinctFromClosedSessions(t *testing.T) {
 	_, err = s.Restart(ctx, row.ID, row.UserID)
 	requireConversationConflict(t, err, conversationcodes.SessionClosing)
 	requireConversationConflict(t, s.Delete(ctx, row.ID, row.UserID), conversationcodes.SessionClosing)
-	requireConversationConflict(t, s.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, []string{row.SpaceID}), conversationcodes.SessionClosing)
+	requireConversationConflict(t, s.CheckWorkspaceSessions(ctx, row.UserID, row.ProjectID, projectapi.RemovalScope{SpaceIDs: []string{row.SpaceID}}), conversationcodes.SessionClosing)
 	s.releasing.Delete(row.ID)
 	if _, err := s.Close(ctx, row.ID, row.UserID); err != nil {
 		t.Fatal(err)

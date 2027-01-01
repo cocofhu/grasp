@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
-import AppSwitchRow from '@/components/ui/AppSwitchRow.vue'
 import { getFeatures } from '@/plugins/api/features'
 import type { components } from '@/plugins/api/schemas'
 import { req } from '@/plugins/api/transport/httpCore'
@@ -29,19 +28,21 @@ const submitting = ref(false)
 const error = ref('')
 const typed = ref('')
 const deleting = action === 'delete'
-const accepted = ref(false)
-const direct = computed(() => {
+const risks = computed(() => {
   const row = review.value
-  if (!deleting || !row || row.blockers.some(reason => reason !== 'checkout' && reason !== 'unknown')) return false
-  return pending ? !!pending.direct : !!row.directConfirmation
+  if (!row) return []
+  return deleting ? [...new Set([...(row.warnings ?? []), ...row.blockers])] : row.blockers
 })
-const canWake = computed(() => deleting && !pending && (direct.value || review.value?.blockers.includes('checkout')))
+// Older servers and their pending receipts use a separate direct token.
+const direct = computed(() => deleting && (pending ? pending.direct :
+  !!review.value?.directConfirmation && review.value.blockers.length > 0))
+const canWake = computed(() => deleting && !pending && risks.value.includes('checkout'))
 const confirmation = computed(() => direct.value ? review.value?.directConfirmation : review.value?.confirmation)
 const canConfirm = computed(() => {
   const row = review.value
   if (!row || checking.value || submitting.value) return false
   if (deleting && (!row.name || typed.value !== row.name)) return false
-  if (direct.value ? !accepted.value : row.blockers.length) return false
+  if (!deleting && row.blockers.length) return false
   return !!(pending ? row.operation : confirmation.value)
 })
 
@@ -55,7 +56,6 @@ async function inspect() {
   expanded.value = false
   error.value = ''
   typed.value = ''
-  accepted.value = false
   try {
     review.value = await request({ action })
   } catch {
@@ -77,16 +77,26 @@ async function confirm() {
       ...(direct.value && { direct: true }),
       ...(pending ? { resume: row.operation } : { confirmation: confirmation.value, expires: row.expires }),
     }))
-  } catch {
-    // A failed response can follow a committed action. Never reuse a stale confirmation.
+  } catch (e) {
+    // Drop the confirmation even when the response was lost after a commit.
     review.value = undefined
-    error.value = t('projects.life.unconfirmed')
+    const failure = e as { status?: number; params?: { reason?: string } } | undefined
+    if (failure?.status === 409 && !pending) {
+      const reason = failure.params?.reason
+      error.value = reason ? blocker(reason) : t('projects.life.conflict')
+    } else {
+      error.value = t('projects.life.unconfirmed')
+    }
     emit('refresh')
   } finally {
     submitting.value = false
   }
 }
 
+function warning(reason: string) {
+  const key = 'projects.life.warnings.' + reason
+  return t(te(key) ? key : 'projects.life.warnings.unknown')
+}
 function blocker(reason: string) {
   const key = reason === 'sessions' ? 'activeSessions' : reason
   return t(te('projects.life.' + key) ? 'projects.life.' + key : 'projects.life.unknown')
@@ -144,34 +154,22 @@ function blocker(reason: string) {
               <div class="text-pretty" :class="{ 'max-[480px]:[&>p]:inline': locale.startsWith('zh') }">
                 <p>{{ t('projects.life.' + action + 'Note') }}</p>
                 <p v-if="deleting">{{ t('projects.life.closeSessions') }}</p>
+                <p v-if="deleting" class="font-medium text-txt">{{ t('projects.life.deleteRisk') }}</p>
                 <p v-if="deleting && review.members > 1">{{ t('projects.life.teamDelete') }}</p>
               </div>
             </section>
-            <fieldset v-if="review.blockers.length || direct" :disabled="checking || submitting"
-              class="min-w-0 divide-y divide-line overflow-hidden rounded-xl border border-line">
-              <div v-if="!pending && !direct" class="space-y-1 px-4 py-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="font-medium text-txt">{{ t('projects.life.blocked') }}</h3>
-                  <AppButton size="sm" variant="ghost" icon="refresh" :loading="checking" @click="inspect">{{ t('projects.life.recheck') }}</AppButton>
-                </div>
-                <ul role="alert" class="space-y-1" :class="{ 'list-disc pl-4': review.blockers.length > 1 }">
-                  <li v-for="reason in review.blockers" :key="reason">{{ blocker(reason) }}</li>
-                </ul>
+            <fieldset v-if="risks.length" :disabled="checking || submitting"
+              class="min-w-0 space-y-1 rounded-xl border border-line px-4 py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-medium text-txt">{{ t(deleting ? 'projects.life.warningTitle' : 'projects.life.blocked') }}</h3>
+                <AppButton v-if="!pending" size="sm" variant="ghost" icon="refresh" :loading="checking" @click="inspect">{{ t('projects.life.recheck') }}</AppButton>
               </div>
-              <div v-if="canWake" class="flex items-center gap-1 py-3 pl-4 pr-3">
-                <component v-if="wake" :is="wake.component" :project-id="id" class="min-w-0 flex-1"
-                  :label="direct ? t(review.blockers.includes('checkout') ? 'projects.life.stopped' : 'projects.life.unverified') : undefined"
-                  @recheck="inspect" />
-                <span v-else class="flex-1">{{ t('projects.life.unverified') }}</span>
-                <button v-if="direct" type="button" class="grid size-8 shrink-0 place-items-center rounded-lg text-txt2 hover:bg-elevated"
-                  :aria-label="t('projects.life.recheck')" :title="t('projects.life.recheck')" @click="inspect">
-                  <Icon :name="checking ? 'spinner' : 'refresh'" :size="15" />
-                </button>
-              </div>
-              <AppSwitchRow v-if="direct" v-model="accepted" test-id="project-delete-direct" :disabled="checking || submitting"
-                :label="t('projects.life.direct')" :description="t('projects.life.directRisk')" destructive />
+              <ul role="alert" class="space-y-1" :class="{ 'list-disc pl-4': risks.length > 1 }">
+                <li v-for="reason in risks" :key="reason">{{ deleting ? warning(reason) : blocker(reason) }}</li>
+              </ul>
+              <component v-if="canWake && wake" :is="wake.component" :project-id="id" class="pt-2" @recheck="inspect" />
             </fieldset>
-            <label v-if="deleting && (!review.blockers.length || direct)" class="block text-txt">
+            <label v-if="deleting" class="block text-txt">
               <i18n-t keypath="projects.life.name" tag="span" scope="global">
                 <template #name><strong class="select-all font-semibold">{{ review.name }}</strong></template>
               </i18n-t>
