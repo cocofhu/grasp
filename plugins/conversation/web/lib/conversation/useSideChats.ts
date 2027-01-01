@@ -26,7 +26,8 @@ export function useSideChats(
   const tabIds = ref<string[]>([])
   const active = ref('')
   const opened = ref(0)
-  const pending = computed(() => !!homeSubmissions.get('side:' + parent.value?.id)?.pending)
+  const submission = computed(() => homeSubmissions.get('side:' + parent.value?.id))
+  const pending = computed(() => !!submission.value?.pending)
   const unread = ref(new Set<string>())
   const byId = computed(() => new Map(rows.value.map(row => [row.id, row])))
   // A session can arrive before the first full list. Keep unresolved IDs in
@@ -91,12 +92,16 @@ export function useSideChats(
     if (next) open(next)
     else home()
   }
-  function created(row: Conversation) {
+  // Switching tabs unmounts the draft, but its request still belongs to
+  // this parent. Replace the tab without taking focus from another chat.
+  watch(() => submission.value?.session, row => {
+    if (!row || !byId.value.has(row.id)) return
     const index = tabIds.value.indexOf(draftTab)
     if (index < 0) return
-    tabIds.value.splice(index, 1, row.id)
+    if (tabIds.value.includes(row.id)) tabIds.value.splice(index, 1)
+    else tabIds.value.splice(index, 1, row.id)
     if (active.value === draftTab) open(row.id)
-  }
+  })
   // Validate links against the owner's current workspace, including on a cold load.
   watch([requested, () => byId.value.has(requested() || ''), storageKey], ([id, valid]) => {
     if (id && valid && !localTab(id)) show(id)
@@ -128,7 +133,7 @@ export function useSideChats(
       else sessionStorage.removeItem(storageKey.value)
     } catch { /* The open tabs still work in memory. */ }
   }, { deep: true, flush: 'post' })
-  return { agents, agentByTab, selectedAgent, openAgent, rows, byId, titles, tabs, active, opened, pending, creatable, unread, open, close, home, created }
+  return { agents, agentByTab, selectedAgent, openAgent, rows, byId, titles, tabs, active, opened, pending, creatable, unread, open, close, home }
 }
 
 export type SideChats = ReturnType<typeof useSideChats>

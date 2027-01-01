@@ -1,4 +1,4 @@
-// Package projectstate defines archive, restore and deletion receipts.
+// Package projectstate defines project rename requests and archive, restore and deletion receipts.
 package projectstate
 
 //grasp:enum

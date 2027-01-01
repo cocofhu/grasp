@@ -378,6 +378,7 @@ export interface operations {
             400: components["responses"]["AgentCatalogFailure"];
             401: components["responses"]["AgentCatalogFailure"];
             403: components["responses"]["AgentCatalogFailure"];
+            409: components["responses"]["AgentCatalogFailure"];
             413: components["responses"]["AgentCatalogFailure"];
             500: components["responses"]["AgentCatalogFailure"];
             503: components["responses"]["AgentCatalogDraining"];

@@ -18,7 +18,7 @@ const props = withDefaults(
   defineProps<{
     modelValue?: AgentIcon | null
     name?: string
-    size?: 'sm' | 'lg'
+    size?: 'sm' | 'lg' | 'studio'
     purpose?: 'choose' | 'change'
   }>(),
   { modelValue: null, name: '', size: 'sm', purpose: 'choose' },
@@ -43,9 +43,14 @@ const shown = computed(() => {
 
 const filtered = computed(() => searchIdentityIcons(query.value))
 const activeColor = computed(() => identityColor(color.value) ?? IDENTITY_COLORS[0]!)
-const glyphSize = computed(() => (props.size === 'lg' ? 20 : 14))
+const glyphSize = computed(() => ({ sm: 14, lg: 20, studio: 36 })[props.size])
 
 const slotStyle = computed(() => {
+  if (props.size === 'studio') {
+    const color = shown.value?.color === 'black' ? 'rgb(var(--c-txt))'
+      : identityColor(shown.value?.color)?.hex ?? `rgb(var(${agentHueVar(props.name)}))`
+    return { '--identity-color': color }
+  }
   if (shown.value) return identityTint(shown.value.color) ?? {}
   if (props.size === 'lg' && !props.name.trim()) return { color: 'rgb(var(--c-accent-2))', background: 'transparent' }
   const hue = agentHueVar(props.name)
@@ -88,6 +93,7 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault()
   event.stopPropagation()
   closePicker()
+  root.value?.querySelector('button')?.focus({ preventScroll: true })
 }
 
 function bind() {
@@ -146,6 +152,8 @@ onBeforeUnmount(unbind)
       class="identity-mark"
       :class="[size, { has: !!shown || purpose === 'change' }]"
       :aria-label="t(purpose === 'change' ? 'pages.agentStudio.identityIcon.change' : 'pages.agentStudio.identityIcon.choose')"
+      :title="purpose === 'change' ? t('pages.agentStudio.identityIcon.change') : undefined"
+      aria-haspopup="dialog"
       :aria-expanded="open"
       @click="toggle"
     >
@@ -160,6 +168,7 @@ onBeforeUnmount(unbind)
           <path d="M12 6v12M6 12h12" />
         </svg>
         <span v-else class="identity-letter">{{ agentInitial(name) }}</span>
+        <AgentIdentityGlyph v-if="size === 'studio'" icon-id="pencil" class="identity-edit" :size="22" />
       </span>
     </button>
     <Teleport to="body">
@@ -241,6 +250,50 @@ onBeforeUnmount(unbind)
   background: transparent;
   color: inherit;
 }
+.identity-mark.studio {
+  width: 36px;
+  height: 44px;
+  border-radius: 10px;
+}
+.identity-mark.studio .identity-slot {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: color-mix(in srgb, var(--identity-color) 88%, rgb(var(--c-txt)));
+}
+.identity-mark.studio .identity-slot > * {
+  grid-area: 1 / 1;
+  stroke-width: 1.85;
+}
+.identity-mark.studio .identity-letter {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 16px;
+}
+.identity-edit {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .identity-mark.studio:hover .identity-slot {
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .identity-mark.studio:hover .identity-slot > :first-child {
+    opacity: 0;
+  }
+  .identity-mark.studio:hover .identity-edit {
+    opacity: 1;
+  }
+}
+@container studio (max-width: 480px) {
+  .identity-mark.studio .identity-slot > :first-child {
+    width: 30px;
+    height: 30px;
+  }
+}
 .identity-mark.sm {
   width: 28px;
   height: 28px;
@@ -257,7 +310,7 @@ onBeforeUnmount(unbind)
   border-color: transparent;
   background: transparent;
 }
-.identity-mark:hover {
+.identity-mark:not(.studio):hover {
   background: rgb(var(--c-elevated));
 }
 .identity-mark.lg:hover {

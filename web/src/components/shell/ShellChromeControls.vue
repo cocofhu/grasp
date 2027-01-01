@@ -7,7 +7,8 @@ import { theme, toggleTheme } from '@/plugins/api/shared/theme'
 import { isDraining } from '@/plugins/api/composables/useShutdownState'
 
 const { widgets } = getFeatures()
-const props = withDefaults(
+const emit = defineEmits<{ navigate: [] }>()
+withDefaults(
   defineProps<{
     /** bar = horizontal (e2e harness); sidebar = compact stack in nav chrome */
     layout?: 'bar' | 'sidebar'
@@ -19,9 +20,6 @@ const { t } = useI18n()
 const themeTitle = computed(() =>
   t(theme.value === 'dark' ? 'shell.theme.toLight' : 'shell.theme.toDark'),
 )
-
-const metricsVariant = computed(() => (props.layout === 'sidebar' ? 'compact' : 'auto'))
-
 </script>
 
 <template>
@@ -32,10 +30,21 @@ const metricsVariant = computed(() => (props.layout === 'sidebar' ? 'compact' : 
     :class="
       layout === 'bar'
         ? 'flex items-center gap-3'
-        : 'flex flex-col gap-2.5'
+        : 'flex flex-col gap-0.5'
     "
   >
-    <component v-for="item in widgets('shell.status')" :key="item.id" :is="item.component" :variant="metricsVariant" />
+    <template v-if="layout === 'bar'">
+      <component v-for="item in widgets('shell.status')" :key="item.id" :is="item.component" variant="auto" />
+    </template>
+    <span
+      v-if="isDraining()"
+      class="rounded-md inline-flex items-center gap-1.5 border border-warn/45 bg-warn/10 px-2.5 py-1 text-xs font-medium text-warn"
+      :title="t('shell.shutdown.drainingTitle')"
+    >
+      <span class="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-warn" />
+      {{ t('shell.shutdown.draining') }}
+    </span>
+    <component v-for="item in widgets('shell.leading')" :key="item.id" :is="item.component" @navigate="emit('navigate')" />
 
     <div
       :class="
@@ -44,16 +53,9 @@ const metricsVariant = computed(() => (props.layout === 'sidebar' ? 'compact' : 
           : 'flex items-center gap-0.5'
       "
     >
-      <span
-        v-if="isDraining()"
-        class="rounded-md inline-flex items-center gap-1.5 border border-warn/45 bg-warn/10 px-2.5 py-1 text-xs font-medium text-warn"
-        :title="t('shell.shutdown.drainingTitle')"
-      >
-        <span class="inline-flex h-1.5 w-1.5 animate-pulse rounded-full bg-warn" />
-        {{ t('shell.shutdown.draining') }}
-      </span>
-      <component v-for="item in widgets('shell.leading')" :key="item.id" :is="item.component" />
-      <span v-if="layout === 'sidebar'" class="min-w-0 flex-1" aria-hidden="true" />
+      <div v-if="layout === 'sidebar'" class="min-w-0 flex-1">
+        <component v-for="item in widgets('shell.status')" :key="item.id" :is="item.component" variant="compact" />
+      </div>
       <button
         type="button"
         class="shell-theme-toggle flex items-center justify-center rounded-md text-txt2 transition hover:bg-elevated hover:text-txt focus-visible:bg-elevated focus-visible:text-txt motion-reduce:transition-none"
@@ -85,6 +87,12 @@ const metricsVariant = computed(() => (props.layout === 'sidebar' ? 'compact' : 
 </template>
 
 <style scoped>
+.shell-chrome-controls[data-layout='sidebar']::before {
+  content: '';
+  margin: 0 9px 7px;
+  border-top: 1px solid rgb(var(--c-line) / .85);
+}
+
 /*
  * Sidebar and bar share one stack.
  * Inactive moon sits at rotate(-90deg) scale(0.55); inactive sun at

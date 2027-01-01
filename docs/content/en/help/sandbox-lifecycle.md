@@ -39,7 +39,7 @@ Exit the built-in terminal and release desktop input control before pausing. Vie
 
 Closing a chat releases its process. The sandbox info panel still shows the state of the shared project sandbox. Open a running chat to connect via Web IDE or SSH.
 
-Project owners can change **Keep running** for E2B in the sandbox info panel even after closing all chats in the workspace. The setting applies to the entire project. When enabled, the running sandbox stays active and occupies a capacity slot. Changing the setting does not wake a paused sandbox.
+Project owners can change **Keep sandbox running** for E2B under **Project → Settings**, even after closing all chats. Select **Auto-pause** in the chat’s sandbox info panel to open the current project’s settings. When enabled, the shared sandbox stays active while idle and occupies a capacity slot. Changing the setting does not wake a paused sandbox.
 
 Stopping a reply affects only the turn selected when you pressed Stop. Even if you retry later, subsequent messages keep their original order. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 

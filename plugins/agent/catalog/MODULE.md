@@ -32,6 +32,7 @@ Agent catalog manages Agent definitions, MCP presets, ZIP exchange, and workspac
 - The profile owns its instructions, skill directories, MCP servers and environment. The skill menu and sandbox use the same profile files. ZIP export includes all files in each skill directory.
 
 - ZIP exchange validates, plans, and writes in that order. Bulk workspace import creates a backup before overwriting and restores the original directory on failure. Studio validates a save before creating its sidecar baseline. Restoring an old commit uses the original workspace and metadata boundary.
+- Studio returns a content revision for each Agent. A conditional PUT compares the revision inside the catalog edit and returns HTTP 409 for stale or deleted profiles. On success, the response carries the next revision from the same checkout. Clients that omit the revision retain the existing unconditional PUT contract.
 
 - [Profile compatibility](internal/app/compatibility.go) runs on fresh single-profile reads and Studio listings. It can narrow saved grants to the installed tool set. Saving a profile still requires explicit valid grants, and ZIP export reads the original snapshot.
 

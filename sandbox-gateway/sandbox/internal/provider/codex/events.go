@@ -52,9 +52,11 @@ type threadItem struct {
 		Message string `json:"message"`
 	} `json:"agentsStates"`
 	// subAgentActivity (multi-agent v2): a subagent thread started or ended.
-	Kind          string `json:"kind"`
-	AgentPath     string `json:"agentPath"`
-	AgentThreadID string `json:"agentThreadId"`
+	Kind            string `json:"kind"`
+	AgentPath       string `json:"agentPath"`
+	AgentThreadID   string `json:"agentThreadId"`
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoningEffort"`
 }
 
 // currentTurn returns the active turn when ref belongs to it. A notification
@@ -62,6 +64,10 @@ type threadItem struct {
 func (s *session) currentTurn(ref turnRef) *activeTurn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.currentTurnLocked(ref)
+}
+
+func (s *session) currentTurnLocked(ref turnRef) *activeTurn {
 	t := s.turn
 	if t == nil || (ref.ThreadID != "" && ref.ThreadID != s.threadID) {
 		return nil
@@ -144,7 +150,7 @@ func (s *session) applyNotification(n notification) {
 			Thread childThread `json:"thread"`
 		}
 		if json.Unmarshal(n.Params, &p) == nil {
-			s.noteChildName(p.Thread)
+			s.noteChildThread(p.Thread)
 		}
 	case "turn/started":
 		// thread/compact/start returns an empty receipt, unlike turn/start.
@@ -194,14 +200,23 @@ func (s *session) applyNotification(n notification) {
 			} `json:"tokenUsage"`
 		}
 		err := json.Unmarshal(n.Params, &p)
-		if t := s.currentTurn(p.turnRef); t != nil {
-			s.mu.Lock()
+		// A resume can replay usage while openThread is binding threadID.
+		// Choose the recipient under the same lock, then release it before
+		// taking the child lock.
+		var parent *activeTurn
+		s.mu.Lock()
+		if t := s.currentTurnLocked(p.turnRef); t != nil {
 			if err != nil {
 				t.usage.partial = true
 			} else {
 				t.usage.observe(p.TokenUsage.Total, p.TokenUsage.Last)
 			}
-			s.mu.Unlock()
+		} else if err == nil && p.ThreadID != "" && p.ThreadID != s.threadID && p.TurnID != "" {
+			parent = s.currentTurnLocked(turnRef{})
+		}
+		s.mu.Unlock()
+		if parent != nil {
+			parent.observeChildUsage(p.turnRef, p.TokenUsage.Total, p.TokenUsage.Last)
 		}
 	case "turn/plan/updated":
 		var p struct {

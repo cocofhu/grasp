@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useProjects } from '@plugins/projects/web/contracts/useProjects'
 import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
+const emit = defineEmits<{ navigate: [] }>()
 const { projects, lastProjectRoute: backTo, home, selection } = useProjects()
 const { active, sessions } = useConversations()
 const { chatFilter } = useSidebarNavigation()
@@ -28,7 +29,8 @@ function occupied(id: string) {
 }
 async function choose(id: string) {
   chatFilter.value = null
-  if (id === home.value?.id) return
+  const inArchives = route.path === '/project' && route.query.tab === 'archives'
+  if (id === home.value?.id && !inArchives) return
   if (home.value && route.path === '/dashboard') backTo.set(home.value.id, route.fullPath)
   const project = projects.value.find((p) => p.id === id)
   if (!project) return
@@ -37,6 +39,7 @@ async function choose(id: string) {
   const fallback = visible[0] ? '/conversations/' + visible[0].id : '/dashboard'
   selection.value = id
   if (route.path === '/project') {
+    emit('navigate')
     await router.push({ path: '/project', query: { project: id } })
     return
   }
@@ -47,5 +50,5 @@ async function choose(id: string) {
 </script>
 
 <template>
-  <ProjectSwitch :occupied="occupied" @select="choose" />
+  <ProjectSwitch :occupied="occupied" @select="choose" @navigate="emit('navigate')" />
 </template>

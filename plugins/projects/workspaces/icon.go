@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
 
 func validIcon(icon api.ProjectIcon) bool {
@@ -55,9 +54,5 @@ func (s *Service) SetIcon(ctx context.Context, user, projectID string, icon api.
 	if err := s.store.SaveIcon(ctx, &project); err != nil {
 		return api.Project{}, err
 	}
-	rows, err := s.views(ctx, []store.Project{project})
-	if err != nil {
-		return api.Project{}, err
-	}
-	return rows[0], nil
+	return s.projectView(ctx, project)
 }

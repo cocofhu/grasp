@@ -3,6 +3,7 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { SandboxView, Conversation } from '@/plugins/api/transport/apiTypes'
 import { workspaceChats } from './sideChatTree'
+import type { Draft } from './sessionDrafts'
 
 const sessions = ref<Conversation[]>([])
 const avatarTarget = ref<Conversation | null>(null)
@@ -31,6 +32,13 @@ watch(() => user.value?.username, () => {
 
 /** Matches the session title limit in Unicode code points. Explicit renames reject longer titles. */
 export const CONVERSATION_TITLE_MAX = 60
+
+// Only for the local transcript header. Shared lists and notifications must
+// always use the title chosen by the server after the first turn starts.
+export function provisionalTitle({ text, images, tokens }: Draft) {
+  const line = text.trim().split('\n', 1)[0] || images[0]?.name || tokens[0]?.ref.title || ''
+  return Array.from(line.slice(0, 2 * CONVERSATION_TITLE_MAX)).slice(0, CONVERSATION_TITLE_MAX).join('')
+}
 
 /** Open sessions, including those still closing. */
 export function isConversationActive(s: Pick<Conversation, 'status'>): boolean {

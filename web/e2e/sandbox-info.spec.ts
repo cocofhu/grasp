@@ -101,7 +101,7 @@ for (const state of ['busy', 'connected', 'paused', 'docker', 'closing', 'closed
   })
 }
 
-test('a closed chat can manage its running project sandbox but cannot connect', async ({ page }) => {
+test('a closed chat links to project settings but cannot connect', async ({ page }) => {
   const panel = await openPanel(page, 'state=closed&lang=en')
   await expect(panel.getByTestId('sandbox-info-state')).toHaveText('Running')
   await expect(panel.getByTestId('sandbox-info-ide-blocked')).toContainText('closed chat')
@@ -109,8 +109,8 @@ test('a closed chat can manage its running project sandbox but cannot connect', 
   await expect(panel.getByTestId('sandbox-ide-picker-trigger')).toBeDisabled()
   await expect(page.getByTestId('sandbox-ide-vscode')).toHaveCount(0)
   await expect(page.getByTestId('sandbox-ide-info')).toHaveCount(0)
-  await panel.getByTestId('sandbox-info-keep-alive').click()
-  await expect(page.getByTestId('events')).toHaveText('keepAlive:true')
+  await expect(panel.getByRole('switch')).toHaveCount(0)
+  await expect(panel.getByTestId('sandbox-info-project-settings')).toHaveAttribute('href', '/project?project=app&tab=projects.settings')
   await expect(panel.getByTestId('sandbox-info-action')).toHaveText('Restart chat')
 })
 

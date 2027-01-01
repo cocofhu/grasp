@@ -29,6 +29,8 @@ export interface components {
             mcp: components["schemas"]["AgentCatalogMCPServer"][] | null;
             modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             name: string;
+            /** @description Opaque revision of this Agent's editable content. */
+            revision?: string;
         };
         AgentCatalogCapabilities: {
             tools?: string[];
@@ -102,8 +104,12 @@ export interface components {
             mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
             modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             reason?: string;
+            /** @description Send the revision read with the Agent to reject stale writes. Omit only for legacy unconditional saves. */
+            revision?: string;
         } | null;
         AgentCatalogSaveResult: {
+            /** @description Updated revision after a conditional save. */
+            revision?: string;
             /** @enum {string} */
             status: "saved";
         };
@@ -1589,6 +1595,15 @@ export interface components {
                 title: string;
             }[];
             total: number;
+        };
+        ProjectRenameInput: {
+            /** @description Single-line project name. Whitespace is trimmed and the result must be nonempty. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Project revision seen at the start of editing.
+             */
+            revision: number;
         };
         ProjectRoster: {
             actor: string;

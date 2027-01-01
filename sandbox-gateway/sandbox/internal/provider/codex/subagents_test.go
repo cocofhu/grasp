@@ -2,6 +2,8 @@ package codex
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +79,7 @@ func TestSubagentReadOnlyUsesPublicFinalMessageOfMatchingTurn(t *testing.T) {
 		{`{"data":[{"rootTurnId":"parent","status":"completed","items":[{"type":"agentMessage","text":"ok","phase":"final_answer"},{"type":"agentMessage","phase":"commentary","text":"progress"},{"type":"reasoning","text":"private"}]}]}`, "completed", "ok"},
 	} {
 		event := provider.SubagentEvent{Status: "unknown"}
-		readChildReply(json.RawMessage(tc.payload), "parent", &event)
+		(&activeTurn{id: "parent"}).readChildReply(json.RawMessage(tc.payload), &event)
 		if event.Status != tc.status || event.Result != tc.result {
 			t.Fatalf("reply for %s: %+v", tc.payload, event)
 		}
@@ -116,7 +118,7 @@ func TestChildNamesRequireConfirmedParentAndActivity(t *testing.T) {
 		}
 	}
 	s.finishChildren(t.Context(), turn, false)
-	s.noteChildName(childThread{ID: "c", ParentID: "main", Nickname: "late"})
+	s.noteChildThread(childThread{ID: "c", ParentID: "main", Nickname: "late"})
 	s.childUpdates(turn, threadItem{ID: "late", Type: "subAgentActivity", AgentThreadID: "c", Kind: "started"})
 	got := rec.updates("subagent_update")
 	if len(got) != 5 {
@@ -130,7 +132,7 @@ func TestChildNamesRequireConfirmedParentAndActivity(t *testing.T) {
 
 func TestChildReplyMissingRootIsNeverImported(t *testing.T) {
 	var event provider.SubagentEvent
-	readChildReply(json.RawMessage(`{"data":[{"status":"completed","items":[{"type":"agentMessage","text":"other"}]}]}`), "", &event)
+	new(activeTurn).readChildReply(json.RawMessage(`{"data":[{"status":"completed","items":[{"type":"agentMessage","text":"other"}]}]}`), &event)
 	if event.Result != "" || event.Status != "" {
 		t.Fatalf("unattributed turn leaked: %+v", event)
 	}
@@ -145,7 +147,7 @@ func TestChildStepsExcludeRawCommandsAndArguments(t *testing.T) {
 		{"type":"agentMessage","text":"answer"}
 	]}]}`)
 	event := provider.SubagentEvent{ID: "child", RunID: "run"}
-	got := readChildReply(raw, "current", &event)
+	got, _ := (&activeTurn{id: "current"}).readChildReply(raw, &event)
 	if len(got) != 2 || got[0].ToolID != "cmd" || got[0].RunID != "run" || got[0].ToolOutput != "exit=0" || got[1].ToolStatus != "failed" || event.Result != "answer" {
 		t.Fatalf("child steps = %+v, result = %+v", got, event)
 	}
@@ -177,8 +179,140 @@ func TestReusedChildDoesNotBorrowEarlierAnswer(t *testing.T) {
 
 func TestChildHistoryDoesNotOverrideTerminalState(t *testing.T) {
 	ev := provider.SubagentEvent{Status: "completed"}
-	readChildReply(json.RawMessage(`{"data":[{"rootTurnId":"parent","status":"failed"}]}`), "parent", &ev)
+	(&activeTurn{id: "parent"}).readChildReply(json.RawMessage(`{"data":[{"rootTurnId":"parent","status":"failed"}]}`), &ev)
 	if ev.Status != "completed" {
 		t.Fatalf("status changed: %+v", ev)
+	}
+}
+
+func TestUsageReplayDuringThreadBinding(t *testing.T) {
+	// The fake sends a usage update immediately after each resume response.
+	// Exercise the concurrent reader and openThread writer under -race.
+	s, _ := open(t, provider.OpenOptions{ResumeSessionID: "resume-usage"})
+	for range 100 {
+		if err := s.openThread(t.Context(), "thread/resume", map[string]any{"threadId": "resume-usage"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.CumulativeUsage()) != 0 {
+		t.Fatal("replayed usage attributed before a turn started")
+	}
+}
+
+func TestChildUsageRequiresUnambiguousBaseline(t *testing.T) {
+	ref := turnRef{ThreadID: "child", TurnID: "one"}
+	first := usageSnapshot{Input: new(int64(100)), Output: new(int64(20))}
+	last := usageSnapshot{Input: new(int64(150)), Output: new(int64(30))}
+	total := usageSnapshot{Input: new(int64(250)), Output: new(int64(50))}
+	read := func(turn *activeTurn) *provider.TokenUsage {
+		event := provider.SubagentEvent{ID: ref.ThreadID, Status: "completed"}
+		turn.readChildReply(json.RawMessage(`{"data":[{"id":"one","rootTurnId":"parent","status":"completed","items":[{"type":"agentMessage","text":"done"}]}]}`), &event)
+		if event.Result != "done" {
+			t.Fatalf("lost reply: %+v", event)
+		}
+		return event.Usage
+	}
+	missing := &activeTurn{id: "parent"}
+	missing.observeChildUsage(ref, total, last)
+	missing.observeChildUsage(ref, total, last)
+	if got := read(missing); got != nil {
+		t.Fatalf("last request mistaken for full turn: %+v", got)
+	}
+	complete := &activeTurn{id: "parent"}
+	complete.observeChildUsage(ref, first, first)
+	complete.observeChildUsage(ref, total, last)
+	complete.observeChildUsage(ref, total, last)
+	if got := read(complete); got == nil || *got != *total.counters() {
+		t.Fatalf("full turn: %+v", got)
+	}
+	complete.observeChildUsage(ref, first, first)
+	if got := read(complete); got != nil {
+		t.Fatalf("regressed usage: %+v", got)
+	}
+}
+
+func TestChildReportsSurviveSteeringAndSlowSibling(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	if err := os.Mkdir(filepath.Join(home, "sessions"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const zero = `{"type":"token_usage_record","payload":{"thread_id":"queue","turn_id":"queue-turn","root_turn_id":"turn-1","turn_token_usage":{"input_tokens":0,"output_tokens":0}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"queue-turn","root_turn_id":"turn-1"}}`
+	if err := os.WriteFile(filepath.Join(home, "sessions", "queue.jsonl"), []byte(zero), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, rec := open(t, provider.OpenOptions{})
+	result, err := prompt(t, s, nil, "parallel children")
+	if err != nil || result.StopReason != "end_turn" || len(result.Usage) != 0 || len(s.CumulativeUsage()) != 0 {
+		t.Fatalf("child affected parent: %+v %v", result, err)
+	}
+	rows := map[string]map[string]any{}
+	for _, update := range rec.updates("subagent_update") {
+		child := update["subagent"].(map[string]any)
+		rows[child["id"].(string)] = child
+	}
+	prs := rows["prs"]
+	if prs["result"] != "checked" || prs["runId"] != "prsstarted" || prs["backend"] != "codex" ||
+		prs["durationMs"] != float64(9123) || prs["startedAt"] != "2023-11-14T22:13:20Z" || prs["endedAt"] != "2023-11-14T22:13:29Z" {
+		t.Fatalf("missing report: %v", rows)
+	}
+	first := rec.updates("subagent_update")[0]["subagent"].(map[string]any)
+	if first["modelId"] != "child-model" || first["reasoningEffort"] != "medium" {
+		t.Fatalf("missing model: %v", first)
+	}
+	usage, ok := prs["usage"].(map[string]any)
+	if !ok || usage["inputTokens"] != float64(104) || usage["cacheReadTokens"] != float64(24) || usage["outputTokens"] != float64(32) ||
+		rows["a-slow"]["usage"] != nil || rows["queue"]["result"] != "checked" || rows["a-slow"]["result"] != nil {
+		t.Fatalf("wrong child attribution: %v", rows)
+	}
+	measured, ok := rows["queue"]["usage"].(map[string]any)
+	if !ok || measured["inputTokens"] != float64(0) || measured["outputTokens"] != float64(0) {
+		t.Fatalf("lost measured zero: %v", rows["queue"])
+	}
+}
+
+func TestChildRolloutRequiresCompletedMatchingTurn(t *testing.T) {
+	home := t.TempDir()
+	s := &session{threadID: "parent", env: []string{"CODEX_HOME=" + home}}
+	dir := filepath.Join(home, "sessions")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "child.jsonl")
+	const record = `{"type":"token_usage_record","payload":{"thread_id":"prs","turn_id":"t","root_turn_id":"root","usage":{"input_tokens":5},"turn_token_usage":{"input_tokens":128,"cached_input_tokens":24,"cache_write_input_tokens":4,"output_tokens":32,"reasoning_output_tokens":2},"thread_token_usage":{"input_tokens":9000}}}`
+	const done = `{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t","root_turn_id":"root"}}`
+	write := func(contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{record, done + "\n" + record, strings.Replace(record, "128", "-1", 1) + "\n" + done,
+		strings.Replace(record, "root\"", "other\"", 1) + "\n" + done} {
+		write(bad)
+		if u := s.childTurnUsage(path, "prs", "t", "root"); u != nil {
+			t.Fatalf("unverified counters: %+v", u)
+		}
+	}
+	write(strings.Repeat("x", 600<<10) + "\n" + record + "\n" + record + "\n" + done + "\n")
+	if u := s.childTurnUsage(path, "prs", "t", "root"); u == nil || *u != (provider.TokenUsage{
+		InputTokens: 100, CacheReadTokens: 24, CacheWriteTokens: 4, OutputTokens: 32,
+	}) {
+		t.Fatalf("wrong turn usage: %+v", u)
+	}
+	if s.childTurnUsage(path, "other", "t", "root") != nil || s.childTurnUsage(path, "prs", "old", "root") != nil ||
+		s.childTurnUsage(path, "prs", "t", "old") != nil {
+		t.Fatal("unrelated counters escaped")
+	}
+	outside := filepath.Join(home, "outside.jsonl")
+	if err := os.Rename(path, outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if s.childTurnUsage(path, "prs", "t", "root") != nil || s.childTurnUsage(outside, "prs", "t", "root") != nil {
+		t.Fatal("read outside session directory")
 	}
 }

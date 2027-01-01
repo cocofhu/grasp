@@ -15,6 +15,7 @@ type Profiles interface {
 	List() ([]Agent, error)
 	Exists(name string) bool
 	Create(Agent) (Agent, error)
+	SaveStudioAgent(agent Agent, expectedRevision, author, reason string) (string, error)
 	Delete(name string) error
 	Rename(old, name string) error
 }

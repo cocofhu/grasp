@@ -17,6 +17,7 @@ routes:
   - GET /api/projects/:projectId/members
   - POST /api/projects/:projectId/members
   - POST /api/projects
+  - PATCH /api/projects/:projectId
   - POST /api/projects/:projectId/repositories
   - POST /api/projects/:projectId/spaces
   - PATCH /api/projects/:projectId/spaces/:spaceId

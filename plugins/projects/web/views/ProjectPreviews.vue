@@ -15,6 +15,7 @@ import type { components, operations } from '@/plugins/api/schemas'
 import { api as conversations } from '@plugins/conversation/web/contracts/client'
 import { directPreviewEmbedUrl } from '@plugins/conversation/web/contracts/embedChat'
 import OptionsMenu from '../contracts/OptionsMenu.vue'
+import { api } from '../contracts/client'
 import { useProjects } from '../contracts/useProjects'
 
 type Page = components['schemas']['ProjectPreviews']
@@ -38,7 +39,7 @@ const removalError = ref('')
 const loaded = ref(new Set<string>())
 const broken = ref(new Set<string>())
 const retries = ref(new Map<string, number>())
-const projectPath = computed(() => '/projects/' + encodeURIComponent(props.projectId))
+const projectId = computed(() => props.projectId)
 const sessionPath = (item: Item) => '/conversations/' + encodeURIComponent(item.sessionId)
 const previewPath = (item: Item) => sessionPath(item) + '/preview'
 const sessionTitle = (item: Item) => item.title.trim() || t('pages.conversation.untitled')
@@ -88,8 +89,7 @@ async function load(reset = false) {
   const n = ++version
   failed.value = false
   try {
-    const q = new URLSearchParams({ cursor: String(cursor.value), spaceId: space.value })
-    const data = await req<Page>(projectPath.value + '/previews?' + q, { signal: controller.signal })
+    const data = await api.projectPreviews(projectId.value, controller.signal, cursor.value, space.value)
     if (version !== n) return
     if (cursor.value && cursor.value >= data.total) {
       cursor.value = Math.floor(Math.max(0, data.total - 1) / pageSize) * pageSize
@@ -101,7 +101,7 @@ async function load(reset = false) {
     if (n === version) reportError(error)
   }
 }
-watch(projectPath, () => {
+watch(projectId, () => {
   controller.abort()
   controller = new AbortController()
   busy.value = false
@@ -109,7 +109,7 @@ watch(projectPath, () => {
   cursor.value = 0
 })
 watch(space, () => { cursor.value = 0 })
-watch([projectPath, space, cursor], () => load(true), { immediate: true })
+watch([projectId, space, cursor], () => load(true), { immediate: true })
 onBeforeUnmount(() => { controller.abort(); resetGallery() })
 
 function confirmRemoval(item: Item) {
@@ -151,20 +151,14 @@ async function removePreview() {
     if (!signal.aborted) busy.value = false
   }
 }
-async function update(item?: Item, remove = false) {
-  if (busy.value || (!item && !props.owner)) return
+async function update(item: Item, remove = false) {
+  if (busy.value) return
   busy.value = true
   const { signal } = controller
   try {
-    if (item) {
-      await req(previewPath(item) + '/thumbnail' + (remove ? '' : '/refresh') + '?registration=' + item.registration, {
-        method: remove ? 'DELETE' : 'POST', signal,
-      })
-    } else {
-      await req(projectPath.value + '/preview-policy', {
-        method: 'PATCH', body: JSON.stringify({ enabled: !page.value?.auto }), signal,
-      })
-    }
+    await req(previewPath(item) + '/thumbnail' + (remove ? '' : '/refresh') + '?registration=' + item.registration, {
+      method: remove ? 'DELETE' : 'POST', signal,
+    })
     if (!signal.aborted) await load()
   } catch (error) {
     if (!signal.aborted) reportError(error)
@@ -209,10 +203,6 @@ async function open(item: Item) {
     <div class="section-heading gallery-heading">
       <h2>{{ t('projects.shots.title') }} <span class="total" v-if="page">{{ page.total }}</span></h2>
       <div class="controls">
-        <label v-if="owner && page" class="auto-shot">
-          {{ t('projects.shots.auto') }}
-          <AppSwitch :model-value="page.auto" :aria-label="t('projects.shots.auto')" :disabled="busy" @update:model-value="update()" />
-        </label>
         <AppSelect class="workspace-filter" v-model="space" variant="ghost" size="sm" :options="options" :aria-label="t('projects.hub.spaces')">
           <template #leading><Icon name="folder" :size="15" /></template>
         </AppSelect>
@@ -343,15 +333,12 @@ async function open(item: Item) {
 .previews { container-type: inline-size; }
 .gallery-heading { flex-wrap: wrap; }
 .gallery-heading h2 { flex: none; }
-.controls, .auto-shot, .preview-title, .port, .actions, .actions > * {
+.controls, .preview-title, .port, .actions, .actions > * {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 .controls { max-width: 100%; gap: 16px; font-size: 13px; color: var(--muted); }
-.auto-shot { cursor: pointer; gap: 9px; flex: none; }
-.auto-shot::after { content: ""; height: 16px; width: 1px; background: var(--line); margin-left: 9px; }
-.auto-shot .app-switch { zoom: .85; }
 .workspace-filter { min-width: 0; max-width: 220px; margin-left: -7px; }
 .workspace-filter :deep(.app-select-trigger) { font-size: 13px; color: rgb(var(--c-txt)); gap: 7px; }
 .workspace-filter :deep(svg) { flex: none; color: var(--muted); }
@@ -476,8 +463,6 @@ button:disabled { opacity: .5; }
 .release { justify-content: space-between; cursor: pointer; border-top: 1px solid rgb(var(--c-line)); padding-top: 14px; }
 @container (max-width: 430px) {
   .controls { gap: 10px; font-size: 12px; }
-  .auto-shot { gap: 6px; }
-  .auto-shot::after { margin-left: 4px; }
   .workspace-filter { margin-left: -4px; }
   .workspace-filter :deep(.app-select-trigger) { font-size: 12px; gap: 4px; }
   .workspace-filter :deep([data-icon=folder]) { display: none; }

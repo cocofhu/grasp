@@ -42,7 +42,13 @@ function mountPanel(d: AgentStudioDraft) {
     messages: { 'zh-CN': { ...common, ...pages } },
   })
   return mount(AgentMcpPanel, {
-    props: { draft: d },
+    props: {
+      draft: d,
+      saveMcp: async services => {
+        d.mcp = services
+        return true
+      },
+    },
     global: {
       plugins: [i18n],
       stubs: {
@@ -62,7 +68,7 @@ function mountPanel(d: AgentStudioDraft) {
 }
 
 describe('AgentMcpPanel', () => {
-  it('summarizes a service without showing credentials or arguments, then stages transport changes', async () => {
+  it('summarizes a service without showing credentials or arguments, then saves transport changes', async () => {
     const d = draft({ mcp: [{ name: 'custom', transport: 'url', url: 'https://user:pass@mcp.example.test/private?token=abc', headers: [{ k: 'Authorization', v: 'Bearer sample' }], command: '/bin/npx', args: '-y\nexample-arg', env: [{ k: 'TEST', v: 'example-value' }] }] })
     const w = mountPanel(d)
     const card = w.get('[data-test="mcp-card"]')
@@ -97,6 +103,7 @@ describe('AgentMcpPanel', () => {
     await w.get('[data-test="mcp-mode-custom"]').trigger('click')
     expect(w.get('[data-test="mcp-url"]').element).toMatchObject({ value: 'https://docs.example.test' })
     await w.get('[data-test="mcp-apply"]').trigger('click')
+    await flushPromises()
     expect(d.mcp[0].name).toBe('docs')
     await w.get('[data-test="mcp-card"]').trigger('click')
     await w.get('[data-test="mcp-remove"]').trigger('click')
@@ -140,8 +147,10 @@ describe('AgentMcpPanel', () => {
     expect(w.get('[data-test="mcp-add-desktop"]').text()).toContain('需要桌面镜像')
     expect(w.get('[data-test="mcp-add-browser"]').text()).not.toContain('需要桌面镜像')
     await w.get('[data-test="mcp-add-browser"]').trigger('click')
+    await flushPromises()
     await w.get('[data-test="mcp-add"]').trigger('click')
     await w.get('[data-test="mcp-add-desktop"]').trigger('click')
+    await flushPromises()
     await w.get('[data-test="mcp-add"]').trigger('click')
     await w.get('[data-test="mcp-add-blender"]').trigger('click')
     await flushPromises()

@@ -34,6 +34,7 @@
       "useAgentCreateWizard.ts",
       "useAgentImport.ts",
       "useAgentStudio.ts",
+      "useStudioPersistence.ts",
       "workspaceHistoryDiff.ts"
     ],
     "plugins/agent/web/lib/installation": [
@@ -289,7 +290,7 @@
   "totals": {
     "plugins/agent/web/api": 2,
     "plugins/agent/web/contracts": 12,
-    "plugins/agent/web/lib/agent": 15,
+    "plugins/agent/web/lib/agent": 16,
     "plugins/agent/web/lib/installation": 5,
     "plugins/agent/web/lib/shared": 1,
     "plugins/artifact/web/lib/api": 2,

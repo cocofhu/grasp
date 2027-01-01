@@ -478,3 +478,42 @@ defineExpose({ toggleFromArtifactIcon: togglePanel, hidePanel, close })
   .conversation-panel { animation: none; }
 }
 </style>
+
+<style>
+/* The desktop sidebar starts at 14px. The conversation page starts at 12px. */
+.conversation-pane .conversation-heading {
+  color: rgb(var(--c-txt));
+  font-size: 15px;
+  line-height: 22px;
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .conversation-pane .conversation-toolbar {
+    margin-top: 2px;
+    min-height: 64px;
+    padding-top: 5px; /* Balance the 1px bottom border. */
+  }
+  .conversation-pane .conversation-heading > button { margin-inline: -2px; }
+  .conversation-pane .conversation-heading .session-avatar { width: 28px; height: 28px; }
+}
+@media (max-width: 767px) {
+  .conversation-pane .conversation-toolbar { padding-inline: 0; gap: 4px; }
+  .conversation-pane .conversation-nav { margin: 0; }
+  .conversation-pane .conversation-heading { font-size: 14px; line-height: 20px; gap: 6px; }
+}
+/* Give the toolbar the outer gutter, keeping the transcript and composer inset. */
+@media (max-width: 345px) {
+  .workspace-shell-content:has(.conversation-pane .conversation-nav) { padding-inline: 4px; }
+  .conversation-pane .conversation-toolbar:has(.conversation-nav) + .conversation-body { margin-inline: 12px; }
+}
+@container chat-pane (max-width: 640px) {
+  .conversation-pane .conversation-heading > .truncate {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+}
+</style>

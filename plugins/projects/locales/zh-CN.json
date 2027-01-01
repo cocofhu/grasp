@@ -86,8 +86,8 @@
       "otherSessions": "其他账号的私聊",
       "title": "设置",
       "archives": "已归档项目",
-      "back": "返回项目",
       "empty": "暂无已归档项目",
+      "emptyHint": "项目归档后，可在这里恢复。",
       "archive": "归档项目",
       "restore": "恢复项目",
       "delete": "永久删除",
@@ -137,7 +137,7 @@
       "checkFailed": "无法核对项目资源，请重试。",
       "changed": "项目内容或资源已变化。请重新检查影响范围后再确认。",
       "conflict": "当前确认已失效。请重新检查项目状态和影响范围。",
-      "unconfirmed": "操作结果未确认。请查看已归档项目列表，核对状态后再试。",
+      "unconfirmed": "操作结果未确认。请从项目切换器打开「已归档项目」，核对状态后再试。",
       "recheck": "重新检查"
     },
     "shellLabel": {
@@ -167,6 +167,8 @@
       "refresh": "刷新缩略图",
       "clear": "清除缩略图",
       "auto": "自动截图",
+      "autoHint": "自动为项目预览生成缩略图。关闭后会清除本项目已有的预览截图。",
+      "autoError": "无法确认自动截图设置，请重试。",
       "reachable": "上次探测成功",
       "unreachable": "上次探测失败",
       "unknown": "暂无探测记录",
@@ -203,7 +205,6 @@
       "remove": "移除成员",
       "leave": "退出项目",
       "user": "完整账号名",
-      "note": "成员可查看项目概况。管理员可管理开发者和只读成员。只有项目所有者可为管理员和开发者开启协作。",
       "check": "核对账号",
       "checking": "正在核对账号…",
       "available": "可以添加此账号。",
@@ -233,7 +234,7 @@
       "retry": "重试",
       "missing": "项目不可用",
       "empty": "尚未添加仓库",
-      "totals": "{spaces} 个工作区 · {repos} 个仓库"
+      "repositories": "仓库"
     },
     "avatar": {
       "edit": "更换对话头像",
@@ -309,9 +310,13 @@
     "missingSpace": "找不到原工作区，请重新选择。",
     "backIndependent": "返回新需求",
     "more": "更多操作",
-    "renameTask": "重命名",
+    "renameAction": "重命名",
+    "renameProject": "重命名项目",
+    "renameProjectFailed": "未能保存项目名称，请重试。",
+    "renameRefreshFailed": "无法获取最新项目名称。已保留你的输入，请重试。",
+    "renameProjectChanged": "项目已更新，当前名称为「{name}」。请核对后再保存。",
     "renameSpace": "重命名工作区",
-    "invalidSpaceName": "名称须为 1 至 160 个字符，不能包含换行或空字符。",
+    "invalidName": "名称须为 1 至 160 个字符，不能包含换行或空字符。",
     "renameSpaceFailed": "重命名失败，请重新打开并重试。",
     "inspect": "查看工作区",
     "inspectProject": "查看项目",
@@ -398,7 +403,7 @@
     "deleteReason": {
       "local": "工作区有本地改动，或无法核验文件。请先备份并检查改动。",
       "setup": "工作区正在初始化，请完成后重试。",
-      "services": "有服务正在使用这个工作区。请先在项目的「服务」中移除关联服务。",
+      "services": "请先移除关联服务，再删除工作区。",
       "changed": "工作区或会话列表已变更。请重新打开弹窗核对。",
       "retry": "删除中断。请保留上次的选择并重试。"
     },
