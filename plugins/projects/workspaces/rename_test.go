@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 )
 
 func TestRenameProjectKeepsWorkspacesAndCreationIdentity(t *testing.T) {
@@ -25,7 +26,7 @@ func TestRenameProjectKeepsWorkspacesAndCreationIdentity(t *testing.T) {
 		want := f.root
 		want.Name = strings.Repeat("🚀", 160)
 		want.Revision++
-		change := api.RenameProjectInput{Name: "  " + want.Name + "  ", Revision: &f.root.Revision}
+		change := projectstate.RenameInput{Name: "  " + want.Name + "  ", Revision: &f.root.Revision}
 		for range 2 {
 			var got api.Project
 			request(t, f.router, "alice", "PATCH", path, change, 200, &got)
@@ -49,7 +50,7 @@ func TestRenameProjectGuards(t *testing.T) {
 	f := newFixture(t)
 	path := "/projects/" + f.root.ID
 	for _, name := range []string{"  ", "x\ny", "x\r", "x\x00y", strings.Repeat("🚀", 161)} {
-		request(t, f.router, "alice", "PATCH", path, api.RenameProjectInput{Name: name, Revision: &f.root.Revision}, 400, nil)
+		request(t, f.router, "alice", "PATCH", path, projectstate.RenameInput{Name: name, Revision: &f.root.Revision}, 400, nil)
 	}
 	for _, body := range []string{"{}", "{\"name\":\"x\"}", "{\"name\":\"x\",\"revision\":-1}", "{\"name\":\"x\",\"revision\":0,\"owner\":\"bob\"}"} {
 		request(t, f.router, "alice", "PATCH", path, body, 400, nil)
@@ -64,7 +65,7 @@ func TestRenameProjectGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change := api.RenameProjectInput{Name: "New", Revision: &roster.Revision}
+	change := projectstate.RenameInput{Name: "New", Revision: &roster.Revision}
 	request(t, f.router, "", "PATCH", path, change, 401, nil)
 	request(t, f.router, "bob", "PATCH", path, change, 404, nil)
 	request(t, f.router, "alice", "PATCH", path, change, 200, nil)

@@ -142,12 +142,6 @@ type ProjectInput struct {
 	Repos     []reporef.RepoChoice `json:"repos,omitempty"`
 }
 
-// RenameProjectInput uses the project revision captured before editing.
-type RenameProjectInput struct {
-	Name     string `json:"name"`
-	Revision *int64 `json:"revision"`
-}
-
 // RenameSpaceInput carries the revision displayed when editing began.
 type RenameSpaceInput struct {
 	Name     string `json:"name"`

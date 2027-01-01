@@ -296,7 +296,7 @@ func (s *Service) CreateProject(ctx context.Context, user string, in api.Project
 
 // RenameProject changes the owner's display name for the project. Its
 // workspaces have independent names, including the default workspace.
-func (s *Service) RenameProject(ctx context.Context, user, projectID string, in api.RenameProjectInput) (api.Project, error) {
+func (s *Service) RenameProject(ctx context.Context, user, projectID string, in projectstate.RenameInput) (api.Project, error) {
 	project, unlock, err := s.mutate(ctx, user, projectID)
 	if err != nil {
 		return api.Project{}, err
