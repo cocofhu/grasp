@@ -89,7 +89,7 @@ func (s *Schema) inspectSchema(db *gorm.DB, expected string) (snapshot, *bootstr
 	if len(rows) != 1 || rows[0].ID != 1 || rows[0].Fingerprint != fingerprint(expected) {
 		return nil, nil, errors.New("invalid Grasp installation metadata")
 	}
-	previous := rows[0].Complete && len(s.previousProductID) == 64 && rows[0].ProductID == s.previousProductID
+	previous := rows[0].Complete && s.previousProduct(rows[0].ProductID)
 	if rows[0].ProductID != s.productID && !previous {
 		return nil, nil, errors.New("installed plugin contract differs from this product")
 	}

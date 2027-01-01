@@ -556,11 +556,21 @@ func (m *Manager) Exec(ctx context.Context, id string, timeout time.Duration, cm
 // interpreter and "-s"). Use this instead of embedding shell scripts in Exec
 // argv so metacharacters never reach Session.Start/Run.
 func (m *Manager) ExecScript(ctx context.Context, id string, timeout time.Duration, interpreter, script string) (string, error) {
-	sb, err := m.Attach(ctx, id)
+	run, err := m.PrepareScript(ctx, id, timeout, interpreter, script)
 	if err != nil {
 		return "", err
 	}
-	return sb.ExecScript(ctx, timeout, interpreter, script)
+	return run(ctx)
+}
+
+// PrepareScript resolves the launch and its credentials before the caller
+// takes a database lock. No command runs until the returned function is called.
+func (m *Manager) PrepareScript(ctx context.Context, id string, timeout time.Duration, interpreter, script string) (func(context.Context) (string, error), error) {
+	sb, err := m.Attach(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return sb.prepareScript(timeout, interpreter, script)
 }
 
 // --- Sandbox data-plane (over SSH) -------------------------------------------
@@ -715,12 +725,23 @@ func (s *Sandbox) Exec(ctx context.Context, timeout time.Duration, cmd ...string
 // ExecScript runs interpreter -s with script on stdin so script body never
 // appears on the Session.Start/Run command line (CodeQL #11).
 func (s *Sandbox) ExecScript(ctx context.Context, timeout time.Duration, interpreter, script string) (string, error) {
-	sc, err := newSafeCmd(interpreter, "-s")
+	run, err := s.prepareScript(timeout, interpreter, script)
 	if err != nil {
 		return "", err
 	}
-	out, err := s.creds().runInput(ctx, timeout, sc, strings.NewReader(script))
-	return strings.TrimSpace(string(out)), err
+	return run(ctx)
+}
+
+func (s *Sandbox) prepareScript(timeout time.Duration, interpreter, script string) (func(context.Context) (string, error), error) {
+	sc, err := newSafeCmd(interpreter, "-s")
+	if err != nil {
+		return nil, err
+	}
+	creds := s.creds()
+	return func(ctx context.Context) (string, error) {
+		out, err := creds.runInput(ctx, timeout, sc, strings.NewReader(script))
+		return strings.TrimSpace(string(out)), err
+	}, nil
 }
 
 // Destroy removes the sandbox via the gateway (best effort).

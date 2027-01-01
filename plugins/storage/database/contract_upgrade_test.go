@@ -15,11 +15,12 @@ import (
 // main at 5877edafb had the same 56 tables, but still registered the shared
 // Agent routes. Keep the fixture independent of the production migration plan.
 const sharedAgentProduct = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
+const beforePreviewRemoval = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
 
-func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.DatabaseConfig {
+func previousInstallation(t *testing.T, driver config.DatabaseDriver, product string) config.DatabaseConfig {
 	t.Helper()
-	if serverschema.ProductID != "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04" {
-		t.Skip("requires the full product without the shared Agent routes")
+	if serverschema.ProductID != "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607" {
+		t.Skip("requires the full product with preview removal")
 	}
 	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "main.db"))
 	switch driver {
@@ -28,7 +29,7 @@ func sharedAgentInstallation(t *testing.T, driver config.DatabaseDriver) config.
 	case config.DatabaseDriverPostgres:
 		cfg = config.DatabaseConfig{Driver: driver, DSN: databasetest.PostgresDSN(t)}
 	}
-	old := database.NewSchema(sharedAgentProduct, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
+	old := database.NewSchema(product, serverschema.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 	db, err := old.Open(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +71,7 @@ func verifyAgentContract(t *testing.T, cfg config.DatabaseConfig, want string) {
 func TestSharedAgentContractUpgrade(t *testing.T) {
 	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
-			cfg := sharedAgentInstallation(t, driver)
+			cfg := previousInstallation(t, driver, sharedAgentProduct)
 			verifyAgentContract(t, cfg, sharedAgentProduct)
 			for range 2 {
 				if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err != nil {
@@ -82,8 +83,17 @@ func TestSharedAgentContractUpgrade(t *testing.T) {
 	}
 }
 
+func TestPreviewRemovalContractUpgrade(t *testing.T) {
+	cfg := previousInstallation(t, databasetest.SQLiteDriver, beforePreviewRemoval)
+	verifyAgentContract(t, cfg, beforePreviewRemoval)
+	if err := serverschema.New().UpgradeAdditive(cfg, serverschema.ProjectUpgradeSources()); err != nil {
+		t.Fatal(err)
+	}
+	verifyAgentContract(t, cfg, serverschema.ProductID)
+}
+
 func TestSharedAgentContractUpgradeOnline(t *testing.T) {
-	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
+	cfg := previousInstallation(t, config.DatabaseDriverPostgres, sharedAgentProduct)
 	verifyAgentContract(t, cfg, sharedAgentProduct)
 	db, err := serverschema.New().OpenExisting(cfg)
 	if err != nil {
@@ -110,7 +120,7 @@ func TestSharedAgentContractUpgradeOnline(t *testing.T) {
 }
 
 func TestSharedAgentContractRejectsDrift(t *testing.T) {
-	cfg := sharedAgentInstallation(t, config.DatabaseDriverPostgres)
+	cfg := previousInstallation(t, config.DatabaseDriverPostgres, sharedAgentProduct)
 	db, err := serverschema.New().OpenExisting(cfg)
 	if err != nil {
 		t.Fatal(err)
