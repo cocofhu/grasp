@@ -11,7 +11,10 @@ async function openSidebar(page: Page) {
   const inline = page.getByTestId('conversation-mobile-nav')
   if (await inline.isVisible()) await inline.click()
   else await page.getByTestId('floating-nav-ball').click()
-  return page.getByTestId('mobile-nav-drawer')
+  const drawer = page.getByTestId('mobile-nav-drawer')
+  // Its contents can enter the viewport before the drawer finishes sliding.
+  await expect(drawer).toHaveCSS('transform', 'none')
+  return drawer
 }
 
 async function useAppFonts(page: Page) {
@@ -1769,7 +1772,7 @@ test('the owner changes automatic screenshots in Settings and manages thumbnails
   const tab = (name: string) => hub.locator('.tabs').getByRole('button', { name, exact: true }).click()
   const toggle = hub.getByRole('switch', { name: 'Automatic screenshots' })
   await tab('Previews')
-  await expect(hub.getByText('Shop app')).toBeVisible()
+  await expect(hub.getByRole('button', { name: 'Shop app', exact: true })).toBeVisible()
   const menu = hub.getByTestId('preview-actions-1-trigger')
   const retake = page.getByRole('button', { name: 'Retake screenshot' })
   await menu.click()
@@ -1783,7 +1786,7 @@ test('the owner changes automatic screenshots in Settings and manages thumbnails
   await toggle.click()
   await expect(toggle).not.toBeChecked()
   await tab('Previews')
-  await expect(hub.getByText('Shop app')).toBeVisible()
+  await expect(hub.getByRole('button', { name: 'Shop app', exact: true })).toBeVisible()
   await menu.click()
   await expect(page.getByTestId('preview-actions-1-panel')).toBeVisible()
   await expect(retake).toHaveCount(0)
