@@ -1382,6 +1382,87 @@ test('deleting a side chat from the card preserves the parent and sibling', asyn
   await expect(page.getByTestId('side-chat-new')).toBeVisible()
 })
 
+test('project previews link to the right chat and confirm before stopping a service @mobile-ci', async ({ page }) => {
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics**', route =>
+    route.fulfill({ json: { summary: {}, points: [], step: 10000 } }))
+  const app = {
+    sessionId: 'checkout', registration: 71, spaceId: 'mobile', title: '调整结账页按钮在小屏设备上的位置与文字换行',
+    label: '结账页 · 手机布局', port: 5173, running: true, healthy: true,
+    thumbnail: { version: 'v1', takenAt: 1798673400000 },
+  }
+  const external = {
+    sessionId: 'docs', registration: 72, spaceId: 'root', title: '订单接口文档', label: '开发文档', domain: 'docs.example.org', port: 0,
+  }
+  let stopped = false
+  await routeApi(page, '**/api/projects/shop/previews?*', route => {
+    const items = stopped ? [external] : [app, external]
+    return route.fulfill({ json: { items, total: items.length, auto: true } })
+  })
+  await routeApi(page, '**/api/conversations/checkout/preview?*', route => {
+    const url = new URL(route.request().url())
+    expect(route.request().method()).toBe('DELETE')
+    expect(url.searchParams.get('registration')).toBe('71')
+    expect(url.searchParams.get('stop')).toBe('true')
+    stopped = true
+    return route.fulfill({ json: { result: 'stopped' } })
+  })
+  await page.goto('/installation-config.html?view=/project')
+  const hub = page.locator('.project-hub')
+  const tab = hub.getByRole('button', { name: '预览', exact: true })
+  await tab.waitFor()
+  const screenshot = await hub.screenshot()
+  await routeApi(page, '**/api/conversations/checkout/preview/thumbnail?*', route =>
+    route.fulfill({ contentType: 'image/png', body: screenshot }))
+  await tab.click()
+  const card = hub.getByRole('article').filter({ hasText: app.label })
+  const link = card.getByRole('link', { name: /进入会话/ })
+  await expect(link).toHaveAttribute('href', '/conversations/checkout')
+  await expect(link).toContainText(app.title)
+  await expect(hub.getByRole('switch', { name: '自动截图' })).toBeVisible()
+  const options = card.getByTestId('preview-actions-71-trigger')
+  await options.click()
+  await expect(page.getByRole('link', { name: '进入会话', exact: true })).toHaveAttribute('href', '/conversations/checkout')
+  await expect(page.getByRole('button', { name: '刷新缩略图' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清除缩略图' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await card.getByRole('button', { name: '停止预览' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText(app.title)
+  await expect(dialog.getByRole('switch')).toBeChecked()
+  expect(stopped).toBe(false)
+  await dialog.getByRole('button', { name: '停止预览' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(hub.getByRole('link', { name: /进入会话/ })).toHaveAttribute('href', '/conversations/docs')
+  await expect(hub.getByRole('button', { name: '移除预览' })).toBeVisible()
+  expect(stopped).toBe(true)
+  // The conversation is not in the sidebar's initial page.
+  const chat = {
+    id: external.sessionId, projectId: shop.id, spaceId: root.id, taskId: root.taskId,
+    title: external.title, userId: 'installation-config-test', agentName: 'Assistant', status: 'running',
+  }
+  const message = { id: 'first', sessionId: chat.id, role: 'user', content: '请整理订单接口的参数', createdAt: '2026-12-29T00:00:00Z' }
+  await routeApi(page, '**/api/conversations/docs**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [message], hasMore: false } })
+    if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+    if (path.endsWith('/preview')) return route.fulfill({ json: { preview: null } })
+    return route.fulfill({ json: chat })
+  })
+  await page.routeWebSocket('**/api/conversations/*/chat*', socket => {
+    socket.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'docs', sessionGeneration: 1, revision: 1, busy: false, items: [] }))
+  })
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations/docs/messages' && response.ok()),
+    hub.getByRole('link', { name: /进入会话/ }).click(),
+  ])
+  await expect(page.getByText(message.content, { exact: true }).first()).toBeVisible()
+})
+
 test('the project roster uses current revisions and refreshes on removal', async ({ page }) => {
   await mockInstallationApi(page)
   await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [shop] } }))

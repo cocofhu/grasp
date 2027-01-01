@@ -9,6 +9,7 @@ const (
 	rc1                     = "b5d10fd23599ff81e5a38730704da9fbb03011764072cafa283e99e1b1ebbe9a"
 	sharedAgentProduct      = "2fff8fb6fdcc8e1bbaf1a1d92107dfc36719b81830a27d97ff091cb0abd5f255"
 	independentAgentProduct = "de4e0e809b4233267e0765c765e06383015514c13532a9703585fc5cdc59da04"
+	previewRemovalProduct   = "706314635914125c51a1085ac9184c48a52487a3e6bdf64f1e54b773bddda607"
 )
 
 // New supplies the same contract to the server and offline commands.
@@ -24,6 +25,10 @@ func New() *database.Schema {
 	// verifies the entire catalog without changing its bootstrap record.
 	if ProductID == independentAgentProduct {
 		return schema.WithPreviousProduct(sharedAgentProduct)
+	}
+	// The preview DELETE route leaves both 56-table contracts intact.
+	if ProductID == previewRemovalProduct {
+		return schema.WithPreviousProduct(independentAgentProduct).WithPreviousProduct(sharedAgentProduct)
 	}
 	return schema
 }
@@ -47,5 +52,8 @@ func ProjectUpgradeSources() map[string][]string {
 		sources[product] = append(missing, "conversation_senders", "preview_shot_cleanups", "preview_access_grants", "conversation_auto_titles")
 	}
 	sources[sharedAgentProduct] = []string{"conversation_auto_titles"}
+	if ProductID == previewRemovalProduct {
+		sources[independentAgentProduct] = []string{}
+	}
 	return sources
 }

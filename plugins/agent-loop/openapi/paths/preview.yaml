@@ -18,6 +18,28 @@
               properties:
                 preview: {$ref: '#/components/schemas/SessionPreview'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+  delete:
+    operationId: deleteSessionPreview
+    tags: [preview]
+    summary: Remove one session's preview, optionally stopping its sandbox listener
+    description: Requires access to the conversation and the exact registration from the project catalog. External URLs, inactive allocations and listeners in use by another preview are never stopped.
+    security: [{InstallationSession: []}]
+    parameters:
+      - {name: registration, in: query, required: true, schema: {type: integer, minimum: 1}}
+      - {name: stop, in: query, schema: {type: boolean, default: false}}
+    responses:
+      '200':
+        description: Registration revoked. Only stopped confirms termination of the listener.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [result]
+              properties:
+                result: {type: string, enum: [removed, stopped, shared]}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '404': {description: Conversation or registration unavailable}
+      '409': {description: Shutdown unconfirmed. The registration was retained for retry.}
 /conversations/{id}/preview-issues:
   parameters:
     - {name: id, in: path, required: true, schema: {type: string}}

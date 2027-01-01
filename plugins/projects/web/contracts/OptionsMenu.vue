@@ -43,7 +43,8 @@ const { t } = useI18n()
 .options :deep(.conversation-picker__trigger:hover) {
   background: rgb(var(--c-txt) / 0.065);
 }
-:slotted(button) {
+:slotted(button),
+:slotted(a) {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -53,8 +54,10 @@ const { t } = useI18n()
   border-radius: 7px;
   font-size: 13px;
 }
-:slotted(button:hover),
-:slotted(button:focus-visible) {
+:slotted(button:enabled:hover),
+:slotted(button:focus-visible),
+:slotted(a:hover),
+:slotted(a:focus-visible) {
   background: rgb(var(--c-accent) / 0.075);
   color: rgb(var(--c-accent-2));
 }

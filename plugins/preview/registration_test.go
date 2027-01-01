@@ -86,6 +86,12 @@ func (rt *registrationRuntime) ExecScript(_ context.Context, _ string, _ time.Du
 	return rt.listenOutput, rt.listenErr
 }
 
+func (rt *registrationRuntime) PrepareScript(_ context.Context, name string, timeout time.Duration, interpreter, script string) (func(context.Context) (string, error), error) {
+	return func(ctx context.Context) (string, error) {
+		return rt.ExecScript(ctx, name, timeout, interpreter, script)
+	}, nil
+}
+
 func (rt *registrationRuntime) ShowPreviewOnDesktop(sandboxName string, port int, entry string) {
 	rt.shown = append(rt.shown, fmt.Sprintf("%s:%d%s", sandboxName, port, entry))
 }
