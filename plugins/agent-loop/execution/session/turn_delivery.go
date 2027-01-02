@@ -53,15 +53,23 @@ func (c *conversationChat) confirmResult(ctx context.Context, q *conversationTur
 		if observationExpired(&disconnected) {
 			return messageapi.ErrExecutionLost
 		}
-		log.Warn().Err(err).Str("session", c.id).Str("turn", q.ID).Dur("retry", delay).Msg("retrying final receipt")
+		log.Ctx(ctx).Warn().Str("turn_id", q.ID).Int64("retry_ms", delay.Milliseconds()).Msg("retrying final receipt")
 		time.Sleep(delay)
 	}
 }
 
-func (c *conversationChat) deliverReceipt(ctx context.Context, q *conversationTurn, receipt *finalReceipt) error {
+func (c *conversationChat) deliverReceipt(ctx context.Context, q *conversationTurn, receipt *finalReceipt) (resultErr error) {
 	s := c.svc
 	store := s.runtime.PendingStore()
 	epoch, err := store.ActiveEpoch(ctx, c.id, q.ID, q.Claim)
+	// An attempt can end before ConfirmTurn, including loss of the claim
+	// during a retry. Only label success after an explicit completion.
+	var outcome string
+	defer func() {
+		if resultErr != nil || outcome != "" {
+			recordDelivery(ctx, q.ID, "confirm", outcome, epoch, resultErr)
+		}
+	}()
 	if err != nil {
 		return err
 	}
@@ -74,6 +82,7 @@ func (c *conversationChat) deliverReceipt(ctx context.Context, q *conversationTu
 	}
 	// An explicit close releases the whole worker binding.
 	if row.Status == sessionstate.Closing || row.Status == sessionstate.Closed {
+		outcome = "session_closed"
 		return nil
 	}
 	if receipt.position <= 0 {
@@ -101,8 +110,11 @@ func (c *conversationChat) deliverReceipt(ctx context.Context, q *conversationTu
 	if errors.Is(err, gateway.ErrWorkerLost) {
 		// The answer and usage are durable. There is no longer an original
 		// payload to release. Only the current owner may retire this head.
-		return check()
+		err = check()
+		outcome = "worker_retired"
+		return err
 	}
+	outcome = "released"
 	return err
 }
 

@@ -161,6 +161,11 @@ func (g *GatewayClient) sandboxControl(ctx context.Context, method, id, suffix s
 	return client.requestControl(ctx, method, sandboxPath(native)+suffix, body, out)
 }
 
+// WithRequestID correlates control requests and direct private streams.
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return link.WithRequestID(ctx, id)
+}
+
 func (g *GatewayClient) requestControl(ctx context.Context, method, path string, body any, out any) error {
 	var rdr io.Reader
 	if body != nil {
@@ -177,6 +182,7 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	link.SetRequestID(req)
 	if g.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+g.apiKey)
 	}
@@ -417,7 +423,7 @@ func (g *GatewayClient) waitRunning(ctx context.Context, id string, timeout time
 				return sb, fmt.Errorf("sandbox %s error: %s", id, sb.Error)
 			}
 		} else {
-			log.Debug().Err(err).Str("id", id).Msg("gateway poll get failed (retrying)")
+			log.Ctx(ctx).Debug().Err(err).Str("id", id).Msg("gateway poll get failed (retrying)")
 		}
 		if time.Now().After(deadline) {
 			if last != nil {
@@ -489,4 +495,10 @@ func (g *GatewayClient) driverGateway(id string) (*GatewayClient, error) {
 	}
 	client, _, err := g.resolveID(id)
 	return client, err
+}
+
+// Cleanup keeps its original independent lifetime and inherits only the
+// diagnostic key. Request cancellation must not interrupt deletion.
+func detachedControl(ctx context.Context) context.Context {
+	return link.WithRequestID(context.Background(), link.RequestID(ctx))
 }

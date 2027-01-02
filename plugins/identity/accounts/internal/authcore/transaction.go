@@ -50,7 +50,7 @@ func (s *Service) transaction(ctx context.Context, lock string, change func(*gor
 		release, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer stop()
 		if err := releaseLock.Run(release, s.Redis, []string{lock}, token).Err(); err != nil {
-			log.Warn().Err(err).Str("lock", lock).Msg("account lock release failed, awaiting lease expiry")
+			log.Ctx(ctx).Warn().Err(err).Bool("setup", lock == setupLock).Msg("account lock release failed, awaiting lease expiry")
 		}
 	}()
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

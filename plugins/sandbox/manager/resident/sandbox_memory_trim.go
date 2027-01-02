@@ -85,6 +85,6 @@ func (s *Service) trimMemory(ctx context.Context, row sandboxrecord.Resident, st
 	case res.Skipped != "":
 		l = log.Debug()
 	}
-	l.Uint("id", row.ID).Str("name", row.Name).Str("skipped", res.Skipped).
+	l.Uint("id", row.ID).Str("name", row.Name).Bool("skipped", res.Skipped != "").
 		Int64("cachedMiB", res.CachedKiB/1024).Int64("freedMiB", res.FreedKiB/1024).Msg("sandbox memory trim")
 }

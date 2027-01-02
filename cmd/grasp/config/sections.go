@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"time"
 
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
@@ -33,6 +34,15 @@ const (
 	DatabaseDriverUnset         = storage.DatabaseDriverUnset
 	DefaultSandboxRuntimeBundle = sandbox.DefaultSandboxRuntimeBundle
 )
+
+// LoadFailureReason excludes raw YAML, environment values and wrapper text.
+func LoadFailureReason(err error) string {
+	var removed *sandbox.RemovedSettingError
+	if errors.As(err, &removed) && removed != nil {
+		return removed.Error()
+	}
+	return "invalid_configuration"
+}
 
 // Delegate existing snapshot accessors to the owning section.
 func (c *Config) SandboxRuntimeBundle() string { return c.Sandbox.SandboxRuntimeBundle() }

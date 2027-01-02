@@ -41,13 +41,13 @@ func truncRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-func (s *Service) resolveSessionLocation(ctx context.Context, user string, in conversationopsapi.CreateInput) (projectapi.Location, error) {
+func (s *creationAttempt) resolveSessionLocation(ctx context.Context, user string, in conversationopsapi.CreateInput) (projectapi.Location, error) {
 	loc, err := s.projects.Resolve(ctx, user, in.ProjectID, in.SpaceID)
 	if err != nil {
 		return projectapi.Location{}, err
 	}
 	if !loc.Ready {
-		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+		return projectapi.Location{}, s.rejectCreate(workspaceNotReady, "workspace is not ready")
 	}
 	if in.SourceSessionID != "" {
 		source, err := s.requireWritable(in.SourceSessionID, user)
@@ -55,7 +55,7 @@ func (s *Service) resolveSessionLocation(ctx context.Context, user string, in co
 			return projectapi.Location{}, err
 		}
 		if source.ProjectID != loc.ProjectID {
-			return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another project")
+			return projectapi.Location{}, s.rejectCreate(sourceProjectMismatch, "source belongs to another project")
 		}
 	}
 	return loc, nil
@@ -63,7 +63,7 @@ func (s *Service) resolveSessionLocation(ctx context.Context, user string, in co
 
 // Creation is idempotent even when the response is lost before the first
 // message is sent. The key is scoped to the authenticated account.
-func (s *Service) Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*ConversationView, error) {
+func (s *creationAttempt) create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*ConversationView, error) {
 	if in.ParentSessionID != "" {
 		in.SourceSessionID = in.ParentSessionID
 	}
@@ -71,18 +71,21 @@ func (s *Service) Create(ctx context.Context, user string, in conversationopsapi
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.reserveSession(ctx, user, in, digest)
+	row, err := s.reserve(ctx, user, in, digest)
 	if err != nil {
 		return nil, err
 	}
+	s.stage = "project_view"
 	return s.Get(ctx, row.ID, user)
 }
 
 // reserveSession binds the complete request digest to the new session.
-func (s *Service) reserveSession(ctx context.Context, user string, in conversationopsapi.CreateInput, digest string) (*conversationapi.Session, error) {
+func (s *creationAttempt) reserve(ctx context.Context, user string, in conversationopsapi.CreateInput, digest string) (*conversationapi.Session, error) {
+	s.stage = "preconditions"
 	if s.sbx == nil || s.agents == nil || s.projects == nil || s.env == nil {
 		return nil, errors.New("project service unavailable")
 	}
+	s.stage = "creation_key"
 	key, err := conversationops.CreationKey(user, in.RequestID)
 	if err != nil {
 		return nil, err
@@ -90,35 +93,43 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	if in.RequestID != "" {
 		existing, err := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 		if existing != nil || err != nil {
+			s.replay = existing != nil && err == nil
 			return existing, err
 		}
 	}
+	s.stage = "resolve_workspace"
 	loc, err := s.resolveSessionLocation(ctx, user, in)
 	if err != nil {
 		return nil, err
 	}
+	s.stage = "agent_selection"
 	row, err := s.openingSession(user, in)
 	if err != nil {
 		return nil, err
 	}
+	s.stage = "sharing"
 	if err := s.setChatScope(ctx, row, loc, in.SourceSessionID); err != nil {
 		return nil, err
 	}
 	if in.ExpectedShared != nil && *in.ExpectedShared != messageapi.IsProjectChat(row.ID) {
 		return nil, projectapi.ErrSharingChanged
 	}
+	s.stage = "workspace"
 	loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
 	if err != nil {
 		return nil, err
 	}
 	row.CreateDigest, row.SourceSessionID = digest, in.SourceSessionID
+	s.stage = "bind_sandbox"
 	if err := s.bindProjectSandbox(ctx, loc, row); err != nil {
 		return nil, err
 	}
+	s.stage = "publish"
 	if err := s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row); err != nil {
 		if in.RequestID != "" {
 			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 			if existing != nil || lookupErr != nil {
+				s.replay = existing != nil && lookupErr == nil
 				return existing, lookupErr
 			}
 		}
@@ -193,7 +204,7 @@ func (s *Service) createEmptySession(ctx context.Context, key, parentID string, 
 
 // A user can start a side chat in a copy only through an existing conversation.
 // The side chat starts empty and gets its own turn grants.
-func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
+func (s *creationAttempt) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
 	if len(in.WorkspaceMode) != 0 && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "side chat must share its parent's workspace")
 	}
@@ -202,13 +213,13 @@ func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, 
 		return projectapi.Location{}, err
 	}
 	if parent.ProjectID != loc.ProjectID || parent.SpaceID != loc.SpaceID || parent.Status != sessionstate.Running {
-		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "parent is not running in this workspace")
+		return projectapi.Location{}, s.rejectCreate(parentUnavailable, "parent is not running in this workspace")
 	}
 	return loc, nil
 }
 
 // Only a user opening a new main chat can request an isolated copy.
-func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
+func (s *creationAttempt) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
 	if in.ParentSessionID != "" {
 		return s.sideWorkspace(user, in, loc)
 	}
@@ -231,6 +242,7 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	if name == "" {
 		name = strings.TrimSpace(in.AgentName)
 	}
+	s.stage = "snapshot"
 	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
 		ExpectedShared: in.ExpectedShared,
 		RequestID:      reservationID,
@@ -245,9 +257,10 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 			return projectapi.Location{}, conversationErrParams(http.StatusConflict, projectscodes.WorkspaceNestedRepository,
 				"cannot snapshot nested Git repository %q", map[string]any{"path": path}, path)
 		}
-		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
+		return projectapi.Location{}, s.rejectCreate(snapshotUnavailable, "snapshot unavailable")
 	}
 	in.SpaceID = space.ID
+	s.stage = "resolve_copy"
 	return s.resolveSessionLocation(ctx, user, in)
 }
 
@@ -294,7 +307,7 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 	}, nil
 }
 
-func (s *Service) existingSession(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
+func (s *creationAttempt) existingSession(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
 	id, err := s.CreationSessionID(ctx, key, digest)
 	if err != nil || id == "" {
 		return nil, err
@@ -304,7 +317,7 @@ func (s *Service) existingSession(ctx context.Context, key, user, source, digest
 		return nil, err
 	}
 	if prev.CreateDigest != digest || prev.SourceSessionID != source {
-		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "creation id already used")
+		return nil, s.rejectCreate(creationKeyConflict, "creation id already used")
 	}
 	return prev, nil
 }

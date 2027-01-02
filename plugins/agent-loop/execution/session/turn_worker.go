@@ -77,7 +77,7 @@ func (c *conversationChat) retrySandboxWake(ctx context.Context, err error, fail
 	if failures >= conversationWakeAttempts || ctx.Err() != nil || errors.Is(err, gateway.ErrPausePending) {
 		return false
 	}
-	log.Warn().Err(err).Str("session", c.id).Int("attempt", failures).Msg("conversation sandbox wake failed; retrying")
+	log.Ctx(ctx).Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(c.id)).Int("attempt", failures).Msg("conversation sandbox wake failed; retrying")
 	select {
 	case <-ctx.Done():
 		return false
@@ -105,6 +105,18 @@ func conversationSandboxSessionError(row *conversationapi.Session) error {
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
+	started := time.Now()
+	recordExecution(ctx, q.ID, "claim", "started", 0, 0, nil)
+	stopped, err := c.runClaimed(ctx, q)
+	outcome := "returned"
+	if stopped {
+		outcome = "stopped"
+	}
+	recordExecution(ctx, q.ID, "finish", outcome, 0, time.Since(started), err)
+	return stopped, err
+}
+
+func (c *conversationChat) runClaimed(ctx context.Context, q *conversationTurn) (bool, error) {
 	if q.ConfirmOnly {
 		return false, c.confirmResult(ctx, q)
 	}
@@ -266,6 +278,7 @@ func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn
 		checkpointed = true
 		return err
 	})
+	recordDelivery(ctx, q.ID, "save", "saved", 0, err)
 	if err != nil || q.WorkerGeneration == "" || gateway.FinalPosition(q.ID, result.Events) == 0 {
 		return err
 	}
@@ -299,7 +312,7 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 		if tries >= maxAttempts || tries >= 2 && ctx.Err() != nil {
 			failed := c.svc.FailTurnStorage(c.id, q.ID, q.Claim)
 			if failed == nil {
-				log.Error().Err(err).Str("session", c.id).Str("turn", q.ID).Msg("recorded turn storage failure")
+				log.Ctx(ctx).Error().Err(err).Str("session_ref", apperr.DiagnosticRef(c.id)).Str("turn_id", q.ID).Msg("recorded turn storage failure")
 				return i18n.NewError(conversationmsg.StatusTurnFailed, nil)
 			}
 			if retiredWorker(failed) {
@@ -307,7 +320,7 @@ func (c *conversationChat) retryTurnStore(ctx context.Context, q *conversationTu
 			}
 			err = errors.Join(err, failed)
 		}
-		log.Warn().Err(err).Str("session", c.id).Str("turn", q.ID).Dur("retry", delay).Msg("retrying conversation turn storage")
+		log.Ctx(ctx).Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(c.id)).Str("turn_id", q.ID).Dur("retry", delay).Msg("retrying conversation turn storage")
 		select {
 		case <-time.After(delay):
 		case <-cancelled:
@@ -364,7 +377,7 @@ func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) 
 		if observationExpired(&disconnected) {
 			return false, messageapi.ErrExecutionLost
 		}
-		log.Warn().Err(err).Str("session", c.id).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
+		log.Ctx(ctx).Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(c.id)).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
 		// A cancellation whose acknowledgement was lost remains pending.
 		// Reconnect without reusing the cancelled transport context.
 		time.Sleep(delay)
@@ -391,6 +404,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if err != nil {
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
+	recordExecution(ctx, q.ID, "observe", "resuming", epoch, 0, nil)
 	ctx = gateway.WithExecution(ctx, q.ID, epoch)
 	ctx = gateway.WithTurnOrigin(ctx, q.WorkerChatID, q.RuntimeBinding, q.WorkerGeneration)
 	if row.Status != sessionstate.Running || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {

@@ -471,7 +471,7 @@ func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
 			stored, err = r.pending.ReadQueue(context.Background(), id, true)
 		}
 		if err != nil {
-			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable queue")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: defer unreadable queue")
 			continue
 		}
 		r.restoreSession(id, stored)
@@ -491,7 +491,7 @@ func (r *Runtime[C]) pendingSessions() ([]string, error) {
 func (r *Runtime[C]) canRestoreHead(id string, payload []byte) bool {
 	allowed, err := r.pending.Abandoned(payload)
 	if err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation: retry unreadable execution lock")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: retry unreadable execution lock")
 		return false
 	}
 	if !allowed {
@@ -521,7 +521,7 @@ func (r *Runtime[C]) retireCompletedHead(id string, stored []turnqueue.PendingTu
 	store := r.pending.Fenced()
 	store.Expect(stored)
 	if err := store.Save(id, waiters); err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation: retry retiring completed turn")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: retry retiring completed turn")
 		return
 	}
 	if len(waiters) == 0 {
@@ -538,7 +538,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	}
 	snapshot, err := decodeSavedQueue(stored)
 	if err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation: defer invalid queue")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: defer invalid queue")
 		return
 	}
 	// Discovery may race a peer activating the head or appending a waiter.
@@ -549,7 +549,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	}
 	if len(stored) == 0 {
 		if pending, err := r.pending.HasPending(id); err != nil {
-			log.Warn().Err(err).Str("session", id).Msg("conversation: recheck missing queue")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: recheck missing queue")
 		} else if !pending {
 			r.finishRecovery(id)
 		}
@@ -559,7 +559,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	if err != nil {
 		var failure *apperr.Error
 		if !errors.As(err, &failure) || failure.Code != conversationcodes.SessionNotFound {
-			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable session")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: defer unreadable session")
 			return
 		}
 	}
@@ -570,7 +570,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	// the FIFO. Waiters must still wait for a running sandbox.
 	if err == nil && (offline || terminal) && stored[0].Started && snapshot[0].PendingResult != nil {
 		if err := r.commitInterrupted(id, snapshot[0]); err != nil {
-			log.Warn().Err(err).Str("session", id).Msg("conversation: retry saved reply")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: retry saved reply")
 			return
 		}
 		if offline || len(stored) == 1 {
@@ -587,7 +587,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	}
 	turns, err := r.interruptedTurns(id, snapshot, stored[0].Started)
 	if err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation: defer interrupted turn settlement")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: defer interrupted turn settlement")
 		return
 	}
 	if len(turns) == 0 {
@@ -595,11 +595,11 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 		return
 	}
 	if err := r.ports.QueueOf(r.acquireLocked(id)).ClaimSaved(turns, stored); err != nil {
-		log.Warn().Err(err).Str("session", id).Msg("conversation: defer queue takeover until next scan")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: defer queue takeover until next scan")
 		return
 	}
 	r.finishRecovery(id)
-	log.Info().Str("session", id).Int("turns", len(turns)).Msg("conversation: queued turns restored")
+	log.Info().Str("session_ref", apperr.DiagnosticRef(id)).Int("turns", len(turns)).Msg("conversation: queued turns restored")
 }
 
 // Validate every entry before settling even the first interrupted turn.
@@ -633,7 +633,7 @@ func (r *Runtime[C]) interruptedTurns(id string, snapshot []*Turn, started bool)
 		if q.SteerTargetID != "" {
 			// A crash can leave the intent after the running Agent consumed
 			// this input. There is no independent turn to settle or replay.
-			log.Warn().Str("session", id).Str("turn", q.ID).Str("target", q.SteerTargetID).
+			log.Warn().Str("session_ref", apperr.DiagnosticRef(id)).Str("turn", q.ID).Str("target", q.SteerTargetID).
 				Msg("conversation: skip steering with unknown delivery outcome")
 			continue
 		}
@@ -825,7 +825,7 @@ func (r *Runtime[C]) finishClear(id string, err error) error {
 		if errors.As(err, &appErr) {
 			return err
 		}
-		log.Warn().Err(err).Str("session", id).Msg("conversation: clear deferred queue failed")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(id)).Msg("conversation: clear deferred queue failed")
 		return apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not clear the message queue", nil)
 	}
 	r.finishRecovery(id)

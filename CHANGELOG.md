@@ -4,6 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 平台 API 响应增加 `X-Request-ID`，便于关联服务端、独立工作区复制与网关请求日志。
 - Server 在启动时按所选插件模型自动建表和迁移，首次部署直接启动服务。旧库切换前请阅读[数据库与发布](deploy/README.md#数据库与发布)，单独安排删列、改名和数据回填。
 - Server 在启动时读取运行配置，修改后重新发布。不同会话可以并行执行，同一会话仍按序处理。
 - 每套部署使用独立数据库、Redis 逻辑库和文件存储空间。首次管理员设置码摘要在 Redis 中保留 30 分钟，使用后删除。

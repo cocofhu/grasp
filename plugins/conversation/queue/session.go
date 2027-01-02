@@ -11,7 +11,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -883,7 +882,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 func guardTurn(fn func()) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Error().Interface("panic", r).Bytes("stack", debug.Stack()).Msg("chat session turn panicked")
+			log.Error().Msg("chat session turn panicked")
 			err = errTurnPanicked
 		}
 	}()

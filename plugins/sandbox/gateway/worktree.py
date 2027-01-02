@@ -24,6 +24,12 @@ class Failure(Exception):
     """Only stable error keys may cross the SSH boundary."""
 
 
+class BranchMismatch(Failure):
+    def __init__(self, repo):
+        super().__init__("unsafeDirectory")
+        self.repo = repo
+
+
 class NestedRepository(Failure):
     def __init__(self, path):
         super().__init__("nestedRepository")
@@ -259,7 +265,8 @@ def linked(base, row, *, repair=False, receipt=None, parent=None, retained=False
         require(git(tree, "rev-parse", "--symbolic-full-name", "HEAD") in
                 ("HEAD", "refs/heads/" + expected))
     elif not (allow_rebase and paused_rebase(tree, meta, expected)):
-        require(branch(tree) == expected)
+        if branch(tree) != expected:
+            raise BranchMismatch(row["repo"])
     commit(tree)
     if receipt is not None:
         receipt.update(base=record["base"], branch=expected, skipped=paths, truncated=record["truncated"])
@@ -610,6 +617,13 @@ def prepare(row):
         result["error"] = str(exc)
         if isinstance(exc, NestedRepository):
             result["errorPath"] = exc.path
+        if isinstance(exc, BranchMismatch) and row.get("snapshot"):
+            # One-based ordinal in the server's snapshot input. Do not
+            # expose branch names or change the persisted checkout error.
+            for number, member in enumerate(row["snapshot"]["members"], 1):
+                if member["repo"] == exc.repo:
+                    result["branchMismatchMember"] = number
+                    break
     except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError):
         result["error"] = "gitFailed"
     return result

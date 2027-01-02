@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -113,7 +114,7 @@ func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewtypes.Prev
 	healthy := ok && probePreviewHTTP(ctx, app)
 	if healthy != rec.Healthy {
 		if err := s.UpdatePreviewHealth(rec.RegistrationID, healthy); err != nil {
-			log.Warn().Err(err).Str("sessionId", rec.SessionID).Int("port", rec.Port).
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(rec.SessionID)).Int("port", rec.Port).
 				Msg("persist preview health failed")
 		}
 	}

@@ -40,7 +40,6 @@ func NewPolicy(opts settings.PolicyOptions) (*Policy, []string, error) {
 			p.byConn[conn.ConnID] = registeredExposer(ctx, registry, address.None, origin.Base{})
 		case address.StrategySubdomain:
 			baseURL := conn.Base.Origin()
-			ev = ev.Str("base_url", baseURL)
 			exp, exists := byOrigin[baseURL]
 			if !exists {
 				exp = registeredExposer(ctx, registry, address.Subdomain, conn.Base)

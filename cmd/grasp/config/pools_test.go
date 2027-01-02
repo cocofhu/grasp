@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,5 +93,17 @@ func TestPerPoolControlConfiguration(t *testing.T) {
 	t.Setenv("GRASP_SANDBOX_POOLS", `[{id: east, control_url: http://east:8090, api_key_env: EAST_KEY}, {id: west, api_key_env: WEST_KEY}]`)
 	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "west") || !strings.Contains(err.Error(), "control_url") {
 		t.Fatalf("missing pool diagnostic: %v", err)
+	}
+}
+
+func TestLoadFailureReason(t *testing.T) {
+	const hint = "GRASP_SANDBOX_RUNNERS has been removed, configure GRASP_SANDBOX_POOLS"
+	t.Setenv("GRASP_SANDBOX_RUNNERS", "synthetic-private-setting")
+	_, err := Load(filepath.Join(t.TempDir(), "config.yaml"))
+	if got := LoadFailureReason(fmt.Errorf("private prefix: %w", err)); got != hint {
+		t.Fatalf("unexpected migration hint %q", got)
+	}
+	if got := LoadFailureReason(errors.New(hint + ": private suffix")); got != "invalid_configuration" {
+		t.Fatal("an untrusted error supplied a startup hint")
 	}
 }

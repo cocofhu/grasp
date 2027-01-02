@@ -67,6 +67,7 @@ func checkPublicRoutes(t *testing.T, db *gorm.DB) {
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
 	installPicker(t, h, db)
 	routes := newPlatform(h, nil).Routes()
+	checkAccessPolicies(t, routes)
 
 	prefixes := routeContractPrefixes(t)
 	contract, err := openapi.Repository("../../..")
@@ -445,5 +446,22 @@ paths:
 	}
 	if problems := routeContractProblems(routes, prefixes, withConnect, map[string]string{"CONNECT /preview/{port}": "old exception"}); !slices.Equal(problems, []string{"CONNECT /preview/{port}: remove stale route_allowlist.json entry"}) {
 		t.Fatalf("CONNECT exception drift: %v", problems)
+	}
+}
+
+// Minimal builds may omit optional routes. Every actually mounted method and
+// template must have an explicit, reviewed successful-request policy.
+func checkAccessPolicies(t *testing.T, routes gin.RoutesInfo) {
+	t.Helper()
+	var actual []string
+	for _, r := range routes {
+		actual = append(actual, accessPolicy(r.Method, r.Path)+" "+r.Method+" "+r.Path)
+	}
+	slices.Sort(actual)
+	declared := strings.Split(strings.TrimSpace(string(readContractFile(t, "testdata/access_policy.txt"))), "\n")
+	for _, policy := range actual {
+		if !slices.Contains(declared, policy) {
+			t.Errorf("missing or changed HTTP logging policy %q in testdata/access_policy.txt", policy)
+		}
 	}
 }

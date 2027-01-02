@@ -9,31 +9,38 @@ import (
 // Relay drains both directions on clean EOF. The caller owns both endpoints.
 // A copy failure or cancellation interrupts this pair and waits for both copies.
 func Relay(ctx context.Context, a, b net.Conn) {
+	_ = relay(ctx, a, b)
+}
+
+func relay(ctx context.Context, a, b net.Conn) error {
 	if ctx.Err() != nil {
 		abortRelay(a, b)
-		return
+		return ctx.Err()
 	}
 	done := make(chan error, 2)
 	go func() { done <- copyHalf(a, b) }()
 	go func() { done <- copyHalf(b, a) }()
 
+	var err error
 	pending := 2
 	for pending > 0 {
 		select {
-		case err := <-done:
+		case err = <-done:
 			pending--
 			if err == nil {
 				continue
 			}
 		case <-ctx.Done():
+			err = ctx.Err()
 		}
 
 		abortRelay(a, b)
 		for range pending {
 			<-done
 		}
-		return
+		return err
 	}
+	return nil
 }
 
 func copyHalf(dst, src net.Conn) error {

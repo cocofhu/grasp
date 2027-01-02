@@ -3,6 +3,7 @@ package database
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -46,6 +47,9 @@ func readCatalog(db *gorm.DB) (catalog, error) {
 	return tables, nil
 }
 
+// ErrNonEmpty identifies the startup refusal without disclosing database object names.
+var ErrNonEmpty = errors.New("an empty sandbox-gateway database is required")
+
 func checkCatalog(db *gorm.DB) (catalog, error) {
 	actual, err := readCatalog(db)
 	if err != nil {
@@ -53,7 +57,7 @@ func checkCatalog(db *gorm.DB) (catalog, error) {
 	}
 	if len(actual) > 0 && actual[bootstrap{}.TableName()] == nil {
 		for name := range actual {
-			return nil, fmt.Errorf("an empty sandbox-gateway database is required, found %q", name)
+			return nil, fmt.Errorf("%w, found %q", ErrNonEmpty, name)
 		}
 	}
 	data, err := contracts.ReadFile("testdata/schema/" + db.Name() + ".json")

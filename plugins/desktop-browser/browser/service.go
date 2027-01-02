@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 )
 
 var (
@@ -277,7 +279,7 @@ func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int, entry strin
 			err = s.ShowURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d%s", port, entry))
 		}
 		if err != nil {
-			log.Debug().Str("sandbox", sandboxName).Int("port", port).Err(err).Msg("show preview on desktop failed")
+			log.Debug().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Int("port", port).Err(err).Msg("show preview on desktop failed")
 		}
 	}()
 }
@@ -398,7 +400,7 @@ func (s *Service) OpenInSandbox(ctx context.Context, viewer Viewer, authorized f
 	d.lastSeen = s.reg.now()
 	s.sessions[sess.ID] = sess
 	s.reg.add(sess.ID, sandboxName)
-	log.Info().Str("session", sess.ID).Str("sandbox", sandboxName).Str("url", targetURL).Int("tabs", s.reg.count()).Msg("sandbox preview viewer attached")
+	log.Info().Str("session_ref", apperr.DiagnosticRef(sess.ID)).Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Int("tabs", s.reg.count()).Msg("sandbox preview viewer attached")
 	return sess, nil
 }
 
@@ -440,14 +442,14 @@ func (s *Service) reuseDesktopLocked(ctx context.Context, sandboxName, targetURL
 	cur, err := d.page.URL(pctx)
 	cancel()
 	if err != nil {
-		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("sandbox desktop page gone, reopening")
+		log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Err(err).Msg("sandbox desktop page gone, reopening")
 		s.dropDesktopLocked(sandboxName, d, "desktop-closed")
 		s.dropEngineLocked(sandboxName)
 		return nil
 	}
 	if needsNavigate(cur, targetURL) {
 		if err := d.page.Goto(targetURL); err != nil {
-			log.Warn().Str("sandbox", sandboxName).Str("url", targetURL).Err(err).Msg("sandbox desktop goto failed")
+			log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Err(err).Msg("sandbox desktop goto failed")
 		}
 	}
 	// Viewers attach to the screen as it is: no raise, refocus or resize.
@@ -539,8 +541,8 @@ func (s *Service) supersedeContainerLocked(sandboxName string) {
 		}
 		log.Info().
 			Str("reason", "superseded").
-			Str("old_session", id).
-			Str("sandbox", sandboxName).
+			Str("previous_ref", apperr.DiagnosticRef(id)).
+			Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).
 			Str("container", sandboxName).
 			Msg("sandbox preview session superseded")
 		s.closeLocked(id, "superseded")
@@ -558,7 +560,7 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, launch desktopLaun
 	}
 	page, err := cs.engine.OpenDesktop(ctx, targetURL)
 	if err != nil {
-		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("cdp engine evicted, redialing")
+		log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Err(err).Msg("cdp engine evicted, redialing")
 		s.dropEngineLocked(sandboxName)
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -573,7 +575,7 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, launch desktopLaun
 			return nil, fmt.Errorf("open tab: %w", err)
 		}
 	}
-	log.Info().Str("sandbox", sandboxName).Str("url", targetURL).Msg("sandbox desktop page opened")
+	log.Info().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Msg("sandbox desktop page opened")
 	return page, nil
 }
 
@@ -589,7 +591,7 @@ func (s *Service) ensureVNC(ctx context.Context, launch desktopLaunch) error {
 		return err
 	}
 	if err := s.sbx.StartDesktop(ctx, sandboxName, launch.binding); err != nil {
-		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("vnc-preview.sh exec failed; probing anyway")
+		log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Err(err).Msg("vnc-preview.sh exec failed; probing anyway")
 	}
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
@@ -605,7 +607,7 @@ func (s *Service) ensureVNC(ctx context.Context, launch desktopLaunch) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	log.Warn().Str("sandbox", sandboxName).Msg("vnc-preview health check failed")
+	log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(sandboxName)).Msg("vnc-preview health check failed")
 	return fmt.Errorf("browser not started: sandbox %s VNC/CDP not ready (preview stack did not start; check /tmp/sandbox-vnc-*.log)", sandboxName)
 }
 
@@ -620,7 +622,7 @@ func (s *Service) probeVNCReady(ctx context.Context, launch desktopLaunch) bool 
 	tabCtx, tabCancel := context.WithTimeout(ctx, 5*time.Second)
 	defer tabCancel()
 	if !s.browserDial(launch).probeTabCreate(tabCtx) {
-		log.Warn().Str("sandbox", launch.name).Msg("vnc-preview tab probe failed")
+		log.Warn().Str("sandbox_ref", apperr.DiagnosticRef(launch.name)).Msg("vnc-preview tab probe failed")
 		return false
 	}
 	return true

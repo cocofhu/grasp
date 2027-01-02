@@ -6,6 +6,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -62,7 +63,7 @@ func (c *conversationChat) onAcp(raw json.RawMessage) {
 func (c *conversationChat) confirmSteer(raw json.RawMessage, target string) {
 	if item := gateway.DeliveredSteer(raw, target); item != "" {
 		if err := c.svc.runtime.PendingStore().ConfirmSteer(c.id, item); err != nil {
-			log.Warn().Err(err).Str("session", c.id).Msg("conversation: record steer delivery")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(c.id)).Msg("conversation: record steer delivery")
 		}
 	}
 }

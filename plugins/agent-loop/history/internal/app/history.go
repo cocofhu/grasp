@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
@@ -215,7 +216,7 @@ func (s *ConversationHistoryService) ReadConversationReference(ctx context.Conte
 	if err != nil {
 		return emptyReferencePage(), unavailable
 	}
-	log.Debug().Str("session_id", sessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	log.Debug().Str("session_ref", apperr.DiagnosticRef(sessionID)).Str("ref", ref.ID).Str("target_ref", apperr.DiagnosticRef(target.ID)).Msg("reference_read")
 	return s.readSession(ctx, historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 

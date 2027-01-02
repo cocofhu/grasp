@@ -59,6 +59,7 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 		}
 		identity = gateway.WithPlatformToken(identity, issued)
 	}
+	recordExecution(ctx, q.ID, "dispatch", "prepared", epoch, 0, nil)
 	return gateway.WithDispatchCheck(identity, check), nil
 }
 

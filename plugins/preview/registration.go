@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
@@ -212,11 +213,11 @@ func (s *Service) detachedPreview(ctx context.Context, sessionID, sandboxName st
 	}
 	var attached *AttachedListenerError
 	if errors.As(err, &attached) {
-		log.Info().Str("session_id", sessionID).Int("port", port).Int("pid", attached.PID).
+		log.Info().Str("session_ref", apperr.DiagnosticRef(sessionID)).Int("port", port).Int("pid", attached.PID).
 			Msg("preview listener still attached to the agent terminal")
 		return 0, err
 	}
-	log.Warn().Err(err).Str("session_id", sessionID).
+	log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(sessionID)).
 		Int("port", port).Msg("preview listener check failed")
 	return 0, i18n.NewError(previewmsg.PreviewDetachUnknown, i18n.Args{"Port": port, "Err": err})
 }

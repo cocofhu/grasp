@@ -4,7 +4,6 @@ package router
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog/log"
@@ -19,13 +18,12 @@ import (
 
 // Router uses the typed services from this installation for all requests.
 func (inputs RouteInputs) Router(h *handlers.Handlers, trustedProxies []string) http.Handler {
-	return h.PreviewRouter(inputs.platform(h, trustedProxies))
+	return h.PreviewRouter(inputs.platform(h, trustedProxies), errorLogger(), gin.CustomRecoveryWithWriter(nil, recordPanic))
 }
 
 func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery())
-	r.Use(errorLogger())
+	r.Use(errorLogger(), gin.CustomRecoveryWithWriter(nil, recordPanic))
 	r.Use(cors())
 	r.NoRoute(func(c *gin.Context) { c.String(http.StatusNotFound, "not found: %s", c.Request.URL.Path) })
 	if err := r.SetTrustedProxies(trustedProxies); err != nil {
@@ -100,38 +98,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 
 }
 
-// errorLogger centralizes server-side visibility for failed requests. Handlers
-// return errors to the client as JSON but historically logged nothing, so 5xx
-// responses left no server trace (there is also no access-log middleware). This
-// logs every 5xx as an error and any handler-attached c.Errors, so unexpected
-// failures across all handlers are diagnosable in one place without sprinkling
-// log calls through every handler. 4xx are intentionally not logged as errors
-// (they are client faults) unless a handler explicitly attached a c.Error.
-func errorLogger() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-		c.Next()
-		status := c.Writer.Status()
-		if status < http.StatusInternalServerError && len(c.Errors) == 0 {
-			return
-		}
-		ev := log.Error()
-		if status < http.StatusInternalServerError {
-			ev = log.Warn()
-		}
-		ev = ev.
-			Str("method", c.Request.Method).
-			Str("path", c.Request.URL.Path).
-			Int("status", status).
-			Str("client_ip", c.ClientIP()).
-			Dur("latency", time.Since(start))
-		if errs := c.Errors.Errors(); len(errs) > 0 {
-			ev = ev.Strs("errors", errs)
-		}
-		ev.Msg("request failed")
-	}
-}
-
 func cors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p := c.Request.URL.Path
@@ -144,6 +110,9 @@ func cors() gin.HandlerFunc {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		if strings.HasPrefix(p, "/api/") {
+			c.Writer.Header().Add("Access-Control-Expose-Headers", "X-Request-ID")
+		}
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
 			return
@@ -171,6 +140,7 @@ func drainMiddleware(h *handlers.Handlers) gin.HandlerFunc {
 		}
 		failure := apperr.New(http.StatusServiceUnavailable, httpcodes.ServerHalting,
 			"the server is shutting down and accepts no new requests", nil)
+		c.Set(apperr.ResponseCodeKey{}, failure.Code)
 		c.JSON(failure.Status, drainResponse{
 			Response:              failure.Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))),
 			Status:                string(handlers.ServerProbeStatusShuttingDown),

@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
@@ -581,7 +582,7 @@ func (s *CredentialService) ResolveSelectedValue(credentialID string) (string, s
 	}
 	dec, err := crypto.Decrypt(row.ValueEnc)
 	if err != nil || strings.TrimSpace(dec) == "" {
-		log.Warn().Err(err).Str("credential", row.ID).Msg("skip undecryptable installation credential")
+		log.Warn().Err(err).Str("credential_ref", apperr.DiagnosticRef(row.ID)).Msg("skip undecryptable installation credential")
 		return "", "", false
 	}
 	return strings.TrimSpace(row.EnvKey), dec, true

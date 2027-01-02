@@ -45,11 +45,11 @@ func TestLookupPreviewRegistration(t *testing.T) {
 	}).Error
 
 	h := &Handlers{MCP: hostMCP, Preview: preview, Sbx: sbx}
-	if reg := h.lookupPreviewRegistration("r1", 3000); reg.RegistrationID == 0 || reg.SandboxName != sandboxtest.LocalID("sb1") {
+	if reg := h.lookupPreviewRegistration(t.Context(), "r1", 3000); reg.RegistrationID == 0 || reg.SandboxName != sandboxtest.LocalID("sb1") {
 		t.Fatalf("lookup = %+v", reg)
 	}
 
-	if reg := h.lookupPreviewRegistration("r1", 3001); reg.SandboxName != "" || reg.RegistrationID != 0 {
+	if reg := h.lookupPreviewRegistration(t.Context(), "r1", 3001); reg.SandboxName != "" || reg.RegistrationID != 0 {
 		t.Fatalf("unregistered port resolved to %+v", reg)
 	}
 }

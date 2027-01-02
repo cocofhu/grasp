@@ -1,10 +1,13 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"testing"
+
+	"github.com/rs/zerolog"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -27,7 +30,19 @@ func TestManualCopyRetry(t *testing.T) {
 	t.Cleanup(offline.Stop)
 	s.projects = offline
 	in := conversationopsapi.CreateInput{AgentName: src.AgentName, ProjectID: src.ProjectID, SpaceID: src.SpaceID, RequestID: "manual-retry", WorkspaceMode: workspaceapi.WorkspaceIsolate}
-	_, firstErr := s.Create(t.Context(), src.UserID, in)
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).With().Str("request_id", "copy-test").Logger().WithContext(t.Context())
+	_, firstErr := s.Create(ctx, src.UserID, in)
+	var public *apperr.Error
+	if !errors.As(firstErr, &public) || public.Status != 409 || public.Code != apperr.RequestConflict {
+		t.Fatalf("expected public conflict, got %v", firstErr)
+	}
+	snapshot := readLog(t, bytes.NewBuffer(logs.Bytes()), "workspace.snapshot", "failed")
+	creation := readLog(t, &logs, "conversation.create", "rejected")
+	if snapshot["reason"] != "sandbox_open" || creation["reason"] != "snapshot_unavailable" || creation["stage"] != "snapshot" ||
+		snapshot["request_id"] != "copy-test" || creation["request_id"] != "copy-test" {
+		t.Fatalf("missing reason or correlation in %v, %v", snapshot, creation)
+	}
 	list, err := offline.List(t.Context(), src.UserID)
 	if firstErr == nil || err != nil || len(list) != 1 || len(list[0].Spaces) < 2 {
 		t.Fatalf("no partial reservation %v %v %v", firstErr, err, list)

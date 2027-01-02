@@ -3,6 +3,7 @@
 package logging
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -21,6 +22,14 @@ func Init(svc string) {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	zerolog.TimestampFieldName = "ts"
 	zerolog.LevelFieldName = "level"
+	// Errors can include a DSN, URL, request body or sandbox output. Keep the
+	// type for diagnosis. Public API serialization is independent of zerolog.
+	zerolog.ErrorMarshalFunc = func(err error) any {
+		if err == nil {
+			return nil
+		}
+		return fmt.Sprintf("%T", err)
+	}
 	zerolog.MessageFieldName = "msg"
 
 	level := parseLevel(firstNonEmpty(os.Getenv("SBGW_LOG_LEVEL"), os.Getenv("LOG_LEVEL"), "info"))
@@ -32,6 +41,7 @@ func Init(svc string) {
 	}
 
 	log.Logger = zerolog.New(w).With().Timestamp().Str("svc", svc).Logger()
+	zerolog.DefaultContextLogger = &log.Logger
 }
 
 func parseLevel(s string) zerolog.Level {
@@ -75,10 +85,7 @@ func SaveErr(err error, msg string, fields map[string]any) {
 		return
 	}
 	ev := log.Error().Err(err)
-	for k, v := range fields {
-		ev = ev.Interface(k, v)
-	}
-	ev.Msg(msg)
+	sideEffect(ev, msg, fields)
 }
 
 // WarnErr logs a recoverable/best-effort failure.
@@ -87,8 +94,16 @@ func WarnErr(err error, msg string, fields map[string]any) {
 		return
 	}
 	ev := log.Warn().Err(err)
-	for k, v := range fields {
-		ev = ev.Interface(k, v)
+	sideEffect(ev, msg, fields)
+}
+
+// The two helper callers pass internal status and sandbox IDs only.
+func sideEffect(ev *zerolog.Event, msg string, fields map[string]any) {
+	if id, ok := fields["sandbox_id"].(string); ok {
+		ev.Str("sandbox_id", id)
+	}
+	if status, ok := fields["status"].(string); ok {
+		ev.Str("status", status)
 	}
 	ev.Msg(msg)
 }

@@ -146,7 +146,7 @@ func writeErrorStatus(c *gin.Context, status int, err error) {
 	if failure.Status >= http.StatusInternalServerError {
 		_ = c.Error(diagnosticError(err))
 	}
-	c.JSON(failure.Status, failure.Response(requestLanguage(c)))
+	writeFailure(c, failure)
 }
 
 // A coded error's Error method returns its public message. Keep the wrapped
@@ -176,14 +176,19 @@ func safePublicError(failure *apperr.Error) bool {
 func writePublicServiceError(c *gin.Context, status int, err error) {
 	if failure := knownAPIError(status, err); failure != nil {
 		if safePublicError(failure) {
-			c.JSON(failure.Status, failure.Response(requestLanguage(c)))
+			writeFailure(c, failure)
 			return
 		}
 		status = failure.Status
 	}
 	_ = c.Error(diagnosticError(err))
 	failure := fallbackError(status, err)
-	c.JSON(status, failure.Response(requestLanguage(c)))
+	writeFailure(c, failure)
+}
+
+func writeFailure(c *gin.Context, failure *apperr.Error) {
+	c.Set(apperr.ResponseCodeKey{}, failure.Code)
+	c.JSON(failure.Status, failure.Response(requestLanguage(c)))
 }
 
 // writeCodedError writes err as writeError does, with extra fields beside it.
@@ -191,6 +196,7 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	if err.Status >= http.StatusInternalServerError && err.Unwrap() != nil {
 		_ = c.Error(diagnosticError(err))
 	}
+	c.Set(apperr.ResponseCodeKey{}, err.Code)
 	r := err.Response(requestLanguage(c))
 	body := gin.H{"code": r.Code, "id": r.ID, "kind": r.Kind, "message": r.Message}
 	if len(r.Params) > 0 {

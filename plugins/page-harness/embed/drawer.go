@@ -33,7 +33,7 @@ func (d *drawer) Issue(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if _, active := d.host.PreviewSession(sessionID, user); !active || d.host.DirectOrigin(sessionID) == "" {
+	if _, active := d.host.PreviewSession(sessionID, user); !active || d.host.DirectOrigin(c.Request.Context(), sessionID) == "" {
 		d.host.WriteError(c, apperr.New(http.StatusConflict, agentloopcodes.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}

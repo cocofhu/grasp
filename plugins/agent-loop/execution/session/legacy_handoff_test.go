@@ -60,7 +60,7 @@ type legacyPublisher struct {
 }
 
 func (s *Service) legacyHandoff() legacyPublisher {
-	return legacyPublisher{s, s.projects, s.existingSession, s.workspaceChanged}
+	return legacyPublisher{s, s.projects, (&creationAttempt{Service: s}).existingSession, s.workspaceChanged}
 }
 
 func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Session, task legacyTask) (legacyReceipt, error) {
@@ -114,7 +114,7 @@ func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Sessi
 		spaceID = space.ID
 	}
 	in := conversationopsapi.CreateInput{AgentName: task.AgentName, ProjectID: source.ProjectID, SourceSessionID: source.ID, SpaceID: spaceID}
-	loc, err := p.resolveSessionLocation(ctx, source.UserID, in)
+	loc, err := (&creationAttempt{Service: p.Service}).resolveSessionLocation(ctx, source.UserID, in)
 	if err != nil {
 		return legacyReceipt{}, err
 	}
@@ -131,7 +131,7 @@ func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Sessi
 		ClientMessageID: id, RequestDigest: digest, RecordedContext: new(row.ContextID),
 	}
 	if err := p.restoreFixture(ctx, source, row, loc, key, input); err != nil {
-		if existing, lookupErr := p.existingSession(ctx, key, source.UserID, source.ID, digest); lookupErr == nil && existing != nil {
+		if existing, lookupErr := (&creationAttempt{Service: p.Service}).existingSession(ctx, key, source.UserID, source.ID, digest); lookupErr == nil && existing != nil {
 			return legacyTarget(existing), nil
 		}
 		return legacyReceipt{}, err

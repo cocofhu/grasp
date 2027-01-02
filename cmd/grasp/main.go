@@ -40,7 +40,7 @@ const (
 )
 
 func main() {
-	logging.Setup()
+	serverLog := logging.Setup()
 	// A signal during gateway discovery must interrupt the wait before any
 	// reconciliation starts. Later signals take the normal drain path.
 	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -60,6 +60,8 @@ func main() {
 		}
 		return
 	}
+	// CLI commands above reserve stdout for machine-readable results.
+	log.Logger = serverLog
 	if err := runServer(process, cfg, cfgPath); err != nil {
 		log.Fatal().Err(err).Msg("server stopped")
 	}
@@ -303,7 +305,7 @@ func loadServerConfig(args []string) (*config.Config, string, string) {
 	action, cfgPath := serverCommand(args)
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
-		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
+		log.Fatal().Err(err).Str("reason", config.LoadFailureReason(err)).Msg("load config failed")
 	}
 	return cfg, cfgPath, action
 }

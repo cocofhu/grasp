@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/errgroup"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
 
@@ -203,7 +204,7 @@ func (h *CodexLoginHub) Broadcast(credentialID, sandboxCopy string) error {
 			defer cancel()
 			err := reg.write(ctx, l)
 			if err != nil {
-				log.Warn().Str("credential", credentialID).Str("sandbox", reg.key).
+				log.Warn().Str("credential_ref", apperr.DiagnosticRef(credentialID)).Str("sandbox_ref", apperr.DiagnosticRef(reg.key)).
 					Msg("push Codex login to sandbox failed; retrying before its next turn")
 			}
 			return err
@@ -303,7 +304,7 @@ func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenFinge
 			wctx, cancel := context.WithTimeout(ctx, codexHubWriteTimeout)
 			defer cancel()
 			if err := reg.write(wctx, l); err != nil {
-				log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("install latest Codex login failed")
+				log.Warn().Str("credential_ref", apperr.DiagnosticRef(reg.credID)).Str("sandbox_ref", apperr.DiagnosticRef(key)).Msg("install latest Codex login failed")
 				return false
 			}
 			return true
@@ -311,7 +312,7 @@ func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenFinge
 	}
 	out, err := source.ForceRefresh(ctx, reg.credID, stale)
 	if err != nil {
-		log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("Codex login recovery failed")
+		log.Warn().Str("credential_ref", apperr.DiagnosticRef(reg.credID)).Str("sandbox_ref", apperr.DiagnosticRef(key)).Msg("Codex login recovery failed")
 		return false
 	}
 	l := newCodexLatest(out)
@@ -321,7 +322,7 @@ func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenFinge
 	wctx, cancel := context.WithTimeout(ctx, codexHubWriteTimeout)
 	defer cancel()
 	if err := reg.write(wctx, l); err != nil {
-		log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("install recovered Codex login failed")
+		log.Warn().Str("credential_ref", apperr.DiagnosticRef(reg.credID)).Str("sandbox_ref", apperr.DiagnosticRef(key)).Msg("install recovered Codex login failed")
 		return false
 	}
 	return l.version != before

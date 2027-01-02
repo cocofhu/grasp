@@ -107,7 +107,7 @@ func prepareGitHub(ctx context.Context, github referenceAccess, scope chatref.Re
 	case hostingapi.GitHubAccessDenied(err):
 		ref.Access, ref.Error = chatref.ReferenceAccessDenied, string(hostingapi.GitHubErrorCode(err))
 	default:
-		log.Debug().Err(err).Str("target", ref.Target).Msg("github reference access check skipped")
+		log.Debug().Err(err).Msg("github reference access check skipped")
 	}
 	return ref, nil
 }

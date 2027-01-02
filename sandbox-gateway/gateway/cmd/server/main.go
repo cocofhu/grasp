@@ -31,27 +31,33 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// Listener diagnostics are fixed migration hints. Keep addresses, connection
+// strings and keys out of the reason reported to the operator.
+type controlListenerError struct{ reason string }
+
+func (e *controlListenerError) Error() string { return e.reason }
+
 // A Docker daemon only knows its own containers. A second daemon could
 // acknowledge deletion of a workload still running on the first host.
-func validateControlListener(backend, addr, redisURL, key string) error {
+func validateControlListener(backend, addr, redisURL, key string) *controlListenerError {
 	if redisURL == "" {
-		return errors.New("SBGW_REDIS_URL is required for Runner routes")
+		return &controlListenerError{reason: "SBGW_REDIS_URL is required for Runner routes"}
 	}
 	host, port, err := net.SplitHostPort(addr)
 	number, portErr := strconv.ParseUint(port, 10, 16)
 	if err != nil || portErr != nil || number == 0 {
-		return errors.New("SBGW_CONTROL_ADDR requires a private HTTP listener with a nonzero port")
+		return &controlListenerError{reason: "SBGW_CONTROL_ADDR requires a private HTTP listener with a nonzero port"}
 	}
 	if backend == "docker" {
 		if os.Getenv("SBGW_REPLICA_ID") != "" || os.Getenv("SBGW_REPLICA_ORIGINS") != "" {
-			return errors.New("replica settings are unavailable for Docker")
+			return &controlListenerError{reason: "replica settings are unavailable for Docker"}
 		}
 		local, err := netip.ParseAddr(host)
 		if key != "" {
-			return errors.New("unused SBGW_STATE_KEY for Docker")
+			return &controlListenerError{reason: "unused SBGW_STATE_KEY for Docker"}
 		}
 		if err != nil || !local.IsLoopback() {
-			return errors.New("use one Docker Gateway per database with loopback-only control")
+			return &controlListenerError{reason: "use one Docker Gateway per database with loopback-only control"}
 		}
 	}
 	return nil
@@ -69,7 +75,7 @@ func main() {
 	}
 	addr := os.Getenv("SBGW_CONTROL_ADDR")
 	if err := validateControlListener(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
-		log.Fatal().Err(err).Msg("invalid gateway control listener")
+		log.Fatal().Err(err).Str("reason", err.reason).Msg("invalid gateway control listener")
 	}
 	if *configPath == "" {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
@@ -92,6 +98,9 @@ func main() {
 	})
 	defer stop()
 	if err := runGateway(ctx, cfg, pool, addr); err != nil {
+		if errors.Is(err, database.ErrNonEmpty) {
+			log.Fatal().Msg("an empty sandbox-gateway database is required")
+		}
 		log.Fatal().Err(err).Msg("gateway failed")
 	}
 }

@@ -133,7 +133,7 @@ func (p Launcher) routeEnv(agent LaunchAgent, backend clicatalog.Backend, track 
 	env := map[string]string{}
 	for k, v := range p.Env {
 		if envauth.IsSecretEnvKey(k) {
-			log.Warn().Str("key", k).Msg("dropped secret key from platform sandbox.env; configure it in installation credentials")
+			log.Warn().Msg("dropped secret key from platform sandbox.env; configure it in installation credentials")
 			continue
 		}
 		env[k] = v

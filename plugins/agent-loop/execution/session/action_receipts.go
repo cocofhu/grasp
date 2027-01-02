@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -57,7 +58,7 @@ func (a *actionReader) persist(ctx context.Context, fn func(context.Context) err
 			a.lost = true
 			return
 		}
-		log.Warn().Err(err).Str("session", a.chat.id).Msg("retrying tool evidence checkpoint")
+		log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(a.chat.id)).Msg("retrying tool evidence checkpoint")
 		time.Sleep(delay)
 	}
 }
@@ -158,7 +159,7 @@ func (a *actionReader) lookup(ctx context.Context, prep conversationTurnPrep) ma
 	}
 	results, err := sb.ACP().WithChatID(prep.row.ChatID).ActionReceipts(ctx, ids)
 	if err != nil {
-		log.Warn().Str("session", a.chat.id).Msg("external action receipts unavailable")
+		log.Warn().Str("session_ref", apperr.DiagnosticRef(a.chat.id)).Msg("external action receipts unavailable")
 	}
 	return results
 }

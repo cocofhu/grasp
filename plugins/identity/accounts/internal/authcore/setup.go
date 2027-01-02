@@ -89,7 +89,7 @@ func (s *Service) setup(ctx context.Context, code, username, password string) (*
 	}
 	// Once the account exists, even an unexpired code cannot reopen setup.
 	if err := s.Redis.Del(ctx, setupCodeKey).Err(); err != nil {
-		log.Warn().Err(err).Msg("setup code cleanup failed, awaiting expiry")
+		log.Ctx(ctx).Warn().Err(err).Msg("setup code cleanup failed, awaiting expiry")
 	}
 	return session, nil
 }

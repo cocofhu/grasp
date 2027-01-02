@@ -28,7 +28,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 	if url == "" {
 		t.Fatal("run through TestManagerLaunchContract in the Gateway module")
 	}
-	client := NewPoolClient("local", "", url, http.DefaultTransport, &readyRuntime{})
+	client := NewPoolClient("local", "contract-pool", url, http.DefaultTransport, &readyRuntime{})
 	cancel := os.Getenv("TEST_GATEWAY_CANCEL") == "true"
 	timeout := 10 * time.Second
 	if cancel {
@@ -36,7 +36,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 		timeout = time.Nanosecond
 	}
 	manager := NewManager(client, ManagerOptions{ResourceOwner: testResourceOwner, CreateTimeout: timeout})
-	guest, err := manager.launchGuest(t.Context(), "ordinary", GWCreateRequest{}, "")
+	guest, err := manager.launchGuest(WithRequestID(t.Context(), os.Getenv("TEST_REQUEST_ID")), "ordinary", GWCreateRequest{}, "")
 	if cancel {
 		if guest != nil || err == nil || !strings.Contains(err.Error(), "not running after") || !strings.Contains(err.Error(), "status=creating") {
 			t.Fatal("expected timeout while creating", err)

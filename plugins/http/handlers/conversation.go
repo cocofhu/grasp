@@ -155,7 +155,7 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 	}
 	var preview *previewtypes.PreviewPort
 	if sb.Running && sb.SessionID == sessionID {
-		preview = h.activePreview(sessionID)
+		preview = h.activePreview(c.Request.Context(), sessionID)
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
@@ -308,7 +308,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		c.JSON(http.StatusOK, conversationopsapi.QueueSteered{Steer: outcome})
 		return
 	}
-	result, err := h.Conversation.QueueTurn(id, user, body)
+	result, err := h.Conversation.QueueTurnContext(c.Request.Context(), id, user, body)
 	if err != nil {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return

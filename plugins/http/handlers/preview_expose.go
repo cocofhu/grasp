@@ -18,9 +18,9 @@ import (
 // never rewrite app paths and claimed hosts never reach CORS, static assets,
 // API or SPA routes. A ticket host that no configured base claims (a retired
 // base_url whose wildcard DNS still points here) gets 404 as well.
-func (h *Handlers) PreviewRouter(platform http.Handler) http.Handler {
+func (h *Handlers) PreviewRouter(platform http.Handler, middleware ...gin.HandlerFunc) http.Handler {
 	previews := gin.New()
-	previews.Use(gin.Recovery())
+	previews.Use(middleware...)
 	previews.NoRoute(h.serveExposedPreview)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.Preview != nil {
@@ -54,7 +54,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context) {
 	}
 	reg, err := h.Preview.PreviewByExposeKey(key)
 	if err != nil {
-		log.Warn().Err(err).Msg("load preview by expose key failed")
+		log.Ctx(c.Request.Context()).Warn().Err(err).Msg("load preview by expose key failed")
 	}
 	if err != nil || reg == nil || reg.SandboxName == "" {
 		c.String(http.StatusNotFound, "preview not found")

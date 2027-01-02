@@ -73,7 +73,7 @@ func PackConfigHomeTarGz(hostDir string) ([]byte, error) {
 	if err := gz.Close(); err != nil {
 		return nil, err
 	}
-	log.Debug().Int("bytes", buf.Len()).Str("dir", hostDir).Msg("packed config-home inject bundle")
+	log.Debug().Int("bytes", buf.Len()).Msg("packed config-home inject bundle")
 	return buf.Bytes(), nil
 }
 

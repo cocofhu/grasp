@@ -133,8 +133,8 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, w := range warnings {
-		log.Warn().Msg(w)
+	if len(warnings) > 0 {
+		log.Warn().Int("count", len(warnings)).Msg("preview shares a registrable site with the platform, use a separate root domain in production")
 	}
 	return c, nil
 }
@@ -251,6 +251,6 @@ func setDefaults(c *Config) {
 		c.Server.PublicAdvertise = fmt.Sprintf("http://localhost:%d", c.Server.Port)
 	}
 	if _, invalid := c.Server.FrameAncestorOrigins(); len(invalid) > 0 {
-		log.Warn().Strs("frame_ancestors", invalid).Msg("ignoring frame_ancestors entries that are not http(s) origins")
+		log.Warn().Int("invalid_count", len(invalid)).Msg("ignoring frame_ancestors entries that are not http(s) origins")
 	}
 }

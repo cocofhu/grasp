@@ -145,7 +145,7 @@ func (s *Service) RecoverSessions(ctx context.Context) {
 		err := s.finishClose(attempt, &rows[i])
 		cancel()
 		if err != nil {
-			log.Warn().Err(err).Str("session", rows[i].ID).Msg("conversation: chat release deferred")
+			log.Warn().Err(err).Str("session_ref", apperr.DiagnosticRef(rows[i].ID)).Msg("conversation: chat release deferred")
 		}
 	}
 }

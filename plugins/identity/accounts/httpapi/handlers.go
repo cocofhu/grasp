@@ -38,7 +38,7 @@ func (s *HTTP) LoginHandler(c *gin.Context) {
 	sess, err := s.ports.Sessions.Login(c.Request.Context(), body.Username, body.Password)
 	if err != nil {
 		if hasAuthCode(err, identitycodes.InvalidCredentials) {
-			log.Warn().Str("client_ip", c.ClientIP()).Msg("login failed: invalid credentials")
+			log.Ctx(c.Request.Context()).Warn().Msg("login failed: invalid credentials")
 		}
 		authError(c, err)
 		return
@@ -112,18 +112,19 @@ func (s *HTTP) allowAttempt(c *gin.Context, username string) bool {
 	if clientIP != "" && clientIP == c.RemoteIP() &&
 		(c.GetHeader("X-Forwarded-For") != "" || c.GetHeader("X-Real-IP") != "") {
 		s.warnedUnresolvedIP.Do(func() {
-			log.Warn().Str("peer_ip", clientIP).
+			log.Ctx(c.Request.Context()).Warn().
 				Msg("auth rate limit used the connection IP despite a forwarded IP header. Check server.trusted_proxies and the proxy headers")
 		})
 	}
 	c.Header("Retry-After", "60")
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusTooManyRequests, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil).Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
+	writeAuthError(c, apperr.New(http.StatusTooManyRequests, apperr.RateLimited, "too many attempts", nil))
 	return false
 }
 
 // writeAuthError writes a coded API error in the reader's language.
 func writeAuthError(c *gin.Context, failure *apperr.Error) {
+	c.Set(apperr.ResponseCodeKey{}, failure.Code)
 	c.JSON(failure.Status, failure.Response(i18n.FromAcceptLanguage(c.GetHeader("Accept-Language"))))
 }
 
@@ -141,7 +142,7 @@ func authError(c *gin.Context, err error) {
 	}
 
 	// The statement may contain credential material on some drivers.
-	log.Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
+	log.Ctx(c.Request.Context()).Error().Str("path", c.FullPath()).Msg("authentication storage operation failed")
 	writeAuthError(c, apperr.New(http.StatusServiceUnavailable, identitycodes.AuthUnavailable, "authentication unavailable", nil))
 }
 

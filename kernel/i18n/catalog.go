@@ -65,7 +65,7 @@ func Text(l Tag, key Key, args Args) string {
 	}
 	var b strings.Builder
 	if err := t.Execute(&b, localizedArgs(l, args)); err != nil {
-		slog.Error("message render failed", "err", err, "key", key.name, "lang", l)
+		slog.Error("message render failed", "error_type", fmt.Sprintf("%T", err), "key", key.name, "lang", l)
 		return key.name
 	}
 	return b.String()

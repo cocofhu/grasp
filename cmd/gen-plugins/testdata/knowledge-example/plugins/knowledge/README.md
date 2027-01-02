@@ -8,7 +8,7 @@ Enable this directory as `plugins/knowledge` in a disposable product and add `kn
 
 The repository includes an isolated verification script that installs the sample, tests it and removes it. Run it from the repository root with `bash cmd/gen-plugins/testdata/knowledge-example/verify.sh`.
 
-When building by hand, use a disposable checkout, copy the plugin to `plugins/knowledge` and select it in `profiles/full.yaml`. Run these commands from the checkout root with the Web dependencies installed.
+When building by hand, use a disposable checkout, copy the plugin to `plugins/knowledge` and select it in `profiles/full.yaml`. Register `slow-read GET /api/knowledge` in `plugins/http/router/testdata/access_policy.txt` for the lifetime of the example. Run these commands from the checkout root with the Web dependencies installed.
 
 ```bash
 out=$(mktemp -d)

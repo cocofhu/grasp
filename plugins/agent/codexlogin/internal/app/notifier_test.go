@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/codexlogin/codexlogintest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
@@ -104,10 +105,10 @@ func TestCodexLoginFailureLogs(t *testing.T) {
 			fx.m.Tick(t.Context())
 			fx.m.Tick(t.Context())
 			stored := fx.stored(t)
-			if fx.api.Calls() != 1 || strings.Count(logs.String(), "Codex login "+stage+" failed") != 1 || !strings.Contains(logs.String(), fx.id) {
+			if fx.api.Calls() != 1 || strings.Count(logs.String(), "Codex login "+stage+" failed") != 1 || !strings.Contains(logs.String(), apperr.DiagnosticRef(fx.id)) {
 				t.Fatalf("expected one refresh and one %s warning for the credential", stage)
 			}
-			for _, secret := range []string{initial, stored.AccessToken(), stored.RefreshToken(), stored.IDToken(), "rt-0"} {
+			for _, secret := range []string{fx.id, initial, stored.AccessToken(), stored.RefreshToken(), stored.IDToken(), "rt-0"} {
 				if strings.Contains(logs.String(), secret) {
 					t.Fatal("failure log exposed a credential")
 				}
