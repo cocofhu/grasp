@@ -1,7 +1,7 @@
 # 2027-01-01 请求关联和业务日志检查
 
-- 范围包括 `cmd/grasp`、`kernel`、`plugins`、`sandbox-gateway/gateway`、`sandbox-gateway/link`、`internal/logguard` 和 `.github`。
+- 范围包括 `cmd/grasp`、`kernel`、`plugins`、`sandbox-gateway/gateway`、`sandbox-gateway/link` 和 `internal/logguard`。
 - 创建会话的不同拒绝条件共用公开冲突码，原有请求日志遗漏普通 4xx，复制失败原因在写入重试状态时合并。现在独立记录请求结论、会话创建、快照、轮次和网关握手事件，服务端通过响应头和上下文关联。保留原来的公开错误、幂等摘要、状态迁移和重试规则。
 - Server 和 Gateway 的 zerolog 错误字段仅保留类型。移除原始会话标识、凭据编号、URL、异常文本和工具输出等数据，敏感内部标识改用短引用。检出诊断仅返回不匹配的仓库序号。原有按错误文本匹配的运维查询需改用结构化字段。
-- 新增只读的调用和业务入口清单、路由策略校验以及事件测试目录。GitHub Actions 将日志检查接入 `ci-required`。本地运行 `python3 .github/scripts/check-logging.py`，操作说明见[业务日志](../../../../internal/logguard/README.md)。
-- 验证范围包括离线复制后重试、真实仓库切换分支、幂等冲突、轮次回执、网关鉴权和转发、握手确认丢失、敏感数据拦截与 CI 漏跑测试。部署后需在日志中心用新的请求编号确认采集，并复核告警和实际流量成本。
+- 新增只读的调用和业务入口清单、路由策略校验以及事件测试目录。GitHub Actions 由现有 `go-race` 矩阵执行日志检查，结果汇入 `ci-required`。本地运行 `python3 internal/logguard/check-logging.py`，操作说明见[业务日志](../../../../internal/logguard/README.md)。
+- 验证范围包括离线复制后重试、真实仓库切换分支、幂等冲突、轮次回执、网关鉴权和转发、握手确认丢失、启动时旧配置的拒绝提示、敏感数据拦截与 CI 漏跑测试。部署后需在日志中心用新的请求编号确认采集，并复核告警和实际流量成本。

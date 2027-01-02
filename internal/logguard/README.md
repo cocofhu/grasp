@@ -21,20 +21,22 @@
 - Server 每次生成 UUID，忽略浏览器提供的编号。同一幂等键的两次请求各有编号。跨插件沿用请求的 `context.Context` 和 `log.Ctx(ctx)`，不要在业务 JSON、幂等摘要或数据库中保存请求编号。
 - 私有请求使用共享 link 包传递编号。Gateway 在池密钥鉴权成功后才接受单个规范的 UUID v4。未配置密钥、探活、鉴权失败和非法编号均使用 Gateway 自己的编号。回收和异步任务保留原有生命周期，分离的轮次通过业务编号继续查找。这是日志关联机制，没有引入分布式追踪后端。
 - 生产使用默认 JSON 输出和 info 级别。Server 记录失败和写请求摘要，普通读取从 2 秒起记录慢请求，排除 WebSocket 和 SSE。成功探活等低噪声路径在 debug 级别。Gateway 记录控制面请求摘要，成功探活在 debug 级别。提高日志级别会过滤较低级别事件。
-- 使用固定消息和受控的原因分类。禁止原始 URL、查询参数、请求体、认证信息、用户输入、工具输出和原始异常文本。进程日志配置让 zerolog 的 `.Err` 仅输出类型。只有高熵内部标识可使用 `apperr.DiagnosticRef` 生成不可直接访问资源的短引用。不要对密码、用户名或短密钥使用该函数。请求、轮次和操作编号只作查询字段，不用作指标标签。
+- 使用固定消息和受控的原因分类。禁止原始 URL、查询参数、请求体、认证信息、用户输入、工具输出和原始异常文本。进程日志配置让 zerolog 的 `.Err` 仅输出类型。启动时识别到已移除的沙箱配置键或网关监听配置错误时，`reason` 保留固定迁移提示，排除配置值和异常包装文本。只有高熵内部标识可使用 `apperr.DiagnosticRef` 生成不可直接访问资源的短引用。不要对密码、用户名或短密钥使用该函数。请求、轮次和操作编号只作查询字段，不用作指标标签。
 
 ## 本地与 CI
 
-在仓库根目录运行以下命令。
+在仓库根目录运行以下命令。前两项快速检查规则和日志输出，后两项复现 GitHub Actions 的竞态检测入口。
 
 ```sh
-go test ./internal/logguard -count=1
-python3 .github/scripts/test-check-logging.py
-python3 .github/scripts/test-ci-plan.py
-python3 .github/scripts/check-logging.py
+python3 internal/logguard/test-check-logging.py
+python3 internal/logguard/check-logging.py
+go test -race -count=1 -timeout 25m ./internal/logguard
+go test -C sandbox-gateway/gateway -race -count=1 -timeout 25m ./internal/logguard
 ```
 
-GitHub Actions 的 `logging-contract` 任务覆盖 Server、Gateway、共享 link 和检查脚本的相关变更。任务由 `ci-required` 汇总，已选任务失败、跳过、取消或缺失都会失败。合并限制由仓库分支保护对 `ci-required` 的要求决定。
+日志检查复用 GitHub Actions 已有的 `go-race` 矩阵，由 `ci-required` 汇总。Server、插件、共享清单或检查程序变更时，`server-rest` 通过 `TestServerLoggingContracts` 检查全部模块。仅修改 Gateway 时，`gateway` 通过 `TestGatewayLoggingContracts` 检查全仓静态规则、Gateway 和 link 契约。修改 link 时会触发两组。检查器的回归测试还直接用仓库的 `ci_plan.py` 验证这些路径会选中相应任务。
+
+两个入口使用 Go 的 `race` 构建标签，与原有竞态测试共用编译缓存。单独执行 `go test ./internal/logguard` 只做静态检查。契约测试失败时，查看上述任务中报告的包名、测试名和失败原因。合并限制由仓库分支保护对 `ci-required` 的要求决定。
 
 1. 新增 HTTP 操作时，检查实际挂载的路由和成功日志等级。更新 [Server 路由](../../plugins/http/router/testdata/access_policy.txt) 或 [Gateway 路由](../../sandbox-gateway/gateway/internal/api/testdata/access_policy.txt)。可选插件在精简构建中可以缺席。
 2. [业务入口清单](testdata/operations.tsv) 逐项核对接收者名以 `Service` 结尾或名为 `GatewayClient` 的公开方法，范围是返回 error 或无返回值的方法。新增入口即使完全没有日志也会报错。评审时说明哪个已有边界记录它的结果。若公共入口无法解释业务决策，在决策处记录独立事件。

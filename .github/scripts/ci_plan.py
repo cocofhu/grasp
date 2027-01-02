@@ -71,9 +71,6 @@ def plan(paths):
     return {
         "go-hygiene": {"include": hygiene} if hygiene else None,
         "go-race": {"include": race} if race else None,
-        "logging-contract": server or gateway or changed(
-            ".github/scripts/check-logging.py", ".github/scripts/test-check-logging.py",
-        ),
         "server-image": image,
         "minimal-feature-build": image,
         "real-backend-e2e": {"include": profiles} if image or gateway else None,

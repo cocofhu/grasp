@@ -96,10 +96,18 @@ func (c SandboxConfig) SandboxCreateTimeout() time.Duration {
 	return time.Duration(c.CreateTimeoutSeconds) * time.Second
 }
 
+// RemovedSettingError holds only a retired key from the fixed list below.
+// Neither the supplied value nor a parser error may enter the startup hint.
+type RemovedSettingError struct{ key string }
+
+func (e *RemovedSettingError) Error() string {
+	return e.key + " has been removed, configure GRASP_SANDBOX_POOLS"
+}
+
 func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error) error {
 	for _, key := range []string{"GRASP_GATEWAY_ADDR", "GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
 		if env(key) != "" {
-			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_POOLS", key)
+			return &RemovedSettingError{key: key}
 		}
 	}
 	if value := env("GRASP_SANDBOX_MEMORY_MB"); value != "" {

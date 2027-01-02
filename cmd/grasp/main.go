@@ -305,7 +305,7 @@ func loadServerConfig(args []string) (*config.Config, string, string) {
 	action, cfgPath := serverCommand(args)
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
-		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
+		log.Fatal().Err(err).Str("reason", config.LoadFailureReason(err)).Msg("load config failed")
 	}
 	return cfg, cfgPath, action
 }

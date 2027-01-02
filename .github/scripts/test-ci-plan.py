@@ -119,18 +119,6 @@ class PlanTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ci_plan.verify(needs)
 
-    def test_logging_contract(self):
-        for path in ("cmd/grasp/main.go", "kernel/errors/error.go", "plugins/new/business.go",
-                     "sandbox-gateway/link/stream.go", "sandbox-gateway/gateway/internal/api/handlers.go",
-                     "internal/logguard/testdata/sites.tsv", ".github/scripts/check-logging.py",
-                     ".github/scripts/test-check-logging.py"):
-            self.assertTrue(ci_plan.plan({path})["logging-contract"], path)
-        self.assertFalse(ci_plan.plan({"docs/guide.md"})["logging-contract"])
-        needs = self.successful_run("plugins/new/business.go")
-        for result in ("skipped", "cancelled", "failure"):
-            with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "logging-contract"):
-                ci_plan.verify({**needs, "logging-contract": {"result": result}})
-
     def test_gate_requires_selected_jobs(self):
         needs = self.successful_run("go.mod")
         with redirect_stdout(StringIO()):
