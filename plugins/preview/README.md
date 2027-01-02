@@ -61,13 +61,13 @@ sandbox:
 
 ## 验证
 
-在仓库根目录运行以下命令。重启用例从空 SQLite 库开始，使用模拟 Gateway 和本地 HTTP 应用。
+在仓库根目录运行以下命令。重启用例从空 PostgreSQL schema 开始，使用模拟 Gateway 和本地 HTTP 应用。
 
 ```bash
-go test ./plugins/preview/... ./cmd/grasp/config
-go test ./cmd/grasp/serverschema -run 'TestPreviewTableRegistration|TestProductBootstrapAndReopen' -count=1
-go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$' -count=1
-go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|PreviewApplicationStreams|PreviewIssueHandlers|SetPreviewReplacementPreservesPinnedArtifact)$' -count=1
+./scripts/with-test-postgres.sh go test ./plugins/preview/... ./cmd/grasp/config
+./scripts/with-test-postgres.sh go test ./cmd/grasp/serverschema -run 'TestPreviewTableRegistration|TestProductBootstrapAndReopen' -count=1
+./scripts/with-test-postgres.sh go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$' -count=1
+./scripts/with-test-postgres.sh go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|PreviewApplicationStreams|PreviewIssueHandlers|SetPreviewReplacementPreservesPinnedArtifact)$' -count=1
 ```
 
 ## 会话缩略图

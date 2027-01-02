@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -10,10 +9,7 @@ import (
 
 func openAudit(t *testing.T, name string) *Service {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), name+".db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	return New(db)
 }
 

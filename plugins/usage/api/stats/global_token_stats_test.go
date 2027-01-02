@@ -3,7 +3,6 @@ package stats
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,10 +18,7 @@ import (
 )
 
 func TestGlobalTokenStatsEmpty(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_empty.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
@@ -40,10 +36,7 @@ func TestGlobalTokenStatsEmpty(t *testing.T) {
 }
 
 func TestGlobalTokenStatsAggregation(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_agg.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
@@ -82,10 +75,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 }
 
 func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
@@ -135,7 +125,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 }
 
 func TestUnknownModelMappingPricesReportsWithoutChangingTheLedger(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	reports := testStats(db)
 	ledger := queries.ReaderFor(db)
 	profile := installation.New(db)
@@ -232,10 +222,7 @@ func checkOriginalUsage(t *testing.T, ledger *queries.Reader, settings pricing.S
 }
 
 func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket_filter.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
@@ -291,10 +278,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 }
 
 func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
@@ -345,10 +329,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 }
 
 func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h_empty.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	if err := installationtest.SeedProfile(db, "EmptyG24h", ""); err != nil {
@@ -368,10 +349,7 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 }
 
 func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_omit_window.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{

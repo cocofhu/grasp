@@ -3,7 +3,6 @@ package conversationops
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,10 +14,7 @@ import (
 )
 
 func TestMessageReceiptAcrossReplays(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "receipt.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	pending := turnqueue.NewPendingStore(db)
 	type queue = turnqueue.Session[*Turn]
 	var executions atomic.Int32
@@ -126,10 +122,7 @@ func TestPeerCommitsSteerAfterLastReceiptRead(t *testing.T) {
 }
 
 func TestReceiptIsAtomicWithQueue(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "atomic.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	p := turnqueue.NewPendingStore(db)
 	attempt := turnqueue.PendingTurn{ID: "turn", RequestID: "a", Digest: "test", Payload: []byte("{}")}
 	if err := p.Save("s1", []turnqueue.PendingTurn{attempt}); err != nil {

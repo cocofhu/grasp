@@ -1,7 +1,6 @@
 package identity_test
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/identitytest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestSessionsContract(t *testing.T) {
@@ -20,18 +18,10 @@ func TestSessionsContract(t *testing.T) {
 			return identitytest.NewSessions(accounts, ttl)
 		})
 	})
-	t.Run("sqlite", func(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
 		identitytest.RunSessionsContract(t, func(t *testing.T, accounts []identitytest.LoginAccount, ttl time.Duration) identitytest.SessionsFixture {
 			t.Helper()
-			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "identity.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := database.Close(db); err != nil {
-					t.Error(err)
-				}
-			})
+			db := databasetest.Temporary(t)
 			for _, account := range accounts {
 				authtest.SeedAccount(t, db, account.Username, account.Password, account.Admin)
 			}

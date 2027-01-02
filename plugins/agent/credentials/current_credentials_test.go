@@ -18,7 +18,7 @@ import (
 )
 
 func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	for range 2 {
 		rows, err := s.List()
@@ -35,7 +35,7 @@ func TestCredentialReadsNeverCreateDefaultSlots(t *testing.T) {
 
 func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	ciphertext, err := crypto.Encrypt("synthetic-old-secret")
 	if err != nil {
@@ -126,7 +126,7 @@ func checkObsoleteCredential(t *testing.T, s *credential.Service, row credential
 
 func TestCredentialCreateRequiresPurposeWithoutInferringType(t *testing.T) {
 	credentialtest.SetKey(t)
-	s := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
+	s := lifecycletest.NewCredentialService(databasetest.Temporary(t), modelconfig.DeleteConnectionsForCredential)
 	for _, kind := range []string{"", "ai", "git", "ssh", "mcp", "custom"} {
 		if _, err := s.Create(credentialapi.CredentialInput{Type: envauth.CredentialType(kind), Provider: "github", Name: "Old input", Value: "synthetic"}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
 			t.Fatalf("type-only %q input did not require purpose", kind)
@@ -147,7 +147,7 @@ func TestCurrentCredentialCreateNormalizesProviderBeforeIssuerDefault(t *testing
 		{Purpose: "ssh", Provider: " ssh ", Name: "SSH"},
 	} {
 		t.Run(string(input.Purpose), func(t *testing.T) {
-			service := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
+			service := lifecycletest.NewCredentialService(databasetest.Temporary(t), modelconfig.DeleteConnectionsForCredential)
 			input.Value = "synthetic-current-secret"
 			created, err := service.Create(input)
 			if err != nil {

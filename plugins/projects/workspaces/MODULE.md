@@ -192,8 +192,8 @@ remains leased until expiry so its command cannot be immediately repeated.
 
 Run `go test ./plugins/projects/workspaces/...` from the server directory. Git integration
 tests use disposable local repositories and the production sandbox script.
-Workspace admission and removal tests use SQLite. Set `TEST_MYSQL_DSN` and
-`TEST_POSTGRES_DSN` to run the same checks against disposable databases on
+Set `TEST_MYSQL_DSN` and
+`TEST_POSTGRES_DSN` to run workspace admission and removal checks on
 the test servers. `TestColdRestoreWorkspaceModes` uses a fresh PostgreSQL
 schema and the S3 client. Set `GRASP_TEST_S3` to run against the test server's
 `grasp-test` bucket. By default it starts a private loopback fixture.

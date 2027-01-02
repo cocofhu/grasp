@@ -38,10 +38,7 @@ type desktopFixture struct {
 func newDesktopFixture(t *testing.T) *desktopFixture {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/desktop.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, mcptest.NewHost(), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))

@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,10 +42,7 @@ func installPicker(t *testing.T, h *handlers.Handlers, db *gorm.DB) {
 
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "routes.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	checkPublicRoutes(t, db)
 }
 

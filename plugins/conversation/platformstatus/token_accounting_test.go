@@ -2,7 +2,6 @@ package platformstatus
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,10 +23,7 @@ func testStats(db *gorm.DB) *stats.Service {
 }
 
 func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	w := testStats(db)
 	d := testStatus(db)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
@@ -79,10 +75,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 		{name: "conversation_reported_zero", sources: []tokens.TokenLedgerSource{tokens.TokenLedgerSourceConversation}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			db := databasetest.Temporary(t)
 			reader := testStatus(db)
 			loc := time.FixedZone("UTC+8", 8*3600)
 			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)

@@ -587,8 +587,8 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		Resources:       res,
 		SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
 		// Persist workspace, sources and tool caches + /tmp on the sandbox PVC (subPaths).
-		// /tmp must sit on the PVC: the container rootfs is often overlay with
-		// multi-hundred-ms fsync, which makes sqlite/go test / mktemp workloads crawl.
+		// Keep /tmp on the PVC. On overlay filesystems a single fsync can take
+		// hundreds of milliseconds and slow down tests that write temporary files.
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: "data", MountPath: cmp.Or(spec.WorkspaceDir, "/root/workspace"), SubPath: "workspace"},
 			{Name: "data", MountPath: driver.SourceDir(cmp.Or(spec.WorkspaceDir, "/root/workspace")), SubPath: "source"},

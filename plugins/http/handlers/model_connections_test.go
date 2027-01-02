@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,13 +24,7 @@ import (
 
 func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "connections.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sqlDB, err := db.DB(); err == nil {
-		t.Cleanup(func() { _ = sqlDB.Close() })
-	}
+	db := databasetest.Temporary(t)
 	key, err := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential).Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Key", Value: "secret-handler-value"})
 	if err != nil {
 		t.Fatal(err)

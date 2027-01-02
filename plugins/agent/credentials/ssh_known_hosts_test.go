@@ -17,7 +17,7 @@ func knownHostsPtr(s string) *string { return &s }
 
 func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 	credentialtest.SetKey(t)
-	s := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
+	s := lifecycletest.NewCredentialService(databasetest.Temporary(t), modelconfig.DeleteConnectionsForCredential)
 	created, err := s.Create(credentialapi.CredentialInput{Purpose: "ssh", Name: "Deploy key", Value: "synthetic-private-key", KnownHosts: knownHostsPtr("  a.example ssh-ed25519 AAAA\r\nb.example ssh-ed25519 BBBB\r\n")})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestSSHKeyCredentialStoresKnownHosts(t *testing.T) {
 
 func TestKnownHostsRejectedOutsideSSHKeys(t *testing.T) {
 	credentialtest.SetKey(t)
-	s := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
+	s := lifecycletest.NewCredentialService(databasetest.Temporary(t), modelconfig.DeleteConnectionsForCredential)
 	if _, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub", Value: "token", KnownHosts: knownHostsPtr("host key")}); !errors.Is(err, credentialapi.ErrCredentialPurpose) {
 		t.Fatalf("Git credential accepted known hosts: %v", err)
 	}

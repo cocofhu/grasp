@@ -352,7 +352,7 @@ func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
 	}
 }
 
-func TestCheckoutReservationReleasesSQLiteAndFencesOtherControllers(t *testing.T) {
+func TestCheckoutReservationReleasesTransactionAndFencesOtherControllers(t *testing.T) {
 	f := newFixture(t, "web")
 	child := f.create(api.SpaceInput{Name: "Feature"})
 	db, err := f.db.DB()

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
@@ -13,9 +12,8 @@ import (
 
 func TestCompiledServiceShutdownClosesDatabase(t *testing.T) {
 	useTestRedis(t)
-	root := t.TempDir()
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
+	cfg.Database = databasetest.Postgres(t)
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 

@@ -169,10 +169,8 @@ func TestBearerToken(t *testing.T) {
 	}
 }
 
-// waitSettled blocks until no sandbox is still provisioning, so TempDir
-// cleanup does not race a sqlite writer. Registered after drv.Close, so it
-// runs first (cleanups are LIFO): settle, close the driver, close sqlite, then
-// remove the temp dir.
+// waitSettled lets background writes finish before test cleanup closes
+// the PostgreSQL connection pool.
 func waitSettled(t *testing.T, svc *service.SandboxService) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -257,8 +255,8 @@ func TestListLabelFilter(t *testing.T) {
 	id, _ := created["id"].(string)
 	waitRunning(t, svc, id)
 
-	// second sandbox with different labels. Wait for it: Create returns 202
-	// before the background provision stops writing sqlite.
+	// Create returns 202 before the second sandbox finishes provisioning.
+	// Wait for it before checking the label filters.
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes",
 		bytes.NewBufferString(`{"labels":{"owner":"team-b","env":"prod"}}`)))

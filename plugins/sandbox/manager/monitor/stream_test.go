@@ -18,7 +18,7 @@ import (
 )
 
 func TestMonitorStreamsAndForgetsOnlySelectedProject(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	guest := sandboxschema.Sandbox{Name: "guest", ProjectID: "app", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestMonitorStreamsAndForgetsOnlySelectedProject(t *testing.T) {
 }
 
 func TestCollectorRejectsReplacedResident(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	guest := sandboxschema.Sandbox{Name: "new", ProjectID: "app", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)

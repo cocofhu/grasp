@@ -12,7 +12,7 @@ import (
 )
 
 func TestArtifactSaveBumpsRevision(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	s := artifacttest.New(t, db, 0).Store
 
@@ -59,7 +59,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 }
 
 func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	s := artifacttest.New(t, db, 0).Store
 
@@ -90,7 +90,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 }
 
 func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	s := artifacttest.New(t, db, 0).Store
 
@@ -134,7 +134,7 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 }
 
 func TestArtifactDeleteCascadesVersions(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	db.Create(&conversationschema.Conversation{ID: "r2", UserID: "alice"})
 	s := artifacttest.New(t, db, 0).Store
@@ -206,7 +206,7 @@ func saveRevisionReport(t *testing.T, m *artifact.Module, name, turn string) {
 // Repeating a save within one turn is idempotent. Reusing the same bytes in
 // the next turn must keep the revision referenced by the earlier reply.
 func TestSameContentAcrossTurns(t *testing.T) {
-	m := artifacttest.New(t, databasetest.TemporarySQLite(t), 0)
+	m := artifacttest.New(t, databasetest.Temporary(t), 0)
 	for _, name := range []string{"report.page.html", "report.pdf"} {
 		t.Run(name, func(t *testing.T) {
 			var original string

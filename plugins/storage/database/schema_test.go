@@ -2,7 +2,6 @@ package database_test
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -15,9 +14,9 @@ import (
 
 func testMigrationDrivers(t *testing.T, test func(*testing.T, config.DatabaseConfig)) {
 	t.Helper()
-	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
-			cfg := databasetest.Config(driver, filepath.Join(t.TempDir(), "test.db"))
+			cfg := config.DatabaseConfig{Driver: driver}
 			switch driver {
 			case config.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
@@ -117,7 +116,7 @@ func TestMigrateSelectedModels(t *testing.T) {
 
 func TestSeedFailureStopsOpen(t *testing.T) {
 	failure := errors.New("failed to seed")
-	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "failed.db"))
+	cfg := databasetest.Postgres(t)
 	failing := database.NewSchema([]any{&pluginItem{}}, func(*gorm.DB) error { return failure })
 	if db, err := failing.Open(cfg); db != nil || !errors.Is(err, failure) {
 		t.Fatalf("open got %p, %v", db, err)

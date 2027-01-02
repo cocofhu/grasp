@@ -11,9 +11,15 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
 - Before opening a pull request: `./scripts/check.sh` runs the local CI checks
   for the trees your branch changed (`--all` for every check, `--full` for the
   full test suites, `--base REF` to compare with another branch). Missing tools
-  show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
+  show as `SKIP` with an install hint. The full database matrix, coverage, `-race`,
   Playwright and Agent E2E still run only in CI.
-- Backend: `go test ./...`
+- Run server tests with `./scripts/with-test-postgres.sh go test ./...`.
+  The script uses `TEST_POSTGRES_DSN` or starts a temporary PostgreSQL 16
+  container on loopback and removes it after the command. For a local
+  database, use a dedicated test URI with permission to create schemas.
+  Each fixture creates and drops its own schema. Set `TEST_MYSQL_DSN`
+  for the MySQL cases. Direct `go test` skips tests for unconfigured
+  databases. See [the database commands](AGENTS.md#change-path--local-commands).
 - Web and plugin front ends: `cd web && npm ci && npm run lint && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
 - Docs site: `cd docs && npm ci && npm run build` (preview: `BASE_PATH=/ npm run server`)

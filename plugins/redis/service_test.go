@@ -154,7 +154,7 @@ func TestRedisRecovery(t *testing.T) {
 		t.Fatal("Redis failure blocked caller")
 	}
 	if os.Getenv("GRASP_CLUSTER_TEST") == "1" {
-		store := turnqueue.NewPendingStore(databasetest.TemporarySQLite(t))
+		store := turnqueue.NewPendingStore(databasetest.Temporary(t))
 		runLoad(t, store.WithWakeups(a), store.WithWakeups(b))
 	} else {
 		time.Sleep(250 * time.Millisecond)

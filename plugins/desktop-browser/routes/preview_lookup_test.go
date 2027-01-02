@@ -21,10 +21,7 @@ import (
 
 func TestSandboxVNCDisabledPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/vnc.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	hostMCP := mcptest.NewHost()

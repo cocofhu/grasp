@@ -75,7 +75,7 @@ func TestCurrentTurnUsesRegistrationTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A second connection blocks on SQLite and sees stale ownership on PostgreSQL.
+	// A second connection would see stale ownership until commit.
 	check := func(t *testing.T, revoke func(*gorm.DB) *gorm.DB) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

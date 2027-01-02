@@ -1,7 +1,6 @@
 package resident
 
 import (
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -11,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 type ConversationError = apperr.Error
@@ -40,12 +38,5 @@ var (
 
 func newTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close(db)
-	})
-	return db
+	return databasetest.Temporary(t)
 }

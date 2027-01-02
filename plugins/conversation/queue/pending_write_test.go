@@ -12,7 +12,7 @@ import (
 // Count actual SQL mutations, including redundant assignments of an unchanged
 // reference. Each payload insert or update invokes the external serializer.
 func TestPendingWritesOnlyChangedRows(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	persist := Persister(store, "session", func(item *storedItem) string { return item.ID })
 	head := &storedItem{ID: "head", Text: "active"}
@@ -23,10 +23,8 @@ func TestPendingWritesOnlyChangedRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for label, operation := range map[string]string{"add": "INSERT", "drop": "DELETE", "change": "UPDATE", "payload": "UPDATE OF payload"} {
-		query := fmt.Sprintf("CREATE TRIGGER count_%s AFTER %s ON chat_pending_turns BEGIN INSERT INTO writes VALUES ('%s'); END", label, operation, label)
-		if err := db.Exec(query).Error; err != nil {
-			t.Fatal(err)
-		}
+		databasetest.Trigger(t, db, "count_"+label, "AFTER "+operation, "chat_pending_turns",
+			fmt.Sprintf("INSERT INTO writes VALUES ('%s'); RETURN NULL", label))
 	}
 	var waiters []*storedItem
 	for n := range 16 {
@@ -58,7 +56,7 @@ func TestPendingWritesOnlyChangedRows(t *testing.T) {
 }
 
 func TestSilentlySkippedFIFOChangeRollsBackReceipt(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	head := PendingTurn{ID: "head", Payload: []byte("one")}
 	if err := store.Save("session", []PendingTurn{head}); err != nil {
@@ -66,10 +64,7 @@ func TestSilentlySkippedFIFOChangeRollsBackReceipt(t *testing.T) {
 	}
 	waiter := PendingTurn{ID: "next", Payload: []byte("two"), RequestID: "request"}
 	for _, op := range []string{"INSERT", "UPDATE"} {
-		query := fmt.Sprintf("CREATE TRIGGER skip BEFORE %s ON chat_pending_turns BEGIN SELECT RAISE(IGNORE); END", op)
-		if err := db.Exec(query).Error; err != nil {
-			t.Fatal(err)
-		}
+		restore := databasetest.Trigger(t, db, "skip", "BEFORE "+op, "chat_pending_turns", "RETURN NULL")
 		if err := store.Save("session", []PendingTurn{waiter, head}); !errors.Is(err, ErrPendingSave) {
 			t.Fatalf("%s acknowledged: %v", op, err)
 		}
@@ -79,8 +74,6 @@ func TestSilentlySkippedFIFOChangeRollsBackReceipt(t *testing.T) {
 		if receipt, err := store.Receipt(t.Context(), "session", waiter.RequestID, ""); err != nil || receipt != "" {
 			t.Fatalf("partial receipt %s: %v", receipt, err)
 		}
-		if err := db.Exec("DROP TRIGGER skip").Error; err != nil {
-			t.Fatal(err)
-		}
+		restore()
 	}
 }

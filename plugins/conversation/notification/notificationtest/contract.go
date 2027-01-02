@@ -44,7 +44,7 @@ func RunContract(t *testing.T, open func(*testing.T) Fixture) {
 
 func checkHistory(t *testing.T, fixture Fixture) {
 	t.Helper()
-	now := time.Now()
+	now := time.Now().Truncate(time.Microsecond)
 	old := notification("old", "closed", now.Add(-time.Hour))
 	publish(t, fixture, old)
 	old.BeforeBaseline = true
@@ -90,7 +90,7 @@ func checkReadMarkers(t *testing.T, fixture Fixture) {
 	for _, username := range []string{"alice", "bob"} {
 		requirePage(t, service, username, "all", 1, 1, api.Page{Items: []api.Item{}, Page: 1, PageSize: 1})
 	}
-	now := time.Now()
+	now := time.Now().Truncate(time.Microsecond)
 	first := notification("first", "closed", now.Add(time.Hour))
 	second := notification("second", "error", now.Add(2*time.Hour))
 	publish(t, fixture, first, second)

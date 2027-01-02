@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,16 +18,7 @@ import (
 
 func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "repositories.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		sqlDB, err := db.DB()
-		if err == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	db := databasetest.Temporary(t)
 	h := &Handlers{Conversation: sessionapp.Open(sessiontest.Stores(db, nil), nil, nil, nil)}
 	catalog := repositoryhttp.Handlers{Transport: h.RepositoryTransport(), Repositories: repositories.New(db, nil, nil)}
 	r := gin.New()

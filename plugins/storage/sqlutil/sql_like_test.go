@@ -1,18 +1,17 @@
-package sqlutil
+package sqlutil_test
 
 import (
-	"database/sql"
 	"testing"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 func TestEscapeLikePatternMatchesLiteralSubstrings(t *testing.T) {
-	db, err := sql.Open("sqlite3", ":memory:")
+	db, err := databasetest.Connect(t, databasetest.PostgresDSN(t)).DB()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
 
 	for _, tc := range []struct{ term, other string }{
 		{"50%", "500"},
@@ -20,10 +19,10 @@ func TestEscapeLikePatternMatchesLiteralSubstrings(t *testing.T) {
 		{`a\b`, "ab"},
 		{`\%_\`, `\suffix\`},
 	} {
-		pattern := "%" + EscapeLikePattern(tc.term) + "%"
+		pattern := "%" + sqlutil.EscapeLikePattern(tc.term) + "%"
 		var match, falsePositive bool
 		err := db.QueryRowContext(t.Context(),
-			`SELECT ? LIKE ? ESCAPE '\', ? LIKE ? ESCAPE '\'`,
+			`SELECT $1 LIKE $2 ESCAPE '\', $3 LIKE $4 ESCAPE '\'`,
 			"pre"+tc.term+"post", pattern, tc.other, pattern).Scan(&match, &falsePositive)
 		if err != nil || !match || falsePositive {
 			t.Errorf("term %q, pattern %q: match=%v, matched %q=%v, err=%v",

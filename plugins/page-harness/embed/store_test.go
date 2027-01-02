@@ -7,22 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
-
+	"github.com/cocofhu/grasp/internal/databasetest"
 	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	"github.com/cocofhu/grasp/plugins/page-harness/embed/internal/store"
 )
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
 	if err := db.AutoMigrate(&store.EmbedTicket{}, &store.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}

@@ -47,15 +47,7 @@ func TestRestartReattachComposeReadsOnlyStdout(t *testing.T) {
 // HTTP handlers and persistence without Docker or a real model API key.
 func TestRestartReattachOnboardingContract(t *testing.T) {
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), 32)))
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "restart.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db := databasetest.Temporary(t)
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	catalog := modelconfig.New(db, lifecycle.NewConnectionWriter(db))
 	connections, configurations := catalog.Connections, catalog.Configurations

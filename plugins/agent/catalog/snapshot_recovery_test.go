@@ -19,7 +19,7 @@ import (
 // A broken head must not expose the last cached checkout as the current one
 // or let a writer replace the catalog from an empty working directory.
 func TestCatalogRecoversAfterUnreadableSnapshot(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	profiles, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func checkUnavailableProfiles(t *testing.T, profiles *agentcatalog.Service) {
 }
 
 func TestDefaultAgentRetryPreservesPublishedEdits(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)

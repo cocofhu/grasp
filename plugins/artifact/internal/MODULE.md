@@ -44,4 +44,4 @@ Each service instance holds the file size limit supplied by the composition root
 
 ## Tests
 
-Run `go test ./plugins/artifact/...` from the repository root. `artifacttest` runs the same contract against the in-memory fake and SQLite.
+Run `./scripts/with-test-postgres.sh go test ./plugins/artifact/...` from the repository root. `artifacttest` runs the same contract against the in-memory fake and PostgreSQL.

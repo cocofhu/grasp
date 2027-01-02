@@ -9,7 +9,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -47,7 +46,7 @@ func TestS3QueueIO(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("GRASP_TEST_S3", server.URL)
-	db, err := databasetest.OpenWithFiles(databasetest.SQLite(filepath.Join(t.TempDir(), "test.db")), t.TempDir())
+	db, err := databasetest.OpenWithFiles(databasetest.Postgres(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

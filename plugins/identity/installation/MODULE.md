@@ -10,7 +10,7 @@ Installation stores the system name, description, unknown-model display name, br
 
 [Runtime settings](settings.go) show the startup configuration for this replica. Administrators can update the product name and home subtitle with `PUT /api/settings`. The HTTP decoder rejects runtime keys. The [sandbox reservation lock](api/capacity/lock.go) serializes new sandbox reservations across replicas.
 
-The Gin router owns authorization and drain behavior. The OpenAPI file covers `GET /api/settings`, `PUT /api/settings` and `GET/PUT/PATCH /api/installation`. The profile-reader contract runs against the SQLite implementation and the fixture in [installationtest](installationtest). Run the module tests with `go test ./plugins/identity/installation/...`.
+The Gin router owns authorization and drain behavior. The OpenAPI file covers `GET /api/settings`, `PUT /api/settings` and `GET/PUT/PATCH /api/installation`. The profile-reader contract runs against the PostgreSQL implementation and the fixture in [installationtest](installationtest). Run the module tests with `./scripts/with-test-postgres.sh go test ./plugins/identity/installation/...`.
 
 ## Owned tables
 
@@ -38,4 +38,4 @@ Each service instance retains its startup configuration.
 
 ## Tests
 
-Run `go test ./plugins/identity/installation/...` from the repository root.
+Run `./scripts/with-test-postgres.sh go test ./plugins/identity/installation/...` from the repository root.

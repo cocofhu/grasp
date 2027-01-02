@@ -46,7 +46,7 @@ func (s *versionAccess) OpenFile(ctx context.Context, ref attachments.FileRef) (
 
 func TestGetArtifactPinnedRevisionAndIndependentGrants(t *testing.T) {
 	ctx := t.Context()
-	store := &versionAccess{Service: artifacttest.New(t, databasetest.TemporarySQLite(t), 0).API()}
+	store := &versionAccess{Service: artifacttest.New(t, databasetest.Temporary(t), 0).API()}
 	var get toolapi.Handler
 	for _, tool := range tools.Bind(tools.Inputs{Store: store, References: store}) {
 		if tool.Name == "get_artifact" {
@@ -128,7 +128,7 @@ func TestGetArtifactPinnedRevisionAndIndependentGrants(t *testing.T) {
 
 func TestGetArtifactImageAfterFileReplacement(t *testing.T) {
 	ctx := t.Context()
-	store := artifacttest.New(t, databasetest.TemporarySQLite(t), 0).API()
+	store := artifacttest.New(t, databasetest.Temporary(t), 0).API()
 	const raw = "\x89PNG\r\n\x1a\n"
 	id, err := store.Save(ctx, "A", "plot.png", "image", "iVBORw0KGgo=")
 	if err != nil {

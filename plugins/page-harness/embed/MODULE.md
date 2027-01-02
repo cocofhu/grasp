@@ -37,4 +37,4 @@ All replicas use the database to resolve tickets and sessions.
 
 ## Tests
 
-The memory and SQLite implementations share the single-use and scope contract. SQLite tests also cover unsupported scopes, expiry and failed redemption.
+The memory and PostgreSQL implementations share the single-use and scope contract. PostgreSQL tests also cover unsupported scopes, expiry and failed redemption.

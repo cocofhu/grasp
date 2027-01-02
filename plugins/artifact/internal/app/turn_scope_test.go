@@ -45,7 +45,7 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 
 func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	root := t.TempDir()
-	db, err := databasetest.OpenWithFiles(databasetest.SQLite(filepath.Join(root, "files.db")), filepath.Join(root, "blobs"))
+	db, err := databasetest.OpenWithFiles(databasetest.Postgres(t), filepath.Join(root, "blobs"))
 	if err != nil {
 		t.Fatal(err)
 	}

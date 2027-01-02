@@ -18,7 +18,7 @@ import (
 
 func TestInstallationCredentialsCRUDAndResolution(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "Credential settings", "")
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestInstallationCredentialsCRUDAndResolution(t *testing.T) {
 
 func TestInstallationCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "Empty slots", "")
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestInstallationCredentialEmptyStoreDoesNotCreateSlots(t *testing.T) {
 
 func TestInstallationCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "Reserved keys", "")
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestInstallationCredentialRejectsReservedAndInvalidKeys(t *testing.T) {
 
 func TestInstallationCredentialReferencesUseIDsInsteadOfEnvironmentNames(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	git, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Type: "git", Provider: "github", Name: "GitHub", EnvKey: "GITHUB_TOKEN", Value: "ghp"})
 	if err != nil {
@@ -143,7 +143,7 @@ func TestInstallationCredentialReferencesUseIDsInsteadOfEnvironmentNames(t *test
 
 func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "Codex login", "")
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestCodexLoginFileCredentialMaskRejectAndSave(t *testing.T) {
 
 func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "Alias settings", "")
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestCredentialAliasIsUniqueWithinKind(t *testing.T) {
 }
 
 func TestInstallationCredentialRequiresMasterKey(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, err := createInstallationFixture(db, "No key", "")
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestInstallationCredentialRequiresMasterKey(t *testing.T) {
 
 func TestModelAPIKeyProviderAndMasking(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	created, err := s.Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Provider: "deepseek", Name: "DeepSeek model key", Value: "synthetic-dsh-key"})
 	if err != nil {

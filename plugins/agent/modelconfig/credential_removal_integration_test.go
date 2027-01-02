@@ -18,7 +18,7 @@ import (
 )
 
 func TestRemoveDropsBoundConnectionsAndKeepsConfigurationsUnavailable(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	other := credentialtest.CreateModelKey(t, credentials, "Other account")
@@ -111,7 +111,7 @@ func checkGitCredentialRemoval(t *testing.T, credentials *credential.Service, co
 }
 
 func TestRemoveRollsBackWhenAccountDeleteFails(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, _, key, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	const hook = "fail-model-api-account-delete"

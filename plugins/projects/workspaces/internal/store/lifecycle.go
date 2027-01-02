@@ -10,22 +10,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // LockSessionSpace serializes session publication with workspace removal.
-// SQLite ignores FOR UPDATE, so reserve its writer before reading the row.
 func (s *Store) LockSessionSpace(ctx context.Context, projectID, id string) (TaskSpace, error) {
 	return lockTaskSpace(s.dbFor(ctx), projectID, id)
 }
 
 func lockTaskSpace(db *gorm.DB, projectID, id string) (TaskSpace, error) {
-	if db.Name() == sqlutil.SQLiteDialect {
-		if err := db.Model(&TaskSpace{}).Where("project_id = ? AND id = ?", projectID, id).
-			UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
-			return TaskSpace{}, err
-		}
-	}
 	var row TaskSpace
 	err := db.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("project_id = ? AND id = ?", projectID, id).Take(&row).Error

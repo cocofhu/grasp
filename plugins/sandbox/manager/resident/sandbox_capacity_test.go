@@ -21,13 +21,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
-func TestSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "shared-capacity.db")
-	checkSharedCapacityAcrossIndependentServiceConnections(t, func() (*gorm.DB, error) {
-		return databasetest.OpenSQLiteTest(path)
-	})
-}
-
 func TestPostgresSharedCapacityAcrossIndependentServiceConnections(t *testing.T) {
 	cfg := storageconfig.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
 	root := filepath.Join(t.TempDir(), "payloads")

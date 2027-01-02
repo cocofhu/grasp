@@ -13,7 +13,7 @@ import (
 )
 
 func TestCleanupRetainsFailedArchiveAndContinuesWithNextEntry(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, 0, testOwners(db))
 	ctx := t.Context()
 	// A malformed id must never resolve to a filesystem path.

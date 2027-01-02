@@ -37,14 +37,14 @@ func TestDatabaseDriverSelection(t *testing.T) {
 		want              DatabaseDriver
 	}{
 		{"default", "", "", DatabaseDriverPostgres},
-		{"reject SQLite", "sqlite", "", DatabaseDriverUnset},
+		{"reject file driver", "file", "", DatabaseDriverUnset},
 		{"MySQL", "mysql", "user:pass@tcp(db:3306)/grasp", DatabaseDriverMySQL},
 		{"PostgreSQL URI", "postgres", "postgresql://user@db/grasp", DatabaseDriverPostgres},
 		{"PostgreSQL keywords", " Postgres ", "host=db dbname=grasp", DatabaseDriverPostgres},
 		{"default Postgres driver", "", "postgres://user@db/grasp", DatabaseDriverPostgres},
 		{"default PostgreSQL driver", "", "postgresql://user@db/grasp", DatabaseDriverPostgres},
 		{"default keyword driver", "", "host=db dbname=grasp", DatabaseDriverPostgres},
-		{"SQLite with DSN", "sqlite", "postgresql://user@db/grasp", DatabaseDriverUnset},
+		{"file driver with PostgreSQL DSN", "file", "postgresql://user@db/grasp", DatabaseDriverUnset},
 		{"MySQL without DSN", "mysql", "", DatabaseDriverUnset},
 		{"PostgreSQL without DSN", "postgres", "   ", DatabaseDriverUnset},
 		{"unknown driver", "other", "", DatabaseDriverUnset},
@@ -389,13 +389,13 @@ func TestClusterRequiresNetworkDatabaseAndSharedKey(t *testing.T) {
 		t.Fatal("invalid flag accepted")
 	}
 	t.Setenv("GRASP_CLUSTER", "true")
-	t.Setenv("GRASP_DB_DRIVER", "sqlite")
-	t.Setenv("GRASP_SECRETS_KEY", "")
-	if _, err := Load(path); err == nil {
-		t.Fatal("cluster used sqlite")
+	t.Setenv("GRASP_DB_DRIVER", "file")
+	t.Setenv("GRASP_DB_DSN", "postgres://localhost/grasp")
+	t.Setenv("GRASP_SECRETS_KEY", "configured")
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "database.driver") {
+		t.Fatalf("expected a cluster database driver error, got %v", err)
 	}
 	t.Setenv("GRASP_DB_DRIVER", "postgres")
-	t.Setenv("GRASP_SECRETS_KEY", "configured")
 	t.Setenv("GRASP_DB_DSN", "")
 	if _, err := Load(path); err == nil {
 		t.Fatal("cluster accepted an implicit local database")

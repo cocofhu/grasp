@@ -51,7 +51,7 @@ func serveTestNode(t *testing.T, client *gateway.GatewayClient) (*serverNode, co
 	t.Helper()
 	root := t.TempDir()
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
+	cfg.Database = databasetest.Postgres(t)
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 

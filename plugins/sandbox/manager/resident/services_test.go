@@ -12,7 +12,7 @@ import (
 )
 
 func TestServiceDefinitionAndStaleRequests(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	a, b := &Service{db: db}, &Service{db: db}
 	ctx := context.Background()
 	resolve := func(space, repo string) (string, error) {
@@ -71,7 +71,7 @@ func TestServiceReceiptAfterReclaim(t *testing.T) {
 		{"unreachable", sandboxstate.SandboxStatusRunning, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := databasetest.TemporarySQLite(t)
+			db := databasetest.Temporary(t)
 			s := &Service{db: db}
 			if tc.status != "" {
 				guest := sandboxschema.Sandbox{Name: "guest", ProjectID: "app", ProjectOwner: "alice", Status: tc.status, CleanupPending: tc.pending}
@@ -125,7 +125,7 @@ func checkReceiptEdit(t *testing.T, s *Service, action sandboxapi.ServiceAction,
 }
 
 func TestProjectServiceDependencyAcrossNodes(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	peer := newSandboxState(db, nil, Options{}, nil)
 	current := newSandboxState(db, nil, Options{}, nil)
 	in := sandboxapi.ServiceInput{Action: sandboxapi.ServiceSave, Service: sandboxapi.ProjectService{Directory: ".", Name: "web", Command: "node app", SpaceID: "root"}}

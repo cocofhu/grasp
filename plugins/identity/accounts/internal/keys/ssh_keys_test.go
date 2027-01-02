@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func ed25519Line(t *testing.T, comment string) (ssh.PublicKey, string) {
@@ -54,13 +52,7 @@ func rsaLine(t *testing.T, bits int) string {
 func newSSHKeyFixture(t *testing.T) (*SSHKeyService, *api.SSHPolicy) {
 	t.Helper()
 	cfg := &api.SSHPolicy{}
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close(db)
-	})
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "root-admin", "fixture-password", true)
 	return NewSSHKeyService(db), cfg

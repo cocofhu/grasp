@@ -14,11 +14,12 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-func bootStore(t *testing.T, dir, endpoint string) sandboxrecords.Bundles {
+func bootStore(t *testing.T, dsn, endpoint string) sandboxrecords.Bundles {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(dir, "pool.db"))
+	db, err := databasetest.OpenSchema(config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: dsn})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func bootStore(t *testing.T, dir, endpoint string) sandboxrecords.Bundles {
 
 func publishFixture(t *testing.T, dir string) {
 	t.Helper()
-	pub := inputPublisher{store: bootStore(t, dir, os.Getenv("TEST_BOOT_OBJECTS"))}
+	pub := inputPublisher{store: bootStore(t, os.Getenv("TEST_BOOT_DSN"), os.Getenv("TEST_BOOT_OBJECTS"))}
 	runtime, err := os.ReadFile(filepath.Join(dir, "runtime.tgz"))
 	if err != nil {
 		t.Fatal(err)
@@ -85,14 +86,15 @@ func TestPoolBootstrapAfterPublisherExit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "runtime.tgz"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	dsn := databasetest.PostgresDSN(t)
 	cfg := databasetest.S3Server(t)
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPoolBootstrapAfterPublisherExit$")
-	cmd.Env = append(os.Environ(), "TEST_BOOT_PUBLISH="+dir, "TEST_BOOT_OBJECTS="+cfg.Endpoint)
+	cmd.Env = append(os.Environ(), "TEST_BOOT_PUBLISH="+dir, "TEST_BOOT_DSN="+dsn, "TEST_BOOT_OBJECTS="+cfg.Endpoint)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("publisher: %v %s", err, out)
 	}
 	t.Log("publisher exited with both versions committed")
-	store := bootStore(t, dir, cfg.Endpoint)
+	store := bootStore(t, dsn, cfg.Endpoint)
 	listener, err := net.Listen("unix", filepath.Join(dir, "reader"))
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ import (
 )
 
 func TestTemporaryReferenceRead(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	for _, id := range []string{"chat", "source"} {
 		if err := db.Create(&conversationschema.Conversation{ID: id, UserID: "alice", Title: id}).Error; err != nil {
 			t.Fatal(err)

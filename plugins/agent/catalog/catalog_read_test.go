@@ -21,7 +21,7 @@ import (
 )
 
 func TestCatalogReadErrors(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)

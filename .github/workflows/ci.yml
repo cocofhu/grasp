@@ -137,7 +137,7 @@ jobs:
         run: go test ./internal/archguard -run '^TestKernelDependencies$' -count=1
       - name: Session module contract drift
         if: matrix.name == 'server'
-        run: go test ./internal/docguard ./plugins/http/router
+        run: ./scripts/with-test-postgres.sh go test ./internal/docguard ./plugins/http/router
 
   # Concurrency-heavy run / sandbox / bridge code: race detector per module.
   # server is split so no single job runs much over ~10 minutes.
@@ -160,7 +160,7 @@ jobs:
           --health-cmd="redis-cli ping"
           --health-interval=5s --health-timeout=5s --health-retries=20
       postgres:
-        image: ${{ matrix.name == 'gateway' && 'postgres:16' || '' }}
+        image: ${{ (matrix.name == 'gateway' || startsWith(matrix.name, 'server-')) && 'postgres:16' || '' }}
         env:
           POSTGRES_USER: grasp_test
           POSTGRES_PASSWORD: grasp-test
@@ -187,10 +187,12 @@ jobs:
           REDIS_TEST_PORT: ${{ job.services.redis.ports['6379'] }}
         run: |
           set -euo pipefail
-          if [[ "$GROUP" == gateway ]]; then
-            # dbtest.Postgres and the shared lifecycle tests skip missing URLs.
-            test -n "$PG_TEST_PORT" && test -n "$REDIS_TEST_PORT" || exit 1
+          if [[ "$GROUP" == gateway || "$GROUP" == server-* ]]; then
+            test -n "$PG_TEST_PORT"
             export TEST_POSTGRES_DSN="postgres://grasp_test:grasp-test@127.0.0.1:${PG_TEST_PORT}/postgres?sslmode=disable"
+          fi
+          if [[ "$GROUP" == gateway ]]; then
+            test -n "$REDIS_TEST_PORT"
             export TEST_REDIS_URL="redis://127.0.0.1:${REDIS_TEST_PORT}/0"
           fi
           targets=(./...)
@@ -212,6 +214,8 @@ jobs:
           go test -race -count=1 -timeout 25m "${targets[@]}"
       - name: Repeat asynchronous chat regressions
         if: matrix.name == 'server-core'
+        env:
+          TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         run: >-
           go test -race -count=20 -timeout 5m
           -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffConcurrentAndRestartReplay|TestHandoffIndependentControllersShareOneAdmission|TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
@@ -291,12 +295,12 @@ jobs:
       - name: Build the selected product, Gateway, runtime and bootstrap image and exercise a fresh installation
         env:
           PROFILE: ${{ matrix.profile }}
-        run: env -i PATH="$PATH" HOME="$HOME" python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+        run: env -i PATH="$PATH" HOME="$HOME" ./scripts/with-test-postgres.sh python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
       - name: Verify the browser composition without Artifact (${{ matrix.extra }})
         if: matrix.extra
         env:
           PROFILE: ${{ matrix.extra }}
-        run: env -i PATH="$PATH" HOME="$HOME" python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+        run: env -i PATH="$PATH" HOME="$HOME" ./scripts/with-test-postgres.sh python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
       - name: Verify plugin installation, shared HTTP and MCP service, Web build and physical removal
         if: matrix.bindings
         run: bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
@@ -306,7 +310,7 @@ jobs:
           profile=cmd/gen-plugins/testdata/reference-first-codex.yaml
           go run ./cmd/gen-plugins -manifest "$profile"
           go run ./cmd/gen-codingtools -manifest "$profile"
-          go test ./plugins/mcp/host ./plugins/agent/onboarding ./internal/plugintest
+          ./scripts/with-test-postgres.sh go test ./plugins/mcp/host ./plugins/agent/onboarding ./internal/plugintest
       - name: Upload smoke diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -352,7 +356,7 @@ jobs:
             exit 1
           fi
           # Tests that need a feature plugin call plugintest.Requires and skip here.
-          go test ./...
+          ./scripts/with-test-postgres.sh go test ./...
       - name: Select a browser build with artifacts but without optional picker and comparison widgets
         run: go run ./cmd/gen-plugins -manifest internal/buildmanifest/testdata/web-without-extensions.yaml
       - name: Compile and test the web core without reference and workspace changes

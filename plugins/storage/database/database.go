@@ -81,9 +81,6 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if cfg.MaxOpenConns < 0 {
 		return nil, errors.New("invalid database.max_open_conns")
 	}
-	if cfg.Connector != nil {
-		return cfg.Connector.Open()
-	}
 	options := gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
 	var dialector gorm.Dialector
 	switch cfg.Driver {

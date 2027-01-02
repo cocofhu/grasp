@@ -13,7 +13,7 @@ import (
 
 func TestCodexRefreshTargetsSelectedCredentialAndCannotReviveIt(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	login := `{"auth_mode":"chatgpt","tokens":{"access_token":"original","refresh_token":"refresh"}}`
 	refreshed := `{"auth_mode":"chatgpt","tokens":{"access_token":"refreshed","refresh_token":"refresh"}}`

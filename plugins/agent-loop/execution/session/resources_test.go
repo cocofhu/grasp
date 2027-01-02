@@ -3,7 +3,6 @@ package session_test
 import (
 	"errors"
 	"net/http"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -18,7 +17,6 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
@@ -38,15 +36,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 		{name: "another account", selected: "current", user: "other", wantNotFound: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "conversation-resources.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := database.Close(db); err != nil {
-					t.Error(err)
-				}
-			})
+			db := databasetest.Temporary(t)
 			ids := seedResourceProjects(t, db)
 			row := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: "project", AgentName: "alice", PreviewArtifact: &attachments.FileRef{ID: "spec", Revision: 2}, SandboxID: ids[scenario.selected], Status: sessionstate.Running}
 			if err := db.Create(&row).Error; err != nil {

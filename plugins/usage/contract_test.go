@@ -1,11 +1,9 @@
 package usage_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/usage/api"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
@@ -18,18 +16,10 @@ func TestMemoryLedgerContract(t *testing.T) {
 	})
 }
 
-func TestSQLiteLedgerContract(t *testing.T) {
+func TestPostgresLedgerContract(t *testing.T) {
 	ledgertest.RunContractTests(t, func(t *testing.T) ledgertest.Ledger {
 		t.Helper()
-		db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := database.Close(db); err != nil {
-				t.Error(err)
-			}
-		})
+		db := databasetest.Temporary(t)
 		return struct {
 			usageinput.Reporter
 			api.Reader

@@ -135,7 +135,7 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 
 Storage 在启动时取得数据库锁，依次执行 `AutoMigrate` 和 `Seed`。初始化函数必须能重复执行，并保留用户已修改的数据。启用带表的新插件时，启动过程会补建缺少的表。移除插件会保留已有表。删除、重命名及数据回填见[数据库与发布](../../deploy/README.md#数据库与发布)。
 
-SQLite、MySQL 和 PostgreSQL 的[结构快照](../../plugins/storage/database/testdata/schema)只用于测试。快照覆盖仓库中所有表提供者，运行中的服务仅使用编入当前构建的模型。
+MySQL 和 PostgreSQL 的[结构快照](../../plugins/storage/database/testdata/schema)只用于测试。快照覆盖仓库中所有表提供者，运行中的服务仅使用编入当前构建的模型。
 
 | 清单项 | 用法 |
 | --- | --- |
@@ -424,7 +424,7 @@ export default defineWebPlugin({
 
 [产品构建工作流](../../.github/workflows/ci.yml)在四种标准产品之外，独立构建并启动两种去掉 Page Harness 的测试组合。[只含 Core 的组合](../../cmd/gen-plugins/testdata/core-only.yaml)同时移除 Web，[保留 Web 的组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
 
-涉及插件、装配、协议或 Web 注册的变更还会在完整产品任务中运行[增删验证](../../cmd/gen-plugins/testdata/knowledge-example/verify.sh)。脚本从 Git 跟踪的文件复制一份独立工作区，安装 Knowledge，确认 HTTP 和 MCP 复用同一个数据库服务，构建页面，然后物理删除源码并核对产品清单、OpenAPI、SQLite 快照和 Web 产物。新增的文件需先纳入 Git 跟踪。
+涉及插件、装配、协议或 Web 注册的变更还会在完整产品任务中运行[增删验证](../../cmd/gen-plugins/testdata/knowledge-example/verify.sh)。脚本从 Git 跟踪的文件复制一份独立工作区，安装 Knowledge，确认 HTTP 和 MCP 复用同一个数据库服务，构建页面，然后物理删除源码并核对产品清单、OpenAPI、PostgreSQL 快照和 Web 产物。新增的文件需先纳入 Git 跟踪。
 
 ```bash
 bash cmd/gen-plugins/testdata/knowledge-example/verify.sh

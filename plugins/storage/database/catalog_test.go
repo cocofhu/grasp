@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
-	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 type schemaColumn struct {
@@ -60,8 +59,6 @@ func (s snapshot) String() string {
 func readSchemaSnapshot(db *gorm.DB) (snapshot, error) {
 	var catalog schemaCatalog
 	switch db.Name() {
-	case sqlutil.SQLiteDialect:
-		catalog = sqliteSchemaCatalog
 	case string(config.DatabaseDriverMySQL):
 		catalog = mysqlSchemaCatalog
 	case string(config.DatabaseDriverPostgres):
@@ -150,33 +147,6 @@ func writeSchemaIndexes(snapshot *strings.Builder, parts []schemaIndexPart) {
 		}
 		snapshot.WriteByte('\n')
 	}
-}
-
-var sqliteSchemaCatalog = schemaCatalog{
-	tables: `
-		SELECT name
-		FROM sqlite_master
-		WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*'`,
-	columns: `
-		SELECT t.name AS table_name, col.name, col.type AS data_type,
-		       col."notnull" = 0 AS nullable, col.dflt_value AS default_value
-		FROM sqlite_master AS t
-		JOIN pragma_table_xinfo(t.name) AS col
-		WHERE t.type = 'table' AND t.name NOT GLOB 'sqlite_*'`,
-	primaryKeys: `
-		SELECT t.name AS table_name, col.name, col.pk AS key_position
-		FROM sqlite_master AS t
-		JOIN pragma_table_xinfo(t.name) AS col
-		WHERE t.type = 'table' AND t.name NOT GLOB 'sqlite_*' AND col.pk > 0`,
-	indexes: `
-		SELECT t.name AS table_name, idx.name, idx."unique" AS is_unique, col.seqno AS key_position,
-		       COALESCE(col.name, ddl.sql) AS key_part,
-		       CASE WHEN idx.partial THEN ddl.sql ELSE '' END AS predicate
-		FROM sqlite_master AS t
-		JOIN pragma_index_list(t.name) AS idx
-		JOIN pragma_index_info(idx.name) AS col
-		LEFT JOIN sqlite_master AS ddl ON ddl.type = 'index' AND ddl.name = idx.name
-		WHERE t.type = 'table' AND t.name NOT GLOB 'sqlite_*'`,
 }
 
 var mysqlSchemaCatalog = schemaCatalog{

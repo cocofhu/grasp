@@ -10,7 +10,7 @@ import (
 )
 
 func TestIndependentPreparationLeases(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sender, peer := NewPendingStore(db).Claims(), NewPendingStore(db).Claims()
 	for _, owner := range []*Reservations{sender, peer} {
 		release, err := owner.HoldPreparation("request")
@@ -38,7 +38,7 @@ func TestIndependentPreparationLeases(t *testing.T) {
 }
 
 func TestSweepRetiresOnlyExpiredTransfers(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sender, peer := NewPendingStore(db).Claims(), NewPendingStore(db).Claims()
 	ctx := t.Context()
 	stage := func() string {
@@ -74,12 +74,10 @@ func TestSweepRetiresOnlyExpiredTransfers(t *testing.T) {
 }
 
 func TestTransferLosingReservationBeforePublication(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sender := NewPendingStore(db).Claims()
 	// Simulate a lease expiring between allocation and publication.
-	if err := db.Exec("CREATE TRIGGER expire_transfer AFTER INSERT ON chat_reservations BEGIN UPDATE chat_reservations SET expires_at=0 WHERE id=NEW.id; END").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, db, "expire_transfer", "AFTER INSERT", "chat_reservations", "UPDATE chat_reservations SET expires_at = 0 WHERE id = NEW.id; RETURN NULL")
 	id, release, err := sender.StageTransfer(t.Context(), []byte("transfer"))
 	if release != nil {
 		t.Cleanup(release)
@@ -91,9 +89,7 @@ func TestTransferLosingReservationBeforePublication(t *testing.T) {
 	if err := db.Model(&turnqueueschema.ChatReservation{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("reservations: %d %v", count, err)
 	}
-	if err := db.Exec("DROP TRIGGER expire_transfer").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	id, release, err = sender.StageTransfer(t.Context(), []byte("transfer"))
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +103,7 @@ func TestTransferLosingReservationBeforePublication(t *testing.T) {
 // A failed release must leave the archive readable while peers still see a
 // live reservation. Once expired, a peer can retire both the row and bytes.
 func TestTransferReleaseWaitsForDurableExpiry(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sender, peer := NewPendingStore(db).Claims(), NewPendingStore(db).Claims()
 	ctx := t.Context()
 	id, release, err := sender.StageTransfer(ctx, []byte("pending"))
@@ -119,17 +115,12 @@ func TestTransferReleaseWaitsForDurableExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const failRelease = "CREATE TRIGGER block_expiry BEFORE UPDATE OF expires_at ON chat_reservations WHEN NEW.expires_at=0 BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END"
-	if err := db.Exec(failRelease).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, db, "block_expiry", "BEFORE UPDATE OF expires_at", "chat_reservations", "IF NEW.expires_at = 0 THEN RAISE EXCEPTION 'storage unavailable'; END IF; RETURN NEW")
 	release()
 	if body, err := peer.ReadTransfer(ctx, id); err != nil || string(body) != "pending" {
 		t.Fatalf("live transfer became unreadable: %q %v", body, err)
 	}
-	if err := db.Exec("DROP TRIGGER block_expiry").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if err := db.Model(&turnqueueschema.ChatReservation{}).Where("id = ?", id).UpdateColumn("expires_at", 0).Error; err != nil {
 		t.Fatal(err)
 	}

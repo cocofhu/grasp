@@ -12,7 +12,7 @@ import (
 )
 
 func TestUsageRegistrationOwnsOneRecorder(t *testing.T) {
-	in := usage.Inputs{DB: databasetest.TemporarySQLite(t)}
+	in := usage.Inputs{DB: databasetest.Temporary(t)}
 	if _, release, err := registry.Open(t.Context(), nil, "usage", true, in, usage.Register); err == nil || release != nil {
 		t.Fatalf("missing journal should fail before acquiring resources: %v", err)
 	}

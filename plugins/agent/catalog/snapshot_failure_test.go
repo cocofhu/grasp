@@ -43,7 +43,7 @@ func (b *catalogBucket) Put(ctx context.Context, key string, body io.Reader) (ob
 
 func newCatalogBucket(t *testing.T) (*gorm.DB, *catalogBucket) {
 	t.Helper()
-	db, err := databasetest.OpenClone(filepath.Join(t.TempDir(), "catalog.db"))
+	db, err := databasetest.OpenSchema(databasetest.Postgres(t))
 	if err != nil {
 		t.Fatal(err)
 	}

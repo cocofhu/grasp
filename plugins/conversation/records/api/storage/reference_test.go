@@ -10,7 +10,7 @@ import (
 )
 
 func TestCanceledReferenceReads(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	if err := db.Create(&conversationschema.Conversation{ID: "demo", UserID: "alice", Title: "visible"}).Error; err != nil {
 		t.Fatal(err)
 	}

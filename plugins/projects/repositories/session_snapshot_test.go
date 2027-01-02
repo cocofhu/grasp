@@ -13,7 +13,7 @@ import (
 )
 
 func TestWorkspaceSnapshotsRejectAmbiguousRepositories(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := repositories.New(db, nil, nil)
 	in := repositoryapi.Input{Name: "main", RepoURL: "https://example.org/team/main.git", DefaultBranch: "trunk"}
 	first, err := svc.Create(in, "owner")

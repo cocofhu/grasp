@@ -31,7 +31,7 @@ import (
 
 // Only the persisted session and the two plugin connections are available.
 func TestMCPWithoutPreview(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	stores := sessiontest.Stores(db, nil)
 	agents := agentcatalogtest.New(t.TempDir())
 	agent := agentapi.Agent{Name: "reader", AcpBackend: clicatalog.BackendCursor,

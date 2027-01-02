@@ -21,7 +21,7 @@ func repositoryErrCode(err error) apperr.Code {
 }
 
 func TestRepositoryValidatesCredentialAndCommitAuthor(t *testing.T) {
-	s := repositories.New(databasetest.TemporarySQLite(t), nil, nil)
+	s := repositories.New(databasetest.Temporary(t), nil, nil)
 	base := repositoryapi.Input{Name: "web", RepoURL: "https://github.com/team/web.git"}
 	if _, err := s.Create(repositoryapi.Input{Name: "x", RepoURL: base.RepoURL, CredentialID: "gh"}, ""); repositoryErrCode(err) != "credential_unavailable" {
 		t.Fatalf("missing resolver = %v", err)

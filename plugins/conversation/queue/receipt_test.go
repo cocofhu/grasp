@@ -3,7 +3,6 @@ package turnqueue
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -16,10 +15,7 @@ import (
 
 func TestReceiptLookupSurvivesQueueDrainAndIsScoped(t *testing.T) {
 	ctx := t.Context()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "receipts.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	for _, id := range []string{"one", "two"} {
 		if err := db.Create(&turnqueueschema.ChatReceipt{SessionID: id, RequestID: "same", TurnID: "turn-" + id, Digest: "original"}).Error; err != nil {
 			t.Fatal(err)
@@ -56,10 +52,7 @@ func cancelledReceiptContext(parent context.Context) context.Context {
 }
 
 func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "steer.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
 	if err := store.Save("session", []PendingTurn{item}); err != nil {
@@ -91,10 +84,7 @@ func TestSteerTimeoutDistinguishesRetiredIntentFromPendingDelivery(t *testing.T)
 }
 
 func TestJoinedReceiptCommitsOnlyWithTheQueueEdit(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "atomic.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
 	if err := store.Save("session", []PendingTurn{item}); err != nil {
@@ -125,7 +115,7 @@ func TestJoinedReceiptCommitsOnlyWithTheQueueEdit(t *testing.T) {
 }
 
 func TestStandaloneSteerReceiptCommitsWithActivation(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	ctx := t.Context()
 	item := PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Payload: []byte("{}")}
@@ -169,16 +159,13 @@ func TestStandaloneSteerReceiptCommitsWithActivation(t *testing.T) {
 }
 
 func TestStandaloneSteerRequiresDurableDecision(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{}")}
 	if err := store.Save("session", []PendingTurn{item}); err != nil {
 		t.Fatal(err)
 	}
-	const skip = "CREATE TRIGGER skip BEFORE UPDATE OF steer_outcome ON chat_receipts BEGIN SELECT RAISE(IGNORE); END"
-	if err := db.Exec(skip).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, db, "skip", "BEFORE UPDATE OF steer_outcome", "chat_receipts", "RETURN NULL")
 	item.Started, item.standaloneSteer = true, true
 	if err := store.Save("session", []PendingTurn{item}); !errors.Is(err, ErrPendingSave) {
 		t.Fatalf("skipped decision authorized dispatch: %v", err)
@@ -187,9 +174,7 @@ func TestStandaloneSteerRequiresDurableDecision(t *testing.T) {
 	if err != nil || len(q) != 1 || q[0].Started {
 		t.Fatalf("unconfirmed activation persisted: %+v %v", q, err)
 	}
-	if err := db.Exec("DROP TRIGGER skip").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if err := store.Save("session", []PendingTurn{item}); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +185,7 @@ func TestStandaloneSteerRequiresDurableDecision(t *testing.T) {
 
 func TestStandaloneSteerKeepsSettledOutcome(t *testing.T) {
 	for _, outcome := range []SteerOutcome{SteerOutcomeNext, SteerOutcomeQueued, SteerOutcomeJoined} {
-		store := NewPendingStore(databasetest.TemporarySQLite(t)).Fenced()
+		store := NewPendingStore(databasetest.Temporary(t)).Fenced()
 		item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{}")}
 		if err := store.Save("session", []PendingTurn{item}); err != nil {
 			t.Fatal(err)
@@ -219,7 +204,7 @@ func TestStandaloneSteerKeepsSettledOutcome(t *testing.T) {
 }
 
 func TestSettleSteerAfterReplacement(t *testing.T) {
-	testQueueStores(t, checkReplacedSteer)
+	testServerStores(t, checkReplacedSteer)
 }
 
 func checkReplacedSteer(t *testing.T, db *gorm.DB) {
@@ -269,7 +254,7 @@ func checkReplacedSteer(t *testing.T, db *gorm.DB) {
 }
 
 func TestReplacedSteerRequiresMatchingReceiptAndDurableDecision(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	first := PendingTurn{ID: "first", RequestID: "one", Payload: []byte("{}")}
 	second := PendingTurn{ID: "second", RequestID: "two", Payload: []byte("{}")}
@@ -285,9 +270,7 @@ func TestReplacedSteerRequiresMatchingReceiptAndDurableDecision(t *testing.T) {
 	}
 	check(first.RequestID, ErrQueueReplaced, ErrQueueReplaced)
 	check(second.RequestID, ErrEditExpired, ErrEditExpired)
-	if err := db.Exec("CREATE TRIGGER skip BEFORE UPDATE OF steer_outcome ON chat_receipts BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
-		t.Fatal(err)
-	}
+	databasetest.Trigger(t, db, "skip", "BEFORE UPDATE OF steer_outcome", "chat_receipts", "RETURN NULL")
 	check(second.RequestID, ErrQueueReplaced, ErrPendingSave)
 	for _, item := range []PendingTurn{first, second} {
 		if got, err := store.steerReceipt(t.Context(), "session", item.RequestID, item.ID); err != nil || got != SteerOutcomeUnset {
@@ -297,7 +280,7 @@ func TestReplacedSteerRequiresMatchingReceiptAndDurableDecision(t *testing.T) {
 }
 
 func TestReplacedSteerCannotInferDeliveryFromUnreadableInput(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	item := PendingTurn{ID: "turn", RequestID: "request", Payload: []byte("{")}
 	if err := store.Save("session", []PendingTurn{item}); err != nil {

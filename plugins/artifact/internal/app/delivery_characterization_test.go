@@ -40,16 +40,12 @@ func TestArtifactDeliveryPersistence(t *testing.T) {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
 	}{
-		{databasetest.SQLiteDriver, nil},
 		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
 			root := t.TempDir()
-			cfg := databasetest.Config(fixture.driver, filepath.Join(root, "delivery.db"))
-			if fixture.dsn != nil {
-				cfg.DSN = fixture.dsn(t)
-			}
+			cfg := config.DatabaseConfig{Driver: fixture.driver, DSN: fixture.dsn(t)}
 			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
 			if err != nil {
 				t.Fatal(err)

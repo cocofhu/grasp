@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -76,9 +77,7 @@ func TestChatAdmissionRollsBackSkippedWrites(t *testing.T) {
 			s, row := readySource(t)
 			chat := newRestoreChat(false)
 			s.SetChatterForTest(chat)
-			if err := s.db.Exec("CREATE TRIGGER skip_write BEFORE INSERT ON " + table + " BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
-				t.Fatal(err)
-			}
+			restore := databasetest.Trigger(t, s.db, "skip_write", "BEFORE INSERT", table, "RETURN NULL")
 			input := conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "synthetic retry"}
 			if _, err := s.QueueTurn(row.ID, row.UserID, input); err == nil {
 				t.Fatal("acknowledged a partial admission")
@@ -92,9 +91,7 @@ func TestChatAdmissionRollsBackSkippedWrites(t *testing.T) {
 			if len(chat.seen()) != 0 {
 				t.Fatal("dispatched a rolled back turn")
 			}
-			if err := s.db.Exec("DROP TRIGGER skip_write").Error; err != nil {
-				t.Fatal(err)
-			}
+			restore()
 			if _, err := s.QueueTurn(row.ID, row.UserID, input); err != nil {
 				t.Fatal(err)
 			}

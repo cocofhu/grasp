@@ -20,7 +20,7 @@ import (
 )
 
 func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, _, connection, primary := lifecycletest.ModelConfigurationFixture(t, db)
 	agentRoot := t.TempDir()
 	agents := newDefaultBindingCatalog(agentRoot, connections, configurations)
@@ -56,7 +56,7 @@ func TestAllModelConfigurationsPersistAcrossExportAndRestart(t *testing.T) {
 }
 
 func TestAllModelConfigurationsResolveLiveRoutesWithoutDefaultFallback(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, _, _, primary := lifecycletest.ModelConfigurationFixture(t, db)
 	agent := agentapi.Agent{Name: "all", AcpBackend: clicatalog.Backend(primary.Backend), ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: primary.ID, AllConfigurations: true}}
 	// The Agent exists before the second group and its own credentials are added.

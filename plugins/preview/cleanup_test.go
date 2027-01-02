@@ -31,7 +31,7 @@ func (f *cleanupStore) Delete(ctx context.Context, ref blob.Ref) error {
 }
 
 func TestSweepDueContinuesAcrossProjectsAndBatches(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -84,7 +84,7 @@ func TestSweepDueContinuesAcrossProjectsAndBatches(t *testing.T) {
 
 func TestRetireProjectRetriesOnlyFailedFiles(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	locked := errors.New("object locked")
 	files := &cleanupStore{attempts: map[string]int{}, remove: func(_ context.Context, id string) error {
@@ -130,7 +130,7 @@ func TestRetireProjectRetriesOnlyFailedFiles(t *testing.T) {
 func TestCleanupStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	files := &cleanupStore{attempts: map[string]int{}, remove: func(context.Context, string) error {
 		cancel()
@@ -146,7 +146,7 @@ func TestCleanupStopsOnCancellation(t *testing.T) {
 }
 
 func TestRetiredCleanupPreservesConcurrentProgress(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	row := previewschema.PreviewShot{RegistrationID: 1, ProjectID: "p", Version: "v1", Files: []blob.Ref{blob.MakeRef("a"), blob.MakeRef("b"), blob.MakeRef("c")}}
 	if err := db.Create(&row).Error; err != nil {
@@ -173,7 +173,7 @@ func TestRetiredCleanupPreservesConcurrentProgress(t *testing.T) {
 }
 
 func TestRetiredCleanupFailureDoesNotBlockRecovery(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	if err := db.Create(&previewschema.SessionPreviewPort{ID: 2, SessionID: "active", Port: 3000}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestRetiredCleanupFailureDoesNotBlockRecovery(t *testing.T) {
 // A full queue of slow deletes must not consume every maintenance pass.
 // Advance the real context deadlines on the test clock.
 func TestMaintenanceResumesBothCleanupQueues(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	var rows []previewschema.PreviewShotCleanup
 	for _, id := range []string{"a1", "a2", "a3", "a4", "b1"} {
 		rows = append(rows, previewschema.PreviewShotCleanup{FileID: id, ProjectID: id[:1], DeleteAfter: 1})

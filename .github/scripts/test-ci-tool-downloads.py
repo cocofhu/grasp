@@ -184,6 +184,33 @@ class CIToolDownloads(unittest.TestCase):
                 self.assertEqual(Path(env["GRASP_CI_TOOL_TEST_ATTEMPTS"]).read_text(), "1")
                 self.assertEqual(Path(env["GRASP_CI_TOOL_TEST_RUNS"]).read_text(), "run\n")
 
+    def test_postgres_retries_only_the_missing_image_download(self):
+        docker = self.root / "docker"
+        docker.write_text("""#!/bin/sh
+echo "$1" >> calls
+case "$1" in
+  image) test -f cached ;;
+  pull) if test -f attempted; then touch cached; else touch attempted; exit 1; fi ;;
+  run) test -f cached && echo test-container ;;
+  port) echo 127.0.0.1:5432 ;;
+  exec|rm) exit 0 ;;
+  *) exit 2 ;;
+esac
+""")
+        docker.chmod(0o755)
+        env = {**os.environ, "TEST_POSTGRES_DSN": "", "PATH": str(self.root) + os.pathsep + os.environ["PATH"]}
+        wrapper = SCRIPTS.parents[1] / "scripts/with-test-postgres.sh"
+        for pulls in (2, 0):
+            result = subprocess.run(
+                [wrapper, "sh", "-c", "echo test >> calls; exit 42"],
+                cwd=self.root, env=env, text=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 42, result.stderr)
+            calls = self.root / "calls"
+            self.assertEqual(calls.read_text().splitlines(),
+                             ["image"] + ["pull"] * pulls + ["run", "port", "exec", "test", "rm"])
+            calls.unlink()
+
     def test_trivy_rejects_a_checksum_mismatch_before_install(self):
         tool = "trivy-image.sh"
         env, cached = self.fixture(tool)

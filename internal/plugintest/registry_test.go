@@ -21,7 +21,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 		{"cleanup_interval: 0s", true},
 		{"cleanp_interval: 5s", true},
 	} {
-		out, runtime := projectOutputs(databasetest.TemporarySQLite(t), capabilities{})
+		out, runtime := projectOutputs(databasetest.Temporary(t), capabilities{})
 		var cfg config.Config
 		if err := yaml.Unmarshal([]byte("plugins:\n  workspace-changes:\n    "+tc.settings+"\n"), &cfg); err != nil {
 			t.Fatal(err)
@@ -53,7 +53,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 }
 
 func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
-	h := Assemble(t, databasetest.TemporarySQLite(t))
+	h := Assemble(t, databasetest.Temporary(t))
 	files, hasFiles := h.Artifacts, h.Artifacts != nil
 	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.Service == nil) {
 		t.Fatal("inconsistent artifact capability")
@@ -74,7 +74,7 @@ func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
 }
 
 func TestFeatureStoragePing(t *testing.T) {
-	out, _ := projectOutputs(databasetest.TemporarySQLite(t), capabilities{})
+	out, _ := projectOutputs(databasetest.Temporary(t), capabilities{})
 	if err := out.Storage.Ping(t.Context()); err != nil {
 		t.Fatal(err)
 	}

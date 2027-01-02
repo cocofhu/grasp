@@ -2,13 +2,12 @@ package notification_test
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	"github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
@@ -19,10 +18,7 @@ import (
 
 func setupNotificationDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "notif.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
 	if err := db.AutoMigrate(
 		&notificationschema.NotificationRead{},
 		&notificationschema.NotificationBaseline{},
@@ -251,12 +247,8 @@ func TestNotificationMarkAllReadScansPool(t *testing.T) {
 }
 
 func TestNotificationSurviveReopen(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "notif.db")
-	db1, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	dsn := databasetest.PostgresDSN(t)
+	db1 := databasetest.Connect(t, dsn)
 	if err := db1.AutoMigrate(&notificationschema.NotificationRead{}, &notificationschema.NotificationBaseline{}, &conversationschema.Conversation{}); err != nil {
 		t.Fatal(err)
 	}
@@ -268,10 +260,7 @@ func TestNotificationSurviveReopen(t *testing.T) {
 	sqlDB, _ := db1.DB()
 	_ = sqlDB.Close()
 
-	db2, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	db2 := databasetest.Connect(t, dsn)
 	if err := db2.AutoMigrate(&notificationschema.NotificationRead{}, &notificationschema.NotificationBaseline{}, &conversationschema.Conversation{}); err != nil {
 		t.Fatal(err)
 	}

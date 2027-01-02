@@ -2,7 +2,7 @@
 /server
 /sbgw
 
-# Local runtime config and SQLite database
+# Local runtime config and database files
 /config.yaml
 *.db
 *.db-journal

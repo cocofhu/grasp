@@ -19,7 +19,7 @@ import (
 )
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := artifacttest.New(t, db, 0).Store
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
@@ -72,7 +72,7 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 }
 
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	arts := artifacttest.New(t, db, 0).Store
 	s := arts.NewDelivery(attachments.DeliveryOptions{Replies: conversation.NewFileDeliveryReplies(db)}, delivery.Commit)
 	turn := attachments.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}

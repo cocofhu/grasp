@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
@@ -41,15 +42,10 @@ func TestM4InstallationSettingsHTTPContract(t *testing.T) {
 	contract.request("overlong_brand", http.MethodPut, path, map[string]any{"brand_product_name": strings.Repeat("a", 41)}, http.StatusBadRequest)
 	contract.request("read_only_rejects_whole_patch", http.MethodPut, path, map[string]any{"max_sandboxes": 13, "brand_product_name": "Rejected"}, http.StatusBadRequest)
 	contract.request("before_brand", http.MethodGet, path, nil, http.StatusOK)
-	if err := hn.db.Exec(`CREATE TRIGGER reject_subtitle BEFORE INSERT ON settings
-		WHEN NEW.key = 'brand_home_subtitle' BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, hn.db, "reject_subtitle", "BEFORE INSERT", "settings", "IF NEW.key = 'brand_home_subtitle' THEN RAISE EXCEPTION 'fixture write failure'; END IF; RETURN NEW")
 	contract.request("failed_final_write_rolls_back", http.MethodPut, path, map[string]any{"brand_product_name": "Rolled back", "brand_home_subtitle": "Fail"}, http.StatusInternalServerError)
 	contract.request("after_rollback", http.MethodGet, path, nil, http.StatusOK)
-	if err := hn.db.Exec("DROP TRIGGER reject_subtitle").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	contract.request("save_brand", http.MethodPut, path, map[string]any{
 		"brand_product_name": " Acme ", "brand_home_subtitle": " Studio ",
 	}, http.StatusOK)

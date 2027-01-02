@@ -2,22 +2,16 @@ package artifact_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestSaveKeepsVersionsInSharedStoreAfterCancellation(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "artifacts.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	service := artifacttest.New(t, db, 0).API()
 	id, err := service.Save(t.Context(), "run", "notes.md", "markdown", "first version")
 	if err != nil {

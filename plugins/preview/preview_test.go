@@ -34,7 +34,7 @@ func (r *previewResident) GetContext(ctx context.Context, id uint) (*sandboxreco
 }
 
 func TestPreviewUsesInjectedResidentLookup(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	chat := conversationschema.Conversation{
 		ID: "chat", UserID: "owner", ProjectID: "project", SandboxID: 73, Status: sessionstate.Running,
 	}
@@ -59,7 +59,7 @@ func TestPreviewUsesInjectedResidentLookup(t *testing.T) {
 }
 
 func TestPreviewServiceCRUD(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 
 	rec := previewtypes.PreviewPort{
@@ -101,7 +101,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 }
 
 func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	first := previewtypes.PreviewPort{
 		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
@@ -129,7 +129,7 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 }
 
 func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	if err := svc.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "r1", Kind: previewtypes.PreviewPortKindURL, URL: "https://example.test/app",
@@ -150,7 +150,7 @@ func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 }
 
 func TestPreviewServiceNilManagerPaths(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 
 	if app, ok := svc.ProbeRegisteredPort(t.Context(), previewtypes.PreviewPort{RegistrationID: 1, Kind: previewtypes.PreviewPortKindPort, SessionID: "chat", SandboxName: "x", Port: 80}); ok || app != nil {
@@ -168,7 +168,7 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 }
 
 func TestPreviewServiceWithFakeGateway(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	fg := sandboxtest.New(t)
 	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(sandboxtest.LocalID("sb-prev"))
@@ -237,7 +237,7 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	fg.RuntimeBinding = "launch-preview"
 	id := sandboxtest.LocalID("preview-probe")
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	row := sandboxschema.Sandbox{Name: id, ProjectID: "test", ProjectOwner: "user", Status: "running"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)

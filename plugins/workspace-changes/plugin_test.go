@@ -28,7 +28,7 @@ func TestPluginEnablesWorkspaceChanges(t *testing.T) {
 		opts.CleanupInterval = time.Hour
 		return nil
 	})
-	input := Inputs{DB: databasetest.TemporarySQLite(t), LockSpace: func(*gorm.DB, string) error { return nil }}
+	input := Inputs{DB: databasetest.Temporary(t), LockSpace: func(*gorm.DB, string) error { return nil }}
 	if _, err := registry.Register(registry.NewHost(), "workspace-changes", input, Register); err == nil {
 		t.Fatal("missing membership reader")
 	}

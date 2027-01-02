@@ -18,7 +18,7 @@ import (
 
 func TestCatalogSurvivesControllerReplacement(t *testing.T) {
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(filepath.Join(t.TempDir(), "db"))
+	cfg.Database = databasetest.Postgres(t)
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	if endpoint := os.Getenv("GRASP_TEST_S3"); endpoint != "" {
 		cfg.Storage.S3 = databasetest.S3Config(endpoint)
@@ -72,7 +72,7 @@ func TestCatalogSurvivesControllerReplacement(t *testing.T) {
 }
 
 func TestStaleCatalogCannotPublish(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	a, err := store.New(db, "profiles")
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestStaleCatalogCannotPublish(t *testing.T) {
 // A writer may disappear after replacing only the workspace, or after
 // completing the checkout but before publishing the SQL head.
 func TestIncompleteEditsNeverReachCatalogReaders(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	agents, err := agentcatalog.Open(db, agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func checkCatalogRevision(t *testing.T, agents *agentcatalog.Service) {
 }
 
 func TestCatalogCloseDrainsProfileRead(t *testing.T) {
-	v, err := store.New(databasetest.TemporarySQLite(t), "profiles")
+	v, err := store.New(databasetest.Temporary(t), "profiles")
 	if err != nil {
 		t.Fatal(err)
 	}

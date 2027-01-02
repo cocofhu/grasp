@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -21,14 +20,11 @@ import (
 
 func fileDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "files.db")), &gorm.Config{})
-	if err != nil {
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
+	if err := filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
-	if err = filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.AutoMigrate(&artifactschema.Artifact{}, &artifactschema.ArtifactVersion{}, &conversationschema.ConversationMessage{}); err != nil {
+	if err := db.AutoMigrate(&artifactschema.Artifact{}, &artifactschema.ArtifactVersion{}, &conversationschema.ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

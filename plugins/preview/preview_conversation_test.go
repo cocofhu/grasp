@@ -71,7 +71,7 @@ func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
 }
 
 func TestPreviewSessionOwnsDrawer(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	project := "shared"
 	sb := sandboxschema.Sandbox{Name: "shared", ProjectID: project, ProjectOwner: "owner", Status: "running"}
@@ -101,7 +101,7 @@ func TestPreviewSessionOwnsDrawer(t *testing.T) {
 }
 
 func TestPreviewServiceConversationSetPreview(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	agents := agentcatalogtest.New(t.TempDir())
 	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
 		Tools: []string{grants.ToolSetPreview},
@@ -204,7 +204,7 @@ type previewAccessCase struct {
 
 func (tc previewAccessCase) check(t *testing.T) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	agents := agentcatalogtest.New(t.TempDir())
 	agent := agentapi.Agent{Name: "preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
 		Tools: []string{grants.ToolSetPreview},

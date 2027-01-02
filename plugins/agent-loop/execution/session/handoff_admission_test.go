@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -51,8 +52,8 @@ func TestHandoffUserMessageFailureRollsBackAndRetriesAfterRestart(t *testing.T) 
 	for _, tc := range []struct {
 		name, reject string
 	}{
-		{"insert error", "RAISE(ABORT, 'user message insert failed')"},
-		{"no row inserted", "RAISE(IGNORE)"},
+		{"insert error", "RAISE EXCEPTION 'user message insert failed'"},
+		{"no row inserted", "RETURN NULL"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { checkHandoffInsertFailure(t, tc.reject) })
 	}
@@ -64,14 +65,10 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 	setGrants(t, s, "send_message")
 	chat := newRestoreChat(false)
 	s.SetChatterForTest(chat)
-	// Exercise SQLite itself, including a skipped insert that returns no error.
-	if err := s.db.Exec(`CREATE TRIGGER reject_handoff BEFORE INSERT ON conversation_messages
-		WHEN NEW.role = 'user' AND EXISTS (
-			SELECT 1 FROM conversations WHERE id = NEW.session_id AND source_session_id <> ''
-		)
-		BEGIN SELECT ` + reject + `; END`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, s.db, "reject_handoff", "BEFORE INSERT", "conversation_messages",
+		`IF NEW.role = 'user' AND EXISTS (
+            SELECT 1 FROM conversations WHERE id = NEW.session_id AND source_session_id <> ''
+        ) THEN `+reject+`; END IF; RETURN NEW`)
 
 	const prompt = "review"
 	args := legacyTask{RequestID: "stable", AgentName: source.AgentName, Prompt: prompt}
@@ -85,9 +82,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 		t.Fatalf("failed handoff ran %v", seen)
 	}
 
-	if err := s.db.Exec("DROP TRIGGER reject_handoff").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(chat)

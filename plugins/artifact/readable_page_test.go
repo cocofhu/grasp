@@ -68,7 +68,7 @@ func (s *sharing) page(t *testing.T, search, source, cursor string, limit int) (
 }
 
 func TestReadablePageSourcesAndCursor(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
+	s := newSharing(t, databasetest.Temporary(t))
 	ctx := t.Context()
 	own, err := s.service.SaveFile(ctx, "B", "page.html", strings.NewReader("own"))
 	if err != nil {
@@ -145,7 +145,7 @@ func TestReadablePageSourcesAndCursor(t *testing.T) {
 }
 
 func TestLocalReferenceAndInvalidArtifactQueries(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
+	s := newSharing(t, databasetest.Temporary(t))
 	ctx := t.Context()
 	for _, body := range []string{"1", "2", "3"} {
 		a, err := s.service.SaveFile(ctx, "B", "page.html", strings.NewReader(body))

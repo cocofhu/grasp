@@ -27,7 +27,7 @@ import (
 )
 
 func versionedArtifactDB(t *testing.T) *gorm.DB {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	if err := db.Create(&conversationschema.Conversation{ID: "chat", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}

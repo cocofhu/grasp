@@ -10,7 +10,7 @@ import (
 )
 
 func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := artifacttest.New(t, db, 0).Store
 	sessionID := "run-vis"
 	db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "alice"})

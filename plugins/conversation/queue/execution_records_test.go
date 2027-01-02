@@ -14,7 +14,7 @@ import (
 )
 
 func TestExecutionRecordsFenceLiveAndInterruptedWorkers(t *testing.T) {
-	testQueueStores(t, checkExecutionRecords)
+	testServerStores(t, checkExecutionRecords)
 }
 
 func checkExecutionRecords(t *testing.T, db *gorm.DB) {

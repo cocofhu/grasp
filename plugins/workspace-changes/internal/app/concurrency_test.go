@@ -32,7 +32,6 @@ func (f *pausedCapture) CaptureWorkspaceTrees(ctx context.Context, _ []worktree.
 }
 
 func TestConcurrentWorkspaceCaptures(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { checkWorkspaceCaptures(t, databasetest.TemporarySQLite(t)) })
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
 		config.DatabaseDriverMySQL: databasetest.MySQLDSN, config.DatabaseDriverPostgres: databasetest.PostgresDSN,
 	} {
@@ -145,7 +144,7 @@ func TestBaselinePinsBelongToOneWorktree(t *testing.T) {
 }
 
 func TestLostInitialWriterCannotPublishAfterAbandonment(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := New(db, 0, testOwners(db))
 	scope := changesapi.Scope{SpaceID: "abandoned"}
 	row := store.WorkspaceChangeBaseline{SpaceID: scope.SpaceID, Capturing: true, Revision: 1}

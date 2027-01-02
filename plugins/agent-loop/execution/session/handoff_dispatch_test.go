@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -49,14 +50,9 @@ func TestCancelIsDurableBeforeOldWorkerExits(t *testing.T) {
 	if err == nil {
 		t.Fatal("failed checkpoint acknowledged")
 	}
-	if err := s.db.Exec(`CREATE TRIGGER skip_stop BEFORE UPDATE OF status ON conversation_messages
-		BEGIN SELECT RAISE(IGNORE); END`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore = databasetest.Trigger(t, s.db, "skip_stop", "BEFORE UPDATE OF status", "conversation_messages", "RETURN NULL")
 	err = cancelFixtureTurn(t, old, id, source.UserID, fixtureTurnID(t, old, id))
-	if dropErr := s.db.Exec("DROP TRIGGER skip_stop").Error; dropErr != nil {
-		t.Fatal(dropErr)
-	}
+	restore()
 	if err == nil {
 		t.Fatal("skipped checkpoint acknowledged")
 	}
@@ -310,14 +306,9 @@ func checkOtherControllerCancel(t *testing.T, mode string) {
 
 func checkRejectedCancel(t *testing.T, other *Service, id, user string) {
 	t.Helper()
-	if err := other.db.Exec(`CREATE TRIGGER skip_cancel BEFORE DELETE ON chat_pending_turns
-					BEGIN SELECT RAISE(IGNORE); END`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, other.db, "skip_cancel", "BEFORE DELETE", "chat_pending_turns", "RETURN NULL")
 	err := cancelFixtureTurn(t, other, id, user, fixtureTurnID(t, other, id))
-	if dropErr := other.db.Exec("DROP TRIGGER skip_cancel").Error; dropErr != nil {
-		t.Fatal(dropErr)
-	}
+	restore()
 	if err == nil {
 		t.Fatal("acknowledged an uncommitted cancellation")
 	}

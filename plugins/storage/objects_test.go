@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
@@ -19,11 +18,10 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-func testNode(t *testing.T, root string, bucket config.S3Config) *storage.Service {
+func testNode(t *testing.T, pg config.DatabaseConfig, bucket config.S3Config) *storage.Service {
 	t.Helper()
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(filepath.Join(root, "node.db"))
-
+	cfg.Database = pg
 	cfg.Storage.S3 = bucket
 
 	schema := serverschema.New()
@@ -45,12 +43,12 @@ func TestSharedS3Objects(t *testing.T) {
 
 func sharedObjects(t *testing.T, bucket config.S3Config) {
 	t.Helper()
-	dir := t.TempDir()
-	owner := testNode(t, dir, bucket)
-	peer := testNode(t, dir, bucket)
+	pg := databasetest.Postgres(t)
+	owner := testNode(t, pg, bucket)
+	peer := testNode(t, pg, bucket)
 	separate := bucket
 	separate.Prefix = "other"
-	other := testNode(t, t.TempDir(), separate)
+	other := testNode(t, databasetest.Postgres(t), separate)
 	data := bytes.Repeat([]byte("0123456789"), 900000)
 	ctx := t.Context()
 	ref, err := owner.Blobs.Put(ctx, bytes.NewReader(data), blob.Meta{Name: "large.bin"})

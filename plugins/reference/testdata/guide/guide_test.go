@@ -28,7 +28,7 @@ func TestGuideProduct(t *testing.T) {
 		}
 		return ref, nil
 	})
-	product := plugintest.AssembleWithNodeInputs(t, databasetest.TemporarySQLite(t), inputs)
+	product := plugintest.AssembleWithNodeInputs(t, databasetest.Temporary(t), inputs)
 	service := product.References
 	result, err := product.Searcher().SearchLaunchReferences(ctx, scope.UserID, "", nil, chatref.ReferenceSearchQuery{Lane: "x_guide", Query: "workspace"})
 	if err != nil || result.Total == nil || *result.Total != 1 {

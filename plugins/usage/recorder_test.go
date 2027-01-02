@@ -19,12 +19,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/usage/internal/store"
 )
 
-func TestRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "accounting.db")
-	checkRecorderRestart(t, dir, func() (*gorm.DB, error) { return databasetest.OpenSQLite(path) })
-}
-
 func TestPostgresRecorderSurvivesFailureRestartAndUncertainCommit(t *testing.T) {
 	cfg := config.DatabaseConfig{Driver: "postgres", DSN: databasetest.PostgresDSN(t)}
 	dir := t.TempDir()
@@ -118,10 +112,7 @@ func assertLedgerTotal(t *testing.T, db *gorm.DB, count int, total int64) {
 }
 
 func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "receipts.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	entry := usageinput.Report{ID: "one-op", Source: "conversation", Partial: true}
 	app.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
@@ -149,10 +140,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 }
 
 func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "matched.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	// MySQL clientFoundRows can report a matched duplicate as one row. The
 	// durable receipt, rather than this driver-specific count, must dedupe it.
 	if err := db.Callback().Create().After("gorm:create").Register("matched-rows", func(tx *gorm.DB) {
@@ -169,10 +157,7 @@ func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
 }
 
 func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "memory-recovery.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	journal := filepath.Join(t.TempDir(), "journal")
 	r, err := app.Start(db, databasetest.Bucket(journal))
 	if err != nil {
@@ -220,7 +205,7 @@ func TestMemoryRetryKeepsPeerFinalReport(t *testing.T) {
 	blocked := true
 	open := func() (*gorm.DB, *app.Recorder) {
 		t.Helper()
-		db := databasetest.TemporarySQLite(t)
+		db := databasetest.Temporary(t)
 		recorder, err := app.Start(db, databasetest.Bucket(journal))
 		if err != nil {
 			t.Fatal(err)

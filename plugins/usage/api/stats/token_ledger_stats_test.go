@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -32,10 +31,7 @@ func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
 func approxEqual(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_dims.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // Saturday
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
@@ -133,10 +129,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 }
 
 func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_cache_hit.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
@@ -162,10 +155,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 }
 
 func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_range.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	seedLedger(t, db,
@@ -220,10 +210,7 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 }
 
 func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_events.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	var rows []ledgertest.Event
@@ -259,10 +246,7 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 }
 
 func TestSaveTokenPricingValidation(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pricing.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	settings := pricingconfig.New(db)
 	if got := pricing.Load(settings); got.Currency != pricing.CurrencyUSD || len(got.Models) != 0 {
 		t.Fatalf("default pricing=%+v", got)

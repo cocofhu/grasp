@@ -21,7 +21,6 @@ import (
 )
 
 func TestBundleLostReply(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) { lostReply(t, "") })
 	t.Run("PostgreSQL", func(t *testing.T) { lostReply(t, databasetest.PostgresDSN(t)) })
 }
 
@@ -63,7 +62,7 @@ func lostReply(t *testing.T, dsn string) {
 	proxy.ErrorHandler = func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) }
 	server := httptest.NewServer(proxy)
 	t.Cleanup(server.Close)
-	store, bucket := replica(t, t.TempDir(), server.URL, dsn)
+	store, bucket := replica(t, server.URL, dsn)
 	now, err := store.records.ActivityTime(t.Context())
 	if err != nil {
 		t.Fatal(err)

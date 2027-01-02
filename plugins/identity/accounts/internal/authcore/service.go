@@ -73,7 +73,7 @@ func (s *Service) createSession(db *gorm.DB, user store.Account) (*IssuedSession
 			cfg = snapshot.Auth
 		}
 	}
-	now := time.Now()
+	now := db.NowFunc()
 	sess := &store.Session{
 		ID: tokenDigest(token), Username: user.Username, AccountVersion: user.Version,
 		ExpiresAt: now.Add(cfg.SessionTTLDuration()), CreatedAt: now,

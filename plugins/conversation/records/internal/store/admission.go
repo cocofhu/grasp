@@ -92,7 +92,7 @@ func publishQueuedUser(tx *gorm.DB, row *conversationschema.ConversationMessage)
 		if tx.Name() == postgresDialectName {
 			updates["sequence"] = gorm.Expr("DEFAULT")
 		} else {
-			// SQLite and MySQL do not generate a new identity on UPDATE.
+			// MySQL does not generate a new identity on UPDATE.
 			var tail conversationschema.ConversationMessage
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("sequence").
 				Order("sequence desc").Take(&tail).Error; err != nil {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestPeerSteerReadinessTracksActiveLease(t *testing.T) {
-	testQueueStores(t, verifyPeerSteerReadiness)
+	testServerStores(t, verifyPeerSteerReadiness)
 }
 
 func verifyPeerSteerReadiness(t *testing.T, db *gorm.DB) {
@@ -77,7 +77,7 @@ func verifyPeerSteerReadiness(t *testing.T, db *gorm.DB) {
 }
 
 func TestPeerSteerReadinessRejectsCorruptPhase(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner := NewPendingStore(db).Fenced()
 	if err := owner.Save("chat", executionHead("owner")); err != nil {
 		t.Fatal(err)

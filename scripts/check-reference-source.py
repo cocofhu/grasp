@@ -24,7 +24,8 @@ def check(source, enabled):
         raise RuntimeError("guide Web imports do not match the selection")
     cases = ["src/plugins/profile.test.ts"]
     if enabled:
-        run(source, "go", "test", "-count=1", "./internal/plugintest", "-run", "^TestGuideProduct$")
+        run(source, "./scripts/with-test-postgres.sh", "go", "test", "-count=1",
+            "./internal/plugintest", "-run", "^TestGuideProduct$")
         # The client consumes the actual search response from the Go test.
         if not (web / "src/plugins/guide-result.json").is_file():
             raise RuntimeError("the guide search did not run")

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -69,14 +68,11 @@ func TestBinaryPendingPayloadAndInvalidStoredReferences(t *testing.T) {
 
 func TestReferencesSurviveRestartAndCannotBeInjectedByImageInput(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "db.sqlite")
+	dsn := databasetest.PostgresDSN(t)
 	root := filepath.Join(dir, "objects")
 	open := func() *gorm.DB {
-		db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = filestore.Attach(db, databasetest.Bucket(root)); err != nil {
+		db := databasetest.Connect(t, dsn)
+		if err := filestore.Attach(db, databasetest.Bucket(root)); err != nil {
 			t.Fatal(err)
 		}
 		return db

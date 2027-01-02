@@ -45,4 +45,4 @@ Each database binds one recorder. Its retry loop processes uncommitted reports a
 
 ## Tests
 
-Run `go test ./plugins/usage/...` from the repository root. The in-memory fake and SQLite run the same contracts. Tests cover replay across server restarts and recovery from database failures. Run `go test ./plugins/http/handlers -run TestUsageStatsAcrossLocalMidnight` for the authenticated HTTP flow.
+Run `./scripts/with-test-postgres.sh go test ./plugins/usage/...` from the repository root. The in-memory fake and PostgreSQL run the same contracts. Tests cover replay across server restarts and recovery from database failures. Run `./scripts/with-test-postgres.sh go test ./plugins/http/handlers -run TestUsageStatsAcrossLocalMidnight` for the authenticated HTTP flow.

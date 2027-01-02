@@ -30,8 +30,14 @@ Shared fixtures exercise the same production contracts and schema where integrat
 
 ## In-process state
 
-Each test owns and cleans up its fixtures.
+Each test owns and cleans up its fixtures. PostgreSQL fixtures set the
+connection search path to a unique schema. Reuse the same config and payload
+directory for controllers or subprocesses sharing an installation. If a
+subprocess must exit abruptly, allocate its schema in the parent.
 
 ## Tests
 
-Run `go test ./internal/databasetest/... ./internal/authtest/...` from the repository root.
+Run `./scripts/with-test-postgres.sh go test ./internal/databasetest/...`
+from the repository root. The wrapper uses a dedicated `TEST_POSTGRES_DSN`
+or starts a disposable PostgreSQL 16 service in Docker. MySQL integration
+cases also need `TEST_MYSQL_DSN`.

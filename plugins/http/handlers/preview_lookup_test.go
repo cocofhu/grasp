@@ -20,10 +20,7 @@ import (
 
 func TestLookupPreviewRegistration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/p.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb1"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb1"), map[string]string{

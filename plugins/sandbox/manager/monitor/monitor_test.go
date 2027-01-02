@@ -21,7 +21,7 @@ import (
 func TestFencedCacheAndHistory(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
-	m := New(databasetest.TemporarySQLite(t), "redis://"+server.Addr(), nil)
+	m := New(databasetest.Temporary(t), "redis://"+server.Addr(), nil)
 	defer func() { _ = m.cache.Close() }()
 	key := m.prefix + "app"
 	if err := m.cache.Set(ctx, key+":lease", "active", time.Minute).Err(); err != nil {
@@ -55,7 +55,7 @@ func TestFencedCacheAndHistory(t *testing.T) {
 
 func TestWeeklyHistoryIncludesLastBucket(t *testing.T) {
 	ctx := t.Context()
-	m := New(databasetest.TemporarySQLite(t), "redis://"+miniredis.RunT(t).Addr(), nil)
+	m := New(databasetest.Temporary(t), "redis://"+miniredis.RunT(t).Addr(), nil)
 	defer func() { _ = m.cache.Close() }()
 	const step, count = int64(5 * time.Minute / time.Millisecond), 7 * 24 * 12
 	begin := time.Now().UnixMilli()/step*step - count*step
@@ -82,7 +82,7 @@ func TestWeeklyHistoryIncludesLastBucket(t *testing.T) {
 
 func TestReleaseOnlyOwnedLease(t *testing.T) {
 	server := miniredis.RunT(t)
-	m := New(databasetest.TemporarySQLite(t), "redis://"+server.Addr(), nil)
+	m := New(databasetest.Temporary(t), "redis://"+server.Addr(), nil)
 	defer func() { _ = m.cache.Close() }()
 	key := m.prefix + "app:lease"
 	for _, handoff := range []bool{false, true} {
@@ -105,7 +105,7 @@ func TestReleaseOnlyOwnedLease(t *testing.T) {
 
 func TestLatestSampleDoesNotInheritDisk(t *testing.T) {
 	ctx := t.Context()
-	m := New(databasetest.TemporarySQLite(t), "redis://"+miniredis.RunT(t).Addr(), nil)
+	m := New(databasetest.Temporary(t), "redis://"+miniredis.RunT(t).Addr(), nil)
 	defer func() { _ = m.cache.Close() }()
 	key := m.prefix + "app"
 	if err := m.cache.Set(ctx, key+":lease", "active", time.Minute).Err(); err != nil {

@@ -130,8 +130,8 @@ func TestSharedGateway(t *testing.T) {
 	if err = s2.Save(ctx, seen); err == nil {
 		t.Fatal("resurrected sandbox")
 	}
-	if _, err = database.Open(config.DBConfig{Driver: "sqlite", DSN: "unused"}); err == nil {
-		t.Fatal("sqlite enabled")
+	if _, err = database.Open(config.DBConfig{Driver: "file", DSN: "unused"}); err == nil || !strings.Contains(err.Error(), "unsupported database.driver") {
+		t.Fatalf("expected an unsupported driver error, got %v", err)
 	}
 }
 

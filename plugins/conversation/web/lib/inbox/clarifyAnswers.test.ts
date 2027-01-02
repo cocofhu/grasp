@@ -20,10 +20,10 @@ describe('useQuestionDeck', () => {
 
   it('lets a checked 其他 replace a single choice and skips unanswered questions', () => {
     const deck = useQuestionDeck(ref([db, langs]))
-    deck.other.value.db = 'SQLite'
+    deck.other.value.db = '暂不使用数据库'
     expect(deck.summary('P')).toBe('P\n- 用哪个数据库? → Postgres')
     deck.toggleOther(db)
-    expect(deck.summary('P')).toBe('P\n- 用哪个数据库? → SQLite')
+    expect(deck.summary('P')).toBe('P\n- 用哪个数据库? → 暂不使用数据库')
   })
 
   it('keeps repeated keys in historical questions and options independent', async () => {

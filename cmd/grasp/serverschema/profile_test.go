@@ -1,7 +1,6 @@
 package serverschema_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
@@ -12,7 +11,7 @@ import (
 )
 
 func TestProductBootstrapAndReopen(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			verifyProduct(t, driver)
 		})
@@ -21,15 +20,12 @@ func TestProductBootstrapAndReopen(t *testing.T) {
 
 func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	t.Helper()
-	dir := t.TempDir()
 	cfg := config.DatabaseConfig{Driver: driver, MaxOpenConns: 3}
 	switch driver {
 	case config.DatabaseDriverMySQL:
 		cfg.DSN = databasetest.MySQLDSN(t)
 	case config.DatabaseDriverPostgres:
 		cfg.DSN = databasetest.PostgresDSN(t)
-	default:
-		cfg.Connector = databasetest.SQLite(filepath.Join(dir, "product.sqlite")).Connector
 	}
 	catalog := serverschema.New()
 	db, err := catalog.Open(cfg)
@@ -41,9 +37,6 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	want := 3
-	if driver == databasetest.SQLiteDriver {
-		want = 1
-	}
 	if got := pool.Stats().MaxOpenConnections; got != want {
 		t.Fatalf("pool size %d, want %d", got, want)
 	}

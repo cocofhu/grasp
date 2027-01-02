@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
@@ -148,9 +149,7 @@ func TestSetPreviewCanceledOrFailedWriteKeepsRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(unbind)
-	if err := svc.db.Exec("CREATE TRIGGER reject_preview BEFORE INSERT ON session_preview_ports BEGIN SELECT RAISE(ABORT, 'write failed'); END").Error; err != nil {
-		t.Fatal(err)
-	}
+	databasetest.Trigger(t, svc.db, "reject_preview", "BEFORE INSERT", "session_preview_ports", "RAISE EXCEPTION 'write failed'")
 	for _, args := range []map[string]any{{"port": 8080}, {"url": "https://other.test/"}} {
 		if text, failed := invokePreview(t, h, tok, args); !failed || !strings.Contains(text, "write failed") {
 			t.Fatalf("failed write: %s", text)

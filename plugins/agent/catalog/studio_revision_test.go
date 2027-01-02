@@ -19,7 +19,7 @@ import (
 )
 
 func TestStudioRejectsStaleSaves(t *testing.T) {
-	agents, err := agentcatalog.Open(databasetest.TemporarySQLite(t), agentcatalog.Options{})
+	agents, err := agentcatalog.Open(databasetest.Temporary(t), agentcatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

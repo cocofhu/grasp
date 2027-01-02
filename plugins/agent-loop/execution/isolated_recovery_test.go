@@ -10,18 +10,13 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // Move one actual payload offline. Recovery must leave that FIFO untouched,
 // settle other old sessions and admit a new request with a durable receipt.
 func TestIsolatedRecoveryOfUnreadableQueue(t *testing.T) {
-	dir := t.TempDir()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(dir, "svc.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	payloadRoot := t.TempDir()
+	db := databasetest.TemporaryWithFiles(t, payloadRoot)
 	pending := turnqueue.NewPendingStore(db)
 	payload := []byte(`{"ID":"broken","Text":"missing payload"}`)
 	for id, data := range map[string][]byte{"broken": payload, "healthy": []byte(`{"ID":"healthy","Text":"readable"}`)} {
@@ -30,7 +25,7 @@ func TestIsolatedRecoveryOfUnreadableQueue(t *testing.T) {
 		}
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(payload))
-	path := filepath.Join(dir, "payloads", "sha256", hash[:2], hash)
+	path := filepath.Join(payloadRoot, "sha256", hash[:2], hash)
 	if err := os.Rename(path, path+".offline"); err != nil {
 		t.Fatal(err)
 	}

@@ -16,19 +16,21 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-func TestNotificationPageBeyondSQLiteVariableLimit(t *testing.T) {
+func TestNotificationLargeInboxPaging(t *testing.T) {
 	db := setupNotificationDB(t)
 	svc := notification.New(db, conversation.NewRecords(db))
 	if _, err := svc.ListPage("alice", "all", 1, 5); err != nil {
 		t.Fatal(err)
 	}
-	// One bind per ID plus the account used to exceed SQLite's limit.
+	// Exercise pagination and mark-all without binding one parameter per ID.
 	const count = 32767
 	at := time.Now().UTC().Add(time.Hour)
-	err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ?)
-		INSERT INTO conversations (id, project_id, space_id, user_id, status, updated_at, created_at)
-		SELECT printf('s%05d', n), '', '', 'alice', ?, ?, ? FROM seq`, count, sessionstate.Closed, at, at).Error
+	err := db.Exec(`INSERT INTO conversations (id, project_id, space_id, user_id, status, updated_at, created_at)
+		SELECT 's' || lpad(n::text, 5, '0'), '', '', 'alice', ?, ?, ? FROM generate_series(1, ?) AS n`, sessionstate.Closed, at, at, count).Error
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ANALYZE conversations").Error; err != nil {
 		t.Fatal(err)
 	}
 	page, err := svc.ListPage("alice", "unread", 1, 5)
@@ -45,9 +47,6 @@ func TestNotificationPageBeyondSQLiteVariableLimit(t *testing.T) {
 }
 
 func TestNotificationCompletionMarkers(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		checkCompletions(t, setupNotificationDB(t))
-	})
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
 		config.DatabaseDriverMySQL:    databasetest.MySQLDSN,
 		config.DatabaseDriverPostgres: databasetest.PostgresDSN,
@@ -128,15 +127,15 @@ func checkCompletions(t *testing.T, db *gorm.DB) {
 	checkRestartedCompletions(t, db)
 }
 
-func TestNotificationSQLiteComparesInstantsAcrossOffsets(t *testing.T) {
+func TestNotificationPostgresComparesInstantsAcrossOffsets(t *testing.T) {
 	db := setupNotificationDB(t)
 	svc := notification.New(db, conversation.NewRecords(db))
-	at := time.Date(2026, 12, 1, 1, 0, 0, 999999997, time.UTC)
+	at := time.Date(2026, 12, 1, 1, 0, 0, 999997000, time.UTC)
 	if err := db.Create(&notificationschema.NotificationBaseline{Username: "alice", EnabledAt: at}).Error; err != nil {
 		t.Fatal(err)
 	}
 	past := at.Add(-time.Hour).In(time.FixedZone("east", 8*3600))
-	first := at.Add(time.Nanosecond).In(time.FixedZone("west", -7*3600))
+	first := at.Add(time.Microsecond).In(time.FixedZone("west", -7*3600))
 	for _, row := range []conversationschema.Conversation{
 		{ID: "past", UserID: "alice", Status: sessionstate.Closed, ClosedAt: &past},
 		{ID: "current", UserID: "alice", Status: sessionstate.Closed, ClosedAt: &first},
@@ -165,7 +164,7 @@ func TestNotificationSQLiteComparesInstantsAcrossOffsets(t *testing.T) {
 	}
 	update(first.UTC())
 	assertCurrent(0)
-	update(first.UTC().Add(time.Nanosecond))
+	update(first.UTC().Add(time.Microsecond))
 	assertCurrent(1)
 	if err := svc.MarkRead("alice", "current"); err != nil {
 		t.Fatal(err)

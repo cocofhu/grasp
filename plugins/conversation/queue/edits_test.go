@@ -20,14 +20,15 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
-// The native SQLite clock stays on real UTC while synctest moves the Go
+// The native Postgres clock stays on real UTC while synctest moves the Go
 // process decades either side of it. Both directions exceed editWindow.
 func TestForwardEditClockSkew(t *testing.T) {
 	for _, offset := range []time.Duration{0, 50 * 365 * 24 * time.Hour} {
 		t.Run(offset.String(), func(t *testing.T) {
-			db := databasetest.TemporarySQLite(t)
 			synctest.Test(t, func(t *testing.T) {
 				time.Sleep(offset)
+				// The driver creates timers for network I/O. Keep their entire lifetime in the bubble.
+				db := databasetest.Temporary(t)
 				checkForwardEdit(t, db)
 			})
 		})
@@ -35,14 +36,9 @@ func TestForwardEditClockSkew(t *testing.T) {
 }
 
 func TestForwardEdit(t *testing.T) {
-	testQueueStores(t, checkForwardEdit)
+	testServerStores(t, checkForwardEdit)
 }
 
-func testQueueStores(t *testing.T, check func(*testing.T, *gorm.DB)) {
-	t.Helper()
-	t.Run("sqlite", func(t *testing.T) { check(t, databasetest.TemporarySQLite(t)) })
-	testServerStores(t, check)
-}
 func testServerStores(t *testing.T, check func(*testing.T, *gorm.DB)) {
 	t.Helper()
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
@@ -176,7 +172,7 @@ func TestEditCannotFollowWorkerToAnotherTurn(t *testing.T) {
 }
 
 func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
-	store := NewPendingStore(databasetest.TemporarySQLite(t))
+	store := NewPendingStore(databasetest.Temporary(t))
 	edit := func(ctx context.Context, ids ...string) error {
 		_, err := store.ForwardEdit(ctx, "chat", EditRemove, ids, nil)
 		return err
@@ -216,7 +212,7 @@ func TestForwardEditRequiresAnActiveClaim(t *testing.T) {
 }
 
 func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	peer := NewPendingStore(db)
 	items := []PendingTurn{{ID: "head", Started: true, Payload: []byte(`{"ID":"head","Claim":"offline"}`)}, {ID: "waiter", Payload: []byte("{}")}}
 	if err := peer.Save("chat", items); err != nil {
@@ -260,7 +256,7 @@ func TestUndeliverableEditExpiresWithoutChangingFIFO(t *testing.T) {
 }
 
 func TestTakenSteerRetiresWithItsClaim(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	edit := turnqueueschema.ChatQueueEdit{ID: "edit", SessionID: "chat", Claim: "old", Action: int(EditSteer), ItemIDs: []string{"waiter"}, Taken: true, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
 	if _, err := store.waitEdit(t.Context(), edit, "head", ""); !errors.Is(err, ErrSteerUnconfirmed) {
@@ -297,7 +293,7 @@ func TestShutdownDrainsRemoteSteer(t *testing.T) {
 
 func checkShutdownDuringSteer(t *testing.T, result SteerResult) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	peer := NewPendingStore(db)
 	gate, offered, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -393,7 +389,7 @@ func editSignalReceived(done <-chan struct{}) bool {
 }
 
 func TestShutdownWhileWaitingForLocalSteer(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	hold := make(chan struct{})
 	queue := New(Config[*editTurn]{
@@ -473,7 +469,7 @@ func TestEditFailuresAreBoundedAndRoundTrip(t *testing.T) {
 // If a request was never taken, only a changed owner can make a reroute
 // safe. A worker that took the request may already have committed it.
 func TestEditDeadlineAfterOwnershipChange(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	for _, tc := range []struct {
 		id    string
@@ -497,7 +493,7 @@ func TestEditDeadlineAfterOwnershipChange(t *testing.T) {
 }
 
 func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner, peer := NewPendingStore(db), NewPendingStore(db)
 	defer owner.StopEdits()
 	ctx := t.Context()
@@ -535,7 +531,7 @@ func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
 // A read can start before the deadline and return after the worker has
 // taken the edit. Only a successful conditional withdrawal proves expiry.
 func TestEditExpiryDoesNotDiscardConcurrentReply(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	peer := NewPendingStore(db)
 	edit := turnqueueschema.ChatQueueEdit{ID: "reply", SessionID: "session", Claim: "first", Action: int(editAppend), ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
 	if err := db.Create(&edit).Error; err != nil {
@@ -558,7 +554,7 @@ func TestEditExpiryDoesNotDiscardConcurrentReply(t *testing.T) {
 }
 
 func TestStaleWorkerRejectsEditsEvenIfTurnIDMatches(t *testing.T) {
-	owner := NewPendingStore(databasetest.TemporarySQLite(t))
+	owner := NewPendingStore(databasetest.Temporary(t))
 	defer owner.StopEdits()
 	queue, _ := forwardQueue(t, owner, nil)
 	stop := queue.ServeEdits(owner, "session", "old", func(item forwardedTurn) string { return item.Claim })
@@ -663,7 +659,7 @@ func checkLeaseWait(t *testing.T, db *gorm.DB, key string, p *PendingStore, publ
 }
 
 func TestTakenInlineEditReadsOnlyItsOwnReceipt(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	edit := turnqueueschema.ChatQueueEdit{ID: "taken", SessionID: "chat", Taken: true, Action: int(EditSteer), ItemIDs: []string{"item"}, ExpiresAt: time.Now().Add(time.Minute).UnixMilli()}
 	if err := db.Create(&edit).Error; err != nil {

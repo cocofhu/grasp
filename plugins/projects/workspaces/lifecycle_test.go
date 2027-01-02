@@ -238,9 +238,6 @@ func TestWorkspaceRemovalPreservesOtherTasksAndBranches(t *testing.T) {
 
 func forWorkspaceDatabases(t *testing.T, run func(*testing.T, *gorm.DB)) {
 	t.Helper()
-	t.Run(string(databasetest.SQLiteDriver), func(t *testing.T) {
-		run(t, projectDB(t))
-	})
 	for _, backend := range []struct {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
@@ -267,7 +264,6 @@ func TestWorkspaceAdmissionHoldsLockUntilCommit(t *testing.T) {
 // Bound a competing removal's lock wait while admission holds its transaction.
 func limitRemovalLockWait(conn *gorm.DB) error {
 	timeout := map[config.DatabaseDriver]string{
-		databasetest.SQLiteDriver:     "PRAGMA busy_timeout = 0",
 		config.DatabaseDriverMySQL:    "SET SESSION innodb_lock_wait_timeout = 1",
 		config.DatabaseDriverPostgres: "SET lock_timeout = '100ms'",
 	}

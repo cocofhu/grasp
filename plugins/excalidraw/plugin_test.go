@@ -59,7 +59,7 @@ func (principal) APIErrorWriter() func(*gin.Context, error) {
 
 func setup(t *testing.T) (toolapi.Tool, *gin.Engine) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	if err := db.Create(&conversationschema.Conversation{ID: "chat", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}

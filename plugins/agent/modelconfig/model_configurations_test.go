@@ -21,7 +21,7 @@ import (
 )
 
 func TestModelConfigurationLifecycleAndMetadata(t *testing.T) {
-	checkModelConfigurationLifecycleAndMetadata(t, databasetest.TemporarySQLite(t))
+	checkModelConfigurationLifecycleAndMetadata(t, databasetest.Temporary(t))
 }
 
 func TestPostgresModelConfigurationLifecycleAndMetadata(t *testing.T) {
@@ -108,7 +108,7 @@ func checkModelConfigurationLifecycleAndMetadata(t *testing.T, db *gorm.DB) {
 }
 
 func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, configurations, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	for name, mutate := range map[string]func(*modelrouting.Configuration){
 		"missing name":    func(c *modelrouting.Configuration) { c.Name = " " },
@@ -137,7 +137,7 @@ func TestModelConfigurationRequiresConcreteValidSource(t *testing.T) {
 }
 
 func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 	ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
 	resolved, err := connections.ResolveConfiguration("opencode", ref)
@@ -169,7 +169,7 @@ func TestModelConfigurationResolvesConcreteBindingAndCurrentSecret(t *testing.T)
 func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 	for _, reason := range []string{"disabled", "deleted", "different tool", "cleared key", "disabled connection", "deleted connection", "removed model", "corrupt recursive binding", "mixed reference"} {
 		t.Run(reason, func(t *testing.T) {
-			db := databasetest.TemporarySQLite(t)
+			db := databasetest.Temporary(t)
 			connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 			ref := modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}
 			backend := "opencode"
@@ -217,7 +217,7 @@ func TestModelConfigurationFailsClosedAfterReferencesChange(t *testing.T) {
 }
 
 func TestModelConfigurationAuxiliaryModels(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	connection.Models = append(connection.Models, modelrouting.Model{ID: "vendor/aux-b", Source: "manual"}, modelrouting.Model{ID: "vendor/aux-a", Source: "manual"})
 	updatedConnection, err := connections.Update(connection.ID, connection)
@@ -265,7 +265,7 @@ func TestModelConfigurationAuxiliaryModels(t *testing.T) {
 }
 
 func TestModelConfigurationStorageErrors(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, configurations, _, _, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -288,7 +288,7 @@ func TestModelConfigurationStorageErrors(t *testing.T) {
 func TestInvalidModelConfigurationCanBeDisabledWithoutEditingItsBinding(t *testing.T) {
 	for _, reason := range []string{"cleared credential", "revoked credential", "deleted connection", "removed model"} {
 		t.Run(reason, func(t *testing.T) {
-			db := databasetest.TemporarySQLite(t)
+			db := databasetest.Temporary(t)
 			connections, configurations, key, connection, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 			var err error
 			switch reason {
@@ -329,7 +329,7 @@ func TestInvalidModelConfigurationCanBeDisabledWithoutEditingItsBinding(t *testi
 }
 
 func TestModelConfigurationDoesNotReportFailedWritesAsSaved(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, configurations, _, _, configuration := lifecycletest.ModelConfigurationFixture(t, db)
 	failure := errors.New("configuration storage unavailable")
 	if err := db.Callback().Create().Before("gorm:create").Register("reject-model-configuration-create", func(tx *gorm.DB) {

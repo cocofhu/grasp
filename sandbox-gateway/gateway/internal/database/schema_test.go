@@ -143,7 +143,7 @@ func TestPostgresRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
 		t.Fatalf("expected sandbox schema creation to fail, got %v", err)
 	}
 	if db.Migrator().HasTable(&bootstrap{}) {
-		t.Fatal("failed SQLite bootstrap left a baseline table")
+		t.Fatal("failed PostgreSQL bootstrap left a baseline table")
 	}
 }
 

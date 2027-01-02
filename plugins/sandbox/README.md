@@ -77,10 +77,10 @@ Runner 在实例内每 10 秒采一次，最多保留最近 12 份样本。Linux
 
 Redis 按安装与项目分区，保留最近 1 小时原始点。SQL 按 UTC 保存 1 分钟、5 分钟和 30 分钟聚合，分别保留 1 天、7 天和 30 天。按有效时长加权，保留原始峰值时间。
 
-在仓库根目录模拟 100 和 1,000 个 Runner 同时重连。每个发送一条新样本并重发一次，随后读取两次历史。测试用 SQLite 和 miniredis 校验去重和三个聚合周期，报告整批耗时、请求组耗时的第 95 百分位、分配量和 Redis 连接数。该测试不含生产网络、真实容器采样、截图、服务日志和聊天并发。
+在仓库根目录模拟 100 和 1,000 个 Runner 同时重连。每个发送一条新样本并重发一次，随后读取两次历史。测试用 PostgreSQL 和 miniredis 校验去重和三个聚合周期，报告整批耗时、请求组耗时的第 95 百分位、分配量和 Redis 连接数。该测试不含生产网络、真实容器采样、截图、服务日志和聊天并发。
 
 ```bash
-GOMAXPROCS=3 go test ./plugins/sandbox/manager/monitor -run '^$' -bench '^BenchmarkProjectMetricsBurst$' -benchtime=1x -benchmem -count=1
+GOMAXPROCS=3 ./scripts/with-test-postgres.sh go test ./plugins/sandbox/manager/monitor -run '^$' -bench '^BenchmarkProjectMetricsBurst$' -benchtime=1x -benchmem -count=1
 ```
 
 ## 项目服务

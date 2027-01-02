@@ -57,7 +57,6 @@ func TestChangedChatBlocksStaleTransition(t *testing.T) {
 }
 
 func TestCreationReservationSurvivesFailedPublication(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { checkPendingCreation(t, projectRecords(t)) })
 	for _, fixture := range []struct {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string

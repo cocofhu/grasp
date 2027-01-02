@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -20,17 +19,12 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/internal/store"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, prefix string) (api.Connections, *credential.Service, modelrouting.Connection) {
 	t.Helper()
 	credentialtest.SetKey(t)
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	credentials := credential.New(db, nil)
 	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "deepseek", Name: "Discovery account", Value: "private-model-key"})
 	if err != nil {

@@ -2,7 +2,6 @@ package platformstatus
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -35,10 +34,7 @@ func testStatus(db *gorm.DB) *Service {
 }
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_empty.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	reader := testStatus(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
@@ -61,10 +57,7 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 }
 
 func TestPlatformStatus_todayTokensSum(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_today.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	reader := testStatus(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
@@ -104,10 +97,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 }
 
 func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_conversation.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	sessions := []conversationschema.Conversation{
 		{ID: "conversation-starting", Status: sessionstate.Starting},
 		{ID: "conversation-running-a", Status: sessionstate.Running},
@@ -154,10 +144,7 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 }
 
 func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_day.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	reader := testStatus(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 
@@ -183,10 +170,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 }
 
 func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_cache.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	reader := testStatus(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -224,7 +208,7 @@ func (trace *activityTrace) Trace(context.Context, time.Time, func() (string, in
 }
 
 func TestActiveCountUsesOneStatement(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	if err := db.Create(&conversationschema.Conversation{ID: "chat", Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -244,10 +228,7 @@ func TestActiveCountUsesOneStatement(t *testing.T) {
 }
 
 func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "closed.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
