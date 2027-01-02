@@ -19,8 +19,11 @@ fi
 
 go run ./cmd/gen-plugins -check -product "$work/before"
 cp profiles/full.yaml "$work/original.yaml"
+policy=plugins/http/router/testdata/access_policy.txt
+cp "$policy" "$work/original-access-policy.txt"
 cp -R "$example/plugins/knowledge" plugins/
 cp "$example/cmd/grasp/knowledge_test.go" cmd/grasp/
+printf '%s\n' 'slow-read GET /api/knowledge' >> "$policy"
 python3 - <<'PY'
 from pathlib import Path
 p = Path("profiles/full.yaml")
@@ -44,6 +47,7 @@ grep -q '/plugins/knowledge$' "$work/selected.packages"
 mv plugins/knowledge "$work/removed"
 mv cmd/grasp/knowledge_test.go "$work/removed_test.go"
 cp "$work/original.yaml" profiles/full.yaml
+cp "$work/original-access-policy.txt" "$policy"
 go run ./cmd/gen-plugins -product "$work/after"
 go test ./plugins/storage/database -run '^TestSchemaSnapshot/sqlite$' -count=1 -args -update
 go build -o "$work/grasp" ./cmd/grasp
