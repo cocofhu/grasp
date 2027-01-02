@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -175,10 +174,7 @@ type storedItem struct {
 }
 
 func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	persist := Persister(store, "k1", func(it *storedItem) string { return it.ID })
 	if err := persist(&storedItem{ID: "a", Text: "one"}, true, []*storedItem{{ID: "b", Text: "two"}}); err != nil {
@@ -232,10 +228,7 @@ func TestPendingStoreKeepsOrderAndEnqueueTime(t *testing.T) {
 }
 
 func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	var discarded []string
 	store := NewPendingStore(db).WithDiscard(func(_ context.Context, key string, ids []string) error {
 		if key != "session" {
@@ -260,10 +253,7 @@ func TestPendingStoreDiscardsOnlyRemovedWaiters(t *testing.T) {
 }
 
 func TestPendingStoreStartedByID(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	persist := Persister(store, "one", func(it *storedItem) string { return it.ID })
 	if err := persist(&storedItem{ID: "a"}, true, []*storedItem{{ID: "b"}, {ID: "c"}}); err != nil {
@@ -291,10 +281,7 @@ func TestPendingStoreStartedByID(t *testing.T) {
 }
 
 func TestPendingStoreReadOnlyQueueViews(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "views.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	for key, turns := range map[string][]PendingTurn{
 		"one":   {{ID: "a", Started: true, Payload: []byte("a")}, {ID: "c", Payload: []byte("c")}, {ID: "b", Payload: []byte("b")}},

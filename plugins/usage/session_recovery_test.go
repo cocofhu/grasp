@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	"github.com/cocofhu/grasp/plugins/usage"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
@@ -15,11 +16,7 @@ import (
 
 func TestSessionRecorderRequiresJournalBucket(t *testing.T) {
 	dir := t.TempDir()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(dir, "ledger.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
+	db := databasetest.Temporary(t)
 	module := usage.New(db)
 	journal := filepath.Join(dir, "journal")
 	if err := os.WriteFile(journal, nil, 0o600); err != nil {
@@ -45,18 +42,19 @@ func TestSessionTurnAccountingAfterRecorderRestart(t *testing.T) {
 		SessionID: "writer", SandboxID: 17,
 		ByModel: tokens.TokenUsageByModel{"primary": {InputTokens: 9, OutputTokens: 4, CacheReadTokens: 2, Source: tokens.TokenUsageSourceUpstream}},
 	}
-	original := writeSessionTurn(t, dir, entry, 0)
+	cfg := databasetest.Postgres(t)
+	original := writeSessionTurn(t, cfg, dir, entry, 0)
 	if original == 0 {
 		t.Fatal("missing original event ID")
 	}
-	if replay := writeSessionTurn(t, dir, entry, original); replay != original {
+	if replay := writeSessionTurn(t, cfg, dir, entry, original); replay != original {
 		t.Fatalf("replay replaced event %d with %d", original, replay)
 	}
 }
 
-func writeSessionTurn(t *testing.T, dir string, entry usageinput.Report, previousID uint) uint {
+func writeSessionTurn(t *testing.T, cfg config.DatabaseConfig, dir string, entry usageinput.Report, previousID uint) uint {
 	t.Helper()
-	db, err := databasetest.OpenSQLite(filepath.Join(dir, "ledger.db"))
+	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ import (
 
 func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), lifecycletest.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "Model key")
 	if key.Purpose != "model_api" || key.ToolID != "" || key.EnvKey != "" || key.SecretRevision != 1 {
@@ -71,7 +71,7 @@ func TestModelConnectionCRUDAndSharedCredential(t *testing.T) {
 
 func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), lifecycletest.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "First")
 	_ = credentialtest.CreateModelKey(t, credentials, "Second")
@@ -129,7 +129,7 @@ func TestModelConnectionResolveIsExplicitAndFailsClosed(t *testing.T) {
 
 func TestModelConnectionPlatformAndRoleValidation(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	credentials, service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), lifecycletest.NewConnections(db)
 	platform, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: "cursor", Name: "Cursor account", Value: "cursor-key"})
 	if err != nil {
@@ -181,7 +181,7 @@ func TestModelConnectionPlatformAndRoleValidation(t *testing.T) {
 
 func TestModelConnectionInputValidation(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	key := credentialtest.CreateModelKey(t, lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Key")
 	service := lifecycletest.NewConnections(db)
 	cases := []func(*modelrouting.Connection){
@@ -210,7 +210,7 @@ func TestModelConnectionInputValidation(t *testing.T) {
 }
 
 func TestUnusedBuiltinCredentialDoesNotCreateModelConnection(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	if _, err := service.List(); err != nil {
 		t.Fatal(err)

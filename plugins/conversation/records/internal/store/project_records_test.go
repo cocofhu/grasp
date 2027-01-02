@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -25,10 +24,7 @@ import (
 
 func projectRecords(t *testing.T) *store.Records {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "project.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	for _, entry := range []struct{ id, user, project, space string }{{"a", "u", "project", "parent"}, {"b", "u", "project", "parent"}, {"c", "u", "project", "child"}, {"other", "v", "project", "foreign"}, {"unrelated", "u", "another", "outside"}} {
 		row := conversationschema.Conversation{ID: entry.id, UserID: entry.user, Status: sessionstate.Running, ProjectID: entry.project, SpaceID: entry.space, WorkDir: "/workspace/" + entry.space, SandboxID: 7, Repos: []reporef.SessionRepo{{}}}
 		if err := db.Create(&row).Error; err != nil {
@@ -153,10 +149,7 @@ func TestStaleResidentCallbacksCannotDetachReplacement(t *testing.T) {
 }
 
 func TestRecoveryOnlyObservesMatchingUnfinishedMessages(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "recover.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	if err := db.Create(&conversationschema.Conversation{ID: "a", UserID: "alice"}).Error; err != nil {
@@ -226,10 +219,7 @@ func TestPermanentDeletionRejectsLateInputAndPreparation(t *testing.T) {
 }
 
 func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "delete.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	r := store.NewRecords(db)
 	row := conversationschema.Conversation{ID: "gone", UserID: "alice", Status: sessionstate.Closed}
 	if err := db.Create(&row).Error; err != nil {
@@ -247,10 +237,7 @@ func TestReplyCannotRecreateDeletedHistory(t *testing.T) {
 }
 
 func TestRecoverySettlesOnlyMatchingTurnIDs(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "recover.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	if err := db.Create(&conversationschema.Conversation{ID: "s", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
@@ -273,10 +260,7 @@ func TestRecoverySettlesOnlyMatchingTurnIDs(t *testing.T) {
 }
 
 func TestCancelledPreparationCommitsOutsideWorkerTransaction(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "cancelled.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	row := api.Session{ID: "session", UserID: "alice"}
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {

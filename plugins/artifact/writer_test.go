@@ -69,7 +69,7 @@ func change(id string, rev int, body string) artifactapi.Change {
 }
 
 func TestWriterRequiresBaseAndRechecksAccess(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	out, p := editor(t, db)
 	ctx := t.Context()
 	for _, actor := range []string{"", "mallory"} {
@@ -151,7 +151,7 @@ func TestBrowserAndTurnWritersShareRevisionLock(t *testing.T) {
 }
 
 func TestWriterDoesNotRecreateDeletedHead(t *testing.T) {
-	out, p := editor(t, databasetest.TemporarySQLite(t))
+	out, p := editor(t, databasetest.Temporary(t))
 	ctx := t.Context()
 	first, err := out.Writer.Write(ctx, "left", "alice", change("", 0, "one"))
 	if err != nil {
@@ -174,7 +174,7 @@ func TestWriterDoesNotRecreateDeletedHead(t *testing.T) {
 }
 
 func TestEditorProtectsExistingNameFromBlindRunnerUpload(t *testing.T) {
-	out, _ := editor(t, databasetest.TemporarySQLite(t))
+	out, _ := editor(t, databasetest.Temporary(t))
 	out.RequireBase(".draw")
 	ctx := t.Context()
 	register := func(op, name, body string) (attachments.ArtifactAttachment, error) {

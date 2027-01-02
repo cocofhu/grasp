@@ -42,4 +42,4 @@
 
 回退时，先停新版并备份新产生的数据。独立部署可切回原实例。原地升级后，先用同一批备份还原数据库、S3 安装前缀、密钥和文件卷，再恢复原程序和网关。核对账户、凭据和旧链接后再开放访问。新版写入不会自动同步回旧库。
 
-[数据库启动测试](../../plugins/storage/database/schema_test.go)覆盖建表和重启。模型变更还应复核 [SQLite、MySQL 和 PostgreSQL 的测试快照](../../plugins/storage/database/testdata/schema)。
+[数据库启动测试](../../plugins/storage/database/schema_test.go)覆盖建表和重启。模型变更还应复核 [MySQL 和 PostgreSQL 的测试快照](../../plugins/storage/database/testdata/schema)。

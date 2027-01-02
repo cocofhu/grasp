@@ -8,22 +8,22 @@ import sys
 from backend_probe import test_bucket
 
 REQUIRED = {
-    "TestConcurrentOpenAndRestart": ("sqlite", "postgres", "mysql"),
-    "TestIndependentSessionExecutions": ("sqlite", "postgres", "mysql"),
-    "TestProductBootstrapAndReopen": ("sqlite", "postgres", "mysql"),
-    "TestOfflineKeyRotation": ("sqlite", "postgres", "mysql"),
+    "TestConcurrentOpenAndRestart": ("postgres", "mysql"),
+    "TestIndependentSessionExecutions": ("postgres", "mysql"),
+    "TestProductBootstrapAndReopen": ("postgres", "mysql"),
+    "TestOfflineKeyRotation": ("postgres", "mysql"),
     "TestLeaseClockAfterLockWait": ("mysql", "postgres"),
-    "TestExecutionFencing": ("sqlite", "postgres", "mysql"),
-    "TestConcurrentFirstAdmissions": ("sqlite", "postgres", "mysql"),
-    "TestConcurrentWorkspaceCaptures": ("sqlite", "postgres", "mysql"),
-    "TestConcurrentRetiredDeletes": ("sqlite", "postgres", "mysql"),
-    "TestStreamAcrossNodes": ("sqlite", "postgres", "mysql"),
-    "TestJournalResolvesUnknownCommit": ("sqlite", "postgres", "mysql"),
-    "TestTakeoverRollsBackWithQueue": ("sqlite", "postgres", "mysql"),
+    "TestExecutionFencing": ("postgres", "mysql"),
+    "TestConcurrentFirstAdmissions": ("postgres", "mysql"),
+    "TestConcurrentWorkspaceCaptures": ("postgres", "mysql"),
+    "TestConcurrentRetiredDeletes": ("postgres", "mysql"),
+    "TestStreamAcrossNodes": ("postgres", "mysql"),
+    "TestJournalResolvesUnknownCommit": ("postgres", "mysql"),
+    "TestTakeoverRollsBackWithQueue": ("postgres", "mysql"),
     "TestPeerNotificationLoad": ("postgres/poll", "mysql/poll", "postgres/redis", "mysql/redis"),
     "TestClusterOwnerKilled": ("postgres", "mysql"),
     "TestClusterConnectionLoss": ("postgres", "mysql"),
-    "TestForwardEdit": ("sqlite", "postgres", "mysql"),
+    "TestForwardEdit": ("postgres", "mysql"),
 }
 
 

@@ -19,7 +19,7 @@ FIELD_ALLOWLIST = "internal/enumguard/field_allowlist.json"
 I18NGUARD = "internal/i18nguard/allowlist.json"
 COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
 ROUTES = "plugins/http/router/route_allowlist.json"
-SCHEMA = "plugins/storage/database/testdata/schema/sqlite.golden"
+SCHEMA = "plugins/storage/database/testdata/schema/postgres.golden"
 MANIFEST = "architecture.json"
 WORKFLOW_COMMAND = textwrap.dedent(
     (GITHUB / "workflows/pr-policy.yml")
@@ -443,7 +443,7 @@ class PRPolicyTest(unittest.TestCase):
         self.write(SCHEMA, "original\n")
         base = self.commit("create schema")
         self.write(SCHEMA, "different\n")
-        self.write(SCHEMA.replace("sqlite.golden", "other/nested.golden"), "unregistered path\n")
+        self.write(SCHEMA.replace("postgres.golden", "other/nested.golden"), "unregistered path\n")
         head = self.commit("change schema")
         failed, _ = self.run_policy(base, head, "arch-exception")
         self.assert_fails(failed, SCHEMA, "schema-change")

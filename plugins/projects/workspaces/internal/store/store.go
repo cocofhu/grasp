@@ -103,7 +103,6 @@ func (s *Store) Create(ctx context.Context, project Project, root TaskSpace) (Pr
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&project).Error; err != nil {
 			return err
 		}
-		// Take the SQLite writer before inspecting deleted request keys.
 		var removed int64
 		if err := tx.Model(&ProjectLifecycle{}).Where("owner = ? AND request_id = ? AND deleted = ?", project.Owner, project.RequestID, true).Count(&removed).Error; err != nil {
 			return err

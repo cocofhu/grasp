@@ -35,7 +35,7 @@ func newDefaultBindingCatalog(root string, connections modelconfigapi.Connection
 }
 
 func TestAgentBindingPreservesRegion(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, configurations, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	local, err := configurations.Create(modelrouting.Configuration{Name: "Local CodeBuddy", Backend: "codebuddy", Binding: modelrouting.Binding{Kind: "connection", ConnectionID: connection.ID, ModelID: connection.Models[0].ID}})
 	if err != nil {

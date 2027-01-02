@@ -53,4 +53,4 @@ locks and live connection registry.
 
 ## Tests
 
-Run `go test ./plugins/sandbox/records/...` from the repository root. The in-memory and SQLite stores share a contract for reservations, state transitions, capacity and archived output.
+Run `./scripts/with-test-postgres.sh go test ./plugins/sandbox/records/...` from the repository root. The in-memory and PostgreSQL stores share a contract for reservations, state transitions, capacity and archived output.

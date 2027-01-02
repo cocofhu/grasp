@@ -44,7 +44,7 @@ func TestCompiledEmbedEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &handlers.Handlers{}
-	installPicker(t, h, databasetest.TemporarySQLite(t))
+	installPicker(t, h, databasetest.Temporary(t))
 	r := newPlatform(h, nil)
 	enabled := plugintest.Selected("web") && plugintest.Selected("page-harness")
 	for _, page := range []string{"chat", "image", "demo", "artifacts"} {

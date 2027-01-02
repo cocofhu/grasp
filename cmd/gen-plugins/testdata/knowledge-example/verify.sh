@@ -3,6 +3,9 @@
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
+if [[ -z "${TEST_POSTGRES_DSN:-}" ]]; then
+  exec ./scripts/with-test-postgres.sh bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
+fi
 example=cmd/gen-plugins/testdata/knowledge-example
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -29,7 +32,7 @@ assert s.startswith("plugins: [")
 p.write_text(s.replace("]", ", knowledge]", 1))
 PY
 go run ./cmd/gen-plugins -product "$work/selected"
-go test ./plugins/storage/database -run '^TestSchemaSnapshot/sqlite$' -count=1 -args -update
+go test ./plugins/storage/database -run '^TestSchemaSnapshot/postgres$' -count=1 -args -update
 go test ./cmd/grasp ./plugins/mcp/host ./plugins/http/router ./cmd/grasp/serverschema ./internal/archguard \
   -count=1 -run '^(TestKnowledgeBindings|TestProductionToolRegistry|TestRoutesContract|TestTableRegistration|TestArchitecture|TestTableDeclarationsBelongToTheirModules)$'
 npm --prefix web run gen:openapi -- --spec "$work/selected/openapi.json"
@@ -45,12 +48,12 @@ mv plugins/knowledge "$work/removed"
 mv cmd/grasp/knowledge_test.go "$work/removed_test.go"
 cp "$work/original.yaml" profiles/full.yaml
 go run ./cmd/gen-plugins -product "$work/after"
-go test ./plugins/storage/database -run '^TestSchemaSnapshot/sqlite$' -count=1 -args -update
+go test ./plugins/storage/database -run '^TestSchemaSnapshot/postgres$' -count=1 -args -update
 go build -o "$work/grasp" ./cmd/grasp
 go list -deps ./cmd/grasp > "$work/after.packages"
 cmp "$work/before/profile.json" "$work/after/profile.json"
 cmp "$work/before/openapi.json" "$work/after/openapi.json"
-cmp "$root/plugins/storage/database/testdata/schema/sqlite.golden" plugins/storage/database/testdata/schema/sqlite.golden
+cmp "$root/plugins/storage/database/testdata/schema/postgres.golden" plugins/storage/database/testdata/schema/postgres.golden
 npm --prefix web run gen:openapi -- --spec "$work/after/openapi.json"
 npm --prefix web run build
 if grep -E '/plugins/knowledge|search_knowledge|SearchKnowledge' "$work/after.packages" \

@@ -2,7 +2,6 @@ package installation_test
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,10 +14,7 @@ import (
 )
 
 func TestInstallationSeededOnEmptyDB(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "bf.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	p, err := installation.New(db).Installation()
 	if err != nil {
 		t.Fatalf("installation missing: %v", err)
@@ -59,10 +55,7 @@ func TestNormalizeUnknownModelDisplayName(t *testing.T) {
 }
 
 func TestInstallationUpdateUnknownModelDisplayName(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "proj_unk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	s := installation.New(db)
 	if err := installationtest.SeedProfile(db, "UnkAlias", ""); err != nil {
 		t.Fatal(err)

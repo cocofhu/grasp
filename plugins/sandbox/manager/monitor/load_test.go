@@ -22,7 +22,7 @@ import (
 // BenchmarkProjectMetricsBurst simulates a synchronized reconnect. Each
 // Runner sends a fresh sample plus a replay. Two readers per project request
 // the current window. This measures the control plane through miniredis and
-// SQLite, not guest sampling, browser rendering or production network cost.
+// Postgres, not guest sampling, browser rendering or production network cost.
 func BenchmarkProjectMetricsBurst(b *testing.B) {
 	for _, n := range []int{100, 1000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -32,7 +32,7 @@ func BenchmarkProjectMetricsBurst(b *testing.B) {
 }
 
 func benchmarkProjectMetricsBurst(b *testing.B, n int) {
-	db := databasetest.TemporarySQLite(b)
+	db := databasetest.Temporary(b)
 	rows := make([]sandboxschema.Sandbox, n)
 	for i := range rows {
 		id := fmt.Sprintf("project-%d", i)

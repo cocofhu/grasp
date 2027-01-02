@@ -16,7 +16,7 @@ import (
 
 func TestBaselineCleanupAndCommit(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	publisher, collector := New(db, 0, testOwners(db)), New(db, 0, testOwners(db))
 	blobs, err := filestore.FromDB(db)
 	if err != nil {
@@ -69,7 +69,7 @@ func TestBaselineCleanupAndCommit(t *testing.T) {
 }
 
 func TestArchiveClaimAndPublicationExcludeEachOther(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	now, err := archiveTime(db)
 	if err != nil {
 		t.Fatal(err)

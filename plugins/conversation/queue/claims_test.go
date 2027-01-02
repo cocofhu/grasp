@@ -16,17 +16,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func TestAbandonedClaimDiscovery(t *testing.T) {
-	dir := t.TempDir()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(dir, "turns.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = database.Close(db) }()
+	payloadRoot := t.TempDir()
+	db := databasetest.TemporaryWithFiles(t, payloadRoot)
 	store := NewPendingStore(db)
 	lost := []byte(`{"Claim":"orphan"}`)
 	held := []byte(`{"Claim":"live"}`)
@@ -53,7 +48,7 @@ func TestAbandonedClaimDiscovery(t *testing.T) {
 	// One offline body must not hide another session's abandoned head
 	// in the same discovery batch. Restore it before testing live locks.
 	sum := fmt.Sprintf("%x", sha256.Sum256(held))
-	file := filepath.Join(dir, "payloads", "sha256", sum[:2], sum)
+	file := filepath.Join(payloadRoot, "sha256", sum[:2], sum)
 	if err := os.Rename(file, file+".offline"); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +115,7 @@ func TestActivationReleasesClaimOnPersistenceRetry(t *testing.T) {
 }
 
 func TestOwnershipRequiresMatchingActivation(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	for _, tc := range []struct {
 		payload, claim string
@@ -144,7 +139,7 @@ func TestOwnershipRequiresMatchingActivation(t *testing.T) {
 // A readable activation claim alone cannot establish ownership after the
 // stored reference changes.
 func TestUnreadableHeadPreservesQueueUntilRepair(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db)
 	turns := []PendingTurn{{ID: "turn", Started: true, Payload: []byte(`{"ID":"turn","Claim":"owner"}`)}}
 	if err := store.Save("session", turns); err != nil {
@@ -189,7 +184,7 @@ type activationInput struct {
 // reads. The transaction's own locked read must still reach the database.
 func activationQueue(t *testing.T, outage func(int32) bool, rollback bool) (*Session[activationInput], *PendingStore, *atomic.Int32) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	conn, err := db.DB()
 	if err != nil {
 		t.Fatal(err)

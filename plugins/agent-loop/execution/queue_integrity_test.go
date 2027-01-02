@@ -28,7 +28,7 @@ func TestCorruptSnapshotDefersBeforeSettlement(t *testing.T) {
 }
 func verifyCorruptSnapshot(t *testing.T, bad turnqueue.PendingTurn) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := turnqueue.NewPendingStore(db)
 	head := turnqueue.PendingTurn{ID: "A", Payload: []byte(`{"ID":"A","Claim":"gone"}`), Started: true}
 	bad.RequestID, bad.Digest = "request", "digest"
@@ -86,7 +86,7 @@ func verifyCorruptSnapshot(t *testing.T, bad turnqueue.PendingTurn) {
 }
 
 func TestActivationWithMissingClaimCannotBeTakenOver(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := turnqueue.NewPendingStore(db)
 	for session, payload := range map[string]string{"no-claim": `{"ID":"no-claim"}`, "missing-lease": `{"ID":"missing-lease","Claim":"lost"}`} {
 		if err := store.Save(session, []turnqueue.PendingTurn{{ID: session, Payload: []byte(payload), Started: true}}); err != nil {

@@ -57,33 +57,26 @@ func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
 	}
 }
 
-func TestPostgresSearchMatchesSQLite(t *testing.T) {
-	for _, driver := range []string{"sqlite", "postgres"} {
-		t.Run(driver, func(t *testing.T) {
-			dir := t.TempDir()
-			cfg := databasetest.Config(config.DatabaseDriver(driver), filepath.Join(dir, "grasp.db"))
-			if driver == "postgres" {
-				cfg.DSN = databasetest.PostgresDSN(t)
-			}
-			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = database.Close(db) })
-
-			t.Run("conversation references", func(t *testing.T) {
-				checkReferenceSearch(t, db)
-			})
-
-			t.Run("audit", func(t *testing.T) {
-				checkAuditSearch(t, db)
-			})
-
-			t.Run("artifacts", func(t *testing.T) {
-				checkArtifactSearch(t, db)
-			})
-		})
+func TestPostgresSearch(t *testing.T) {
+	dir := t.TempDir()
+	cfg := databasetest.Postgres(t)
+	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = database.Close(db) })
+
+	t.Run("conversation references", func(t *testing.T) {
+		checkReferenceSearch(t, db)
+	})
+
+	t.Run("audit", func(t *testing.T) {
+		checkAuditSearch(t, db)
+	})
+
+	t.Run("artifacts", func(t *testing.T) {
+		checkArtifactSearch(t, db)
+	})
 }
 
 func checkReferenceSearch(t *testing.T, db *gorm.DB) {

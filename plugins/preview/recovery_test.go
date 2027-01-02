@@ -40,7 +40,7 @@ func TestProjectPreviewDoesNotTakeOverDesktop(t *testing.T) {
 
 func TestPreviewInterruptedClaimAndConcurrentClear(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	rt := &shotRuntime{wait: make(chan struct{})}
 	alloc := func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
 		return conversationapi.ChatBinding{ProjectID: "p"}, &sandboxrecord.Resident{Name: "box", Status: sandboxstate.SandboxStatusRunning}
@@ -93,7 +93,7 @@ func TestPreviewInterruptedClaimAndConcurrentClear(t *testing.T) {
 
 func TestPreviewRecoveryReapsAbandonedUploadsAndExpiredGrants(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	objects, err := databasetest.NewBucket(t.TempDir(), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestPreviewRecoveryReapsAbandonedUploadsAndExpiredGrants(t *testing.T) {
 
 func TestPreviewClearSurvivesStorageOutage(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	files := &testImages{}
 	s := New(db, nil, Options{})
 	s.blobs = files
@@ -195,7 +195,7 @@ func TestPreviewTrackedUploadRequiresJournal(t *testing.T) {
 
 func TestProjectPreviewArchiveRevokesOnlyAffectedGrants(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	s.blobs = blob.NewMemory()
 	grant := func(id string) (previewtypes.PreviewPort, string) {

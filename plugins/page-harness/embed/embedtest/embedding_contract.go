@@ -28,7 +28,7 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 		Username: " owner ", GraspOrigin: " https://grasp.test/ ",
 		ExpiresAt: time.Unix(0, 0),
 	}
-	before := time.Now()
+	before := time.Now().Truncate(time.Microsecond)
 	ticket, expiresAt, err := embedding.IssueTicket(ctx, input)
 	after := time.Now()
 	if err != nil || !secretShape(ticket) || expiresAt.Before(before.Add(ticketTTL)) || expiresAt.After(after.Add(ticketTTL)) {
@@ -45,7 +45,7 @@ func checkEmbedExchange(t *testing.T, embedding api.Embedding) {
 		}
 	}
 
-	before = time.Now()
+	before = time.Now().Truncate(time.Microsecond)
 	claims, token, sessionExpiry, err := embedding.ExchangeTicket(ctx, ticket)
 	after = time.Now()
 	secret, prefixed := strings.CutPrefix(token, sessionPrefix)

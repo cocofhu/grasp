@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -34,11 +33,7 @@ func authReplica(t *testing.T, db *gorm.DB, cache *miniredis.Miniredis) *Service
 
 func freshAuth(t *testing.T) (*Service, *gorm.DB, *miniredis.Miniredis) {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "auth.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	cache := miniredis.RunT(t)
 	return authReplica(t, db, cache), db, cache
 }

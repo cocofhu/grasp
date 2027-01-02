@@ -72,7 +72,7 @@ func TestSubscribeDuringPeerSwitch(t *testing.T)     { checkActivation(t, true) 
 
 func checkActivation(t *testing.T, switching bool) {
 	const key = "chat"
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := turnqueue.NewPendingStore(db)
 	writer := store.Fenced()
 	source := turnqueue.NewStream(32)

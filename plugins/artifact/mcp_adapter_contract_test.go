@@ -11,7 +11,7 @@ import (
 )
 
 func TestArtifactMCPStoreListingContract(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := artifacttest.New(t, db, 0).API()
 	const sessionID = "boundary-session"
 	assertListing := func(expected string) {

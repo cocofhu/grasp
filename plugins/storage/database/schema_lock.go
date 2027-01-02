@@ -37,26 +37,6 @@ func withSchemaLock(db *gorm.DB, migrate func(*gorm.DB) error) error {
 			return migrate(conn)
 		})
 	default:
-		return db.Connection(func(conn *gorm.DB) (err error) {
-			conn = conn.Session(&gorm.Session{NewDB: true})
-			if err := conn.Exec("PRAGMA busy_timeout = 5000").Error; err != nil {
-				return err
-			}
-			if err := conn.Exec("BEGIN IMMEDIATE").Error; err != nil {
-				return fmt.Errorf("lock SQLite schema: %w", err)
-			}
-			committed := false
-			defer func() {
-				if !committed {
-					err = errors.Join(err, conn.Exec("ROLLBACK").Error)
-				}
-			}()
-			if err := migrate(conn.Session(&gorm.Session{SkipDefaultTransaction: true})); err != nil {
-				return err
-			}
-			err = conn.Exec("COMMIT").Error
-			committed = err == nil
-			return err
-		})
+		return fmt.Errorf("unsupported database driver %q", db.Name())
 	}
 }

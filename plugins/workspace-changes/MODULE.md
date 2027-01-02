@@ -55,4 +55,4 @@ its request. End-of-turn capture uses a separate lifetime bounded by a timeout.
 
 ## Tests
 
-Run `go test ./plugins/workspace-changes/...` from the repository root. SQLite and the in-memory reader share a query contract. Tests cover archive retention, baseline recovery from a separate clone and access across conversations.
+Run `./scripts/with-test-postgres.sh go test ./plugins/workspace-changes/...` from the repository root. PostgreSQL and the in-memory reader share a query contract. Tests cover archive retention, baseline recovery from a separate clone and access across conversations.

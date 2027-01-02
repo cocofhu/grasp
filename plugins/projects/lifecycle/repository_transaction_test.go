@@ -2,7 +2,6 @@ package lifecycle_test
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,15 +24,11 @@ func TestRepositoryRemovalRespectsPendingCheckouts(t *testing.T) {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
 	}{
-		{databasetest.SQLiteDriver, nil},
 		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
-			cfg := databasetest.Config(fixture.driver, filepath.Join(t.TempDir(), "repository.db"))
-			if fixture.dsn != nil {
-				cfg.DSN = fixture.dsn(t)
-			}
+			cfg := config.DatabaseConfig{Driver: fixture.driver, DSN: fixture.dsn(t)}
 			db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
 			if err != nil {
 				t.Fatal(err)

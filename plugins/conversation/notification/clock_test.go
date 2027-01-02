@@ -23,7 +23,7 @@ func TestNotificationAfterControllerClockChange(t *testing.T) {
 
 func checkControllerClockChange(t *testing.T, skew time.Duration) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	a, b := conversation.NewRecords(db), conversation.NewRecords(db)
 	inbox := notification.New(db, b)
 	if _, err := inbox.ListPage("alice", "all", 1, 10); err != nil {

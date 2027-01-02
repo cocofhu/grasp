@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	pathpkg "path"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -27,17 +26,17 @@ const interruptedBeforeReceipt = 42
 
 func TestCompiledUsageReplay(t *testing.T) {
 	useTestRedis(t)
-	if path := os.Getenv("GRASP_TEST_USAGE_DB"); path != "" {
-		interruptUsageWriter(t, path, os.Getenv("GRASP_TEST_USAGE_ENDPOINT"))
+	if dsn := os.Getenv("GRASP_TEST_USAGE_DB"); dsn != "" {
+		interruptUsageWriter(t, dsn, os.Getenv("GRASP_TEST_USAGE_ENDPOINT"))
 		return
 	}
 
-	path := filepath.Join(t.TempDir(), "installation.db")
+	dsn := databasetest.PostgresDSN(t)
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(path)
+	cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: dsn}
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCompiledUsageReplay$")
-	child.Env = append(os.Environ(), "GRASP_TEST_USAGE_DB="+path, "GRASP_TEST_USAGE_ENDPOINT="+cfg.Storage.S3.Endpoint)
+	child.Env = append(os.Environ(), "GRASP_TEST_USAGE_DB="+dsn, "GRASP_TEST_USAGE_ENDPOINT="+cfg.Storage.S3.Endpoint)
 	output, err := child.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != interruptedBeforeReceipt {
@@ -82,10 +81,10 @@ func TestCompiledUsageReplay(t *testing.T) {
 	}
 }
 
-func interruptUsageWriter(t *testing.T, path, endpoint string) {
+func interruptUsageWriter(t *testing.T, dsn, endpoint string) {
 	t.Helper()
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(path)
+	cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: dsn}
 	cfg.Storage.S3 = databasetest.S3Config(endpoint)
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()

@@ -31,7 +31,7 @@ func (blobReadFailureStore) Open(context.Context, blob.Ref) (io.ReadCloser, blob
 
 func TestBlobHTTPContract(t *testing.T) {
 	const password = "fixture-only-password"
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "reader", password, false)
 	cfg := &config.Config{Auth: config.AuthConfig{SessionTTL: "1h"}}
 	getConfig := func() *config.Config { return cfg }

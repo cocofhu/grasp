@@ -30,10 +30,7 @@ type testedAuthHTTP struct {
 func setupAuthHTTP(t *testing.T, admins ...bool) (*testedAuthHTTP, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 
 	authtest.SeedAccount(t, db, "admin", "secret", len(admins) > 0 && admins[0])
 	cfg := &settings.Config{}
@@ -523,10 +520,7 @@ func TestGetSession(t *testing.T) {
 }
 
 func TestValidateSessionExpired(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/exp.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "admin", "secret", false)
 	svc := auth.NewService(db, nil)
 	session, err := svc.CreateSession("admin")
@@ -543,10 +537,7 @@ func TestValidateSessionExpired(t *testing.T) {
 
 func TestDisabledUserSessionRejected(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/disabled.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "removed", "secret", false)
 	authtest.SeedAccount(t, db, "kept", "secret", true)
 	svc := &testedAuthHTTP{Service: auth.NewService(db, nil), HTTP: authhttp.NewHTTP(identity.NewAuth(db, nil).Ports)}

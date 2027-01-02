@@ -215,7 +215,7 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		like := " LIKE ? ESCAPE ?"
 		collation := ""
 		if db.Name() == string(config.DatabaseDriverPostgres) {
-			// Keep SQLite's ASCII-only SQL case folding with any database locale.
+			// Keep ASCII-only SQL case folding with any database locale.
 			collation = ` COLLATE "C"`
 		}
 		query = query.Where(

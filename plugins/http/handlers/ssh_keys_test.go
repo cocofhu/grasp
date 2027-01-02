@@ -7,16 +7,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -40,10 +38,7 @@ func sshKeyLine(t *testing.T) string {
 func setupSSHKeyHandlers(t *testing.T) *Handlers {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "h.db")), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
 	if err := db.AutoMigrate(identityfixtures.SSHKeyTables()...); err != nil {
 		t.Fatal(err)
 	}

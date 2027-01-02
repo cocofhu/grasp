@@ -20,7 +20,7 @@ import (
 )
 
 // The first subtest releases the database pool, plugins and transport before
-// the second opens the same SQLite file and object store.
+// the second opens the same PostgreSQL schema and object store.
 func TestPreviewRestartAndIsolation(t *testing.T) {
 	cfg := compiledServiceConfig(t)
 	fg := sandboxtest.New(t)

@@ -20,7 +20,7 @@ import (
 
 func historyFixture(t *testing.T) (*gorm.DB, *store.Records) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	r := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	row := api.Session{ID: "chat", UserID: "alice", Status: sessionstate.Running}
 	if err := r.CreateSessionWithKey(t.Context(), "key", &row); err != nil {
@@ -50,10 +50,7 @@ func checkUnchangedHistory(t *testing.T, reader *store.Records) {
 func TestRecoveryRequiresHistoryRevision(t *testing.T) {
 	db, r := historyFixture(t)
 	reader := store.NewRecords(db)
-	if err := db.Exec(`CREATE TRIGGER reject_revision BEFORE UPDATE OF history_revision ON conversations
-		BEGIN SELECT RAISE(ABORT, 'revision unavailable'); END;`).Error; err != nil {
-		t.Fatal(err)
-	}
+	databasetest.Trigger(t, db, "reject_revision", "BEFORE UPDATE OF history_revision", "conversations", "RAISE EXCEPTION 'revision unavailable'")
 	check := func(err error) {
 		t.Helper()
 		if err == nil || !strings.Contains(err.Error(), "revision unavailable") {
@@ -79,17 +76,12 @@ func TestHistoryRevisionRollsBackWithInterruptedReply(t *testing.T) {
 	db, r := historyFixture(t)
 	reader := store.NewRecords(db)
 	// Recovery advances the revision before inserting the terminal reply.
-	if err := db.Exec(`CREATE TRIGGER reject_reply BEFORE INSERT ON conversation_messages
-		WHEN NEW.role = 'assistant' BEGIN SELECT RAISE(ABORT, 'reply unavailable'); END;`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, db, "reject_reply", "BEFORE INSERT", "conversation_messages", "IF NEW.role = 'assistant' THEN RAISE EXCEPTION 'reply unavailable'; END IF; RETURN NEW")
 	if _, err := r.SettleOwnedTurn("chat", "first", "claim"); err == nil || !strings.Contains(err.Error(), "reply unavailable") {
 		t.Fatalf("expected reply write failure, got %v", err)
 	}
 	checkUnchangedHistory(t, reader)
-	if err := db.Exec("DROP TRIGGER reject_reply").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	for range 2 {
 		if ok, err := r.SettleOwnedTurn("chat", "first", "claim"); err != nil || !ok {
 			t.Fatalf("settle turn: %t %v", ok, err)

@@ -126,7 +126,7 @@ func m4HTTPRequestTime(t *testing.T, body any, field string, persisted, before, 
 	}
 	raw, ok := values[field].(string)
 	got, err := time.Parse(time.RFC3339Nano, raw)
-	if !ok || err != nil || !got.Equal(persisted) || got.Before(before) || got.After(after) {
+	if !ok || err != nil || !got.Truncate(time.Microsecond).Equal(persisted) || got.Before(before) || got.After(after) {
 		t.Fatalf("%s = %#v, persisted %s, request [%s, %s]", field, values[field], persisted, before, after)
 	}
 	values[field] = "<persisted-request-time>"

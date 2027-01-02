@@ -16,7 +16,7 @@ import (
 )
 
 func TestArtifactSessionsKeepHistoryAndExcludeInternalSessions(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db)
 	seed := []conversationschema.Conversation{
 		{ID: "current", UserID: "alice", Title: "Live", Status: sessionstate.Running},
@@ -97,7 +97,7 @@ func TestOwnedSessionReferencesAndChanges(t *testing.T) {
 }
 
 func TestOwnerFilterPrecedesHistoryLimit(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db)
 	now := time.Now()
 	rows := []conversationschema.Conversation{

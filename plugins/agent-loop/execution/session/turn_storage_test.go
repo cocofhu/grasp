@@ -209,18 +209,14 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Exec("CREATE TRIGGER reject_payload BEFORE INSERT ON conversation_messages WHEN NEW.role='assistant' BEGIN SELECT RAISE(ABORT, 'reply violates a data constraint'); END;").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, s.db, "reject_payload", "BEFORE INSERT", "conversation_messages", "IF NEW.role='assistant' THEN RAISE EXCEPTION 'reply violates a data constraint'; END IF; RETURN NEW")
 	receipt, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "reply-blocked", Text: "wait for reply"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	q := s.findQueue(row.ID)
 	defer func() {
-		if err := s.db.Exec("DROP TRIGGER reject_payload").Error; err != nil {
-			t.Error(err)
-		}
+		restore()
 		waitFor(t, "release worker", q.Idle)
 	}()
 	waitFor(t, "first reply write", func() bool { return attempts.Load() > 0 || q.Idle() })

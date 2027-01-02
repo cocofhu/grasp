@@ -1,7 +1,6 @@
 package preview_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -9,10 +8,7 @@ import (
 )
 
 func TestIssueServiceCRUD(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "issue.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	svc := preview.NewIssues(db, nil)
 
 	iss, err := svc.Create("session-1", "broken btn", "#ok", 3000, nil)

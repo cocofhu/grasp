@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"gorm.io/gorm"
-
 	source "github.com/cocofhu/grasp/kernel/config"
 )
 
@@ -29,9 +27,6 @@ type DatabaseConfig struct {
 	MaxOpenConns int `yaml:"max_open_conns"`
 	// Driver defaults to PostgreSQL.
 	Driver DatabaseDriver `yaml:"driver"`
-	// Connector injects an in-process database for tests. Deployment files
-	// can select only the supported network drivers.
-	Connector interface{ Open() (*gorm.DB, error) } `yaml:"-" json:"-"`
 	// DSN is the connection string for a network database.
 	DSN string `yaml:"dsn"`
 }

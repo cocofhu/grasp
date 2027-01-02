@@ -15,7 +15,7 @@ import (
 )
 
 func TestSessionAllocationRequiresAnActiveBinding(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	ctx := t.Context()
 	var missing Project
 	if missing.SessionAllocation() != nil {

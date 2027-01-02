@@ -3,7 +3,6 @@ package sandbox_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -13,19 +12,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "records.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 
 	rollback := errors.New("force sandbox rollback")
 	row := record.Resident{Name: "transaction-resident", ProjectOwner: "alice", ProjectID: "transaction-resident", Status: sandboxstate.SandboxStatusRunning}
-	err = db.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		records := sandboxrecords.NewRecords(tx)
 		if err := records.InsertAdmitted(context.Background(), &row); err != nil {
 			return err
@@ -51,7 +45,7 @@ func TestRecordsKeepTheSuppliedConnectionAndStatementContext(t *testing.T) {
 }
 
 func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	rows := sandboxrecords.NewRecords(db)
 	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "first", Status: sandboxstate.SandboxStatusRunning, Token: "fixture"}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
@@ -108,7 +102,7 @@ func TestLateObservationCannotReplaceCurrentResident(t *testing.T) {
 }
 
 func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
-	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
+	rows := sandboxrecords.NewRecords(databasetest.Temporary(t))
 	row := record.Resident{ProjectID: "project", ProjectOwner: "alice", Name: "removing", Status: sandboxstate.SandboxStatusRunning}
 	if err := rows.InsertAdmitted(t.Context(), &row); err != nil {
 		t.Fatal(err)
@@ -128,7 +122,7 @@ func TestReconciliationCannotPublishDuringRemoval(t *testing.T) {
 }
 
 func TestProjectRetryRequiresReleasedReservationRegardlessOfServices(t *testing.T) {
-	rows := sandboxrecords.NewRecords(databasetest.TemporarySQLite(t))
+	rows := sandboxrecords.NewRecords(databasetest.Temporary(t))
 	for _, tc := range []struct {
 		name                     string
 		state                    sandboxstate.SandboxStartState

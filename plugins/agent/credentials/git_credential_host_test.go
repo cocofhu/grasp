@@ -19,7 +19,7 @@ import (
 
 func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "gitlab", Name: "GitLab team", Value: "private-gitlab-token"})
 	if err != nil || key.Host != "https://gitlab.com" {
@@ -82,7 +82,7 @@ func TestGitCredentialHostCRUDAndRuntimeResolution(t *testing.T) {
 
 func TestGitCredentialHostRejectsInvalidEditsAndHidesStandaloneURL(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	key, err := s.Create(credentialapi.CredentialInput{Purpose: "git", Provider: "github", Name: "GitHub team", Value: "private-token"})
 	if err != nil || key.Host != "https://github.com" {

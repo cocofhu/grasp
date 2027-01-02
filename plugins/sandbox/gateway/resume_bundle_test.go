@@ -18,9 +18,10 @@ import (
 
 func resumeBundleReplicas(t *testing.T, id string) (*bundleFixture, *bundleFixture) {
 	t.Helper()
-	path, cfg := filepath.Join(t.TempDir(), "shared.db"), databasetest.S3Server(t)
+	pg, root := databasetest.Postgres(t), t.TempDir()
+	cfg := databasetest.S3Server(t)
 	open := func() *bundleFixture {
-		db, err := databasetest.OpenSQLiteTest(path)
+		db, err := databasetest.OpenWithFiles(pg, root)
 		if err != nil {
 			t.Fatal(err)
 		}

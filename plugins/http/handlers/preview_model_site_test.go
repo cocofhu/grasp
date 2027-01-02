@@ -24,10 +24,7 @@ import (
 
 func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/site.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	h := &Handlers{ModelConfigurations: modelcatalog.NewConfigurations(db), ModelConnections: lifecycletest.NewConnections(db)}
 	groups := map[string]modelrouting.Binding{
 		"ioa-group":        {Kind: "platform", CredentialID: "k", ModelID: "claude-sonnet-5", ToolSettings: modelrouting.ToolSettings{Site: "ioa"}},

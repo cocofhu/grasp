@@ -46,7 +46,7 @@ func TestSessionEnvironmentAndOverlay(t *testing.T) {
 	if stat, err := os.Stat(old); err != nil || stat.Mode().Perm() != 0700 {
 		t.Fatal("executable mode lost")
 	}
-	session := filepath.Join(base, "native.sqlite")
+	session := filepath.Join(base, "native-history.log")
 	if err := os.WriteFile(session, []byte("history"), 0600); err != nil {
 		t.Fatal(err)
 	}

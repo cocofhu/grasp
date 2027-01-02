@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,11 +27,7 @@ import (
 
 func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.SessionBinding) {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
 	session := conversationschema.Conversation{ID: "current-generation", ChatID: "current-chat", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: sessionstate.Running, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {

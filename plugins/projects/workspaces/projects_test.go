@@ -18,10 +18,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -67,16 +66,7 @@ func (p repositories) Snapshot(in []reporef.RepoChoice) ([]reporef.SessionRepo, 
 
 func projectDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "projects.db")+"?_busy_timeout=5000&_journal_mode=WAL"),
-		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
 	if err := db.AutoMigrate(projectschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}

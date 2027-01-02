@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -27,7 +26,7 @@ func (unavailableAudit) Append(context.Context, auditapi.Record) error {
 }
 
 func TestOfflineKeyRotation(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			cfg := &config.Config{}
 			cfg.Database.Driver = driver
@@ -36,8 +35,6 @@ func TestOfflineKeyRotation(t *testing.T) {
 				cfg.Database.DSN = databasetest.MySQLDSN(t)
 			case config.DatabaseDriverPostgres:
 				cfg.Database.DSN = databasetest.PostgresDSN(t)
-			default:
-				cfg.Database = databasetest.SQLite(filepath.Join(t.TempDir(), "rotate.db"))
 			}
 			db, err := serverschema.New().Open(cfg.Database)
 			if err != nil {

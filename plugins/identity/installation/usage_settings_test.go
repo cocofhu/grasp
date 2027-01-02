@@ -21,7 +21,7 @@ func (u usageTotals) SourceTotals(context.Context) ([]ledgerapi.SourceTotal, err
 }
 
 func TestInstallationTotalsDistinguishAbsentAndReportedUsage(t *testing.T) {
-	s := New(databasetest.TemporarySQLite(t))
+	s := New(databasetest.Temporary(t))
 	s.ledger = usageTotals{}
 	if got := s.TokenBreakdown(); got.Total != nil {
 		t.Fatalf("missing usage: %+v", got)
@@ -33,7 +33,7 @@ func TestInstallationTotalsDistinguishAbsentAndReportedUsage(t *testing.T) {
 }
 
 func TestInstallationRejectsLongSubtitle(t *testing.T) {
-	s := NewSettingsService(databasetest.TemporarySQLite(t), config.Config{})
+	s := NewSettingsService(databasetest.Temporary(t), config.Config{})
 	subtitle := strings.Repeat("é", api.BrandHomeSubtitleMaxLength+1)
 	if err := s.UpdateBrand(api.BrandPatch{HomeSubtitle: &subtitle}); err == nil {
 		t.Fatal("accepted long home subtitle")

@@ -14,7 +14,7 @@ import (
 )
 
 func TestReportPreservesOperationOnCancelledContext(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	var reporter usageinput.Reporter = usage.New(db)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

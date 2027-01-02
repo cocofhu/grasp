@@ -3,7 +3,6 @@ package conversationops
 import (
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -26,10 +25,7 @@ func TestCancelledPreparationCannotBecomeSteeringInput(t *testing.T) {
 }
 
 func TestAmbiguousDeliveryUntilResidentRecovery(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "resume.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	pending := turnqueue.NewPendingStore(db)
 	for _, id := range []string{"paused", "closed", "unreadable"} {
 		payload, err := json.Marshal(Turn{ID: id, Text: "do once", Claim: id})
@@ -120,10 +116,7 @@ func TestDoNotReplayAmbiguousSteering(t *testing.T) {
 }
 
 func TestStaleRecoveryCannotClearNewerAdmissions(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "replacement.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	store := turnqueue.NewPendingStore(db)
 	observed := []turnqueue.PendingTurn{{ID: "old", Started: true, Payload: []byte(`{"ID":"old","Claim":"gone"}`)}}
 	if err := store.Save("session", observed); err != nil {

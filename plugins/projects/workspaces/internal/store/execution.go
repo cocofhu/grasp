@@ -5,8 +5,6 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // ExecutionProject binds a fresh grant to the active project's original owner.
@@ -16,15 +14,9 @@ func (s *Store) ExecutionProject(ctx context.Context, actor, id string, lock, fu
 	projects := activeProjects(db.Model(&Project{}))
 	members := db.Model(&ProjectMember{})
 	if lock {
-		if db.Name() == sqlutil.SQLiteDialect {
-			if err := db.Model(&Project{}).Where("id = ?", id).UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
-				return Project{}, err
-			}
-		} else {
-			hold := clause.Locking{Strength: "UPDATE"}
-			projects = projects.Clauses(hold)
-			members = members.Clauses(hold)
-		}
+		hold := clause.Locking{Strength: "UPDATE"}
+		projects = projects.Clauses(hold)
+		members = members.Clauses(hold)
 	}
 	if !full {
 		projects = projects.Select("id", "owner")

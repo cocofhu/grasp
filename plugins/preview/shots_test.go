@@ -11,9 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
@@ -63,10 +62,7 @@ func (b *testImages) Delete(context.Context, blob.Ref) error { b.live.Add(-1); r
 
 func TestShotOwnershipAndReplacement(t *testing.T) {
 	ctx := t.Context()
-	db, err := gorm.Open(sqlite.Open(":memory:"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
 	pool, _ := db.DB()
 	pool.SetMaxOpenConns(1)
 	defer func() { _ = pool.Close() }()

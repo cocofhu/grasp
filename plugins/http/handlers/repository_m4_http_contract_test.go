@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -140,15 +141,10 @@ func assertM4RepositoryRemoval(t *testing.T, hn *harness, contract *m4HTTPContra
 	if active["activeSessions"] != json.Number("2") {
 		t.Fatalf("activeSessions = %v", active["activeSessions"])
 	}
-	if err := hn.db.Exec(`CREATE TRIGGER reject_repository_deletion BEFORE DELETE ON repositories
-		WHEN OLD.id = 'repository-recent' BEGIN SELECT RAISE(ABORT, 'fixture delete failure'); END`).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, hn.db, "reject_repository_deletion", "BEFORE DELETE", "repositories", "IF OLD.id = 'repository-recent' THEN RAISE EXCEPTION 'fixture delete failure'; END IF; RETURN OLD")
 	contract.request("failed_delete", http.MethodDelete, recentPath, nil, http.StatusInternalServerError)
 	contract.request("detail_after_rollback", http.MethodGet, recentPath, nil, http.StatusOK)
-	if err := hn.db.Exec("DROP TRIGGER reject_repository_deletion").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	contract.request("delete", http.MethodDelete, recentPath, nil, http.StatusOK)
 	contract.request("deleted_detail", http.MethodGet, recentPath, nil, http.StatusNotFound)
 	var conversation conversationschema.Conversation

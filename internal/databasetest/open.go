@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"gorm.io/gorm"
 
@@ -17,16 +16,9 @@ import (
 
 var migratedSchema = database.NewSchema(Tables(), serverschema.Seed)
 
-// OpenSQLiteTest clones the schema of the providers under test.
-func OpenSQLiteTest(path string) (*gorm.DB, error) {
-	db, err := OpenClone(path)
-	return attach(db, err, filepath.Join(filepath.Dir(path), "payloads"))
-}
-
-// OpenSQLite opens or initializes a SQLite test installation.
-func OpenSQLite(path string) (*gorm.DB, error) {
-	db, err := migratedSchema.Open(SQLite(path))
-	return attach(db, err, filepath.Join(filepath.Dir(path), "payloads"))
+// OpenSchema initializes all tables without attaching a file store.
+func OpenSchema(cfg config.DatabaseConfig) (*gorm.DB, error) {
+	return migratedSchema.Open(cfg)
 }
 
 // OpenWithFiles opens or initializes a test installation using the integration bucket or an isolated test directory.
@@ -34,7 +26,7 @@ func OpenWithFiles(cfg config.DatabaseConfig, root string) (*gorm.DB, error) {
 	db, err := migratedSchema.Open(cfg)
 	if endpoint := os.Getenv("GRASP_TEST_S3"); err == nil && endpoint != "" {
 		// Peers of one test database share a prefix, even across processes.
-		scope := sha256.Sum256(fmt.Appendf(nil, "%s/%v", cfg.DSN, cfg.Connector))
+		scope := sha256.Sum256([]byte(cfg.DSN))
 		s3 := S3Config(endpoint)
 		s3.Prefix = fmt.Sprintf("%x/payloads", scope)
 		bucket, openErr := objectstore.NewS3(s3, 0)

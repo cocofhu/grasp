@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestCascadeWorkspaceProtectsRunningChatsUntilPreflight(t *testing.T) {
@@ -186,11 +184,7 @@ func TestLegacyDirectProjectDeletionBindsConfirmationAndResumes(t *testing.T) {
 
 func TestCascadeProjectDeletesRetainedAndActiveChats(t *testing.T) {
 	ctx := t.Context()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "cascade.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	f := newFixtureWithDB(t, db)
 	task := f.create(api.SpaceInput{Name: "Task"})
 	chats := session.Open(sessiontest.Stores(db, nil), nil, nil, nil)
@@ -204,7 +198,7 @@ func TestCascadeProjectDeletesRetainedAndActiveChats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = f.service.DeleteSpace(ctx, "alice", f.root.ID, task.ID, api.DeleteInput{CloseSessions: true, ExpectedSessionIDs: []string{"retained"}})
+	_, err := f.service.DeleteSpace(ctx, "alice", f.root.ID, task.ID, api.DeleteInput{CloseSessions: true, ExpectedSessionIDs: []string{"retained"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,11 +253,7 @@ func TestDeleteProjectPreservesPrivateChats(t *testing.T) {
 
 func checkProjectChatRemoval(t *testing.T, missing bool) {
 	ctx := t.Context()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "private.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	f := newFixtureWithDB(t, db)
 	chats := session.Open(sessiontest.Stores(db, nil), nil, nil, nil)
 	f.service.SetWorkspaceSessions(chats)

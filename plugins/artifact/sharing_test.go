@@ -267,7 +267,7 @@ func (s *sharing) checkHTTP(t *testing.T) {
 }
 
 func TestArtifactSharePageWithoutAssistantPermissions(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
+	s := newSharing(t, databasetest.Temporary(t))
 	if err := s.service.PinArtifact(t.Context(), "A", "test-A", s.ref); err == nil {
 		t.Fatal("pin accepted without an assistant permission provider")
 	}
@@ -349,7 +349,7 @@ func assertSharedManifest(t *testing.T, id, body string) {
 }
 
 func TestArtifactShareTools(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
+	s := newSharing(t, databasetest.Temporary(t))
 	handlers := map[string]toolapi.Handler{}
 	for _, tool := range tools.Bind(tools.Inputs{Store: s.service, Files: s.files}) {
 		handlers[string(tool.Name)] = tool.Call
@@ -410,7 +410,7 @@ func TestArtifactShareTools(t *testing.T) {
 }
 
 func TestArtifactShareVersionAndRecipientScope(t *testing.T) {
-	s := newSharing(t, databasetest.TemporarySQLite(t))
+	s := newSharing(t, databasetest.Temporary(t))
 	ctx := t.Context()
 	if _, err := s.put(ctx, 3); err != nil {
 		t.Fatal(err)

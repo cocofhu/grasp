@@ -22,7 +22,7 @@ import (
 
 func activeDelivery(t *testing.T) (*gorm.DB, attachments.DeliveryTarget) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	target := attachments.DeliveryTarget{SessionID: "session", ContextID: "context", SandboxID: 3, TurnID: "turn", Claim: "owner"}
 	conversation := conversationschema.Conversation{ID: target.SessionID, ContextID: target.ContextID, SandboxID: target.SandboxID, Status: sessionstate.Running}
 	if err := db.Create(&conversation).Error; err != nil {
@@ -82,33 +82,21 @@ func TestDeliveryRejectsLostOwnership(t *testing.T) {
 
 func TestDeliveryWriteFailuresRollBackAndRetryOnce(t *testing.T) {
 	db, target := activeDelivery(t)
-	for _, statement := range []string{
-		"CREATE TRIGGER fail_delivery BEFORE INSERT ON artifact_deliveries BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
-		"CREATE TRIGGER fail_delivery BEFORE INSERT ON conversation_messages BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
-		"CREATE TRIGGER fail_delivery BEFORE INSERT ON chat_stream_frames BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
-	} {
-		if err := db.Exec(statement).Error; err != nil {
-			t.Fatal(err)
-		}
+	for _, table := range []string{"artifact_deliveries", "conversation_messages", "chat_stream_frames"} {
+		restore := databasetest.Trigger(t, db, "fail_delivery", "BEFORE INSERT", table, "RAISE EXCEPTION 'delivery rejected'")
 		if _, err := commitFile(t, db, target); err == nil || !strings.Contains(err.Error(), "delivery rejected") {
-			t.Fatalf("write failure with %q: %v", statement, err)
+			t.Fatalf("write failure with %q: %v", table, err)
 		}
 		checkPublication(t, db, 0)
-		if err := db.Exec("DROP TRIGGER fail_delivery").Error; err != nil {
-			t.Fatal(err)
-		}
+		restore()
 	}
 	for _, table := range []string{"conversation_messages", "chat_stream_frames"} {
-		if err := db.Exec("CREATE TRIGGER ignore_delivery BEFORE INSERT ON " + table + " BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
-			t.Fatal(err)
-		}
+		restore := databasetest.Trigger(t, db, "ignore_delivery", "BEFORE INSERT", table, "RETURN NULL")
 		if inserted, err := commitFile(t, db, target); err == nil || inserted {
 			t.Fatalf("ignored %s insert reported as committed: %t, %v", table, inserted, err)
 		}
 		checkPublication(t, db, 0)
-		if err := db.Exec("DROP TRIGGER ignore_delivery").Error; err != nil {
-			t.Fatal(err)
-		}
+		restore()
 	}
 	for _, want := range []bool{true, false} {
 		if inserted, err := commitFile(t, db, target); err != nil || inserted != want {

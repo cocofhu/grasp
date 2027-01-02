@@ -21,7 +21,6 @@ func TestHandleJoinsTransactionAndPreservesSavepoints(t *testing.T) {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
 	}{
-		{databasetest.SQLiteDriver, nil},
 		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
@@ -33,10 +32,7 @@ func TestHandleJoinsTransactionAndPreservesSavepoints(t *testing.T) {
 
 func checkHandleTransaction(t *testing.T, driver config.DatabaseDriver, dsn func(*testing.T) string) {
 	root := t.TempDir()
-	cfg := databasetest.Config(driver, filepath.Join(root, "transaction.db"))
-	if dsn != nil {
-		cfg.DSN = dsn(t)
-	}
+	cfg := config.DatabaseConfig{Driver: driver, DSN: dsn(t)}
 	db, err := databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
 	if err != nil {
 		t.Fatal(err)

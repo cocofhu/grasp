@@ -32,7 +32,7 @@ func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
 
 func catalogWithPeer(t *testing.T, peerID string) (artifact.Outputs, string) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sessions := records.NewRecords(db)
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
 		Project: artifacttest.Project{}, Replies: records.NewFileDeliveryReplies(db),

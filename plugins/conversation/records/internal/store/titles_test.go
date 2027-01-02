@@ -20,7 +20,7 @@ import (
 )
 
 func TestConversationTitlePrecedence(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	ctx := t.Context()
 	start := func(id string, state sessionstate.TitleState) *api.Session {
@@ -112,7 +112,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 }
 
 func TestDeleteSessionClearsAutoTitle(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db)
 	row := &api.Session{ID: "delete", UserID: "alice", TitleState: sessionstate.TitlePending, Status: sessionstate.Running}
 	if err := records.CreateSession(row); err != nil {
@@ -150,7 +150,7 @@ func checkDiscoveredTitle(t *testing.T, records *store.Records, source *api.Sess
 // A saved result can bypass the live worker on replay. Recheck it against
 // the current first sentence before retiring the discovery marker.
 func TestPendingTitleReplay(t *testing.T) {
-	records := store.NewRecords(databasetest.TemporarySQLite(t)).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
+	records := store.NewRecords(databasetest.Temporary(t)).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	row := api.Session{ID: "main", ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "one", ChatVersion: 2, UserID: "alice", Title: "Initial", TitleState: sessionstate.TitlePending, Status: sessionstate.Running}
 	if err := records.CreateSession(&row); err != nil {
 		t.Fatal(err)

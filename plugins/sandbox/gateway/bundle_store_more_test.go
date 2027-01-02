@@ -21,7 +21,7 @@ type bundleFixture struct {
 
 func testBundles(t *testing.T, names ...string) *bundleFixture {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	for _, name := range names {
 		if err := db.Create(&sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "owner", Token: "allocation"}).Error; err != nil {
 			t.Fatal(err)

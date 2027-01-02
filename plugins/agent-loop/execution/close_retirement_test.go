@@ -19,7 +19,7 @@ func TestCloseDuringTurnRetirement(t *testing.T) {
 
 func checkRetiringTurn(t *testing.T, scenario string) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner := turnqueue.NewPendingStore(db)
 	head := turnqueue.PendingTurn{ID: "A", Payload: []byte(`{"ID":"A","Claim":"first"}`), Started: true}
 	if err := owner.Save("chat", []turnqueue.PendingTurn{head}); err != nil {

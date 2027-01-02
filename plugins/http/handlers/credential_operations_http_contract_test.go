@@ -144,7 +144,7 @@ func normalizeCredentialContractView(t *testing.T, body map[string]any, view cre
 	}{{"createdAt", view.CreatedAt}, {"updatedAt", view.UpdatedAt}} {
 		raw, ok := body[field.name].(string)
 		got, err := time.Parse(time.RFC3339Nano, raw)
-		if !ok || err != nil || !got.Equal(field.at) || got.IsZero() {
+		if !ok || err != nil || !got.Truncate(time.Microsecond).Equal(field.at) || got.IsZero() {
 			t.Fatalf("%s = %v, persisted %s", field.name, body[field.name], field.at)
 		}
 		body[field.name] = "<persisted-request-time>"

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"path/filepath"
 	"testing"
 
 	"gorm.io/gorm"
@@ -13,7 +12,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
@@ -60,11 +58,7 @@ func testOwners(db *gorm.DB) Owners {
 
 func TestWorkspaceChangesArchiveUsesOwnerAndStableFileVersion(t *testing.T) {
 	ctx := t.Context()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	repo := reporef.SessionRepo{Name: "Project", RepoDirName: "project"}
 	scope := changesapi.Scope{SpaceID: "run-review", Workspace: "workspace-a", SessionID: "first-chat",
 		Repos: []changesapi.Repo{{Name: repo.Name, RepoDirName: repo.RepoDirName}}}

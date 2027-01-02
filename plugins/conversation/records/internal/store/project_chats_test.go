@@ -22,7 +22,7 @@ import (
 )
 
 func TestSharedHistoryPairsEachProjectWithItsExecutionOwnerBeforePaging(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db)
 	const team = messageapi.ProjectIDPrefix
 	now := time.Now()
@@ -70,7 +70,7 @@ func TestSharedHistoryPairsEachProjectWithItsExecutionOwnerBeforePaging(t *testi
 }
 
 func TestProjectMentionsIncludeEarlierChatsWithoutChangingOtherRelations(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db)
 	const main, side = messageapi.ProjectIDPrefix + "main", messageapi.ProjectIDPrefix + "side"
 	var rows []conversationschema.Conversation
@@ -137,7 +137,7 @@ func TestProjectMentionsIncludeEarlierChatsWithoutChangingOtherRelations(t *test
 
 func sharedSenderSession(t *testing.T) (*gorm.DB, *store.Records, api.Session) {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	records := store.NewRecords(db).WithTurnGuard(func(_ *gorm.DB, _, _, claim string) error {
 		if claim != "current" {
 			return gorm.ErrInvalidData

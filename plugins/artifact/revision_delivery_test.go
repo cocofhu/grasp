@@ -1,11 +1,7 @@
 package artifact_test
 
 import (
-	"path/filepath"
 	"testing"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
@@ -17,14 +13,11 @@ import (
 )
 
 func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "delivery.db")), &gorm.Config{})
-	if err != nil {
+	db := databasetest.Connect(t, databasetest.PostgresDSN(t))
+	if err := filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
-	if err = filestore.Attach(db, databasetest.Bucket(t.TempDir())); err != nil {
-		t.Fatal(err)
-	}
-	if err = db.AutoMigrate(&artifactschema.ArtifactDelivery{}, &conversationschema.ConversationMessage{}); err != nil {
+	if err := db.AutoMigrate(&artifactschema.ArtifactDelivery{}, &conversationschema.ConversationMessage{}); err != nil {
 		t.Fatal(err)
 	}
 	file := attachments.ArtifactAttachment{ArtifactID: "file", Revision: 1, Name: "report.pdf", Kind: "pdf"}
@@ -35,7 +28,7 @@ func TestDeliveredFilesRehydrateOnlyTheOriginalChatAndTurn(t *testing.T) {
 		{ID: "two", SessionID: "session", TurnID: "second", ArtifactAttachment: second},
 		{ID: "other", SessionID: "other", TurnID: "first", ArtifactAttachment: attachments.ArtifactAttachment{ArtifactID: "unrelated", Revision: 1}},
 	} {
-		if err = db.Create(&row).Error; err != nil {
+		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

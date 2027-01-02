@@ -12,7 +12,7 @@ import (
 )
 
 func TestSettingsServiceDisplaysStartupValues(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	cfg := config.Config{IdleTTLMinutes: 60, MaxSandboxes: 15, MemoryMB: 8192, ChatIdleTimeoutSeconds: 90}
 	first := NewSettingsService(db, cfg)
 	cfg.MaxSandboxes = 30
@@ -39,7 +39,7 @@ func TestSettingsServiceDisplaysStartupValues(t *testing.T) {
 }
 
 func TestBrandUpdates(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := NewSettingsService(db, config.Config{})
 	name, subtitle := "  Acme Flow  ", "  Clarify before coding  "
 	if err := svc.UpdateBrand(api.BrandPatch{ProductName: &name, HomeSubtitle: &subtitle}); err != nil {

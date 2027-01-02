@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -22,7 +21,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	"github.com/cocofhu/grasp/plugins/agent/settings"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 type codexMgrFixture struct {
@@ -37,11 +35,7 @@ type codexMgrFixture struct {
 func newCredentialFixture(t *testing.T) (*gorm.DB, *credential.Service) {
 	t.Helper()
 	credentialtest.SetKey(t)
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	return db, credential.New(db, removal.RemoveCredential)
 }

@@ -20,7 +20,7 @@ import (
 func bundleFixture(t *testing.T) (*Bundles, *objectstore.S3) {
 	t.Helper()
 	bucket := databasetest.S3Bucket(t)
-	store := NewBundles(databasetest.TemporarySQLite(t), bucket)
+	store := NewBundles(databasetest.Temporary(t), bucket)
 	seedOwner(t, store, "reserved")
 	return store, bucket
 }

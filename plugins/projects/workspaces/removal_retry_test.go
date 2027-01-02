@@ -2,7 +2,6 @@ package projects_test
 
 import (
 	"context"
-	"path/filepath"
 	"runtime"
 	"sync/atomic"
 	"testing"
@@ -17,24 +16,17 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestDeleteWhileRetrying(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	f := newFixtureWithDB(t, db)
 	space := f.create(api.SpaceInput{Name: "Task"})
 	pool, err := f.db.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pool.Stats().MaxOpenConnections != 1 {
-		t.Fatal("requires the standard SQLite single connection pool")
-	}
+	pool.SetMaxOpenConns(1)
 	svc := session.Open(sessiontest.Stores(f.db, nil), nil, nil, nil)
 	f.service.SetWorkspaceSessions(svc)
 	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: f.root.ID, SpaceID: space.ID, Status: sessionstate.Closed}

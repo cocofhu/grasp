@@ -45,4 +45,4 @@ HTTP requests carry the authenticated username. Session validation checks the ac
 
 ## Tests
 
-Run `go test ./plugins/identity/accounts/...` from the repository root. SQLite and the in-memory implementation share the session contract tests. The database suite checks initialization and schema snapshots for SQLite, MySQL and PostgreSQL.
+Run `./scripts/with-test-postgres.sh go test ./plugins/identity/accounts/...` from the repository root. PostgreSQL and the in-memory implementation share the session contract tests. The database suite checks initialization and schema snapshots for MySQL and PostgreSQL.

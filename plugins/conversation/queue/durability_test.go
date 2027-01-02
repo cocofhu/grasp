@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -96,10 +95,7 @@ func TestPumpRequiresDurableStartAndRetriesFinish(t *testing.T) {
 }
 
 func TestPersisterRejectsIncompleteSnapshots(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	type payload struct {
 		ID   string
 		Body any
@@ -154,10 +150,7 @@ func (tx *lostAckTx) Commit() error {
 }
 
 func TestPendingStoreVerifiesUncertainCommit(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "pending.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	conn, err := db.DB()
 	if err != nil {
 		t.Fatal(err)

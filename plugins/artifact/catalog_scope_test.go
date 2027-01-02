@@ -23,7 +23,7 @@ import (
 // No conversation rows are present. Only the injected relation can provide
 // visibility and the title for the catalog, ownership checks and reference picker.
 func TestCatalogUsesInjectedSessionScope(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	ctx := t.Context()
 	for _, id := range []string{"visible", "hidden"} {
 		row := artifactschema.Artifact{ID: id, SessionID: id, Name: "file.txt"}

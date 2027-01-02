@@ -33,7 +33,7 @@ yarn-error.log*
 # 覆盖率产物(CI 生成,MR 覆盖率报告)
 coverage.xml
 
-# runtime data: SQLite DB + filesystem-seeded skill profiles
+# Runtime data and local database files
 server/data/
 *.db
 *.db-shm

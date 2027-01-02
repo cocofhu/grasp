@@ -14,7 +14,7 @@ import (
 )
 
 func TestNotificationServiceContract(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
+	t.Run("postgres", func(t *testing.T) {
 		notificationtest.RunContract(t, func(t *testing.T) notificationtest.Fixture {
 			db := setupNotificationDB(t)
 			t.Cleanup(func() {

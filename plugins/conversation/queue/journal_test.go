@@ -14,7 +14,7 @@ import (
 )
 
 func TestStreamAcrossNodes(t *testing.T) {
-	testQueueStores(t, verifyStreamAcrossNodes)
+	testServerStores(t, verifyStreamAcrossNodes)
 }
 func verifyStreamAcrossNodes(t *testing.T, db *gorm.DB) {
 	t.Helper()
@@ -83,7 +83,7 @@ func verifyStreamAcrossNodes(t *testing.T, db *gorm.DB) {
 }
 
 func TestJournalDoesNotAdvanceOnFailure(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	store := NewPendingStore(db).Fenced()
 	stream := NewStream(10)
 	stream.Bind(store, "chat")
@@ -109,7 +109,7 @@ func TestJournalDoesNotAdvanceOnFailure(t *testing.T) {
 }
 
 func TestJournalResolvesUnknownCommit(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		const key = "ack"
 		owner := NewPendingStore(db).Fenced()
 		head := executionHead("writer")
@@ -149,7 +149,7 @@ func TestJournalResolvesUnknownCommit(t *testing.T) {
 }
 
 func TestWaitingEditGuardAndSnapshot(t *testing.T) {
-	p := NewPendingStore(databasetest.TemporarySQLite(t))
+	p := NewPendingStore(databasetest.Temporary(t))
 	const key = "waiting"
 	queue := []PendingTurn{{ID: "1", Payload: []byte("{}")}, {ID: "2", Payload: []byte("{}")}}
 	if err := p.Save(key, queue); err != nil {
@@ -183,7 +183,7 @@ func TestWaitingEditGuardAndSnapshot(t *testing.T) {
 
 func TestJournalRestoresMissingBeginBeforeAcknowledgingBody(t *testing.T) {
 	for _, failures := range []int{1, 3} {
-		db := databasetest.TemporarySQLite(t)
+		db := databasetest.Temporary(t)
 		owner := NewPendingStore(db).Fenced()
 		if err := owner.Save("begin", executionHead("writer")); err != nil {
 			t.Fatal(err)
@@ -231,7 +231,7 @@ func TestJournalRestoresMissingBeginBeforeAcknowledgingBody(t *testing.T) {
 // A failed compaction must leave the old replay readable and its cursor
 // reusable, even if the database already accepted the cursor update.
 func TestJournalCompactionRollsBackCursor(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner := NewPendingStore(db).Fenced()
 	const key = "compact"
 	if err := owner.Save(key, executionHead("writer")); err != nil {
@@ -268,7 +268,7 @@ func TestJournalCompactionRollsBackCursor(t *testing.T) {
 }
 
 func TestJournalRejectsUnverifiableReceipt(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner := NewPendingStore(db).Fenced()
 	const key = "unverified"
 	head := executionHead("writer")
@@ -304,7 +304,7 @@ func TestJournalRejectsUnverifiableReceipt(t *testing.T) {
 }
 
 func TestDeliveryCursorBeforeLocalAppendAndCompaction(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		writer := NewPendingStore(db).Fenced()
 		const key = "deliveries"
 		if err := writer.Save(key, executionHead("owner")); err != nil {
@@ -348,7 +348,7 @@ func TestDeliveryCursorBeforeLocalAppendAndCompaction(t *testing.T) {
 }
 
 func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	writer := NewPendingStore(db).Fenced()
 	const key = "retry"
 	if err := writer.Save(key, executionHead("owner")); err != nil {
@@ -400,7 +400,7 @@ func TestCommittedBodySurvivesFailedLocalCatchUp(t *testing.T) {
 }
 
 func TestJournalReconcilesLostBeginReply(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner := NewPendingStore(db).Fenced()
 	const key = "lost-begin"
 	if err := owner.Save(key, executionHead("writer")); err != nil {

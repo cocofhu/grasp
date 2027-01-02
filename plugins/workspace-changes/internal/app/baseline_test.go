@@ -17,7 +17,6 @@ import (
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
@@ -72,11 +71,7 @@ func TestSpaceBaselineSurvivesIndependentClone(t *testing.T) {
 	git(seed, "push", remote, "HEAD:refs/heads/main")
 	git(first, "clone", "--no-local", remote, repoName)
 
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "review.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	scope := changesapi.Scope{SpaceID: "run-baseline", Workspace: "workspace",
 		Repos: []changesapi.Repo{{RepoDirName: repoName}}}
 	service := New(db, 0, testOwners(db))
@@ -147,7 +142,7 @@ func TestRetryExtendsBaselineBeforeComparingLateTurn(t *testing.T) {
 		git(dir, "commit", "-m", "start")
 		return changesapi.Repo{RepoDirName: name, BaseSHA: git(dir, "rev-parse", "HEAD")}
 	}
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	members := []changesapi.Repo{setup("web")}
 	scope := changesapi.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
@@ -206,7 +201,7 @@ func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	members := []changesapi.Repo{setup("web")}
 	scope := changesapi.Scope{SpaceID: "space", Workspace: "space", Repos: members}
 	owners := testOwners(db)
@@ -294,7 +289,7 @@ func TestPrunedLateCheckoutDoesNotBlockOtherRepositories(t *testing.T) {
 }
 
 func TestStaleComparisonCannotReplaceExpandedBaseline(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	ctx := t.Context()
 	owners := testOwners(db)
 	svc := New(db, 0, owners)
@@ -356,7 +351,7 @@ func TestRetryMissingBaselinePack(t *testing.T) {
 				git(dir, "commit", "--allow-empty", "-m", "initial")
 				scope.Repos = append(scope.Repos, changesapi.Repo{RepoDirName: name})
 			}
-			db := databasetest.TemporarySQLite(t)
+			db := databasetest.Temporary(t)
 			s := New(db, 0, testOwners(db))
 			sb := &interruptedExport{localWorkspace(root), make(map[string]int)}
 			draft := filepath.Join(root, "web", "draft")
@@ -414,7 +409,7 @@ func TestInitialMemberWithFailedPinCannotUseCheckoutAsBaseline(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sb := localWorkspace(root)
 	New(db, 0, testOwners(db)).Initialize(ctx, sb, scope)
 	peer := New(db, 0, testOwners(db))

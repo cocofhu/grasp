@@ -15,7 +15,7 @@ import (
 )
 
 func TestArtifactAllPage(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	arts := artifacttest.New(t, db, 0).Store
 	db.Create(&conversationschema.Conversation{ID: "r-art", UserID: "alice", Title: "Session Title"})
 	id, err := arts.Save("r-art", "a.md", "markdown", "hi")
@@ -56,7 +56,7 @@ func TestArtifactAllPage(t *testing.T) {
 }
 
 func TestArtifactAllPageBySession(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	arts := artifacttest.New(t, db, 0).Store
 	now := time.Now()
 

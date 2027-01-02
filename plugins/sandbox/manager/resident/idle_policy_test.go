@@ -1,7 +1,6 @@
 package resident
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,9 +12,9 @@ import (
 )
 
 func TestStartupIdleTTLAroundRollout(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "shared.db")
+	cfg, root := databasetest.Postgres(t), t.TempDir()
 	node := func(ttl time.Duration) *SandboxService {
-		db, e := databasetest.OpenSQLiteTest(path)
+		db, e := databasetest.OpenWithFiles(cfg, root)
 		if e != nil {
 			t.Fatal(e)
 		}

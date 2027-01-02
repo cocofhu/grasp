@@ -26,7 +26,7 @@ import (
 )
 
 func TestProjectPreviewCatalog(t *testing.T) {
-	t.Run("local", func(t *testing.T) { checkProjectCatalog(t, databasetest.TemporarySQLite(t)) })
+	t.Run("local", func(t *testing.T) { checkProjectCatalog(t, databasetest.Temporary(t)) })
 	for _, server := range []struct {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
@@ -165,7 +165,7 @@ func seedPreview(t *testing.T, s *Service, session string) uint {
 
 func TestPreviewRetirementAndRetry(t *testing.T) {
 	ctx := t.Context()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := New(db, nil, Options{})
 	files := &testImages{}
 	s.blobs = files

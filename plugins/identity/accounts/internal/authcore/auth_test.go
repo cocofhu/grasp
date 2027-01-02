@@ -26,10 +26,7 @@ func TestValidateRedirect(t *testing.T) {
 }
 
 func TestLoginLogoutSession(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "admin", "secret", false)
 	svc := auth.NewService(db, nil)
 

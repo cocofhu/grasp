@@ -2,7 +2,6 @@ package resident
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,7 +16,7 @@ import (
 )
 
 func TestWorkspaceAndStartLeasesUseDatabaseClock(t *testing.T) {
-	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "test.db"))
+	cfg := databasetest.Postgres(t)
 	root := t.TempDir()
 	open := func(t *testing.T) sandboxrecords.Records {
 		db, err := databasetest.OpenWithFiles(cfg, root)

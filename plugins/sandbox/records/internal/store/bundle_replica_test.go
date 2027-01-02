@@ -27,15 +27,10 @@ type download struct {
 	Ref, Token string
 }
 
-func replica(t *testing.T, dir, endpoint, dsn string) (*Bundles, *objectstore.S3) {
+func replica(t *testing.T, endpoint, dsn string) (*Bundles, *objectstore.S3) {
 	t.Helper()
 	cfg := &config.Config{}
-	// SQLite has no SELECT FOR UPDATE. Both fixture connections need
-	// a write transaction before reading the leases they will edit.
-	cfg.Database = databasetest.SQLite(filepath.Join(dir, "replicas.db") + "?_txlock=immediate&_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on")
-	if dsn != "" {
-		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: dsn}
-	}
+	cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: dsn}
 	cfg.Storage.S3 = databasetest.S3Config(endpoint)
 	service, err := storage.New(t.Context(), cfg, storage.Options{Schema: serverschema.New()})
 	if err != nil {
@@ -89,12 +84,11 @@ func version(i int) []byte { return bytes.Repeat([]byte{byte('a' + i)}, 4096) }
 // to the parent, which opens fresh SQL and S3 connections after Wait returns.
 func TestBundlePublisherExit(t *testing.T) {
 	if dir := os.Getenv("GRASP_TEST_BUNDLE_CHILD"); dir != "" {
-		store, _ := replica(t, dir, os.Getenv("GRASP_TEST_S3"), os.Getenv("GRASP_TEST_BUNDLE_DSN"))
+		store, _ := replica(t, os.Getenv("GRASP_TEST_S3"), os.Getenv("GRASP_TEST_BUNDLE_DSN"))
 		seedOwner(t, store, "project")
 		writeVersions(t, dir, store)
 		return
 	}
-	t.Run("SQLite", func(t *testing.T) { readVersions(t, "") })
 	t.Run("PostgreSQL", func(t *testing.T) { readVersions(t, databasetest.PostgresDSN(t)) })
 }
 
@@ -154,7 +148,7 @@ func readVersions(t *testing.T, dsn string) {
 	if err := json.Unmarshal(raw, &items); err != nil {
 		t.Fatal(err)
 	}
-	store, objects := replica(t, dir, endpoint, dsn)
+	store, objects := replica(t, endpoint, dsn)
 	for i, item := range items {
 		if !strings.HasSuffix(item.Ref, fmt.Sprintf(".%x", sha256.Sum256(version(i)))) || items[0].Ref == items[1].Ref {
 			t.Fatal("reference does not pin the original version")
@@ -188,15 +182,14 @@ func testBrokenVersion(t *testing.T, store *Bundles, objects *objectstore.S3, it
 }
 
 func TestBundleConcurrentGrants(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) { concurrentGrants(t, "") })
 	t.Run("PostgreSQL", func(t *testing.T) { concurrentGrants(t, databasetest.PostgresDSN(t)) })
 }
 
 func concurrentGrants(t *testing.T, dsn string) {
 	t.Helper()
-	dir, endpoint := t.TempDir(), testEndpoint(t)
-	a, objects := replica(t, dir, endpoint, dsn)
-	b, _ := replica(t, dir, endpoint, dsn)
+	endpoint := testEndpoint(t)
+	a, objects := replica(t, endpoint, dsn)
+	b, _ := replica(t, endpoint, dsn)
 	seedOwner(t, a, "one")
 	seedOwner(t, b, "two")
 	stores := []*Bundles{a, b}
@@ -247,31 +240,18 @@ func concurrentGrants(t *testing.T, dsn string) {
 
 // A trigger can suppress a row update without returning a SQL error.
 func TestBundlePublishRequiresGrantUpdate(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) { skippedGrantUpdate(t, "") })
 	t.Run("PostgreSQL", func(t *testing.T) { skippedGrantUpdate(t, databasetest.PostgresDSN(t)) })
 }
 
 func skippedGrantUpdate(t *testing.T, dsn string) {
-	dir, endpoint := t.TempDir(), testEndpoint(t)
-	a, _ := replica(t, dir, endpoint, dsn)
-	b, _ := replica(t, dir, endpoint, dsn)
+	endpoint := testEndpoint(t)
+	a, _ := replica(t, endpoint, dsn)
+	b, _ := replica(t, endpoint, dsn)
 	seedOwner(t, a, "reserved")
 	previous := []sandboxrecord.BundleSet{publish(t, a, version(0)), publish(t, a, version(1))}
 
 	db := a.records.db.For(t.Context())
-	trigger := `CREATE TRIGGER skip_grant BEFORE UPDATE OF workspace_leases ON sandboxes
-		BEGIN SELECT RAISE(IGNORE); END`
-	if dsn != "" {
-		if err := db.Exec(`CREATE FUNCTION skip_grant() RETURNS trigger LANGUAGE plpgsql
-			AS $$ BEGIN RETURN NULL; END; $$`).Error; err != nil {
-			t.Fatal(err)
-		}
-		trigger = `CREATE TRIGGER skip_grant BEFORE UPDATE OF workspace_leases ON sandboxes
-			FOR EACH ROW EXECUTE FUNCTION skip_grant()`
-	}
-	if err := db.Exec(trigger).Error; err != nil {
-		t.Fatal(err)
-	}
+	databasetest.Trigger(t, db, "skip_grant", "BEFORE UPDATE OF workspace_leases", "sandboxes", "RETURN NULL")
 	set, err := a.Publish(t.Context(), "reserved", time.Minute, version(2), version(3))
 	if !errors.Is(err, errBundleUnavailable) || set.Grant != "" || set.Token != "" || len(set.Refs) != 0 {
 		t.Errorf("skipped grant update returned %d references, err %v", len(set.Refs), err)

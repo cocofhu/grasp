@@ -50,7 +50,8 @@ type Store struct {
 }
 
 func NewStore(db *gorm.DB) *Store {
-	return &Store{db: database.NewHandle(db), now: time.Now}
+	// Match the precision of the timestamps read back during redemption.
+	return &Store{db: database.NewHandle(db), now: func() time.Time { return db.NowFunc() }}
 }
 
 func hashSecret(s string) string {

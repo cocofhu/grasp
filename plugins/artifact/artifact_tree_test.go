@@ -9,7 +9,7 @@ import (
 )
 
 func TestArtifactSaveOverwriteBumpsRevision(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	arts := artifacttest.New(t, db, 0).Store
 	db.Create(&conversationschema.Conversation{ID: "run-wf", UserID: "alice"})
 

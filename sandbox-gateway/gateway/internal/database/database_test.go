@@ -16,9 +16,9 @@ import (
 )
 
 func TestRejectFileDatabase(t *testing.T) {
-	for _, driver := range []string{"", "sqlite"} {
-		if _, err := dialectorFor(config.DBConfig{Driver: driver}); err == nil {
-			t.Fatalf("unexpected file database for driver %q", driver)
+	for _, driver := range []string{"", "file"} {
+		if _, err := dialectorFor(config.DBConfig{Driver: driver}); err == nil || !strings.Contains(err.Error(), "unsupported database.driver") {
+			t.Fatalf("expected unsupported driver %q, got %v", driver, err)
 		}
 	}
 }

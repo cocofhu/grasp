@@ -20,7 +20,7 @@ func executionHead(claim string) []PendingTurn {
 }
 
 func TestIndependentSessionExecutions(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		nodes := []*PendingStore{NewPendingStore(db), NewPendingStore(db)}
 		const count = 12
 		for n := range count {
@@ -41,7 +41,7 @@ func TestIndependentSessionExecutions(t *testing.T) {
 }
 
 func TestExecutionFencing(t *testing.T) {
-	testQueueStores(t, verifyExecutionFence)
+	testServerStores(t, verifyExecutionFence)
 }
 func verifyExecutionFence(t *testing.T, db *gorm.DB) {
 	t.Helper()
@@ -127,7 +127,7 @@ func verifyExecutionFence(t *testing.T, db *gorm.DB) {
 }
 
 func TestTakeoverRollsBackWithQueue(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		const key = "session"
 		a, b := NewPendingStore(db).Fenced(), NewPendingStore(db).Fenced()
 		original := executionHead("alpha")
@@ -151,12 +151,20 @@ func TestTakeoverRollsBackWithQueue(t *testing.T) {
 }
 
 func TestHeartbeatRetriesTransientWrite(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	p := NewPendingStore(db).Fenced()
 	if err := p.Save("chat", executionHead("alpha")); err != nil {
 		t.Fatal(err)
 	}
-	attempts := 0
+	// A stale epoch fails the locking read and never reaches UPDATE.
+	reads, attempts := 0, 0
+	if err := db.Callback().Query().Before("gorm:query").Register("observe_lease", func(tx *gorm.DB) {
+		if tx.Statement.Table == "chat_executions" {
+			reads++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Callback().Update().Before("gorm:update").Register("interrupt_renewal", func(tx *gorm.DB) {
 		attempts++
 		if attempts == 1 {
@@ -168,8 +176,8 @@ func TestHeartbeatRetriesTransientWrite(t *testing.T) {
 	if err := p.heartbeat(t.Context(), "chat", "alpha", 1); err != nil || attempts != 2 {
 		t.Fatalf("attempts=%d err=%v", attempts, err)
 	}
-	if err := p.heartbeat(t.Context(), "chat", "alpha", 2); !errors.Is(err, ErrQueueReplaced) || attempts != 3 {
-		t.Fatalf("lost lease retried %d %v", attempts, err)
+	if err := p.heartbeat(t.Context(), "chat", "alpha", 2); !errors.Is(err, ErrQueueReplaced) || reads != 3 || attempts != 2 {
+		t.Fatalf("lost lease: reads=%d writes=%d err=%v", reads, attempts, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -179,7 +187,7 @@ func TestHeartbeatRetriesTransientWrite(t *testing.T) {
 }
 
 func TestLostLeasePreservesDispatchedQueue(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	p := NewPendingStore(db).Fenced()
 	h := newHarness()
 	cfg := h.config()

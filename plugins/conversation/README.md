@@ -54,9 +54,9 @@
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
-在仓库根目录验证轮次被接管后，原执行者无法覆盖新的队列状态。默认使用 SQLite，其他数据库需要对应的测试连接。
+在仓库根目录验证轮次被接管后，原执行者无法覆盖新的队列状态。脚本可启动临时 PostgreSQL，也可使用 `TEST_POSTGRES_DSN` 指定专用测试库。设置 `TEST_MYSQL_DSN` 可一并验证 MySQL。
 
 ```bash
-go test ./plugins/conversation/queue -run '^TestExecutionFencing$' -count=1
+./scripts/with-test-postgres.sh go test ./plugins/conversation/queue -run '^TestExecutionFencing$' -count=1
 (cd web && npm test -- ../plugins/conversation/web/components/chat/ConversationWorkspace.test.ts ../plugins/conversation/web/api)
 ```

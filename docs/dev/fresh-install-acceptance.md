@@ -88,8 +88,8 @@ Ubuntu 22.04.5 amd64，Go 1.26.12，Python 3.10.12，Node 24.24.0，npm 11.21.3�
 - 对照 [#1845](https://github.com/cocofhu/grasp/issues/1845) 和 [#1930 的删除清单](https://github.com/cocofhu/grasp/pull/1930)，[Identity](../../plugins/identity/routes/routes.go) 挂载时绑定公钥处理器。[生成装配](../../cmd/grasp/plugins_gen.go) 把仓库、Agent 目录和通知直接交给 Projects、Agent、Conversation 各自的路由。HTTP 仍有 17 项构造输入，目录供预览和安装包使用。13 组都保留公钥 3、仓库 5、Agent 11、通知 3 条路由。与 full 相比，without-ssh-gateway 只少 `GET /api/ssh-gateway`。
 - [MCP](../../plugins/mcp/plugin.go) 构造接收审计记录器，连接时绑定会话授权源。`Host.ToolInputs()` 仍由生成的注册代码消费。[完整工具表](../../plugins/mcp/host/tools_gen.go) 从 H11 时的 15 项变为 14 项。移除 `write_artifact`、`upload_file_artifact`、`upload_image_artifact`、`read_artifact`、`send_file`，增加 `register_artifact`、`get_artifact`、`share_artifact`、`list_handoff_targets`。原有 `pin_artifact`、`list_artifacts`、`send_artifact` 与前三个新增产物工具合计 6 项。[重启测试](../../internal/e2e/restart_reattach_test.go)在初始化和再次登录后核对 Assistant 默认授权的 11 项工具。
 - 登记使用 Runner 工作区路径和操作号。发送可用路径或指定 ID 与版本，同轮同号重试只交付一次。取用与分享绑定版本，列表按可读版本合并来源并在分页前检查引用权限。无 Artifact 时保留两种交接目标，省去产物参数。独立选中 Reference 仍有 `read_reference`。对照[中英文工具快照](../../plugins/mcp/host/testdata/tool_schemas)，包括无产物交接的 `task-only-handoff`。
-- [Server 部署配置](../../plugins/storage/settings/settings.go) 允许 PostgreSQL 和 MySQL，默认 PostgreSQL。[Gateway 校验](../../sandbox-gateway/gateway/internal/config/validation.go) 只接受 PostgreSQL，Compose 分库。SQLite 由[测试辅助包](../../internal/databasetest/sqlite.go)注入，用于开发测试和快照。根 `go.mod` 保留 SQLite 驱动，与 H11 相比新增 `go-sqlmock`，`x/sys` 变为直接依赖。13 组 Server 的包依赖均无 SQLite、sqlmock 和仓库根 `internal/` 包。Gateway、Runner 的可执行入口也没有 SQLite 依赖。
-- 每组的 [SQLite、MySQL、PostgreSQL 表定义](../../plugins/storage/database/testdata/schema) 投影到同一组表名。检查 `grasp_bootstrap`、随 Artifact 选择的 `artifact_versions` 和只在 Web 与 Page Harness 同选时保留的 `embed_sessions`。投影检查不启动数据库。实际空库快照另由 `TestSchemaSnapshot` 对照，未更新 golden。
+- [Server 部署配置](../../plugins/storage/settings/settings.go) 允许 PostgreSQL 和 MySQL，默认 PostgreSQL。[Gateway 校验](../../sandbox-gateway/gateway/internal/config/validation.go) 只接受 PostgreSQL，Compose 分库。当前[测试辅助包](../../internal/databasetest/postgres.go)为每个用例分配独立的 PostgreSQL schema。根 `go.mod` 仅声明 MySQL 和 PostgreSQL 驱动。13 组 Server 的包依赖均无 SQLite、sqlmock 和仓库根 `internal/` 包。Gateway、Runner 的可执行入口也没有 SQLite 依赖。
+- 每组的 [MySQL、PostgreSQL 表定义](../../plugins/storage/database/testdata/schema) 投影到同一组表名。检查 `grasp_bootstrap`、随 Artifact 选择的 `artifact_versions` 和只在 Web 与 Page Harness 同选时保留的 `embed_sessions`。投影检查不启动数据库。实际空库快照另由 `TestSchemaSnapshot` 对照，未更新 golden。
 
 复核上表时在根目录执行以下命令。生成器只在临时副本中写入选择结果。对照 `profile.json` 的 Routes 与 `openapi.json` 时要应用各级 `servers` 的路径前缀。对照 Tools 与每行 `register` 的工具名及顺序。用 [verify_packages](../../scripts/build-profile.py) 复查包依赖。需要 Bash、jq 和 Go。
 
@@ -122,7 +122,7 @@ runpy.run_path("scripts/build-profile.py")["verify_packages"](product, deps)
 assert "sqlite" not in deps.lower() and "sqlmock" not in deps.lower()
 tables = [{line for line in f.read_text().splitlines() if line.startswith("table ")}
           for f in (d / "schema").glob("*.golden")]
-assert len(tables) == 3 and tables[0] == tables[1] == tables[2]
+assert len(tables) == 2 and tables[0] == tables[1]
 PYTHON
     jq '[.Plugins,.Routes,.Tools] | map(length)' "$d/profile.json"
     grep -c 'register("' "$d/tools_gen.go"

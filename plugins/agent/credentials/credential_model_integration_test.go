@@ -12,7 +12,7 @@ import (
 
 func TestCustomIssuerNamesDoNotSelectLegacyCredentialBehavior(t *testing.T) {
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	service := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
 	for _, issuer := range []string{"codex", "opencode", "deepseek_harness", "团队模型网关"} {
 		created, err := service.Create(credentialapi.CredentialInput{

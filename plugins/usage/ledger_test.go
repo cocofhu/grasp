@@ -1,7 +1,6 @@
 package usage_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -58,10 +57,7 @@ func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
 }
 
 func TestRecordThreadEvent(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "ledger_thread.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	app.Record(db, usageinput.Report{Source: tokens.TokenLedgerSourceConversation, SessionID: "th1",
 		Status: tokens.TokenLedgerStatusCancelled, Usage: &tokens.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent

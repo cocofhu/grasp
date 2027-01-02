@@ -36,7 +36,7 @@ func (g *gatewayState) Info() *api.Info { return g.info }
 
 func gatewayHandlers(t *testing.T) *handlers.Handlers {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "reader", password, false)
 	authtest.SeedAccount(t, db, "admin", password, true)
 	cfg := &config.Config{Auth: config.AuthConfig{SessionTTL: "1h"}}

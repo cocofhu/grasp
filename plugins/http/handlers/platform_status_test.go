@@ -40,7 +40,7 @@ func (r *failingReport) ScanEvents(context.Context, ledgerapi.EventFilter, func(
 
 func startStatusAPI(t *testing.T, reports stats.Ledger) *harness {
 	t.Helper()
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	host := registry.NewHost()
 	services, err := registry.Register(host, "conversation", conversationplugin.Inputs{
 		Storage: &storage.Service{DB: db},

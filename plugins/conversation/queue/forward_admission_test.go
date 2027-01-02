@@ -15,7 +15,7 @@ type admissionKey struct{ request, digest string }
 func (k admissionKey) ReceiptKey() (string, string) { return k.request, k.digest }
 
 func TestForwardAdmissionRequiresUnsettledKeyForReroute(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	p := NewPendingStore(db)
 	ctx := t.Context()
 	const requestID, digest = "request", "digest"
@@ -59,7 +59,7 @@ func TestForwardAdmissionRequiresUnsettledKeyForReroute(t *testing.T) {
 }
 
 func TestForwardAdmissionBeforePublishingPayload(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	p := NewPendingStore(db)
 	ctx := t.Context()
 	failed := errors.New("encoding failed")
@@ -100,7 +100,7 @@ func forwardedEdit(ref string) turnqueueschema.ChatQueueEdit {
 
 func TestForwardAdmissionRejectsUnreadableInputs(t *testing.T) {
 	ctx := t.Context()
-	p := NewPendingStore(databasetest.TemporarySQLite(t))
+	p := NewPendingStore(databasetest.Temporary(t))
 	h := newHarness()
 	cfg := h.config()
 	unavailable := New(cfg)
@@ -165,7 +165,7 @@ func forwardQueue(t *testing.T, p *PendingStore, decode func([]byte) (forwardedT
 // worker through after the pump has advanced to the next turn.
 func TestForwardAdmissionRechecksOwnerAfterDecode(t *testing.T) {
 	ctx := t.Context()
-	p := NewPendingStore(databasetest.TemporarySQLite(t))
+	p := NewPendingStore(databasetest.Temporary(t))
 	ref, stop, err := p.Claims().StageTransfer(ctx, []byte("{}"))
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestForwardedReceiptReservation(t *testing.T) {
 // Interrupt the sender at either side of the reservation handoff. The owner
 // already has a copy of the edit and can outlive its row and its HTTP request.
 func checkForwardedReceipt(t *testing.T, duringDecode bool) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	owner, peer := NewPendingStore(db), NewPendingStore(db)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -281,7 +281,7 @@ func checkForwardedReceipt(t *testing.T, duringDecode bool) {
 }
 
 func TestForwardedAdmissionRequiresReceiptKey(t *testing.T) {
-	p := NewPendingStore(databasetest.TemporarySQLite(t))
+	p := NewPendingStore(databasetest.Temporary(t))
 	if _, err := p.acceptForward(forwardedEdit("ref"), struct{}{}); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("unkeyed admission: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestForwardedAdmissionRequiresReceiptKey(t *testing.T) {
 func TestForwardedTransferRetiredAfterReply(t *testing.T) {
 	for _, code := range []string{"", "queue_full"} {
 		t.Run("reply_"+code, func(t *testing.T) {
-			db := databasetest.TemporarySQLite(t)
+			db := databasetest.Temporary(t)
 			peer := NewPendingStore(db)
 			ctx := t.Context()
 			result := make(chan error, 1)
@@ -343,7 +343,7 @@ func TestForwardAdmissionNeedsLiveTransferStorage(t *testing.T) {
 	if err := New(cfg).applyAdmission(ctx, disabled, forwardedEdit("missing"), nil); !errors.Is(err, ErrPendingSave) {
 		t.Fatalf("apply without storage: %v", err)
 	}
-	peer := NewPendingStore(databasetest.TemporarySQLite(t))
+	peer := NewPendingStore(databasetest.Temporary(t))
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	if err := peer.sendAdmission(canceled, "session", "head", "claim", encode); !errors.Is(err, context.Canceled) {

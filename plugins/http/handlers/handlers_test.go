@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -153,11 +152,8 @@ func newOnboardingHTTPHarness(t *testing.T) *harness {
 func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, configure func(*gorm.DB) agentcatalog.Options, options ...sessiontest.Chatter) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	dbDir := t.TempDir()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
-	if err != nil {
-		t.Fatalf("db: %v", err)
-	}
+	payloadRoot := t.TempDir()
+	db := databasetest.TemporaryWithFiles(t, payloadRoot)
 	sessionRecords := conversation.NewRecords(db)
 	host := mcp.NewTransport()
 	exposePolicy, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
@@ -267,7 +263,7 @@ func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp
 		previewPolicy: exposePolicy,
 		routes:        routes, h: h, db: db, host: host,
 		agents:      skills,
-		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
+		payloadRoot: payloadRoot, fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
 	}
 	if embedSelected() {

@@ -9,7 +9,7 @@ import (
 )
 
 func TestConcurrentFirstAdmissions(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		for _, shared := range []bool{false, true} {
 			t.Run(fmt.Sprintf("shared=%v", shared), func(t *testing.T) { raceAdmissions(t, db, shared) })
 		}

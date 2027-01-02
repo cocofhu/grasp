@@ -21,7 +21,7 @@ type cancelInput struct {
 }
 
 func TestCancelTurnWorker(t *testing.T) {
-	testQueueStores(t, checkCancelTurnWorker)
+	testServerStores(t, checkCancelTurnWorker)
 }
 
 type cancelWorker struct {
@@ -153,7 +153,7 @@ func checkCancelTurnWorker(t *testing.T, db *gorm.DB) {
 }
 
 func TestCancelTurnWorkerFences(t *testing.T) {
-	testQueueStores(t, checkCancelTurnFences)
+	testServerStores(t, checkCancelTurnFences)
 }
 
 func checkCancelTurnFences(t *testing.T, db *gorm.DB) {
@@ -221,7 +221,7 @@ func checkCancelTurnFences(t *testing.T, db *gorm.DB) {
 func TestCancelTurnDuringReview(t *testing.T) {
 	for _, choice := range []conversationturn.ReviewChoice{conversationturn.ReviewContinue, conversationturn.ReviewCancel} {
 		t.Run(string(choice), func(t *testing.T) {
-			testQueueStores(t, func(t *testing.T, db *gorm.DB) { checkCancelDuringReview(t, db, choice) })
+			testServerStores(t, func(t *testing.T, db *gorm.DB) { checkCancelDuringReview(t, db, choice) })
 		})
 	}
 }

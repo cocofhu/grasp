@@ -17,10 +17,7 @@ import (
 )
 
 func TestBlobRangesRequireExistingLogin(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/auth.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "admin", "attachment-test", false)
 	cfg := &config.Config{Auth: config.AuthConfig{SessionTTL: "1h"}}
 	store := blob.NewMemory()

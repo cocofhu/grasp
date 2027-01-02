@@ -21,7 +21,7 @@ import (
 
 // The profile builder runs this after physically removing unselected packages.
 func TestCompiledReferenceSources(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	row := conversationschema.Conversation{ID: "current", UserID: "owner", AgentName: "dev", SandboxID: 1, Status: sessionstate.Running}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)

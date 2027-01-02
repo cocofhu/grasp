@@ -36,7 +36,7 @@ PKGS=(
   ./plugins/conversation/queue
 )
 LIST="$(go list "${PKGS[@]}" | paste -sd, -)"
-go test "${PKGS[@]}" -count=1 -timeout 20m -coverpkg="$LIST" -coverprofile="$COVER"
+./scripts/with-test-postgres.sh go test "${PKGS[@]}" -count=1 -timeout 20m -coverpkg="$LIST" -coverprofile="$COVER"
 TOTAL="$(go tool cover -func="$COVER" | awk '/^total:/{gsub(/%/,"",$NF); print $NF}')"
 if [[ -z "${TOTAL}" ]]; then
   echo "FAIL: unable to parse total coverage from go tool cover" >&2

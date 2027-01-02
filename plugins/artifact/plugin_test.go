@@ -11,7 +11,7 @@ import (
 )
 
 func TestProviderRequiresSessionOwner(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	sessions := conversation.NewRecords(db)
 	for _, in := range []artifact.Inputs{
 		{}, {DB: db},

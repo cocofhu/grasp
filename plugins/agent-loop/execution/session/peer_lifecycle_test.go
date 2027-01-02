@@ -50,7 +50,6 @@ func TestStartupRejectsPreviousAllocationAndChat(t *testing.T) {
 }
 
 func TestConcurrentRetiredDeletes(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { checkRetiredDeletes(t, newTestDB(t)) })
 	for driver, dsn := range map[config.DatabaseDriver]func(*testing.T) string{
 		config.DatabaseDriverMySQL: databasetest.MySQLDSN, config.DatabaseDriverPostgres: databasetest.PostgresDSN,
 	} {

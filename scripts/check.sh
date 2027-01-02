@@ -6,8 +6,8 @@
 #   scripts/check.sh --full       also run full test suites (go test ./..., vitest)
 #   scripts/check.sh --base REF   compare with REF (default origin/release/modules, then origin/main)
 #
-# Checks that need Docker, database services, secrets or browsers only run in CI;
-# the summary lists them. A missing tool is reported as SKIP, never as PASS.
+# Server tests use TEST_POSTGRES_DSN or a disposable Docker service.
+# A missing tool is reported as SKIP, never as PASS.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -176,14 +176,14 @@ if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugi
     run "server: gen-codingtools -check" . go run ./cmd/gen-codingtools -check
     run "server: gen-errcodes -check" . go run ./cmd/gen-errcodes -check
     run "server: gen-plugins -check" . go run ./cmd/gen-plugins -check
-    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./kernel/errors ./cmd/gen-errcodes
+    run "server: architecture guards" . ./scripts/with-test-postgres.sh go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./kernel/errors ./cmd/gen-errcodes
     # The restart suite lives behind the e2ereal tag. Exercise its local
     # contracts separately without launching the full Docker stack.
     if touched 'internal/e2e/*'; then
-      run "server: restart contracts" . go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./internal/e2e
+      run "server: restart contracts" . ./scripts/with-test-postgres.sh go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./internal/e2e
     fi
     if [[ "$full" -eq 1 ]]; then
-      run "server: go test ./... (SQLite)" . go test ./...
+      run "server: go test ./... (PostgreSQL)" . ./scripts/with-test-postgres.sh go test ./...
     else
       go_pkgs=()
       while IFS= read -r pkg; do
@@ -200,7 +200,7 @@ if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugi
         done | sort -u
       )
       if [[ -n "${go_pkgs[0]:-}" ]]; then
-        run "server: go test (changed packages)" . go test "${go_pkgs[@]}"
+        run "server: go test (changed packages)" . ./scripts/with-test-postgres.sh go test "${go_pkgs[@]}"
       else
         skip "server: go test" "no changed server packages; use --full for go test ./..."
       fi
@@ -254,7 +254,7 @@ echo
 echo "Summary"
 printf '  %s\n' "${results[@]}"
 echo
-echo "CI only: MySQL/PostgreSQL tests and schema snapshot, coverage gates, -race,"
+echo "CI only: MySQL and multi-service checks, coverage gates, -race,"
 echo "Playwright, Agent E2E, sandbox images, and checks that need secrets."
 
 exit "$failed"

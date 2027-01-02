@@ -104,13 +104,17 @@ ROOT="$PWD"   # from repo root
 golangci-lint run --config "$ROOT/.golangci.yml" ./...
 go vet ./...
 go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
-go test ./...
+./scripts/with-test-postgres.sh go test ./...
 ./scripts/cover-check-server.sh 90
 go test ./plugins/sandbox/runtime/ -count=1 -run 'TestRunAgent|TestReact'
 ```
 
-The schema snapshot uses a fresh SQLite database and disposable MySQL and
-PostgreSQL test databases. From the repository root, run the first two commands to start
+Server database tests use isolated PostgreSQL schemas. The wrapper uses
+`TEST_POSTGRES_DSN` when supplied or runs a disposable PostgreSQL 16 service
+with Docker and removes it on exit. Running Go directly without a test DSN
+skips the corresponding database cases.
+
+The schema snapshot checks both MySQL and PostgreSQL. From the repository root, run the first two commands to start
 the test services. Run the snapshot once both services are ready.
 
 ```bash

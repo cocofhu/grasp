@@ -52,7 +52,7 @@ func shareContractExpiry(t *testing.T, body map[string]any, expiry time.Time, mi
 	t.Helper()
 	raw, _ := body["expiresAt"].(string)
 	actual, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil || !actual.Equal(expiry) || actual.Before(min) || actual.After(max) {
+	if err != nil || !actual.Truncate(time.Microsecond).Equal(expiry) || actual.Before(min) || actual.After(max) {
 		t.Fatalf("expiresAt=%v, persisted %s, expected interval [%s,%s] (%v)", raw, expiry, min, max, err)
 	}
 	body["expiresAt"] = "<persisted-expiry>"

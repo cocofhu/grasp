@@ -26,7 +26,7 @@ func replayCancel(t *testing.T, p *PendingStore, key, turn, control string, want
 }
 
 func TestCancelTurnPublisherRace(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		ctx := t.Context()
 		first, peer := NewPendingStore(db), NewPendingStore(db)
 		// Place a competing commit between the first lookup and the snapshot.
@@ -74,7 +74,7 @@ func TestCancelTurnPublisherRace(t *testing.T) {
 }
 
 func TestCancelTurnPreparingRollback(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		ctx := t.Context()
 		owner, peer := NewPendingStore(db), NewPendingStore(db)
 		head := executionHead("preparing")
@@ -117,7 +117,7 @@ func TestCancelTurnPreparingRollback(t *testing.T) {
 }
 
 func TestCancelTurnUnconfirmedSave(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		p := NewPendingStore(db)
 		ctx := t.Context()
 		lost := errors.New("receipt storage unavailable")
@@ -150,7 +150,7 @@ func TestCancelTurnUnconfirmedSave(t *testing.T) {
 }
 
 func TestCancelTurnExpirySurvivesEditCleanup(t *testing.T) {
-	testQueueStores(t, func(t *testing.T, db *gorm.DB) {
+	testServerStores(t, func(t *testing.T, db *gorm.DB) {
 		owner, peer := NewPendingStore(db), NewPendingStore(db)
 		defer owner.StopEdits()
 		queue, _ := forwardQueue(t, owner, nil)
@@ -188,7 +188,7 @@ func TestCancelTurnExpirySurvivesEditCleanup(t *testing.T) {
 // A failed lookup or insert leaves the control free for a retry. Once the
 // insert commits, expiry is a final rejection even for a local preparation.
 func TestCancelTurnPublicationFailures(t *testing.T) {
-	testQueueStores(t, checkCancelPublicationFailures)
+	testServerStores(t, checkCancelPublicationFailures)
 }
 
 func checkCancelPublicationFailures(t *testing.T, db *gorm.DB) {

@@ -13,7 +13,7 @@ import (
 
 func TestKimiCodeRejectsOAuthLoginFile(t *testing.T) {
 	credentialtest.SetKey(t)
-	service := lifecycletest.NewCredentialService(databasetest.TemporarySQLite(t), modelconfig.DeleteConnectionsForCredential)
+	service := lifecycletest.NewCredentialService(databasetest.Temporary(t), modelconfig.DeleteConnectionsForCredential)
 	plain, err := service.Create(credentialapi.CredentialInput{
 		Purpose: "tool_auth", ToolID: "kimi_code", Name: "Platform", Value: "sk-kimi-plain-test",
 	})

@@ -23,10 +23,7 @@ import (
 
 func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := databasetest.OpenSQLiteTest(t.TempDir() + "/vnc-auth.db")
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := databasetest.Temporary(t)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	authSvc := auth.NewHTTP(identity.NewAuth(db, nil).Ports)
 	fg := sandboxtest.New(t)

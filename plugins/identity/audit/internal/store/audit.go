@@ -238,7 +238,7 @@ func (s *Store) listFacetResources(f api.Filter) ([]api.FacetResource, error) {
 
 func auditLikeClause(db *gorm.DB) string {
 	if db.Name() == postgresDialect {
-		// Match SQLite's ASCII case folding and treat backslashes as text.
+		// Use ASCII case folding and treat backslashes as text.
 		return ` COLLATE "C" ILIKE ? ESCAPE ''`
 	}
 	return " LIKE ?"

@@ -17,7 +17,7 @@ import (
 )
 
 func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	settings := pricingconfig.New(db)
 	ledger := queries.ReaderFor(db)
 	if _, err := pricing.Save(settings, pricing.Table{Currency: "USD", Models: map[string]pricing.ModelPrice{"priced": {Input: 2, CacheWrite: 4}}}); err != nil {

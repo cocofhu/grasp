@@ -141,7 +141,7 @@ jobs:
             sleep 1
           done
           curl -fsS "$GRASP_RESTART_MODEL_URL/health" >/dev/null
-          go test -tags e2ereal ./e2e -run TestRestartReattach -v -count=1 -timeout 45m
+          ../scripts/with-test-postgres.sh go test -tags e2ereal ./e2e -run TestRestartReattach -v -count=1 -timeout 45m
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

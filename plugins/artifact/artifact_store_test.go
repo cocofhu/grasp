@@ -12,7 +12,7 @@ import (
 )
 
 func TestArtifactService(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	s := artifacttest.New(t, db, 0).Store
 
@@ -83,7 +83,7 @@ func requireArtifactMetadata(t *testing.T, method string, rows []artifactschema.
 }
 
 func TestArtifactServiceDeleteByID(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := artifacttest.New(t, db, 0).Store
 
 	if err := s.DeleteByID(t.Context(), "ghost"); !errors.Is(err, attachments.ErrNotFound) {

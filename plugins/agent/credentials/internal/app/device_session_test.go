@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -98,7 +97,7 @@ func TestCodexDeviceReplicaRecoversAbandonedPoll(t *testing.T) {
 // make concurrent polls appear serialized.
 func TestDeviceIndependentReplicas(t *testing.T) {
 	setCredentialKey(t)
-	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverPostgres, config.DatabaseDriverMySQL} {
+	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverPostgres, config.DatabaseDriverMySQL} {
 		t.Run(string(driver), func(t *testing.T) {
 			checkDeviceHandoff(t, driver)
 		})
@@ -118,8 +117,6 @@ func checkDeviceHandoff(t *testing.T, driver config.DatabaseDriver) {
 		cfg.DSN = databasetest.PostgresDSN(t)
 	case config.DatabaseDriverMySQL:
 		cfg.DSN = databasetest.MySQLDSN(t)
-	default:
-		cfg = databasetest.SQLite(filepath.Join(dir, "device.db"))
 	}
 	ctx := t.Context()
 	clock := &deviceClock{t: time.Now()}

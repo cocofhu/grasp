@@ -46,7 +46,7 @@ func profileRedis(t *testing.T) (*miniredis.Miniredis, agentcatalog.Options) {
 
 func TestCachedLegacyAgentAcrossServers(t *testing.T) {
 	cache, options := profileRedis(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	writer := cachedCatalog(t, db, agentcatalog.Options{ValidateCapabilities: func(string, *grants.AgentCapabilities) error { return nil }})
 	first, peer := cachedCatalog(t, db, options), cachedCatalog(t, db, options)
 	const secret = "profile-header-fixture"
@@ -151,7 +151,7 @@ func checkCachedProfile(t *testing.T, cache *miniredis.Miniredis, secret string)
 
 func TestProfileCacheFailureAndAuthority(t *testing.T) {
 	cache, options := profileRedis(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	s := cachedCatalog(t, db, options)
 	for _, name := range []string{"editor", "other"} {
 		if err := s.Save(agentapi.Agent{Name: name, AcpBackend: clicatalog.BackendCodex, Env: map[string]string{"PROFILE": name}}); err != nil {
@@ -195,7 +195,7 @@ func TestProfileCacheFailureAndAuthority(t *testing.T) {
 
 func TestProfileCacheSkipsLossyOrUnprotectedEntries(t *testing.T) {
 	cache, options := profileRedis(t)
-	s := cachedCatalog(t, databasetest.TemporarySQLite(t), options)
+	s := cachedCatalog(t, databasetest.Temporary(t), options)
 	for _, body := range []string{"\xff", strings.Repeat("x", 1<<20), "missing key"} {
 		if body == "missing key" {
 			t.Setenv(crypto.SecretsKeyEnv, "")

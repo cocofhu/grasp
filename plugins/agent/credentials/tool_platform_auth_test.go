@@ -34,7 +34,7 @@ type toolAuthCase struct{ tool, env, model string }
 func checkToolAccountLifecycle(t *testing.T, test toolAuthCase) {
 	t.Helper()
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	credentials, connections, configurations := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), lifecycletest.NewConnections(db), modelcatalog.NewConfigurations(db)
 	key, err := credentials.Create(credentialapi.CredentialInput{Purpose: "tool_auth", ToolID: test.tool, Name: "Official account", Value: "official-test-key"})
 	if err != nil || key.Provider != test.tool || key.Issuer != test.tool || key.EnvKey != test.env || key.SecretKind != "api_key" || key.SecretRevision != 1 {

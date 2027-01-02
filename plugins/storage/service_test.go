@@ -2,7 +2,6 @@ package storage_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,9 +13,8 @@ import (
 )
 
 func TestStorageOwnsOnePoolAndItsFiles(t *testing.T) {
-	root := t.TempDir()
 	cfg := &config.Config{}
-	cfg.Database = databasetest.SQLite(filepath.Join(root, "data.db"))
+	cfg.Database = databasetest.Postgres(t)
 	bucket := databasetest.S3Server(t)
 	cfg.Storage.S3 = bucket
 	in := storage.Options{Schema: serverschema.New()}

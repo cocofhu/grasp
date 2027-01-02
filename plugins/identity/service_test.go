@@ -20,7 +20,7 @@ type storage struct{ db *gorm.DB }
 func (s storage) Database() *gorm.DB { return s.db }
 
 func TestAccountMutationRequiresAudit(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	cfg := &config.Config{}
 	client, err := accounts.OpenRedis(t.Context(), "redis://"+miniredis.RunT(t).Addr())
 	if err != nil {
@@ -57,9 +57,7 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 	if _, err := auth.Accounts.CreateAccount(ctx, &denied, "another", "another-password-for-test", true); err == nil {
 		t.Fatal("unknown session granted permissions")
 	}
-	if err := db.Exec("CREATE TRIGGER deny_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := databasetest.Trigger(t, db, "deny_audit", "BEFORE INSERT", "audit_events", "RAISE EXCEPTION 'audit unavailable'")
 	disabled := true
 	patch := accountapi.AccountPatch{Disabled: &disabled}
 	if _, err := auth.Accounts.UpdateAccount(ctx, actor.Session, "member", patch); err == nil {
@@ -74,9 +72,7 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 	if err := service.Auth.CheckMembership(t.Context(), "missing"); err == nil {
 		t.Fatal("accepted unknown account")
 	}
-	if err := db.Exec("DROP TRIGGER deny_audit").Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if _, err := auth.Accounts.UpdateAccount(ctx, actor.Session, "member", patch); err != nil {
 		t.Fatal(err)
 	}

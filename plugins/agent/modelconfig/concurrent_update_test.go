@@ -15,7 +15,7 @@ import (
 )
 
 func TestConfigDeleteDuringUpdate(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	_, configs, _, _, cfg := lifecycletest.ModelConfigurationFixture(t, db)
 	ready, proceed := make(chan struct{}), make(chan struct{})
 	resume := sync.OnceFunc(func() { close(proceed) })
@@ -51,7 +51,7 @@ func TestConfigDeleteDuringUpdate(t *testing.T) {
 }
 
 func TestConnectionUpdateRejectsStaleRevision(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	connections, _, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
 	// Commit a concurrent update after reading the revision, before locking the account.
 	winner := connection

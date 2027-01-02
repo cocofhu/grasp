@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // ProjectLifecycle is both the write barrier and the operation receipt.
@@ -42,11 +41,6 @@ func activeProjects(q *gorm.DB) *gorm.DB {
 // even when capacity checks already established a transaction snapshot.
 func (s *Store) LockActiveProject(ctx context.Context, owner, id string) error {
 	tx := s.dbFor(ctx)
-	if tx.Name() == sqlutil.SQLiteDialect {
-		if err := tx.Model(&Project{}).Where("id = ?", id).UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
-			return err
-		}
-	}
 	hold := clause.Locking{Strength: "UPDATE"}
 	var p Project
 	if err := tx.Clauses(hold).Select("id", "owner").Take(&p, "id = ?", id).Error; err != nil {

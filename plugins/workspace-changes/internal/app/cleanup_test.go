@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,18 +14,13 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
 )
 
 func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 	ctx := t.Context()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "review.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	blobs, err := filestore.FromDB(db)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +93,7 @@ func TestArchiveCleanupFollowsRetentionAndOwnerCommit(t *testing.T) {
 }
 
 func TestRestartDrainsRetiredArchivesBeforeNextTick(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
+	db := databasetest.Temporary(t)
 	svc := New(db, 0, testOwners(db))
 	// Include more than one batch and an unexpired, in-flight capture.
 	rows := make([]store.WorkspaceChangeGarbage, 101)
@@ -134,11 +128,7 @@ func TestRestartDrainsRetiredArchivesBeforeNextTick(t *testing.T) {
 }
 
 func TestRetireSpaceArchivesOnCommit(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "retire.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close(db) })
+	db := databasetest.Temporary(t)
 	ctx := t.Context()
 	service := New(db, 0, testOwners(db))
 	scope := changesapi.Scope{SpaceID: "retired", Workspace: "retired", Repos: []changesapi.Repo{{RepoDirName: "web"}}}

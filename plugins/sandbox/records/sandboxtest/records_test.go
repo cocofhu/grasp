@@ -2,7 +2,6 @@ package sandboxtest
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -42,12 +41,12 @@ type records interface {
 	ReadArchive(name string) (string, error)
 }
 
-type sqliteRecords struct {
+type postgresRecords struct {
 	sandboxrecords.Records
 	db *gorm.DB
 }
 
-func (s sqliteRecords) transaction(ctx context.Context, apply func(context.Context, reservation) error) error {
+func (s postgresRecords) transaction(ctx context.Context, apply func(context.Context, reservation) error) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return apply(database.WithTx(ctx, tx), s.Records)
 	})
@@ -58,7 +57,7 @@ func TestSandboxRecordsContract(t *testing.T) {
 		name string
 		open func(*testing.T) records
 	}{
-		{"sqlite", openSQLiteRecords},
+		{"postgres", openPostgresRecords},
 		{"memory", func(*testing.T) records { return newMemoryRecords() }},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
@@ -77,16 +76,8 @@ func TestSandboxRecordsContract(t *testing.T) {
 	}
 }
 
-func openSQLiteRecords(t *testing.T) records {
+func openPostgresRecords(t *testing.T) records {
 	t.Helper()
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "sandbox.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := database.Close(db); err != nil {
-			t.Error(err)
-		}
-	})
-	return sqliteRecords{sandboxrecords.NewRecords(db), db}
+	db := databasetest.Temporary(t)
+	return postgresRecords{sandboxrecords.NewRecords(db), db}
 }

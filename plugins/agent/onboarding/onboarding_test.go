@@ -3,7 +3,6 @@ package onboarding_test
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
@@ -73,15 +72,7 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 		t.Fatal(err)
 	}
 	t.Setenv(crypto.SecretsKeyEnv, base64.StdEncoding.EncodeToString(key))
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "onboarding.db"))
-	if err != nil {
-		t.Fatalf("db: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	db := databasetest.Temporary(t)
 	root := t.TempDir()
 	removal := lifecycle.NewCredentialRemoval(db, credential.NewRemoval(db), modelconfig.DeleteConnectionsForCredential)
 	creds := credential.New(db, removal.RemoveCredential)

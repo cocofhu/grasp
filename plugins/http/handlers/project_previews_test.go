@@ -28,7 +28,7 @@ func (previewProjects) List(context.Context, string) ([]projectapi.Project, erro
 }
 
 func TestPreviewPolicyInvalidRequest(t *testing.T) {
-	s := preview.New(databasetest.TemporarySQLite(t), nil, preview.Options{})
+	s := preview.New(databasetest.Temporary(t), nil, preview.Options{})
 	h := Handlers{Projects: previewProjects{}, Preview: s}
 	for _, tc := range []struct {
 		body string
