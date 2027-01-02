@@ -95,7 +95,7 @@ func (s *Store) SaveSelection(ctx context.Context, project *Project, t *TaskSpac
 // The removal reservation is the last write to a workspace's members.
 // Keep the original clone location in its private receipt even after the
 // public selection and Git credentials are released. TaskSpace still decodes
-// the public fields for retries and for snapshots of an old source.
+// the public fields for retries and for checkouts referencing an old source.
 type retainedRepo struct {
 	api.Repo
 	Origin string `json:"origin,omitempty"`
@@ -118,7 +118,7 @@ func removalReceipt(space TaskSpace, origins map[string]string) (string, error) 
 	return string(raw), err
 }
 
-// BeginRemoval fences checkout changes and the creation of isolated copies
+// BeginRemoval fences checkout changes and the creation of isolated workspaces
 // before any destructive I/O. Recheck sessions after locking every space so
 // a concurrent admission rolls back the entire reservation, including revisions.
 func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []TaskSpace, plan string, recheck func(context.Context) error) error {

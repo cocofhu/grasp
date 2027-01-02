@@ -43,20 +43,18 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 侧聊]
 | --- | --- |
 | `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。默认工作区可改分支或移除全部失败项。只有非默认工作区可指定 `baseRef`。省略字段可保留原值，传入空的 `branch` 可让默认工作区跟随远端默认分支，或让非默认工作区自动取名。已准备好的工作树会保留。 |
 | `POST /setup` | 指定 `repositoryId`，在已签出的子工作树中重试失败的初始化。已成功或正在执行的脚本不会重复运行。 |
-| `POST /review` | 指定 `repositoryId` 和 `targetId`。可先用 `summaryOnly: true` 查询状态，再获取完整差异供审查。 |
-| `POST /merge` | 提交相同的 `repositoryId`、`targetId` 和已审查的 `branch`、`targetBranch`、`headSha`、`targetSha`，在本地合并单个仓库。 |
-| `GET /removal-preview` | 查看整个任务或所选独立副本涉及的会话。 |
-| `POST /delete` | 移除工作区并保留 Git 分支。删除任务及全部副本时设置 `deleteTask`。 |
+| `GET /removal-preview` | 查看整个任务或所选独立工作区涉及的会话。 |
+| `POST /delete` | 移除工作区并保留 Git 分支。删除任务及全部工作区时设置 `deleteTask`。 |
 
 设置 `deleteTask: true` 时，用 `expectedSpaceIds` 确认任务包含的全部工作区。对话默认转为只读。设置 `deleteSessions: true` 时要用 `expectedSessionIds` 确认会话清单。收到 HTTP 409 时重新核对影响范围。
 
-同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。合并前任意一端的分支或提交改变，都要重新审查。参见[项目与工作区](/guide/workspaces/)。
+同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。参见[项目与工作区](/guide/workspaces/)。
 
 ## 侧聊与消息送达 {#handoff}
 
-`POST /api/conversations` 接收 `projectId` 和 `agentName`。传入任务的默认 `spaceId`，可用 `workspaceMode` 选择共享目录（`inherit`）或独立快照（`isolated`）。根据 `taskId` 归组，按 `spaceId` 判断是否共用文件，根据 `workspaceKind` 标记独立副本。
+`POST /api/conversations` 接收 `projectId` 和 `agentName`。有仓库的项目省略 `spaceId` 或指定项目基线时，会用新工作树创建任务。传入任务的默认 `spaceId` 并省略 `workspaceMode` 时，第一个主聊天使用已准备好的目录，后续主聊天自动检出新工作树。明确指定 `inherit` 可以共用目录。创建另一个主聊天时传入 `workspaceMode: isolated` 和唯一的 `requestId`，从项目选定的上游分支最新提交独立检出。根据 `taskId` 归组，按 `spaceId` 判断是否共享文件。
 
-创建共享侧聊时，把当前会话 ID 填入 `parentSessionId`，同时传入它的 `projectId` 和 `spaceId`，并使用 `workspaceMode: inherit`。主会话需要属于当前用户，正在该工作区运行。加入已有的独立副本时必须提供对应的主会话。新会话有独立的消息记录，不会自动复制聊天内容。
+创建共享侧聊时，把当前会话 ID 填入 `parentSessionId`，同时传入它的 `projectId` 和 `spaceId`，并使用 `workspaceMode: inherit`。主会话需要属于当前用户，正在该工作区运行。加入已有的独立工作区时必须提供对应的主会话。新会话有独立的消息记录，不会自动复制聊天内容。
 
 1. 每次调用 `POST /turns` 都必须传入 UUID 格式的 `clientMessageId`，包括插话。新消息使用新 ID，重试时保持原 ID 和原内容。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
 2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。

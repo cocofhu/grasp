@@ -38,7 +38,7 @@ func TestColdRestoreWorkspaceModes(t *testing.T) {
 	write(t, f.path("", "web", "marker"), "shared")
 	copySpace := f.create(api.SpaceInput{Name: "copy", SourceSpaceID: f.root.DefaultSpaceID, Isolated: true})
 	tree := f.create(api.SpaceInput{Name: "topic", Branch: "topic"})
-	if !copySpace.Ready || !tree.Ready || read(t, f.path(copySpace.ID, "web", "marker")) != "shared" {
+	if !copySpace.Ready || !tree.Ready || f.git(f.path(copySpace.ID, "web"), "status", "--porcelain") != "" {
 		t.Fatalf("copy=%+v, worktree=%+v", copySpace, tree)
 	}
 	original := f.workspace
@@ -136,12 +136,12 @@ func checkWorkspaceModes(t *testing.T, f *fixture, isolated, tree api.Space) {
 		}
 		setKind(change.space.Kind)
 	}
-	stamp := filepath.Join(f.workspace, ".grasp-spaces", ".snapshots", isolated.ID)
-	if err := os.Remove(stamp); err != nil {
+	meta := f.git(f.path(isolated.ID, "web"), "rev-parse", "--absolute-git-dir")
+	if err := os.Remove(filepath.Join(meta, "grasp.json")); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb.WorktreePreflight()); err == nil {
-		t.Error("accepted missing snapshot receipt")
+		t.Error("accepted missing checkout receipt")
 	}
 }
 

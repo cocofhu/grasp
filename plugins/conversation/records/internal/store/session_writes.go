@@ -16,6 +16,18 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
+// WorkspaceOccupied is called after project authorization and locking the
+// workspace for chat creation. The check spans all members and closed chats,
+// but returns no conversation data. Use a current read on repeatable-read DBs.
+func (s *Records) WorkspaceOccupied(ctx context.Context, projectID, spaceID string) (bool, error) {
+	var one int
+	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
+		Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").
+		Where("project_id = ? AND space_id = ? AND workspace_deleted = ?", projectID, spaceID, false).
+		Limit(1).Find(&one)
+	return result.RowsAffected > 0, result.Error
+}
+
 // CreateSession persists a session without an external request key.
 func (s *Records) CreateSession(row *api.Session) error {
 	return s.CreateSessionWithKey(context.Background(), "", row)

@@ -78,7 +78,7 @@ async function retry(exclude?: string) {
 <template>
   <section class="space-y-3 text-[13px]" data-testid="space-retry">
     <p class="text-warn" role="status">
-      {{ t(!failed.length ? 'projects.notReady' : space.ready ? 'projects.optionalNotice' : 'projects.retryNotice') }}
+      {{ t(!failed.length ? 'projects.notReady' : isolated ? 'projects.chatRetry' : space.ready ? 'projects.optionalNotice' : 'projects.retryNotice') }}
     </p>
     <div v-for="repo in failed" :key="repo.repositoryId" class="space-y-2 rounded-lg border border-line p-3">
       <div class="flex items-center gap-2">
@@ -87,10 +87,7 @@ async function retry(exclude?: string) {
         <span v-if="repo.required === false" class="text-xs text-txt3">{{ t('projects.optional') }}</span>
       </div>
 
-      <p v-if="repo.error === 'nestedRepository'" class="break-all text-xs text-err">
-        {{ t('errors.workspace_nested_repository', { path: repo.errorPath }) }}
-      </p>
-      <p v-else class="text-xs text-err">
+      <p class="text-xs text-err">
         {{ t(te('projects.' + repo.error) ? 'projects.' + repo.error : 'projects.gitFailed') }}
       </p>
       <div v-if="!isolated" class="grid gap-2 text-xs" :class="{ 'sm:grid-cols-2': !baseline }">

@@ -100,7 +100,7 @@ def detach_retained(row, base, parent, fd):
     saved = linked(base, row, parent=parent, retained=True)
     ref = git(saved, "rev-parse", "--symbolic-full-name", "HEAD")
     if ref != "HEAD":
-        require(ref == "refs/heads/" + row["branch"])
+        require(ref.startswith("refs/heads/"))
         head = commit(saved)
         git(saved, "update-ref", "--no-deref", "HEAD", head, head, pass_fds=(fd,))
 
@@ -148,6 +148,13 @@ def _remove_locked(data, plan):
         for row, base, target, _, fd in parked:
             saved = directory(retained / row["space"], create=True) / target.name
             require(not os.path.lexists(saved), "dirty")
+            # Preserve the live branch at the point of removal even if the
+            # worktree switched branches after its initial checkout.
+            meta, _ = link_metadata(base, target)
+            marker = meta / "grasp.json"
+            record = json.loads(marker.read_text())
+            record["retainedBranch"] = branch(target)
+            replace_link(marker, json.dumps(record))
             git(base, "worktree", "move", "--", str(target), str(saved), pass_fds=(fd,))
             # Release the branch without a checkout/reset or touching files.
             detach_retained(row, base, saved.parent, fd)

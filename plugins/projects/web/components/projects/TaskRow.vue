@@ -212,6 +212,14 @@ function manage(kind: 'inspect' | 'delete') {
             v-slot="{ close }"
           >
             <button
+              v-if="row.spaceId && !row.workspaceDeleted && project.spaces.some(s => s.id === row.spaceId)"
+              data-picker-opt
+              :data-testid="'chat-workspace-' + row.id"
+              @click="close(false); manager = { kind: 'inspect', projectId: project.id, spaceId: row.spaceId, chatId: row.id }"
+            >
+              <Icon name="git" :size="15" />{{ t('projects.inspect') }}
+            </button>
+            <button
               data-picker-opt
               @click="close(false); rename(row)"
             >

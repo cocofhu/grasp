@@ -67,7 +67,6 @@ func TestWorktreeSetupIsIndependentAndRetryable(t *testing.T) {
 	base := filepath.Join(f.source(), "web")
 	write(t, filepath.Join(base, ".env"), "base")
 	write(t, filepath.Join(base, ".worktreeinclude"), "# local overrides\n.env\nprice.txt\nmissing\n")
-	write(t, filepath.Join(base, "price.txt"), "uncommitted")
 	f.configure("test \"$(cat .env)\" = base && echo got-base; echo error >&2; exit 9")
 	sp := f.create(api.SpaceInput{Name: "Setup"})
 	if !sp.Ready || sp.Repos[0].Setup == nil || sp.Repos[0].Setup.State != api.SetupQueued {
@@ -247,8 +246,8 @@ func TestWorktreeIncludeLimitAcrossSetupRetries(t *testing.T) {
 	f := newFixture(t, "web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
 	base := f.path("", "web")
-	write(t, filepath.Join(base, ".gitignore"), "local/\n")
-	f.git(base, "commit", "-am", "ignore local")
+	write(t, filepath.Join(f.remote("web"), ".gitignore"), "local/\n")
+	f.git(f.remote("web"), "commit", "-am", "ignore local")
 	write(t, filepath.Join(base, ".worktreeinclude"), "local/\n")
 	if err := os.Mkdir(filepath.Join(base, "local"), 0700); err != nil {
 		t.Fatal(err)
@@ -313,8 +312,8 @@ func TestIncludedPathByteBudgetSharedWithRemoval(t *testing.T) {
 	f := newFixture(t, "web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
 	base := f.path("", "web")
-	write(t, filepath.Join(base, ".gitignore"), "local/\n")
-	f.git(base, "commit", "-am", "ignore local")
+	write(t, filepath.Join(f.remote("web"), ".gitignore"), "local/\n")
+	f.git(f.remote("web"), "commit", "-am", "ignore local")
 	write(t, filepath.Join(base, ".worktreeinclude"), "local/\n")
 	// Each NUL-delimited path occupies 512 bytes, including 486 bytes of
 	// multibyte components. Extending one name by a byte must block all copies.

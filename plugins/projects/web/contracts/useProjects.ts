@@ -1,7 +1,15 @@
 import { computed, ref, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { api } from '@plugins/projects/web/contracts/client'
+import { workspaceChats } from '@plugins/conversation/web/contracts/sideChatTree'
+import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
+
+// Closed main chats still identify their retained workspace.
+export function mainChatsBySpace(projectId: string, sessions: readonly Conversation[]) {
+  const visible = sessions.filter(row => row.projectId === projectId && row.spaceId && !row.workspaceDeleted)
+  return new Map(workspaceChats(visible).map(({ main }) => [main.spaceId, main]))
+}
 
 export function spacePath(project: Project, space: Space) {
   return space.id === project.defaultSpaceId && space.name === project.name ? project.name : [project.name, space.name].join(' / ')
@@ -10,7 +18,8 @@ export function spacePath(project: Project, space: Space) {
 type Manager =
   | { kind: 'project'; repositoryId?: string; requestId?: string }
   | { kind: 'workspace'; projectId: string }
-  | { kind: 'inspect' | 'delete'; projectId: string; spaceId: string }
+  | { kind: 'inspect'; projectId: string; spaceId: string; chatId?: string }
+  | { kind: 'delete'; projectId: string; spaceId: string }
 
 const projects = ref<Project[]>([])
 const editingIcon = shallowRef<Project>()

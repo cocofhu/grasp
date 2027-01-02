@@ -514,8 +514,8 @@ func TestWorkspaceRemovalChecksIgnoredSetupCopies(t *testing.T) {
 	f := newFixture(t, "web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
 	base := f.path("", "web")
-	write(t, filepath.Join(base, ".gitignore"), ".env\nconfig/\n")
-	f.git(base, "commit", "-am", "ignore config")
+	write(t, filepath.Join(f.remote("web"), ".gitignore"), ".env\nconfig/\n")
+	f.git(f.remote("web"), "commit", "-am", "ignore config")
 	write(t, filepath.Join(base, ".worktreeinclude"), ".env\nconfig/\n")
 	write(t, filepath.Join(base, ".env"), "original")
 	if err := os.Mkdir(filepath.Join(base, "config"), 0700); err != nil {
@@ -598,7 +598,8 @@ func TestDeletingIntermediateCopyPreservesTaskAndNextCopy(t *testing.T) {
 		}
 	}
 	next := f.create(api.SpaceInput{Name: "Retest", Isolated: true, SourceSpaceID: qa.ID})
-	if !next.Ready || next.TaskID != task.TaskID || read(t, f.path(next.ID, "web", "notes")) != "local" {
+	if !next.Ready || next.TaskID != task.TaskID || read(t, f.path(qa.ID, "web", "notes")) != "local" {
 		t.Fatal("could not hand off from the surviving copy")
 	}
+	assertNoCheckout(t, f.path(next.ID, "web", "notes"))
 }

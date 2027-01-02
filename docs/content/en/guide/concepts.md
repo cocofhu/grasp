@@ -17,7 +17,7 @@ Each **project** belongs to an account. New accounts start with an empty project
 
 A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 
-A **task** starts with the first message in **New request**. Its first chat uses the default **workspace**, the directory where its agent starts. The task page makes a copy for each additional main chat. To work in an existing directory, open a side chat from its main chat.
+A **task** starts with the first message in **New request**. Its first chat uses the default **workspace**, the directory where its agent starts. Each additional main chat gets a fresh worktree from the project’s selected upstream branch. To work in an existing directory, open a side chat from its main chat.
 
 ## Conversations and sandboxes {#sandboxes}
 

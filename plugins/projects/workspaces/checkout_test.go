@@ -53,6 +53,7 @@ func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
 	main := f.git(base, "rev-parse", "main")
 	f.git(base, "switch", "-c", "development")
 	f.commit("", "web", "101")
+	f.git(base, "switch", "main")
 	f.git(base, "branch", "qa-fix/docs")
 	f.git(base, "branch", "qa-fix-2")
 	in := api.SpaceInput{Name: "  QA :: fix... /  ", RequestID: uuid.NewString()}
@@ -84,26 +85,6 @@ func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
 	}
 	if f.git(f.path(child.ID, "web"), "rev-parse", "HEAD") != parentSHA {
 		t.Fatal("nested creation moved the parent")
-	}
-}
-
-func TestDefaultPrefersTrackingMainThenConfiguredBranch(t *testing.T) {
-	f := newFixture(t, "web")
-	base := f.path("", "web")
-	old := f.git(base, "rev-parse", "origin/main")
-	f.git(base, "switch", "-c", "trunk")
-	trunk := f.commit("", "web", "201")
-	f.git(base, "branch", "-D", "main")
-	f.repositories["web"].DefaultBranch = "trunk"
-	first := f.create(api.SpaceInput{Name: "Tracking"})
-	if !first.Ready || first.Repos[0].BaseSHA != old {
-		t.Fatalf("did not prefer origin/main: %+v", first)
-	}
-	f.git(base, "update-ref", "-d", "refs/remotes/origin/main")
-	f.git(base, "tag", "main", old)
-	nested := f.create(api.SpaceInput{Name: "Fallback", SourceSpaceID: first.ID})
-	if !nested.Ready || nested.Repos[0].BaseSHA != trunk {
-		t.Fatalf("did not fall back to repository default: %+v", nested)
 	}
 }
 
@@ -426,10 +407,11 @@ func TestExpiredCheckoutCannotPublishOverReplacement(t *testing.T) {
 	}
 }
 
-func TestRetryUsesOriginalCheckoutSource(t *testing.T) {
+func TestRetryUsesSourceCloneNotOtherChatHEAD(t *testing.T) {
 	f := newFixture(t, "web")
 	source := f.create(api.SpaceInput{Name: "Origin"})
-	want := f.commit(source.ID, "web", "321")
+	f.commit(source.ID, "web", "321")
+	want := f.advance("web", "322")
 	offline := projects.New(f.db, f.repositories, nil, nil)
 	pending, err := offline.CreateSpace(t.Context(), "alice", f.root.ID, api.SpaceInput{
 		Name: "Retry", RequestID: uuid.NewString(), SourceSpaceID: source.ID,
@@ -444,15 +426,15 @@ func TestRetryUsesOriginalCheckoutSource(t *testing.T) {
 	}
 }
 
-func TestRecoverPublishedSnapshotWithoutSource(t *testing.T) {
-	recoverPublishedSnapshot(t, false)
+func TestRecoverPublishedChatCheckoutWithoutSource(t *testing.T) {
+	recoverPublishedChatCheckout(t, false)
 }
 
-func TestRecoverPublishedSnapshotAfterColdMove(t *testing.T) {
-	recoverPublishedSnapshot(t, true)
+func TestRecoverPublishedChatCheckoutAfterColdMove(t *testing.T) {
+	recoverPublishedChatCheckout(t, true)
 }
 
-func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
+func recoverPublishedChatCheckout(t *testing.T, coldMove bool) {
 	t.Helper()
 	f := newFixture(t, "web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
@@ -465,7 +447,7 @@ func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
 			cmd.Stdin = stdin
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
 			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("snapshot %v %s", err, out)
+				t.Fatalf("checkout %v %s", err, out)
 			}
 			return nil, io.ErrUnexpectedEOF
 		})()

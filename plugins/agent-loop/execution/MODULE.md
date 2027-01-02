@@ -79,6 +79,11 @@ A Server taking an expired head with a committed receipt claims it for confirmat
 
 Redis, the replay prefix and live subscribers retain every numbered frame. [Saved history](../internal/acpchunk/event_log.go) joins consecutive plain text chunks for the same operation, agent session and chunk kind. A joined text frame omits `turnSeq`. Tool updates, steering, completion and frames with extra fields retain their original envelopes. Recovery always uses the confirmed source position, independent of the saved frame count.
 
+[Chat creation](session/create.go) claims the task's prepared workspace for its
+first main chat under the workspace lock. Further main chats get fresh checkouts
+outside that transaction. A direct request targeting Source in a project with
+repositories first creates a task. Resumes and side chats reuse their worktrees.
+
 The [collaboration tools](session/side_tools.go) scope each required request ID to the source chat and operation. `create_session` opens an empty side chat in the same workspace. `list_sessions` takes no arguments. Only the main chat sees all its side chats. `get_messages` pages published text using the target chat’s message IDs as cursors.
 
 `send_message` accepts only the request ID, target session ID and explicit text. The [admission transaction](session/handoff_existing.go) rechecks both chats, the workspace, the running sandbox and the sender’s current grant. The request digest binds the target and message to the source key. The target queue stores the receipt, so a retry cannot redirect the message or submit it twice. The sender’s history, attachments and terminal output stay out of the prompt. Users share exact artifact versions through the [artifact routes](../../artifact/httpapi/sharing.go).

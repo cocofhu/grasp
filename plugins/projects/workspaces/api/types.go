@@ -29,6 +29,12 @@ type RepositoryReferences interface {
 // idle reclamation. The caller releases the lease even on partial failures.
 type Acquire func(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error)
 
+// Source synchronization errors are also reported when launching a chat.
+const (
+	SourceChanged     = "sourceChanged"
+	SourceFetchFailed = "sourceFetchFailed"
+)
+
 // Service exposes operations shared by authenticated requests and workspace
 // tools. No caller supplies an absolute directory or an arbitrary Git URL.
 type Service interface {
@@ -104,18 +110,6 @@ type Space struct {
 	Repos          []Repo                     `json:"repos"`
 }
 
-const NestedRepository = "nestedRepository"
-
-// NestedRepositoryPath identifies the first checkout that blocked publication.
-func (s Space) NestedRepositoryPath() string {
-	for _, r := range s.Repos {
-		if r.Error == NestedRepository {
-			return r.ErrorPath
-		}
-	}
-	return ""
-}
-
 // Repo is a public view of a single working tree, without credentials or URLs.
 type Repo struct {
 	Setup            *Setup   `json:"setup,omitempty"`
@@ -129,7 +123,6 @@ type Repo struct {
 	BaseSHA          string   `json:"baseSha,omitempty"`
 	Ready            bool     `json:"ready"`
 	Error            string   `json:"error,omitempty"`
-	ErrorPath        string   `json:"errorPath,omitempty"`
 	SkippedFiles     []string `json:"skippedFiles,omitempty"`
 	SkippedTruncated bool     `json:"skippedTruncated,omitempty"`
 	SkippedChanges   bool     `json:"skippedChanges,omitempty"`
@@ -186,47 +179,11 @@ type RetryInput struct {
 }
 
 // RetryPick distinguishes an omitted base (keep the last resolution) from
-// an explicitly cleared one (resolve main or the repository default again).
+// an explicitly cleared one (refresh the configured source branch).
 type RetryPick struct {
 	RepositoryID string  `json:"repositoryId"`
 	BaseRef      *string `json:"baseRef,omitempty"`
 	Branch       *string `json:"branch,omitempty"`
-}
-
-type ReviewInput struct {
-	RepositoryID string `json:"repositoryId"`
-	TargetID     string `json:"targetId"`
-	SummaryOnly  bool   `json:"summaryOnly,omitempty"`
-}
-
-type Review struct {
-	ReviewInput
-	HeadSHA      string `json:"headSha"`
-	TargetSHA    string `json:"targetSha"`
-	Branch       string `json:"branch"`
-	TargetBranch string `json:"targetBranch"`
-	Diff         string `json:"diff"`
-	Dirty        bool   `json:"dirty"`
-	TargetDirty  bool   `json:"targetDirty"`
-	TargetSparse bool   `json:"targetSparse,omitempty"`
-	PathBlocked  bool   `json:"pathBlocked,omitempty"`
-	Conflict     bool   `json:"conflict"`
-	Mergeable    bool   `json:"mergeable"`
-	Truncated    bool   `json:"truncated"`
-}
-
-type MergeInput struct {
-	Branch       string `json:"branch"`
-	TargetBranch string `json:"targetBranch"`
-	ReviewInput
-	HeadSHA   string `json:"headSha"`
-	TargetSHA string `json:"targetSha"`
-}
-
-type MergeResult struct {
-	Merged   bool   `json:"merged"`
-	Conflict bool   `json:"conflict"`
-	SHA      string `json:"sha"`
 }
 
 // AddRepositoryInput fences both the catalog and default workspace.

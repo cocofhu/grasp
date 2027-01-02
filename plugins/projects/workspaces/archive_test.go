@@ -31,14 +31,16 @@ func TestPreflightRequiresRecoverableWorktrees(t *testing.T) {
 		var problem *apperr.Error
 		err := preflight()
 		if !errors.As(err, &problem) || problem.Status != http.StatusConflict || problem.Code != projectscodes.SandboxCheckoutMismatch ||
-			problem.Params["path"] != ".grasp-spaces/"+child.ID+"/web" || problem.Params["branch"] != child.Repos[0].Branch {
+			problem.Params["path"] != ".grasp-spaces/"+child.ID+"/web" {
 			t.Fatalf("missing checkout repair information: %+v", err)
 		}
 		if f.git(dir, "branch", "--show-current") != wantBranch {
 			t.Fatal("preflight changed the checkout")
 		}
 	}
-	checkBlocked("experiment")
+	if err := preflight(); err != nil || f.git(dir, "branch", "--show-current") != "experiment" {
+		t.Fatalf("preflight must preserve a switched branch: %v", err)
+	}
 	f.git(dir, "switch", "--detach", "HEAD")
 	checkBlocked("")
 	f.git(dir, "switch", child.Repos[0].Branch)

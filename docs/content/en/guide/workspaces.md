@@ -1,10 +1,10 @@
 ---
 title: Work on code with multiple agents
 navTitle: Projects and workspaces
-description: Choose a shared directory or separate Git worktrees, prepare several repositories, recover from setup errors and review each merge.
+description: Give each main chat its own Git worktree, share files with side chats and troubleshoot checkouts.
 section: use
 order: 12
-keywords: [projects, workspaces, repositories, Git, worktrees, branches, side chats, merge, recovery]
+keywords: [projects, workspaces, repositories, Git, worktrees, branches, side chats, Source, recovery]
 ---
 
 ## Choose where to work {#choose}
@@ -13,9 +13,9 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 | Goal | Where to start |
 | --- | --- |
-| Review uncommitted changes without editing the original | Send a new request from the task page to copy its default workspace. |
+| Start from the latest upstream commit | Open the task and send a message in a new main chat. Existing chats keep their local changes. |
 | Work together on the same files | Select **New chat** from the chat icon in the main chat. Concurrent edits to the same file can overwrite each other. |
-| Try a different API implementation and decide later whether to merge it | Create a workspace with just the API repository. It gets a separate branch and worktree. |
+| Try another implementation in a single repository | Create a workspace, select just that repository and choose a new branch. |
 
 Chats in a project use one sandbox. Each task has a default workspace. The sidebar lists one main chat per workspace. Open its side chats from the chat bubble at the top right.
 
@@ -31,25 +31,25 @@ Open **Project → Settings** and choose **Rename** next to **Project name**. En
 
 If the project changes while you edit, the dialog keeps your draft. Select **Retry** if the latest name could not be loaded. Check the current name before selecting **Save** again.
 
-Open the task menu in the sidebar and choose **Rename**. Press Enter to save or Esc to cancel. You can also choose **View workspace** and then **Rename workspace**. To rename an isolated copy separately, open that copy in the workspace details first.
+Open the task menu in the sidebar and choose **Rename**. Press Enter to save or Esc to cancel. You can also choose **View workspace** and click the pencil beside the title. Rename a chat from its own menu.
 
 Only the project owner can rename projects and workspaces. Use 1 to 160 characters after trimming whitespace. Line breaks and null characters are invalid. A task shares its display name with its default workspace. Renaming a workspace leaves the project name unchanged. All existing Git branches and worktree paths stay in place.
 
 ## Prepare a workspace {#create}
 
-The first message in **New request** creates a task with its own directory. The first chat uses this directory. Each additional chat started from the task page gets a copy of the task’s default workspace. To share files in a copy, create a side chat from that copy’s main chat.
+The first message in **New request** creates a task and its first worktree. Each additional main chat started from the task page gets a separate worktree for each selected repository. A side chat shares its main chat’s files. Reopening a chat uses its existing directory.
 
 You can also create a workspace manually to choose repositories and branches.
 
 1. Open the project switcher, choose **View project**, then **New workspace**.
 2. Name it, for example “Try a new checkout API”. Keep the ready repositories from the default workspace, change the selection or select none for an empty directory. The web form treats selected repositories as required. You can exclude a failed repository after creation.
 3. Leave **New branch** empty to generate a name from the workspace name. If the name is taken, Grasp tries suffixes such as `-2` and `-3`. You can also specify a shared name such as `experiment/checkout` or override it per repository.
-4. Check **Base branch or commit** for each repository. Leaving it blank tries local `main`, then `origin/main`, then the configured default branch and finally `origin/HEAD`. Enter a branch or commit explicitly if you need to build on an earlier workspace’s work.
+4. Leave **Base branch or commit** blank to use the latest commit on the upstream branch selected for this project. For a specific starting point, enter a branch, tag or commit available in Source.
 5. Choose **Create**. If you selected repositories, you can chat when all required repositories and at least one repository overall are ready.
 
-A new task starts from a Git commit. An isolated chat instead takes a snapshot of the working files. Each repository retains its current commit, staged changes, unstaged edits, deleted files and untracked files outside the ignore rules. Ordinary directories are copied too. Setup scripts do not run on the copy. If files change while copying, retry the complete snapshot.
+For example, if you select `master`, Grasp fetches `origin/master` and fast-forwards the Source checkout before creating a worktree. If chat A starts at commit A and upstream advances to commit B, a new chat starts at B. Chat A keeps its branch, commits, index and files.
 
-If an untracked directory contains its own Git repository, Grasp stops the copy and shows its workspace-relative path, such as `web/sample`. Copy the drafts you want to share into an ordinary directory, then move the nested repository out of the workspace. If you want to exclude it, add the directory to the parent repository’s ignore rules. Check the file list and retry.
+A new worktree starts clean. To share an in-progress edit or an untracked file, start a side chat in the same directory. You can configure setup for new worktrees below.
 
 Creating a task from project settings sends no message. Authorized agents can [open side chats](/en/help/grasp-tool/#handoff) in the current directory. Users manage other workspaces in the web interface.
 
@@ -64,43 +64,39 @@ config/dev.local.json
 
 Only regular files ignored by Git in both checkouts are copied. Existing files are preserved. Avoid secrets, absolute paths, `..`, `.git`, symbolic links, wildcards and negated patterns. Blank lines and lines starting with `#` are ignored. Keep the list within 64 KiB and 256 entries, with at most 1,024 files and 32 MiB of copied data. After directory expansion, the relative paths must fit in 512 KiB including one separator byte per path. Grasp counts bytes in the file system encoding.
 
-For dependency installation, open **View project** or **View workspace**, find the repository, and save a trusted command such as `npm ci` under **Setup Script**. It applies to new worktrees of this repository in this project. Clear and save to disable it. A queued job keeps the script it had when it entered the queue. Keep secrets out of commands and logs.
+Project owners can open **Project → Overview → Repositories**, select **Configure** beside the repository, and enter a trusted command such as `npm ci` under **Setup Script**. The command applies only to that repository in this project. It runs when a worktree is created or you manually retry a failed setup. Saving the script does not run it. Clear and save to disable it. A queued job keeps the script it had when it entered the queue. Keep secrets out of commands and logs.
 
 After file copying, the script runs in the new worktree using Bash with `-e` and `pipefail`. `GRASP_REPO_ROOT` points to the default checkout and `GRASP_WORKTREE_ROOT` to the new worktree. Scripts can contain up to 8 KiB and run for up to four minutes. Waiting for the other repositories to finish checking out does not count toward this limit. The setup log shows the last 4 KiB of output. You can chat while setup runs or after a failure. Wait for it to finish before running dependent commands.
 
 ## Recover from a failed setup {#retry}
 
+- **Source update failed**. Verify the branch, repository URL and network access. Check `git status` in Source. Save any local changes and check for local commits or diverging history. Grasp stops when a fast-forward is unsafe.
 - **Branch name taken**. If the client is ready but the API checkout failed, change the API branch and choose **Retry failed repositories only**. The client worktree and its edits stay in place. Choose **Exclude** to drop a failed repository you no longer need. You cannot exclude the last repository.
 - **Optional checkout failed**. Agents creating workspaces over MCP can set `required: false` on individual repositories. If all required checkouts are ready, continue in the successful repositories and fix the optional one later. If every checkout failed, recover at least one first.
 - **Missing or ambiguous base**. Enter a commit ID or a full reference such as `refs/heads/main`. For clone failures, check the URL and credentials.
 - **Connection lost during checkout**. Retry with the original base and branch to recover an existing checkout. If the server exited during checkout, you may need to wait until 16 minutes after checkout began. Changing the base or branch conflicts with a worktree that was already created. Create another workspace if you need a different starting point.
-- **Rebase stopped on a conflict**. Restoring a workspace preserves the conflict on its original branch. Run `git status` in the affected worktree and finish the rebase before merging or deleting it.
+- **Rebase stopped on a conflict**. Run `git status` in the affected worktree and finish the rebase before removing it.
 - **Unsafe directory**. Preserve the files and inspect the Git links. After a restore, run `git worktree list`, `git branch --show-current` and `git status --short` in the affected repository to verify paths, branches and local changes.
 - **Setup script or copy failed**. Check the log, the include file, and any files the script already created. Correct the issue and choose **Retry setup**. This repeats copying and runs the latest saved command in the existing worktree.
 - **Connection lost during setup**. If the result is unknown, you may need to wait until seven minutes after the attempt started. Check the worktree before retrying. A running script blocks another setup in the same worktree.
 
-## Review and merge one repository at a time {#merge}
+## Find a chat’s worktree {#checkout}
 
-1. Commit the changes to merge. Open **View workspace** on the source workspace and choose a ready destination containing the same repository in this project under **Merge into**.
-2. Check the repository’s status. Clean up local changes on both sides. If a conflict is predicted, reconcile the branches and review again. A conflict check leaves both worktrees untouched.
-3. Select **Review changes**. Check both branch names and commit IDs. The diff shows committed source changes since the common ancestor. The review includes changes to the commits referenced by existing submodules. If the diff is truncated, inspect it with `git diff --ignore-submodules=none TARGET...SOURCE` using the displayed commit IDs. The web client requires a complete review to enable merging.
-4. Choose **Confirm merge** for this repository. Review again if either branch or commit changed. The merge updates the local target branch and may create a merge commit. Push separately when ready.
+Choose **View workspace** from a task’s menu to see its workspaces by main chat title. Select a title to open the chat. Use **… → Copy workspace path** in that row for the directory relative to `/root/workspace`. When the sandbox is running and you have access to its Web IDE, use the folder icon to open the directory.
 
-When the target uses sparse checkout, you can still view the diff. To merge, check available disk space and save any local edits. Run `git sparse-checkout disable` in the target repository to restore a full checkout, then review the diff again.
+Choosing **View workspace** from a chat’s menu shows just that chat’s workspace. If setup fails, you can inspect the log and retry it here.
 
-If a local path blocks the merge, check for a file or directory with the same name in the target, including files ignored by Git. Back it up and move it aside, then check again. An interrupted merge can leave new files and other local edits in the target. Run `git status --short --ignored` and save any work you need before retrying.
-
-If Git encounters a conflict during the merge itself, run `git status` in the **target repository**. For a merge in progress, resolve conflicts, stage the files and run `git merge --continue`. To abandon the merge, check for others’ work in the target before using `git merge --abort`.
+You can rename or switch local branches. Use `git branch --show-current` and `git rev-parse HEAD` in the worktree for its current branch and commit. Updating Source for another chat leaves the existing worktree alone.
 
 ## Retain or delete a workspace {#remove}
 
-Closing the last chat keeps its workspace. Reopen that chat to continue there. In task details you can remove a single isolated copy or review all copies before deleting a task.
+Closing the last chat keeps its workspace. Reopen that chat to continue there. Open **… → Delete workspace** in the row of an isolated workspace to remove it individually. Review all workspaces before deleting the task.
 
 **Delete workspace** removes the selected working directories and keeps Git branches. Wait for setup to finish. Commit or back up local work, including untracked files and files in ordinary directories. Grasp blocks deletion while local changes remain.
 
 If linked services block deletion, the project owner can review them in the dialog. Select **Stop** for running services. Choose **Remove** and confirm for each linked service, including any that were already stopped. Then select **Delete workspace** again.
 
-Review the workspaces, isolated copies and chats in the dialog. When you confirm, Grasp closes the listed chats and cancels their queued tasks. You can still read the chat history by default. Turn on **Permanently delete chats** to delete those chats and their messages irreversibly. If removal is interrupted, retry with the original choices.
+Review the task, workspaces and chats listed in the dialog. When you confirm, Grasp closes the listed chats and cancels their queued tasks. You can still read the chat history by default. Turn on **Permanently delete chats** to delete those chats and their messages irreversibly. If removal is interrupted, retry with the original choices.
 
 During removal, Grasp moves the worktrees to `.grasp-spaces/.removing/<workspace ID>/` in the project and checks each repository again. If it finds changes, it tries to move the worktrees back. If another process has recreated the original path, stop writes, check the paths with `git worktree list`, and back up files in both locations before resolving the conflict.
 

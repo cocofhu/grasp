@@ -44,7 +44,7 @@ Command execution uses SSH by default. An optional executor handles rendered com
 
 [Desktop streams](desktop.go) use the observed pool-qualified ID and launch for the display startup script and each connection to the fixed Desktop and Browser services. The browser plugin selects the RFB or PCM path and handles CDP discovery and upgrade. Only Session retains a local listener.
 
-[Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
+[Worktree operations](worktree.go) refresh Source from the configured upstream branch under a repository lock and create a linked checkout at the fetched commit. Recovery verifies the directory, Git links and checkout receipt while allowing branch switches. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 
 [Activity probes](idle_activity.go) use the bound Runner stream through the pool Gateway. A Worker reports running or queued prompts, pending permissions, session writes and unacknowledged replies as Chat work. A separate interaction signal covers built-in terminals and unexpired desktop input control. Transport heartbeats and idle subscribers produce neither signal. A native snapshot can preserve a detached job. File release requires that job to finish. A failed or unrecognized reply leaves activity unknown and blocks release.
 
@@ -67,8 +67,6 @@ A shared guest is provisioned without provider credentials. Turns, cancellation,
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
 
 Only a linked worktree with matching repository metadata and a managed receipt can be removed. The client refuses unexpected files, local edits and ignored files outside regenerable cache directories and byte-identical copies listed in `.worktreeinclude`. It never forces Git removal or deletes a branch.
-
-Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure. Conflicts use the destination marker style. Their index, merge metadata and conflict tree come from a single private Git merge.
 
 A [file stop](file_stop.go) requires a single-use Gateway ticket. Preparation supersedes older confirmations. A running guest needs separate mounts for `/root/workspace` and `/root/source` without nested mounts. The [mount guard](workspace_mount.py) seals both before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
 

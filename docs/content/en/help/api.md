@@ -42,18 +42,16 @@ The following paths are relative to `/api/projects/{projectId}/spaces/{spaceId}`
 | --- | --- |
 | `POST /retry` | Send `{}` for all failures, `repos` to retry selected failures or `exclude` to remove failed repository IDs. The default workspace accepts a branch correction or removal of all failed checkouts. Only non-default workspaces accept `baseRef`. Omit unchanged fields. An empty `branch` selects the remote default for the root or automatic branch naming for other workspaces. Previously prepared worktrees stay intact. |
 | `POST /setup` | Retry failed setup for a worktree checkout using its `repositoryId`. Running and successful jobs are left alone. |
-| `POST /review` | Send `repositoryId` and `targetId`. Use `summaryOnly: true` for status, then request the full diff for review. |
-| `POST /merge` | Supply the same `repositoryId`, `targetId` and the reviewed `branch`, `targetBranch`, `headSha` and `targetSha` to merge one repository locally. |
 | `GET /removal-preview` | Inspect chats in the task or the selected isolated workspace. |
 | `POST /delete` | Remove a workspace and retain its Git branches. Set `deleteTask` to confirm removal of a task with all its workspaces. |
 
 For `deleteTask: true`, send all workspace IDs in `expectedSpaceIds`. Chats become read-only unless `deleteSessions: true` is confirmed with `expectedSessionIds`. Review the selection again after HTTP 409.
 
-Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. Review again if either branch or commit has changed. See [Projects and workspaces](/en/guide/workspaces/).
+Keep the same `requestId` when retrying a creation request. HTTP 200 can include individual checkout failures. A ready workspace may still have failed optional repositories or a setup script in progress. See [Projects and workspaces](/en/guide/workspaces/).
 
 ## Side chats and message delivery {#handoff}
 
-`POST /api/conversations` takes `projectId` and `agentName`. Send a task’s default `spaceId` and `workspaceMode` to share it (`inherit`) or take an independent snapshot (`isolated`). Use `taskId` to group chats, `spaceId` to identify shared files and `workspaceKind` to label isolated copies.
+`POST /api/conversations` takes `projectId` and `agentName`. For a project with repositories, omitting `spaceId` or supplying the project baseline starts a task in a fresh worktree. For a task’s default `spaceId`, omit `workspaceMode` to assign the first chat to the prepared directory and give later chats fresh worktrees. Use `workspaceMode: inherit` to use the prepared directory. Use `workspaceMode: isolated` with a unique `requestId` for an additional main chat. It checks out the latest project upstream commit for each selected repository. Group chats by `taskId` and identify shared files by `spaceId`.
 
 1. Every `POST /turns` request requires a UUID in `clientMessageId`, including inline steering. Use a new ID for each message and reuse the original ID and content when retrying. The queue returns a server-assigned `userMsgId` and the pending count `waiting`. After disconnection, check `GET /receipts/{clientMessageId}` first and keep the draft while delivery is uncertain.
 2. `GET /messages` returns `messages` in chronological order and a `hasMore` flag. The default page contains up to 20 messages, with a maximum limit of 100. If `hasMore` is true, pass the first message ID as `cursor` to fetch earlier messages.

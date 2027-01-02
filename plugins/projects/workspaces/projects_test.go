@@ -55,12 +55,8 @@ func (p repositories) Snapshot(in []reporef.RepoChoice) ([]reporef.SessionRepo, 
 		if err != nil {
 			return nil, err
 		}
-		branch := c.Branch
-		if branch == "" {
-			branch = entry.DefaultBranch
-		}
 		repos[i] = reporef.SessionRepo{Position: i, RepositoryID: entry.ID, Name: entry.Name, RepoURL: entry.RepoURL,
-			RepoDirName: entry.RepoDirName, Branch: branch}
+			RepoDirName: entry.RepoDirName, Branch: c.Branch}
 	}
 	return repos, nil
 }
@@ -375,7 +371,8 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	f.git(web, "switch", "-c", "feature")
 	write(t, filepath.Join(web, "price.txt"), "101\n")
 	f.git(web, "commit", "-am", "feature")
-	write(t, filepath.Join(web, "price.txt"), "102\n")
+	f.git(web, "switch", "main")
+	write(t, filepath.Join(web, "draft"), "102\n")
 	write(t, filepath.Join(web, "untracked"), "local")
 	write(t, filepath.Join(web, ".env"), "local")
 	f.git(filepath.Join(f.source(), "api"), "branch", "test/coupon")
@@ -449,12 +446,12 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 	if got := f.git(f.path(peer.ID, "extra"), "branch", "--show-current"); got != "check" {
 		t.Fatalf("branch %q", got)
 	}
-	if read(t, f.path(f.root.DefaultSpaceID, "web", "price.txt")) != "102\n" {
+	if read(t, f.path(f.root.DefaultSpaceID, "web", "draft")) != "102\n" {
 		t.Fatal("lost parent edit")
 	}
 	f.git(f.path(child.ID, "web"), "switch", "-c", "unexpected")
-	if err := svc.Validate(ctx, "alice", f.root.ID, f.sb); err == nil {
-		t.Fatal("accepted unrelated branch")
+	if err := svc.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
+		t.Fatalf("changed chat branch: %v", err)
 	}
 }
 
@@ -464,84 +461,6 @@ func (f *fixture) commit(space, repository, price string) string {
 	write(f.t, filepath.Join(repo, "price.txt"), price+"\n")
 	f.git(repo, "commit", "-am", "update")
 	return f.git(repo, "rev-parse", "HEAD")
-}
-
-func (f *fixture) review(child api.Space, name string) api.Review {
-	f.t.Helper()
-	var review api.Review
-	request(f.t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/review",
-		api.ReviewInput{RepositoryID: name, TargetID: f.root.DefaultSpaceID}, 200, &review)
-	return review
-}
-
-func (f *fixture) merge(child api.Space, review api.Review, code int) api.MergeResult {
-	f.t.Helper()
-	var result api.MergeResult
-	request(f.t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/merge",
-		api.MergeInput{ReviewInput: review.ReviewInput, HeadSHA: review.HeadSHA, TargetSHA: review.TargetSHA,
-			Branch: review.Branch, TargetBranch: review.TargetBranch}, code, &result)
-	return result
-}
-
-func TestReviewAndMerge(t *testing.T) {
-	f := newFixture(t, "web", "api")
-	child := f.create(api.SpaceInput{Name: "work", Branch: "work"})
-	if len(child.Repos) != 2 || !child.Ready {
-		t.Fatalf("default selection %+v", child)
-	}
-	if preview := f.review(child, "web"); preview.Conflict || preview.Mergeable || preview.Diff != "" {
-		t.Fatalf("unchanged tree %+v", preview)
-	}
-	f.commit(child.ID, "web", "110")
-	f.commit(child.ID, "api", "111")
-	var summary api.Review
-	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/review",
-		api.ReviewInput{RepositoryID: "web", TargetID: f.root.DefaultSpaceID, SummaryOnly: true}, 200, &summary)
-	if !summary.SummaryOnly || !summary.Mergeable || summary.Diff != "" || summary.Conflict || summary.Truncated {
-		t.Fatalf("summary should skip the patch without changing the verdict: %+v", summary)
-	}
-	review := f.review(child, "web")
-	if !strings.Contains(review.Diff, "+110") || review.Dirty || review.TargetDirty || review.Truncated || review.TargetBranch != "main" || review.Branch != "work" || !review.Mergeable || review.Conflict {
-		t.Fatalf("review %+v", review)
-	}
-
-	// A branch switch that happens to keep the same HEAD still invalidates
-	// confirmation, as do edits, staging, and either side moving forward.
-	f.git(f.path("", "web"), "switch", "-c", "other")
-	f.merge(child, review, 409)
-	f.git(f.path("", "web"), "switch", "main")
-	write(t, f.path(child.ID, "web", "new"), "unsaved")
-	if dirty := f.review(child, "web"); !dirty.Dirty || dirty.Mergeable {
-		t.Fatal("dirty source not shown")
-	}
-	f.merge(child, review, 409)
-	if err := os.Remove(f.path(child.ID, "web", "new")); err != nil {
-		t.Fatal(err)
-	}
-	updated := f.commit(child.ID, "web", "120")
-	f.merge(child, review, 409)
-	review = f.review(child, "web")
-	out := f.merge(child, review, 200)
-	if !out.Merged || out.Conflict || out.SHA != updated || read(t, f.path("", "web", "price.txt")) != "120\n" ||
-		read(t, f.path("", "api", "price.txt")) != "100\n" {
-		t.Fatalf("merge %+v", out)
-	}
-	f.merge(child, review, 409)
-	target := f.commit("", "api", "125")
-	apiPath := f.path("", "api")
-	before := f.git(apiPath, "count-objects", "-v")
-	review = f.review(child, "api")
-	if !review.Conflict || review.Mergeable || review.TargetDirty || review.Dirty || review.TargetSHA != target ||
-		f.git(apiPath, "rev-parse", "HEAD") != target || f.git(apiPath, "count-objects", "-v") != before ||
-		f.git(apiPath, "status", "--porcelain") != "" || read(t, filepath.Join(apiPath, "price.txt")) != "125\n" {
-		t.Fatalf("conflict preview changed the target or reported the wrong state %+v", review)
-	}
-	out = f.merge(child, review, 200)
-	if out.Merged || !out.Conflict || f.git(f.path(child.ID, "api"), "branch", "--show-current") != "work" ||
-		read(t, f.path(child.ID, "api", "price.txt")) != "111\n" || !strings.Contains(f.git(f.path("", "api"), "status", "--porcelain"), "UU") {
-		t.Fatalf("conflict result %+v", out)
-	}
-	f.merge(child, review, 409)
 }
 
 func TestEmptySpaceAndProjectScope(t *testing.T) {
@@ -558,15 +477,9 @@ func TestEmptySpaceAndProjectScope(t *testing.T) {
 		t.Fatalf("reintroduced repo: %+v", child)
 	}
 	path := f.spaces() + "/" + child.ID
-	for _, user := range []string{"alice", "bob"} {
-		code := 409
-		if user == "bob" {
-			code = 404
-		}
-		request(t, f.router, user, "POST", path+"/review", api.ReviewInput{RepositoryID: "web", TargetID: empty.ID}, code, nil)
+	for _, endpoint := range []string{"/review", "/merge"} {
+		request(t, f.router, "alice", "POST", path+endpoint, "{}", 404, nil)
 	}
-	request(t, f.router, "alice", "POST", path+"/review", api.ReviewInput{RepositoryID: "web", TargetID: child.ID}, 400, nil)
-	request(t, f.router, "alice", "POST", path+"/merge", api.MergeInput{}, 400, nil)
 	request(t, f.router, "alice", "POST", f.spaces(), api.SpaceInput{Name: " ", RequestID: uuid.NewString()}, 400, nil)
 	request(t, f.router, "alice", "POST", f.spaces(), api.SpaceInput{Name: "bad", RequestID: uuid.NewString(), Branch: "some",
 		Repos: []api.Pick{{RepositoryID: "web"}, {RepositoryID: "web"}}}, 400, nil)
@@ -749,8 +662,8 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 	}
 	f.git(local, "switch", "-c", "unrelated")
 	nested := f.create(api.SpaceInput{Name: "nested", Branch: "nested", SourceSpaceID: work.ID})
-	if nested.Ready || nested.Repos[0].Error != "unsafeDirectory" {
-		t.Fatalf("accepted unexpected parent branch: %+v", nested)
+	if !nested.Ready || f.git(local, "branch", "--show-current") != "unrelated" {
+		t.Fatalf("new workspace depended on a chat branch: %+v", nested)
 	}
 	f.git(local, "switch", "work")
 	write(t, filepath.Join(f.git(local, "rev-parse", "--absolute-git-dir"), "grasp.json"), "null")

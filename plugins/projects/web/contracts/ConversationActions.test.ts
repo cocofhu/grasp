@@ -74,7 +74,7 @@ describe('conversation actions in sandbox info', () => {
     await open()
     await flushPromises()
     await wrapper.get('[data-testid="conversation-inspect"]').trigger('click')
-    expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's' })
+    expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's', chatId: 'source' })
     await open()
     expect(wrapper.find('[data-testid="conversation-child"]').exists()).toBe(false)
     expect(list).toHaveBeenCalledOnce()
@@ -86,7 +86,7 @@ describe('conversation actions in sandbox info', () => {
     await open()
     await wrapper.get('[data-testid="conversation-inspect"]').trigger('click')
     expect(visible()).toBe(false)
-    expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's' })
+    expect(tree.manager.value).toEqual({ kind: 'inspect', projectId: 'f', spaceId: 's', chatId: 'source' })
     wrapper.unmount()
   })
 

@@ -103,7 +103,7 @@
               spaceId: {type: string, description: The task default workspace or the workspace of parentSessionId.}
               expectedShared: {type: boolean, description: Reject creation with HTTP 409 if the chat audience differs from the one the user saw. Omit to accept the current policy.}
               parentSessionId: {type: string, description: Create a side chat in this running conversation's workspace. Requires the same owner and project. Only inherit is allowed.}
-              workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
+              workspaceMode: {type: string, enum: [inherit, isolated], description: Omit for automatic per-chat placement. The first main chat claims the task checkout. Each later main chat gets a fresh worktree. Side chats inherit. Explicit isolated mode requires a requestId.}
               requestId:
                 type: string
                 description: An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request.

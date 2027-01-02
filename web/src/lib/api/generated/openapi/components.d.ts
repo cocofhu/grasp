@@ -1929,22 +1929,6 @@ export interface components {
             /** @description Required when closeSessions or deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
             expectedSessionIds: string[];
         }));
-        SpaceMergeInput: {
-            branch: string;
-            headSha: string;
-            repositoryId: string;
-            targetBranch: string;
-            /** Format: uuid */
-            targetId: string;
-            targetSha: string;
-        };
-        SpaceMergeResult: {
-            /** @description The target retains a conflicted merge for manual resolution. */
-            conflict: boolean;
-            merged: boolean;
-            /** @description Target HEAD after the attempt. */
-            sha: string;
-        };
         SpaceRemovalPreview: {
             sessions: {
                 id: string;
@@ -1955,12 +1939,12 @@ export interface components {
         SpaceRepository: {
             autoBranch?: boolean;
             baseRef?: string;
+            /** @description Commit at checkout time. */
             baseSha?: string;
+            /** @description Initial checkout branch. Users may switch or rename it later. */
             branch: string;
             /** @enum {string} */
-            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "nestedRepository" | "cloneFailed" | "unavailable" | "gitFailed";
-            /** @description Workspace-relative path that prevented snapshot creation. */
-            errorPath?: string;
+            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "sourceChanged" | "sourceFetchFailed" | "cloneFailed" | "unavailable" | "gitFailed";
             name: string;
             ready: boolean;
             repoDirName: string;
@@ -1973,44 +1957,13 @@ export interface components {
             skippedTruncated?: boolean;
         };
         SpaceRepositoryInput: {
-            /** @description A branch, tag or commit. Defaults to main or the configured repository default. */
+            /** @description A branch, tag or commit. Defaults to the latest commit on the project upstream branch. */
             baseRef?: string;
             /** @description Overrides the common new branch name. */
             branch?: string;
             repositoryId: string;
             /** @description Defaults to true. */
             required?: boolean;
-        };
-        SpaceReview: {
-            branch: string;
-            conflict: boolean;
-            /** @description Committed changes since the merge base. */
-            diff: string;
-            dirty: boolean;
-            headSha: string;
-            mergeable: boolean;
-            /** @description A local path prevents installing the merged files. */
-            pathBlocked?: boolean;
-            repositoryId: string;
-            summaryOnly?: boolean;
-            targetBranch: string;
-            targetDirty: boolean;
-            /** Format: uuid */
-            targetId: string;
-            targetSha: string;
-            /** @description The target uses sparse checkout and cannot accept a workspace merge. */
-            targetSparse?: boolean;
-            truncated: boolean;
-        };
-        SpaceReviewInput: {
-            repositoryId: string;
-            /** @description Check merge readiness without computing the diff. */
-            summaryOnly?: boolean;
-            /**
-             * Format: uuid
-             * @description Target workspace in the same project.
-             */
-            targetId: string;
         };
         TaskSpace: {
             /** Format: uuid */

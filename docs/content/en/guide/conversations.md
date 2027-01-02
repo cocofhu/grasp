@@ -17,7 +17,7 @@ If a pasted or restored draft refers to a chat outside the project, the composer
 
 ## Select a model and collaborate in a side chat {#switch-model}
 
-Expand a task with the arrow to see its main chats. The first chat uses the task’s default [workspace](/en/guide/workspaces/). Sending another first message from the task page creates a separate copy.
+Expand a task with the arrow to see its main chats. The first chat uses the task’s default [workspace](/en/guide/workspaces/). Another main chat started from the task page gets a fresh checkout from the project’s selected upstream branch.
 
 To work on the same files, click the chat icon at the top right of a main chat. Choose a chat in the card or select **New chat**, choose an agent and a model, and send the first message. The main toolbar provides sandbox information, resources and artifacts for both chats.
 

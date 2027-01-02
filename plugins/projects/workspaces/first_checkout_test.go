@@ -123,8 +123,8 @@ func TestFirstCheckoutReplayKeepsPublishedWorktrees(t *testing.T) {
 	}
 	in.SpaceID = uuid.NewString()
 	failed, err := f.sb.PrepareWorktree(t.Context(), in)
-	if err != nil || failed.Error != "branchConflict" {
-		t.Fatalf("occupied branch: %+v %v", failed, err)
+	if err != nil || failed.Error != "sourceChanged" {
+		t.Fatalf("occupied branch and edited source: %+v %v", failed, err)
 	}
 	if read(t, filepath.Join(root, "price.txt")) != "root edit" || read(t, filepath.Join(linked, "price.txt")) != "workspace edit" ||
 		f.git(root, "worktree", "list", "--porcelain") != listing {

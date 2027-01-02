@@ -131,7 +131,7 @@ func (s *Service) createSpace(ctx context.Context, project store.Project, in api
 		if existing.Digest != signature {
 			return api.Space{}, conflict("request ID reused for a different workspace")
 		}
-		if existing.Kind == workspaceapi.WorkspaceIsolated && !existing.Ready {
+		if !existing.Ready && (existing.Kind == workspaceapi.WorkspaceIsolated || in.ReserveSession != nil) {
 			source, err := s.checkoutSource(ctx, project, existing)
 			if err != nil {
 				return api.Space{}, err
@@ -160,7 +160,7 @@ func (s *Service) createSpace(ctx context.Context, project store.Project, in api
 	t := store.TaskSpace{ID: uuid.NewString(), ProjectID: project.ID, RequestID: in.RequestID, Digest: signature, TaskID: uuid.NewString(), Kind: workspaceapi.WorkspaceDefault, Name: in.Name, SourceSpaceID: in.SourceSpaceID}
 	if in.Isolated {
 		if source.TaskID == "" || in.SourceSpaceID == "" || in.Repos != nil || in.Branch != "" {
-			return api.Space{}, invalid("invalid snapshot source")
+			return api.Space{}, invalid("invalid chat workspace source")
 		}
 		t.TaskID, t.Kind = source.TaskID, workspaceapi.WorkspaceIsolated
 	}
@@ -265,7 +265,7 @@ func (s *Service) Retry(ctx context.Context, user, projectID, spaceID string, in
 		return s.setupView(ctx, t)
 	}
 	if t.Kind == workspaceapi.WorkspaceIsolated && (len(in.Repos) > 0 || len(in.Exclude) > 0) {
-		return api.Space{}, invalid("retry the complete snapshot")
+		return api.Space{}, invalid("retry the failed chat checkouts")
 	}
 	if err := s.excludeFailedRepos(ctx, project, &t, in.Exclude); err != nil {
 		return api.Space{}, err
@@ -478,12 +478,9 @@ func (s *Service) prepare(ctx context.Context, project store.Project, parent sto
 			return api.Space{}, err
 		}
 	}
-	if t.Kind == workspaceapi.WorkspaceIsolated {
-		return s.prepareSnapshot(ctx, project, parent, t, sb)
-	}
 	if len(t.Repos) == 0 {
 		err := s.store.Checkout(ctx, t, "", func(ctx context.Context, _ store.CheckoutBinding) {
-			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID}, VerifyOnly: parent.DeletedAt.Valid || parent.RemovalID != ""})
+			result, err := sb.PrepareWorktree(ctx, worktree.CheckoutInput{Tree: worktree.Tree{SpaceID: t.ID, Isolated: t.Kind == workspaceapi.WorkspaceIsolated}, VerifyOnly: parent.DeletedAt.Valid || parent.RemovalID != ""})
 			t.Ready = err == nil && result.Error == ""
 		})
 		return spaceView(*t), err
@@ -554,7 +551,7 @@ func (s *Service) prepareMember(ctx context.Context, project store.Project, pare
 }
 
 func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.CheckoutResult) {
-	r.Error, r.ErrorPath = result.Error, result.ErrorPath
+	r.Error = result.Error
 	if result.BaseSHA != "" {
 		r.BaseSHA = result.BaseSHA
 	}
@@ -573,7 +570,7 @@ func applyCheckoutResult(r *api.Repo, tree worktree.Tree, result worktree.Checko
 func markPending(t *store.TaskSpace, retry map[string]bool, reason string) {
 	for i := range t.Repos {
 		if !t.Repos[i].Ready && (len(retry) == 0 || retry[t.Repos[i].RepositoryID]) {
-			t.Repos[i].Error, t.Repos[i].ErrorPath = reason, ""
+			t.Repos[i].Error = reason
 		}
 	}
 }
@@ -590,18 +587,25 @@ func (s *Service) checkout(project store.Project, parent, t store.TaskSpace, mem
 	if repository.RepoURL != tree.URL {
 		return worktree.CheckoutInput{}, conflict("repository location changed")
 	}
-	input := worktree.CheckoutInput{Tree: tree, BaseRef: member.BaseRef, AutoBranch: member.AutoBranch, DefaultBranch: repository.DefaultBranch}
+	// A task selects repositories, never the files or HEAD of another chat.
+	tree.Isolated = t.Kind == workspaceapi.WorkspaceIsolated
+	base, _ := baseOf(project, member.RepositoryID)
+	input := worktree.CheckoutInput{Tree: tree, BaseRef: member.BaseRef, AutoBranch: member.AutoBranch, SourceBranch: base.Branch}
 	if origin := findRepo(parent, member.RepositoryID); origin != nil && origin.Ready {
-		if parent.ID != project.DefaultSpaceID {
-			tree, err := treeOf(project, parent, *origin)
-			if err != nil {
-				return worktree.CheckoutInput{}, err
-			}
-			input.From = &tree
+		if parent.ID == project.DefaultSpaceID && origin.Branch != "" {
+			input.SourceBranch = origin.Branch
 		}
 		return input, nil
 	}
 	input.NewRepo = true
 	input.CommitName, input.CommitEmail = repository.CommitName, repository.CommitEmail
 	return input, nil
+}
+
+func (s *Service) checkoutSource(ctx context.Context, project store.Project, t store.TaskSpace) (store.TaskSpace, error) {
+	if t.SourceSpaceID == "" {
+		return s.space(ctx, project, t.SourceSpaceID)
+	}
+	source, err := s.store.CheckoutOrigin(ctx, project.ID, t.SourceSpaceID)
+	return source, lookupError(err)
 }

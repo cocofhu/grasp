@@ -21,7 +21,7 @@ onMounted(() => {
 function inspectWorkspace() {
   if (!current.value) return
   emit('dismiss')
-  manager.value = { kind: 'inspect', projectId: current.value.projectId, spaceId: current.value.id }
+  manager.value = { kind: 'inspect', projectId: current.value.projectId, spaceId: current.value.id, chatId: session.id }
 }
 </script>
 

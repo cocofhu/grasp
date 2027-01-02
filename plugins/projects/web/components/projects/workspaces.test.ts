@@ -4,6 +4,7 @@ import { h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadAppMessages } from '@/test/appMessages'
+import * as clipboard from '@/plugins/api/shared/copyToClipboard'
 import { vHoverInk } from '@/plugins/api/shared/hoverInkDirective'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
@@ -16,7 +17,7 @@ import { resetProjects, useProjects } from '../../contracts/useProjects'
 import ProjectManager from '../../contracts/ProjectManager.vue'
 import ProjectNameSetting from '../../views/ProjectNameSetting.vue'
 import TaskRow from './TaskRow.vue'
-import RepoReview from './RepoReview.vue'
+import WorktreeSetup from './WorktreeSetup.vue'
 import SpaceRetry from './SpaceRetry.vue'
 
 const router = createRouter({
@@ -86,7 +87,6 @@ beforeEach(async () => {
   tree.save(structuredClone(project))
   vi.spyOn(projectsApi, 'listProjects').mockResolvedValue({ projects: [structuredClone(project)] })
   vi.spyOn(conversationApi, 'listConversations').mockResolvedValue({ sessions: [session], maxSandboxes: 4, usedSandboxes: 1 })
-  vi.spyOn(projectsApi, 'reviewSpace').mockRejectedValue(new Error('unavailable'))
   vi.spyOn(projectsApi, 'previewSpaceRemoval').mockResolvedValue({
     sessions: [
       { id: 'source', spaceId: child.id, title: 'Cart logic' },
@@ -193,6 +193,65 @@ describe('renaming projects', () => {
     first.resolve({ ...project, name: 'Old', revision: 2 })
     await pending
     expect(tree.projects.value[0]?.name).toBe('Current')
+  })
+})
+
+describe('workspace inspection', () => {
+  it('hides checkout metadata and targets the workspace whose menu opened', async () => {
+    const other: Space = { ...child, kind: 'isolated', id: 'other', repos: [
+      { ...child.repos[0]!, branch: 'web-dev' },
+      { ...child.repos[1]!, branch: 'release' },
+    ] }
+    tree.save(structuredClone({ ...project, spaces: [root, child, other] }))
+    tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: child.id }
+    const copy = vi.spyOn(clipboard, 'copyToClipboard').mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const panel = mount(ProjectManager, { global })
+    await flushPromises()
+    expect(panel.findAll('[data-testid^=workspace-row-]')).toHaveLength(2)
+    expect(panel.text()).not.toMatch(/web-dev|release|\.grasp-spaces/)
+    expect(panel.text()).not.toContain(t('setup'))
+    expect(panel.find('[data-testid=copy-workspace-path]').exists()).toBe(false)
+    await panel.get('[data-testid=workspace-actions-child-trigger]').trigger('click')
+    expect(panel.find('[data-testid=delete-space-child]').exists()).toBe(false)
+    await panel.get('[data-testid=copy-workspace-path]').trigger('click')
+    await flushPromises()
+    expect(copy).toHaveBeenLastCalledWith('.grasp-spaces/child')
+    expect(panel.get('[data-testid=workspace-row-child]').text()).toContain(t('pathCopied'))
+    const otherRow = panel.get('[data-testid=workspace-row-other]')
+    expect(otherRow.text()).not.toContain(t('pathCopied'))
+    await panel.get('[data-testid=workspace-actions-other-trigger]').trigger('click')
+    await panel.get('[data-testid=copy-workspace-path]').trigger('click')
+    await flushPromises()
+    expect(copy).toHaveBeenLastCalledWith('.grasp-spaces/other')
+    expect(otherRow.get('[role=alert]').text()).toContain(t('pathCopyFailed'))
+    expect(otherRow.get('[role=alert]').text()).toContain('.grasp-spaces/other')
+    await panel.get('[data-testid=workspace-actions-other-trigger]').trigger('click')
+    await panel.get('[data-testid=delete-space-other]').trigger('click')
+    expect(tree.manager.value).toMatchObject({ kind: 'delete', spaceId: 'other' })
+    panel.unmount()
+  })
+
+  it('links only a bound running web IDE to the chat directory', async () => {
+    const { sessions } = useConversations()
+    const previous = sessions.value
+    const chat = { ...session, workDir: '/root/workspace/a & b', sandboxId: 4,
+      sandbox: { id: 4, status: 'running', hasCodeServer: true } } as Conversation
+    sessions.value = [chat]
+    tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: child.id }
+    const w = mount(ProjectManager, { global })
+    try {
+      await flushPromises()
+      expect(w.get('a[target=_blank]').attributes('href')).toContain('/sandbox/4/?folder=/root/workspace/a%20%26%20b')
+      for (const change of [{ sandboxId: 7 }, { status: 'closed' as const }, { shared: true, userId: 'someone-else' },
+        { sandbox: { ...chat.sandbox!, paused: true } }, { workspaceDeleted: true }]) {
+        sessions.value = [{ ...chat, ...change }]
+        await flushPromises()
+        expect(w.find('a[target=_blank]').exists()).toBe(false)
+      }
+    } finally {
+      w.unmount()
+      sessions.value = previous
+    }
   })
 })
 
@@ -548,12 +607,12 @@ describe('default workspace checkout', () => {
     }
   })
 
-  it('shows the nested checkout that prevented an isolated copy', () => {
+  it('explains why a chat could not update Source', () => {
     const space: Space = { ...partial, kind: 'isolated', repos: [
-      { ...repo, error: 'nestedRepository', errorPath: 'api/sample' },
+      { ...repo, ready: false, error: 'sourceChanged' },
     ] }
     const w = mount(SpaceRetry, { props: { space }, global })
-    expect(w.text()).toContain('api/sample')
+    expect(w.text()).toContain(t('sourceChanged'))
     expect(w.find('input').exists()).toBe(false)
     w.unmount()
   })
@@ -717,15 +776,13 @@ describe('project setup scripts', () => {
     vi.spyOn(projectsApi, 'retrySpace').mockResolvedValue(root)
     const w = mount(ProjectManager, { global })
     await flushPromises()
-    await w.get('[data-testid=edit-setup]').trigger('click')
-    await w.get('textarea').setValue('npm ci')
-    await w.get('form').trigger('submit')
+    const pending = tree.configureSetup(project.id, 'api', 'npm ci')
     await w.get('[data-testid=space-retry] input').setValue('main')
     await w.get('[data-testid=retry-checkouts]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
     save.resolve({ ...project, spaces: [failed], setupScripts: { api: 'npm ci' } })
-    await flushPromises()
+    await pending
     expect(tree.projects.value[0]).toEqual({ ...project, setupScripts: { api: 'npm ci' } })
     expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
     expect(w.findAll('button').some((button) => button.text() === t('chat'))).toBe(false)
@@ -814,7 +871,8 @@ describe('child workspaces', () => {
     expect(retry).toHaveBeenCalledWith(partial, [{ repositoryId: 'web', branch: 'fix-web' }], undefined)
     expect(w.find('[data-testid="space-retry"]').exists()).toBe(false)
     expect(conversationApi.createConversation).not.toHaveBeenCalled()
-    expect(w.findAllComponents(RepoReview)).toHaveLength(2)
+    expect(tree.projects.value[0]!.spaces.find(s => s.id === partial.id)?.repos.filter(r => r.ready)).toHaveLength(2)
+    expect(w.find('[data-testid=workspace-row-partial]').exists()).toBe(true)
     w.unmount()
   })
   it.each([false, true])('uses refreshed values and submits only user edits (edited=%s)', async (edited) => {
@@ -868,14 +926,15 @@ describe('child workspaces', () => {
     w.unmount()
   })
 
-  it('lists both default checkouts without offering an unsupported review or merge', async () => {
+  it('lists the selected upstream branches without a target picker', async () => {
     tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: root.id }
     const w = mount(ProjectManager, { global })
     await flushPromises()
-    expect(w.findAllComponents(RepoReview)).toHaveLength(2)
+    expect(w.findAll('.branch')).toHaveLength(2)
+    expect(w.find('textarea').exists()).toBe(false)
     for (const repo of root.repos) expect(w.text()).toContain(repo.name)
+    expect(w.text()).toContain(t('sourceBranch'))
     expect(w.find('select').exists()).toBe(false)
-    for (const key of ['reviewNeeded', 'review', 'noTarget']) expect(w.text()).not.toContain(t(key))
     w.unmount()
   })
 
@@ -925,34 +984,45 @@ describe('child workspaces', () => {
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(space, undefined, ['web'])
     expect(w.find('[data-testid=space-retry]').exists()).toBe(false)
-    expect(w.findAllComponents(RepoReview)).toHaveLength(1)
+    expect(tree.projects.value[0]!.spaces.find(s => s.id === partial.id)?.repos).toEqual([space.repos[0]])
     w.unmount()
   })
 
-  it('saves commands per repository, renders logs as text and retries a failed setup independently', async () => {
+  it('edits only the selected project repository and confirms discarding unsaved commands', async () => {
+    const configure = vi.spyOn(projectsApi, 'configureSetup').mockResolvedValue({
+      ...project, setupScripts: { api: 'npm ci' },
+    })
+    const w = mount(WorktreeSetup, { global, props: { project, repo: root.repos[0]! } })
+    await w.get('textarea').setValue('npm ci')
+    await w.get('[aria-label="' + i18n.global.t('common.buttons.close') + '"]').trigger('click')
+    expect(w.get('[role=alert]').text()).toBe(t('setupUnsaved'))
+    await w.get('form').trigger('submit')
+    expect(configure).not.toHaveBeenCalled()
+    await w.findAll('button').find(b => b.text() === t('keepEditing'))!.trigger('click')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(configure).toHaveBeenCalledWith('f', { repositoryId: 'api', script: 'npm ci' })
+    expect(w.emitted('done')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('renders logs as text and retries failures without offering an editor', async () => {
     const space = structuredClone(child)
     space.repos[0]!.setup = { state: 'failed', startedAt: '2026-12-18T00:00:00Z', log: '<em>error</em>' }
     tree.save(space)
     tree.manager.value = { kind: 'inspect', projectId: project.id, spaceId: space.id }
-    const configure = vi.spyOn(projectsApi, 'configureSetup').mockResolvedValue({
-      ...project,
-      spaces: [root, space],
-      setupScripts: { api: 'npm ci' },
-    })
+    const configure = vi.spyOn(projectsApi, 'configureSetup')
     const retry = vi.spyOn(projectsApi, 'retrySetup').mockResolvedValue(child)
     const w = mount(ProjectManager, { global })
     await flushPromises()
     expect(w.get('pre').text()).toBe('<em>error</em>')
     expect(w.find('em').exists()).toBe(false)
-    await w.get('[data-testid=edit-setup]').trigger('click')
-    await w.get('textarea').setValue('npm ci')
-    expect(w.get('[data-testid=retry-setup]').attributes('disabled')).toBeDefined()
-    await w.get('form').trigger('submit')
-    await flushPromises()
-    expect(configure).toHaveBeenCalledWith('f', { repositoryId: 'api', script: 'npm ci' })
+    expect(w.find('textarea').exists()).toBe(false)
+    expect(w.find('[data-testid=edit-setup]').exists()).toBe(false)
     await w.get('[data-testid=retry-setup]').trigger('click')
     await flushPromises()
     expect(retry).toHaveBeenCalledWith(space, 'api')
+    expect(configure).not.toHaveBeenCalled()
     expect(w.find('[data-testid=retry-setup]').exists()).toBe(false)
     expect(conversationApi.sendConversationTurn).not.toHaveBeenCalled()
     w.unmount()
@@ -981,7 +1051,9 @@ describe('child workspaces', () => {
     if (deleteSessions) await sessions.trigger('click')
     expect(sessions.attributes('aria-checked')).toBe(String(deleteSessions))
     expect(w.get('[aria-live=polite] [aria-hidden=false]').text()).toBe(t(deleteSessions ? 'deleteHistoryWarning' : 'readOnly'))
-    expect(w.get('[data-testid=delete-list]').findAll('li').map(row => row.text())).toEqual(['Shop / Cart','Shop / Fix','Shop / Deep'])
+    const list = w.get('[data-testid=delete-list]')
+    expect(list.findAll('li > span').map(row => row.text())).toEqual(['Shop / Cart', 'Shop / Fix', 'Shop / Deep'])
+    expect(list.findAll('li > code').map(row => row.text())).toEqual(['partial', 'deep'])
     tree.save({ ...partial, id: 'later', name: 'Later' })
     await w.get('[data-testid=confirm-delete-space]').trigger('click')
     await flushPromises()
