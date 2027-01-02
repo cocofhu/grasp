@@ -2,7 +2,6 @@ package resident
 
 import (
 	"context"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -34,14 +32,12 @@ type sessionScope interface {
 // Service owns admission, activity, recovery and cleanup for project environments.
 // Backend differences are hidden behind the manager; capacity and idle policy are shared.
 type Service struct {
-	legacyProjectWriters    bool
 	projectActive           func(context.Context, string, string) bool
 	metrics                 *monitor.Monitor
 	chatLogins              *sandboxops.CodexResidents
 	projectStarts           sync.Map
 	chatLocks               sync.Map
 	sessions                conversationapi.ProjectSessions
-	policy                  installationapi.CapacityPolicy
 	chats                   map[string]*sessionBridge
 	validateWorkspace       func(context.Context, string, string, worktree.Validator) error
 	db                      *gorm.DB
@@ -58,19 +54,18 @@ type Service struct {
 	selectedCredential      envauth.SelectedCredentialFunc
 	gitCredential           envauth.GitCredentialFunc
 	repository              envauth.RepositoryLookup
-	// Atomic tunables are read from lifecycle and admission paths under different locks.
-	idleTTL          atomic.Int64
-	max              atomic.Int64
-	capacityMu       sync.Mutex
-	admission        sandboxAdmission
-	backups          objectstore.Store
-	archives         residentRecoveryArchives
-	sweepRecovery    func(context.Context)
-	idleSweep        idleSweeper
-	startup          startupReconciler
-	changes          captureapi.Resident
-	backupKeep       atomic.Int64
-	conversationBusy func(uint) bool
+	idleTTL                 time.Duration
+	max                     int
+	capacityMu              sync.Mutex
+	admission               sandboxAdmission
+	backups                 objectstore.Store
+	archives                residentRecoveryArchives
+	sweepRecovery           func(context.Context)
+	idleSweep               idleSweeper
+	startup                 startupReconciler
+	changes                 captureapi.Resident
+	backupKeep              atomic.Int64
+	conversationBusy        func(uint) bool
 	// conversationOnDestroy updates all conversations when their shared sandbox is removed.
 	conversationOnDestroy   func(sandboxID uint)
 	conversationOnRecovered func(sandboxID uint)
@@ -131,7 +126,6 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, opts Options, usage usag
 		opts.Max = 15
 	}
 	s := &Service{
-		legacyProjectWriters: os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") == "46",
 
 		db: db, mgr: mgr, usage: usage,
 		mcpEndpoint:             opts.MCPEndpoint,
@@ -147,35 +141,14 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, opts Options, usage usag
 		memoryTrim:              opts.MemoryTrim,
 		recoveryKinds:           map[uint]sandboxstate.SandboxRecoveryKind{},
 	}
-	s.idleTTL.Store(int64(opts.IdleTTL))
-	s.max.Store(int64(opts.Max))
+	s.idleTTL, s.max = opts.IdleTTL, opts.Max
 	s.backupKeep.Store(1)
 	return s
 }
 
-// IdleTTL and MaxSandboxes expose the shared live policy.
-func (s *Service) IdleTTL() time.Duration { return time.Duration(s.idleTTL.Load()) }
-func (s *Service) MaxSandboxes() int      { return int(s.max.Load()) }
+// IdleTTL and MaxSandboxes expose the configured limits.
+func (s *Service) IdleTTL() time.Duration { return s.idleTTL }
+func (s *Service) MaxSandboxes() int      { return s.max }
 
 // Manager exposes the underlying sandbox manager for probes and data-plane access.
 func (s *Service) Manager() *gateway.Manager { return s.mgr }
-
-// ApplySandboxLimits updates both admission and the defaults for subsequent guest requests.
-func (s *Service) ApplySandboxLimits(limits installationapi.SandboxLimits) {
-	s.SetIdleTTL(limits.IdleTTL)
-	s.SetMaxSandboxes(limits.MaxSandboxes)
-	gateway.SetDefaultMemoryMB(limits.MemoryMB)
-	gateway.SetAgentIdleTimeout(limits.AgentIdleTimeout)
-}
-
-func (s *Service) SetIdleTTL(ttl time.Duration) {
-	if ttl > 0 {
-		s.idleTTL.Store(int64(ttl))
-	}
-}
-
-func (s *Service) SetMaxSandboxes(n int) {
-	if n > 0 {
-		s.max.Store(int64(n))
-	}
-}

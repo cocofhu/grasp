@@ -15,11 +15,11 @@ import (
 
 func TestConnectionClosesWhenSessionIsRevoked(t *testing.T) {
 	ports, db := freshHTTPPorts(t)
-	code, err := ports.Installation.IssueSetupCode(t.Context())
+	code, err := ports.Setup.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := ports.Installation.Setup(t.Context(), code, "owner", "long setup password")
+	sess, err := ports.Setup.Setup(t.Context(), code, "owner", "long setup password")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,14 +1,9 @@
 package config
 
 import (
-	"context"
-	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/fsnotify/fsnotify"
 
 	source "github.com/cocofhu/grasp/kernel/config"
 )
@@ -61,85 +56,6 @@ func TestApplyAllEnvOverrides(t *testing.T) {
 		c.Storage.S3.Bucket != "" {
 		t.Fatalf("env overrides not fully applied: %+v", c)
 	}
-}
-
-func TestWatchAndReload(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, []byte("sandbox:\n  max_sandboxes: 1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := Load(path); err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	reloaded := make(chan struct{}, 1)
-	if err := WatchAndReload(ctx, path, func(old, new_ *Config) {
-		select {
-		case reloaded <- struct{}{}:
-		default:
-		}
-	}); err != nil {
-		t.Fatalf("watch: %v", err)
-	}
-
-	// Trigger a change; the watcher debounces ~1s before reloading.
-	time.Sleep(100 * time.Millisecond)
-	if err := os.WriteFile(path, []byte("sandbox:\n  max_sandboxes: 6\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-reloaded:
-		if GetConfig().Sandbox.MaxSandboxes != 6 {
-			t.Errorf("reload did not apply: %d", GetConfig().Sandbox.MaxSandboxes)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("watcher did not reload within 5s")
-	}
-}
-
-func TestWatchAndReloadBadDir(t *testing.T) {
-	origNew := watcherNewFn
-	origAdd := watcherAddFn
-	origClose := watcherCloseFn
-	t.Cleanup(func() {
-		watcherNewFn = origNew
-		watcherAddFn = origAdd
-		watcherCloseFn = origClose
-	})
-
-	stub := &fsnotify.Watcher{
-		Events: make(chan fsnotify.Event),
-		Errors: make(chan error),
-	}
-	watcherNewFn = func() (*fsnotify.Watcher, error) { return stub, nil }
-	watcherAddFn = func(w *fsnotify.Watcher, path string) error {
-		return errors.New("no such file or directory")
-	}
-	watcherCloseFn = func(w *fsnotify.Watcher) error { return nil }
-
-	ctx := context.Background()
-	err := WatchAndReload(ctx, filepath.Join(t.TempDir(), "nope", "config.yaml"))
-	if err == nil {
-		t.Fatal("expected error watching missing dir")
-	}
-	if isInotifyLimitError(err) {
-		t.Fatalf("expected non-inotify error, got: %v", err)
-	}
-}
-
-func TestLogReloadDiff(t *testing.T) {
-	// Exercises the diff branches (nil old, port/db change) without asserting logs.
-	logReloadDiff(nil, &Config{})
-	old := &Config{}
-	old.Server.Port = 1
-	old.Database.DSN = "a"
-	new_ := &Config{}
-	new_.Server.Port = 2
-	new_.Database.DSN = "b"
-	logReloadDiff(old, new_)
 }
 
 func TestAuthConfigDurations(t *testing.T) {

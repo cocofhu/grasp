@@ -4,5 +4,4 @@ description: Optional notifications for database-backed work.
 server: true
 exports: [redis]
 service: true
-requires: [identity]
 ownsResources: true

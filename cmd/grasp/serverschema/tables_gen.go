@@ -45,15 +45,9 @@ func Tables() []any {
 	tables = append(tables, schema16.Tables()...)
 	return tables
 }
-func SeedInstallation(db *gorm.DB) error {
-	if err := schema1.SeedInstallation(db); err != nil {
-		return err
-	}
-	if err := schema2.SeedInstallation(db); err != nil {
+func Seed(db *gorm.DB) error {
+	if err := schema1.Seed(db); err != nil {
 		return err
 	}
 	return nil
 }
-func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
-
-const ProductID = "3a5bc9cf2dab0e4fb248cca70b1d933316ba8c36dcf5b1917f0e27b2d0ef7f40"

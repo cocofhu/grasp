@@ -42,9 +42,7 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if err != nil {
 		return nil, err
 	}
-	db, err := options.Schema.OpenWithNamespace(cfg.Database, func(id string, existing bool) error {
-		return bindNamespace(ctx, bucket, id, existing)
-	})
+	db, err := options.Schema.Open(cfg.Database)
 	if err != nil {
 		return nil, fmt.Errorf("open storage: %w", err)
 	}
@@ -56,27 +54,26 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 }
 
 func openObjects(db *gorm.DB, bucket *objectstore.S3, maxBytes int64) (*Service, error) {
-	prefix := database.TenantID(db) + "/"
-	payloads, err := bucket.Scope(prefix+"payloads", 0)
+	payloads, err := bucket.Scope("payloads", 0)
 	if err != nil {
 		return nil, err
 	}
 	if err := filestore.Attach(db, payloads); err != nil {
 		return nil, err
 	}
-	files, err := bucket.Scope(prefix+"attachments", 0)
+	files, err := bucket.Scope("attachments", 0)
 	if err != nil {
 		return nil, err
 	}
-	usage, err := bucket.Scope(prefix+"usage", 0)
+	usage, err := bucket.Scope("usage", 0)
 	if err != nil {
 		return nil, err
 	}
-	backups, err := bucket.Scope(prefix+"backups", maxBytes)
+	backups, err := bucket.Scope("backups", maxBytes)
 	if err != nil {
 		return nil, err
 	}
-	bootstrap, err := bucket.Scope(prefix+"bootstrap", 0)
+	bootstrap, err := bucket.Scope("bootstrap", 0)
 	if err != nil {
 		return nil, err
 	}

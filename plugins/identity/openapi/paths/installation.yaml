@@ -2,7 +2,7 @@
   get:
     operationId: getInstallationSettings
     tags: [installation]
-    summary: Read effective scheduling settings and brand overrides
+    summary: Read startup limits and brand settings
     security:
       - {InstallationSession: []}
     responses:
@@ -13,11 +13,16 @@
             schema: {$ref: '#/components/schemas/InstallationSettingsResponse'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '500':
+        description: Settings storage unavailable.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
   put:
     operationId: putInstallationSettings
     tags: [installation]
-    summary: Save scheduling settings and brand overrides
-    description: Only supplied, non-null fields are updated. Environment-locked settings ignore a valid incoming value. Brand overrides require an administrator. The JSON request is limited to 16 KiB.
+    summary: Save brand settings
+    description: Administrators can change brand text. Runtime settings are read-only. The JSON request is limited to 16 KiB.
     security:
       - {InstallationSession: []}
     requestBody:
@@ -32,13 +37,18 @@
           application/json:
             schema: {$ref: '#/components/schemas/InstallationSettingsResponse'}
       '400':
-        description: Invalid JSON or unknown fields, an invalid value, or a settings write failure.
+        description: Invalid JSON, unknown fields or invalid brand text.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
       '403':
         description: A cross-origin request or a brand change by a user without administrator rights.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: Settings storage unavailable.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Error'}

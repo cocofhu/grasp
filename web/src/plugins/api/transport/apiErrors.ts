@@ -45,9 +45,6 @@ function errorParams(params: unknown, translator: ErrorTranslator): Record<strin
     else if (isErrorBody(value)) named[name] = apiErrorText(value, '', translator)
     else named[name] = value
   }
-  if (typeof named.setting === 'string' && translator.te(`pages.settings.labels.${named.setting}`)) {
-    named.setting = translator.t(`pages.settings.labels.${named.setting}`)
-  }
   return named
 }
 

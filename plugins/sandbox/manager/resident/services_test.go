@@ -124,26 +124,21 @@ func checkReceiptEdit(t *testing.T, s *Service, action sandboxapi.ServiceAction,
 	}
 }
 
-func TestRolloutServiceDefinition(t *testing.T) {
+func TestProjectServiceDependencyAcrossNodes(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	t.Setenv("GRASP_ROLLOUT_SOURCE_TABLES", "46")
-	legacy := newSandboxState(db, nil, Options{}, nil)
-	t.Setenv("GRASP_ROLLOUT_SOURCE_TABLES", "55")
+	peer := newSandboxState(db, nil, Options{}, nil)
 	current := newSandboxState(db, nil, Options{}, nil)
 	in := sandboxapi.ServiceInput{Action: sandboxapi.ServiceSave, Service: sandboxapi.ProjectService{Directory: ".", Name: "web", Command: "node app", SpaceID: "root"}}
 	resolve := func(string, string) (string, error) { return "web", nil }
-	if _, err := legacy.ProjectService(t.Context(), "owner", "project", in, resolve); err == nil {
-		t.Fatal("registered a dependency with legacy workspace removal")
-	}
 	saved, err := current.ProjectService(t.Context(), "owner", "project", in, resolve)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if legacy.CheckServiceDependencies(t.Context(), "project", []string{"root"}) == nil {
+	if peer.CheckServiceDependencies(t.Context(), "project", []string{"root"}) == nil {
 		t.Fatal("ignored an existing dependency")
 	}
 	in.Service, in.Action = saved.Service, sandboxapi.ServiceRemove
-	if _, err := legacy.ProjectService(t.Context(), "owner", "project", in, resolve); err != nil {
+	if _, err := peer.ProjectService(t.Context(), "owner", "project", in, resolve); err != nil {
 		t.Fatal(err)
 	}
 }

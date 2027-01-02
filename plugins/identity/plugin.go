@@ -2,10 +2,10 @@ package identity
 
 import (
 	"context"
-	"time"
+	"os"
 
-	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
+	accounts "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
@@ -25,7 +25,6 @@ type Outputs struct {
 	GatewayKeys     identityapi.SSHGatewayKeys
 	Settings        installationapi.Settings
 	Capacity        installationapi.CapacityPolicy
-	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Installation    installationapi.Service
 	Pricing         *pricing.Settings                   `cap:"identity.pricing"`
 	Audit           auditapi.Service                    `cap:"identity.audit"`
@@ -34,23 +33,15 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.CurrentConfig, in.Storage)
+	client, err := accounts.OpenRedis(in.Context, os.Getenv("GRASP_REDIS_URL"))
 	if err != nil {
 		return Outputs{}, err
 	}
-	env.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
-		watch, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			s.Settings.WatchSandboxLimits(watch, 5*time.Second)
-		}()
-		return func(context.Context) error { cancel(); <-done; return nil }, nil
-	})
+	env.OnStop(func(context.Context) error { return client.Close() })
+	s := New(in.CurrentConfig, in.Storage, client)
 	return Outputs{
 		Service: s, GatewayKeys: s.SSHKeys, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
 		Auth: s.Auth.Ports, Settings: s.Settings, Capacity: capacity.NewLock(in.Storage.Database()),
-		BindSandbox:  s.Settings.Bind,
 		Pricing:      pricing.New(in.Storage.Database()),
 		Installation: s.Installation,
 	}, nil

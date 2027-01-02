@@ -142,7 +142,7 @@ func (s *SSHKeyService) Delete(ctx context.Context, username string, id uint) er
 	return nil
 }
 
-// AuthorizeSSHKey requires an active account and honors the live admin setting.
+// AuthorizeSSHKey requires an active account that meets the gateway policy.
 func (s *SSHKeyService) AuthorizeSSHKey(ctx context.Context, fingerprint, canonicalPublicKey string, policy *api.SSHPolicy) (api.SSHIdentity, error) {
 	db := s.db.For(ctx).WithContext(ctx)
 	var row store.UserSSHKey

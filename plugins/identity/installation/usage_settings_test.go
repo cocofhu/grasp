@@ -2,7 +2,6 @@ package installation
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -22,10 +21,6 @@ func (u usageTotals) SourceTotals(context.Context) ([]ledgerapi.SourceTotal, err
 }
 
 func TestInstallationTotalsDistinguishAbsentAndReportedUsage(t *testing.T) {
-	var absent *Service
-	if _, err := absent.Installation(); !errors.Is(err, api.ErrInstallationMissing) {
-		t.Fatalf("absent installation: %v", err)
-	}
 	s := New(databasetest.TemporarySQLite(t))
 	s.ledger = usageTotals{}
 	if got := s.TokenBreakdown(); got.Total != nil {
@@ -37,20 +32,13 @@ func TestInstallationTotalsDistinguishAbsentAndReportedUsage(t *testing.T) {
 	}
 }
 
-func TestInstallationRejectsUnknownSettingAndLongSubtitle(t *testing.T) {
-	s := NewSettingsService(databasetest.TemporarySQLite(t), nil, func() *config.Config { return &config.Config{} })
-	if s.Value("unsupported") != 0 {
-		t.Fatal("unregistered setting has a value")
-	}
-	if _, err := s.UpdateWithBrand(map[string]int{"unsupported": 1}, api.BrandPatch{}); err == nil {
-		t.Fatal("accepted unknown setting")
-	}
-	before := s.Brand()
+func TestInstallationRejectsLongSubtitle(t *testing.T) {
+	s := NewSettingsService(databasetest.TemporarySQLite(t), config.Config{})
 	subtitle := strings.Repeat("é", api.BrandHomeSubtitleMaxLength+1)
-	if _, err := s.UpdateWithBrand(nil, api.BrandPatch{HomeSubtitle: &subtitle}); err == nil {
+	if err := s.UpdateBrand(api.BrandPatch{HomeSubtitle: &subtitle}); err == nil {
 		t.Fatal("accepted long home subtitle")
 	}
-	if s.Brand() != before {
-		t.Fatal("invalid brand patch was committed")
+	if got, err := s.Read(); err != nil || got.Brand.HomeSubtitle != "" {
+		t.Fatalf("invalid brand patch was committed: %+v %v", got, err)
 	}
 }

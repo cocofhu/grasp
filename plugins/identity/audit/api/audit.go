@@ -40,7 +40,6 @@ type Event struct {
 	SessionID      string         `json:"sessionId"`
 	Summary        string         `json:"summary"`
 	Unattributable bool           `json:"unattributable"`
-	TenantID       string         `json:"-"`
 }
 
 // Recorder appends audit events and reports persistence errors through logging.

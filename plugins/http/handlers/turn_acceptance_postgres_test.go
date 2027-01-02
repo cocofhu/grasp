@@ -93,7 +93,7 @@ func chatReplica(t *testing.T, db *gorm.DB, chat sessiontest.Chatter, wake turnq
 	t.Helper()
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID(chatID))
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
 	sb := resident.New(sandboxtest.ResidentStores(db), mgr, nil, resident.Options{
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
@@ -173,10 +173,10 @@ func TestPostgresWaitingAdmission(t *testing.T) {
 	dsn, root := databasetest.PostgresDSN(t), t.TempDir()
 	db := openChatDB(t, dsn, root)
 	seedChat(t, db)
-	// A matching key from a different tenant must neither satisfy this
+	// A matching key from a different session must neither satisfy this
 	// request nor prevent the local receipt from being committed.
-	if err := db.Exec("INSERT INTO chat_receipts (tenant_id,session_id,request_id,turn_id,digest,steer_outcome) VALUES (?,?,?,?,?,?)",
-		"other", chatID, clientMessageID, "foreign", "other-digest", "").Error; err != nil {
+	if err := db.Exec("INSERT INTO chat_receipts (session_id,request_id,turn_id,digest,steer_outcome) VALUES (?,?,?,?,?)",
+		"other", clientMessageID, "foreign", "other-digest", "").Error; err != nil {
 		t.Fatal(err)
 	}
 	chat := sandboxtest.NewRestoreChat(true)

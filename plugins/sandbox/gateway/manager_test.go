@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 )
 
-const testInstallationID = "fixture-installation"
+const testResourceOwner = "fixture-installation"
 
 // inlineGW is a minimal in-test fake of the sandbox-gateway control plane. The
 // sandbox package's own tests are internal (package sandbox) and cannot import
@@ -48,7 +48,7 @@ func (fg *inlineGW) seed(id, status string) {
 	defer fg.mu.Unlock()
 	fg.recs[id] = map[string]any{
 		"id": id, "name": id, "status": status, "workspaceDir": "/root/workspace",
-		"runtimeBinding": "launch-" + id, "endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"},
+		"runtimeBinding": "launch-" + id, "endpoints": fg.endpoints(), "labels": map[string]string{managedByLabel: testResourceOwner, gatewayBindingLabel: "local"},
 	}
 }
 
@@ -69,7 +69,7 @@ func (fg *inlineGW) handle(w http.ResponseWriter, r *http.Request) {
 		fg.lastCreate = body
 		fg.seq++
 		id := "gw-" + itoa(fg.seq)
-		labels := map[string]string{managedByLabel: testInstallationID, gatewayBindingLabel: "local"}
+		labels := map[string]string{managedByLabel: testResourceOwner, gatewayBindingLabel: "local"}
 		if bl, ok := body["labels"].(map[string]any); ok {
 			for k, v := range bl {
 				if s, ok := v.(string); ok {
@@ -148,7 +148,7 @@ func TestProjectCreateReturnsRejectedIDWithoutDeletingIt(t *testing.T) {
 		fg.handle(w, r)
 	}))
 	defer srv.Close()
-	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
+	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
 	spec := Spec{Name: "startup", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}
 	_, err := mgr.Create(t.Context(), spec.ForProject())
 	var failed *UnreadyProject
@@ -168,7 +168,7 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := NewManager(gw, ManagerOptions{SSHKey: key, InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{SSHKey: key, ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 	sb, err := m.Create(context.Background(), Spec{
 		Name: "grasp-sb-abc",
 		Env:  map[string]string{"GIT_REPOS": "web|https://x/y.git", "K": "V", BridgePasswordEnv: testBridgePassword},
@@ -200,18 +200,14 @@ func TestManagerCreateInjectsEnvAndLabels(t *testing.T) {
 		t.Errorf("GIT_REPOS not passed through: %v", env["GIT_REPOS"])
 	}
 	labels, _ := fg.lastCreate["labels"].(map[string]any)
-	if labels[managedByLabel] != m.installationID || labels[reservationLabel] != "grasp-sb-abc" {
+	if labels[managedByLabel] != m.resourceOwner || labels[reservationLabel] != "grasp-sb-abc" {
 		t.Errorf("labels = %v", labels)
 	}
 }
 
 func TestManagerCreateAppliesDefaultMemory(t *testing.T) {
-	prev := defaultMemoryMB.Load()
-	t.Cleanup(func() { defaultMemoryMB.Store(prev) })
-	SetDefaultMemoryMB(8192)
-
 	gw, fg := newInlineGW(t)
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(gw, ManagerOptions{MemoryMB: 8192, ResourceOwner: testResourceOwner})
 	if _, err := m.Create(context.Background(), Spec{Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -224,7 +220,7 @@ func TestManagerCreateAppliesDefaultMemory(t *testing.T) {
 func TestManagerCreateFailure(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.failCreate = true
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := m.Create(context.Background(), Spec{Env: map[string]string{BridgePasswordEnv: "x"}}); err == nil {
 		t.Fatal("expected create error")
 	}
@@ -232,7 +228,7 @@ func TestManagerCreateFailure(t *testing.T) {
 
 func TestManagerCreateRequiresBridgePassword(t *testing.T) {
 	gw, _ := newInlineGW(t)
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := m.Create(context.Background(), Spec{Env: map[string]string{BridgePasswordEnv: " "}}); err == nil || !strings.Contains(err.Error(), BridgePasswordEnv) {
 		t.Fatalf("err=%v", err)
 	}
@@ -242,7 +238,7 @@ func TestManagerStatusListAttachDestroy(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-a", "running")
 	fg.seed("gw-b", "stopped")
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 
 	if st := m.Status(context.Background(), localID("gw-a")); st != "running" {
 		t.Errorf("Status(gw-a) = %q", st)
@@ -281,7 +277,7 @@ func TestGuestCommandsAreIsolatedByManager(t *testing.T) {
 	guest := func(result string) *Sandbox {
 		t.Helper()
 		m := NewManager(gw, ManagerOptions{
-			InstallationID: testInstallationID,
+			ResourceOwner: testResourceOwner,
 			Executor: func(context.Context, string, io.Reader) ([]byte, error) {
 				return []byte(result), nil
 			},
@@ -306,7 +302,7 @@ func TestGuestCommandsAreIsolatedByManager(t *testing.T) {
 func TestManagerCommandExecutor(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-x", "running")
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 
 	var gotCmds []string
 	m.executor = func(_ context.Context, command string, stdin io.Reader) ([]byte, error) {
@@ -395,13 +391,8 @@ func TestSandboxDestroyNilSafe(t *testing.T) {
 }
 
 func TestManagerOmitsDefaultImageAndResourcesOnTheWire(t *testing.T) {
-	previous := defaultMemoryMB.Load()
-	t.Cleanup(func() { defaultMemoryMB.Store(previous) })
-	// Clearing an earlier override must affect both the resolver and the HTTP body.
-	SetDefaultMemoryMB(8192)
-	SetDefaultMemoryMB(0)
 	gw, wire := newInlineGW(t)
-	manager := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
+	manager := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner})
 	if _, err := manager.Create(t.Context(), Spec{Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err != nil {
 		t.Fatal(err)
 	}

@@ -29,8 +29,8 @@ const runningStatus = "running"
 
 const managedLabel = "grasp.managed"
 
-// InstallationID is the owner of workloads pre-seeded with SetStatus.
-const InstallationID = "fixture-installation"
+// ResourceOwner is the owner of workloads pre-seeded with SetStatus.
+const ResourceOwner = "fixture-installation"
 
 // DefaultImage is the image the fake gateway owns and reports.
 const DefaultImage = "fake-gateway-default:test"
@@ -229,7 +229,7 @@ func (fg *FakeGateway) SetStatus(id, status string) {
 	}
 	r := fg.recs[id]
 	if r == nil {
-		r = &record{id: id, workspace: "/root/workspace", labels: map[string]string{managedLabel: InstallationID, "grasp.gateway.id": "local"}, endpoints: fg.endpointsFor()}
+		r = &record{id: id, workspace: "/root/workspace", labels: map[string]string{managedLabel: ResourceOwner, "grasp.gateway.id": "local"}, endpoints: fg.endpointsFor()}
 		fg.recs[id] = r
 	}
 	r.status = status

@@ -111,7 +111,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | 目录 | 职责 |
 | --- | --- |
 | `code-hosting` | 管理 GitHub、GitLab 仓库与凭据匹配规则，提供 Git 引用类型和 GitHub 查询客户端 |
-| `storage/database` | 打开 PostgreSQL 或 MySQL，初始化和校验表结构 |
+| `storage/database` | 打开 PostgreSQL 或 MySQL，按已选插件模型迁移表结构并初始化数据 |
 | `storage/filestore`、`storage/blob`、`storage/objectstore` | 管理按内容寻址的文件、附件和归档对象。`blob:{id}` 仅用于定位文件，读取仍需鉴权 |
 | `agent/catalog/api/clicatalog`、`agent/opencodecatalog` | 提供编码工具和模型目录 |
 | `agent/credentials/api` | 提供凭据加密、工具环境变量映射和 Codex 登录客户端 |

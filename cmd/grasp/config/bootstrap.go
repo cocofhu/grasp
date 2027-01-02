@@ -14,36 +14,32 @@ import (
 // A plugin tag restricts injection to that plugin. The aggregate snapshot and
 // its decoder stay in the host. Optional plugins use registry.Env.DecodeConfig.
 type Bootstrap struct {
-	Context         context.Context
-	Storage         *storage.Config         `plugin:"storage"`
-	Identity        func() *identity.Config `plugin:"identity"`
-	Agent           agent.Config            `plugin:"agent"`
-	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
-	Sandbox         sandbox.Config          `plugin:"sandbox"`
-	Preview         preview.PolicyOptions   `plugin:"preview"`
-	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
-	FrameAncestors  []string                `plugin:"web" cap:"server.frame-ancestors"`
+	Context  context.Context
+	Storage  *storage.Config         `plugin:"storage"`
+	Identity func() *identity.Config `plugin:"identity"`
+	Agent    agent.Config            `plugin:"agent"`
+
+	Sandbox        sandbox.Config        `plugin:"sandbox"`
+	Preview        preview.PolicyOptions `plugin:"preview"`
+	TrustedProxies []string              `plugin:"http" cap:"server.trusted-proxies"`
+	FrameAncestors []string              `plugin:"web" cap:"server.frame-ancestors"`
 }
 
 func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
-	if cfg == nil {
-		cfg = &Config{}
-	}
-	current := cfg.current
 	ancestors, _ := cfg.Server.FrameAncestorOrigins()
 	return Bootstrap{
 		Context:  ctx,
 		Storage:  &storage.Config{Database: cfg.Database, Storage: cfg.Storage, SandboxBackup: cfg.SandboxBackup},
-		Identity: func() *identity.Config { return current().identitySettings() },
+		Identity: cfg.identitySettings,
 		Agent: agent.Config{
 			OpenCodeCatalogURL:  cfg.Sandbox.OpenCodeCatalogURL,
-			GitHubOAuthClientID: func() string { return current().GitHubOAuthClientID() },
+			GitHubOAuthClientID: cfg.GitHubOAuthClientID,
 			CodexLogin:          cfg.CodexLogin,
 		},
-		ConcurrentTurns: cfg.Engine.MaxConcurrentTurns,
+
 		Sandbox: sandbox.Config{
 			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
-			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
+			MCPAdvertise: func() string { return cfg.Server.MCPAdvertise },
 		},
 		Preview:        cfg.PreviewOptions(),
 		TrustedProxies: cfg.Server.TrustedProxyRanges(),

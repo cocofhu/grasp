@@ -11,15 +11,14 @@ import (
 )
 
 var (
-	// ErrInstallationMissing means that the database has no initialized installation.
-	ErrInstallationMissing            = errors.New("installation not initialized")
+	// ErrInstallationMissing means that the database lacks the system name.
+	ErrInstallationMissing            = errors.New("system name missing")
 	ErrEmptyInstallationName          = apperr.New(http.StatusBadRequest, identitycodes.InstallationNameRequired, "enter an installation name", nil)
 	ErrUnknownModelDisplayNameTooLong = apperr.New(http.StatusBadRequest, identitycodes.ModelDisplayNameTooLong, "the display name can have at most 64 characters", nil)
 )
 
 // Profile is the installation configuration used by other modules.
 type Profile struct {
-	ID                      string
 	Name                    string
 	Description             string
 	UnknownModelDisplayName string

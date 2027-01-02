@@ -140,8 +140,8 @@ func TestACPClientHelpers(t *testing.T) {
 	if c.host != "127.0.0.1" || c.port != 8765 {
 		t.Fatalf("client = %+v", c)
 	}
-	c.WithSession("/root/workspace", nil).WithIdleTimeoutFunc(func() time.Duration { return time.Second })
-	if c.cwd != "/root/workspace" || c.agentIdle() != time.Second {
+	c.WithSession("/root/workspace", nil).WithIdleTimeout(time.Second)
+	if c.cwd != "/root/workspace" || c.idleTimeout != time.Second {
 		t.Errorf("session/idle not set: %+v", c)
 	}
 	if c.IsConnected() || c.SessionID() != "" {

@@ -53,7 +53,7 @@ func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Sess
 	if err != nil {
 		return nil, err
 	}
-	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id IN ? AND tenant_id = ?", ids, target.TenantID)
+	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id IN ?", ids)
 	if only != nil {
 		query = query.Where("artifact_id = ? AND revision = ?", only.ID, only.Revision)
 	}

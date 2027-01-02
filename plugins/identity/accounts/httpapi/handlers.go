@@ -48,7 +48,7 @@ func (s *HTTP) LoginHandler(c *gin.Context) {
 
 func (s *HTTP) SetupStatusHandler(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	required, err := s.ports.Installation.SetupRequired(c.Request.Context())
+	required, err := s.ports.Setup.SetupRequired(c.Request.Context())
 	if err != nil {
 		authError(c, err)
 		return
@@ -64,7 +64,7 @@ func (s *HTTP) SetupHandler(c *gin.Context) {
 	if !bindAuthJSON(c, &body) || !s.allowAttempt(c, "") {
 		return
 	}
-	sess, err := s.ports.Installation.Setup(c.Request.Context(), body.Code, body.Username, body.Password)
+	sess, err := s.ports.Setup.Setup(c.Request.Context(), body.Code, body.Username, body.Password)
 	if err != nil {
 		authError(c, err)
 		return

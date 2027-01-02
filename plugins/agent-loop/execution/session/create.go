@@ -26,11 +26,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-func conversationTitle(in conversationopsapi.CreateInput, agent string) string {
+func conversationTitle(in conversationopsapi.CreateInput, agent string) (string, sessionstate.TitleState) {
 	if t := strings.TrimSpace(in.Title); t != "" {
-		return truncRunes(t, 60)
+		return truncRunes(t, 60), sessionstate.TitleFixed
 	}
-	return agent + " · " + time.Now().Format("01-02 15:04")
+	return agent + " · " + time.Now().Format("01-02 15:04"), sessionstate.TitlePending
 }
 
 func truncRunes(s string, n int) string {
@@ -296,10 +296,9 @@ func (s *Service) openingSession(user string, in conversationopsapi.CreateInput)
 		return nil, err
 	}
 	now := time.Now()
+	title, state := conversationTitle(in, agentName)
 	return &conversationapi.Session{
-		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
-		// Older manual renames cannot retire the automatic title marker.
-		AutoTitle:      !s.legacyConversationWriters && strings.TrimSpace(in.Title) == "",
+		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: title, TitleState: state, AgentName: agentName,
 		InitialModelID: route.ModelID, Status: sessionstate.Starting, LastActiveAt: &now,
 		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
 		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,

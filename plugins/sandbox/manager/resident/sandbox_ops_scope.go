@@ -17,8 +17,8 @@ func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, host *mcp.Host,
 	db := stores.DB
 	s := newSandboxState(db, mgr, opts, usage)
 	s.SetCodexLogins(nil)
-	s.sessions, s.policy = stores.Sessions, stores.Capacity
-	s.admission = sandboxops.NewAdmission(db, s.policy, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
+	s.sessions = stores.Sessions
+	s.admission = sandboxops.NewAdmission(db, stores.Capacity, s.max, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() objectstore.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.sweepRecovery = (sandboxops.RecoverySweep{

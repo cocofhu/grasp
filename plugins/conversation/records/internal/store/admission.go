@@ -34,7 +34,7 @@ func (s *Records) SaveQueuedUser(ctx context.Context, sessionID string, input co
 	db := s.db.For(ctx).WithContext(ctx)
 	insert := func(tx *gorm.DB) error {
 		result := tx.Create(&conversationschema.ConversationMessage{
-			ID: input.ID, SessionID: sessionID, Role: messageapi.ConversationMessageRoleUser,
+			ID: input.ID, SessionID: sessionID, Sender: input.Sender, Role: messageapi.ConversationMessageRoleUser,
 			Status: messageapi.ConversationMessageStatusQueued, Content: input.Text,
 			Images: input.Images, Annotations: input.Annotations, References: input.References,
 		})
@@ -44,15 +44,10 @@ func (s *Records) SaveQueuedUser(ctx context.Context, sessionID string, input co
 		if result.RowsAffected != 1 {
 			return gorm.ErrInvalidData
 		}
-		if input.Sender != "" {
-			return tx.Create(&conversationschema.ConversationSender{
-				MessageID: input.ID, SessionID: sessionID, Username: input.Sender,
-			}).Error
-		}
 		return nil
 	}
-	// Retry a failed statement once behind a savepoint. Never repeat
-	// admission, attachment ingestion, dispatch or an uncertain commit.
+	// The receipt may only commit after the message is durable. Retry the
+	// insert once behind a savepoint, without replaying the admission.
 	err := db.Transaction(insert)
 	if err != nil && !errors.Is(err, gorm.ErrInvalidData) && ctx.Err() == nil {
 		return insert(db)
@@ -64,12 +59,6 @@ func (s *Records) SaveQueuedUser(ctx context.Context, sessionID string, input co
 // message, a handoff and a terminal reply all have their own settlement paths.
 func (s *Records) DeleteQueuedUsers(ctx context.Context, sessionID string, ids []string) error {
 	db := s.db.For(ctx).WithContext(ctx)
-	if messageapi.IsProjectChat(sessionID) {
-		drafts := queuedUsers(db, sessionID).Select("id").Where("id IN ?", ids)
-		if err := db.Where("session_id = ? AND message_id IN (?)", sessionID, drafts).Delete(&conversationschema.ConversationSender{}).Error; err != nil {
-			return err
-		}
-	}
 	return queuedUsers(db, sessionID).
 		Where("id IN ?", ids).Delete(&conversationschema.ConversationMessage{}).Error
 }
@@ -80,6 +69,9 @@ func publishQueuedUser(tx *gorm.DB, row *conversationschema.ConversationMessage)
 	updates := map[string]any{
 		"context_id": row.ContextID, "status": row.Status, "role": row.Role, "turn_id": row.TurnID,
 		"error": row.Error, "message_references": nil,
+	}
+	if row.Role == messageapi.ConversationMessageRoleSystem && row.Status != messageapi.ConversationMessageStatusContextCompact {
+		updates["sender"] = ""
 	}
 	if len(row.References) != 0 {
 		pinned, err := json.Marshal(row.References)

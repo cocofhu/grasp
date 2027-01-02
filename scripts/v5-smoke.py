@@ -67,18 +67,16 @@ class Entry:
         self.work = root / self.db
         self.work.mkdir()
         database = second_database(pg) if second else pg.server
-        self.env = dict(SAFE_ENV, HOME=str(self.work), GRASP_REDIS_URL=pg.server_redis,
+        self.env = dict(SAFE_ENV, HOME=str(self.work), GRASP_REDIS_URL=pg.server_redis.rsplit("/", 1)[0] + f"/{int(second)}",
                         GRASP_BOOTSTRAP_ADDR=pools[0].source, **{p.key: p.secret for p in pools})
         self.config, self.url = write_config(
             self.work, free_port(), database=database, gateway={"SBGW_POOL_ID": pools[0].name,
-            "SBGW_CONTROL_ADDR": pools[0].control}, mcp_port=free_port(), runtime=args.runtime, storage=storage)
+            "SBGW_CONTROL_ADDR": pools[0].control}, mcp_port=free_port(), runtime=args.runtime, storage=dict(storage, prefix=self.db))
         self.settings = json.loads(self.config.read_text())
         self.settings["sandbox"]["pools"] = [p.config() for p in pools]
         self.session = stack.enter_context(requests.Session())
         self.session.headers.update(Origin=self.url)
         self.start(pools[0])
-        self.identity = self.sql("select identity from installations")
-        require(self.identity, "missing installation identity")
         code = subprocess.run([args.server, "setup-code", self.config], cwd=self.work, env=self.env, check=True,
                               capture_output=True, timeout=30, text=True).stdout.strip()
         self.call("/api/auth/setup", dict(username="v5-admin", password=secrets.token_urlsafe(24),
@@ -148,7 +146,7 @@ def exercise(stack, work, args):
         entry.process.terminate()
         require(entry.process.wait(timeout=30) == 0, "Server shutdown failed")
         entry.start(embed)
-        require(entry.identity == entry.sql("select identity from installations"), "installation changed")
+        entry.authenticated()
         left.check()
         right = entry.create(embed, first=False)
         require(left.sandbox != right.sandbox, "expected distinct residents in one installation")
@@ -156,8 +154,8 @@ def exercise(stack, work, args):
         left = Entry(stack, args, work, pg, storage, [cluster]).create(cluster)
         right = Entry(stack, args, work, pg, storage, [embed], second=True).create(embed)
         require(left.sandbox == right.sandbox, "expected colliding local sandbox IDs")
-        cache = redis.Redis.from_url(pg.server_redis)
-        stack.callback(cache.close)
+        caches = [stack.enter_context(redis.Redis.from_url(run.entry.env["GRASP_REDIS_URL"]))
+                  for run in (left, right)]
     require(cluster.binding != embed.binding and left.project != right.project, "expected distinct pool bindings and projects")
     for change in (None, cluster, embed):
         if change:
@@ -166,7 +164,7 @@ def exercise(stack, work, args):
             run.check()
         if args.case == "entries":
             from v5_entries import verify
-            verify(args.probe, left, right, cache, objects)
+            verify(args.probe, left, right, caches, objects)
     print("ok   both pools still accessible after each switch", flush=True)
 
 

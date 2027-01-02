@@ -171,9 +171,8 @@ plugins/identity/audit/internal/app/audit.go	Service.ListPage
 plugins/identity/audit/internal/app/audit.go	Service.Record
 plugins/identity/installation/installation.go	Service.Installation
 plugins/identity/installation/installation.go	Service.Update
-plugins/identity/installation/settings.go	SettingsService.Bind
-plugins/identity/installation/settings.go	SettingsService.UpdateWithBrand
-plugins/identity/installation/settings.go	SettingsService.WatchSandboxLimits
+plugins/identity/installation/settings.go	SettingsService.Read
+plugins/identity/installation/settings.go	SettingsService.UpdateBrand
 plugins/preview/catalog.go	Service.ProjectPreviews
 plugins/preview/listener.go	Service.DetachedListener
 plugins/preview/listener.go	Service.ListenAddrs
@@ -276,9 +275,6 @@ plugins/sandbox/manager/resident/project_lifecycle.go	Service.SetProjectActive
 plugins/sandbox/manager/resident/project_recovery.go	Service.RecoverProjectSandboxes
 plugins/sandbox/manager/resident/project_recovery.go	Service.RunProjectRecovery
 plugins/sandbox/manager/resident/project_recovery.go	Service.Wake
-plugins/sandbox/manager/resident/sandbox.go	Service.ApplySandboxLimits
-plugins/sandbox/manager/resident/sandbox.go	Service.SetIdleTTL
-plugins/sandbox/manager/resident/sandbox.go	Service.SetMaxSandboxes
 plugins/sandbox/manager/resident/sandbox_activity.go	Service.MarkModelActivity
 plugins/sandbox/manager/resident/sandbox_activity.go	Service.SetKeepAlive
 plugins/sandbox/manager/resident/sandbox_activity.go	Service.TouchActivity

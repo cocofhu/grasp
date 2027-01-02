@@ -35,7 +35,7 @@ func TestCompiledSSHReplicaHandoff(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 	id := os.Getenv("TEST_GUEST_ID")
-	gw := startCompiledSSHGateway(t, cfg, &sshTestGuest{client, id})
+	gw := startCompiledSSHGateway(t, cfg, &sshTestGuest{client, id}, false)
 	first := gw.connect(t)
 	marker := rand.Text()
 	checkSSHCommand(t, first, "save "+marker, "sandbox:save "+marker)
@@ -58,7 +58,7 @@ func TestCompiledSSHReplicaHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mgr := gateway.NewManager(client, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, SSHKey: key})
+	mgr := gateway.NewManager(client, gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, SSHKey: key})
 	sb, err := mgr.Attach(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)

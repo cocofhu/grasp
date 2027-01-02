@@ -31,7 +31,6 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 type sharing struct {
@@ -181,8 +180,7 @@ func (s *sharing) checkScope(t *testing.T) {
 		}
 	}
 	if s.service.SetShare(ctx, "bob", "A", "B", s.ref, true) == nil ||
-		s.service.SetShare(ctx, "alice", "B", "C", s.ref, false) == nil ||
-		s.service.SetShare(tenant.Bind(ctx, tenant.Principal{TenantID: "other", Subject: "alice"}), "alice", "A", "C", s.ref, false) == nil {
+		s.service.SetShare(ctx, "alice", "B", "C", s.ref, false) == nil {
 		t.Fatal("accepted invalid scope or onward share")
 	}
 	for _, n := range []int{-1, 0, 4} {

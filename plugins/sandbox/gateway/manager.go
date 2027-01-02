@@ -23,10 +23,10 @@ import (
 )
 
 // containerPrefix labels installation-managed sandboxes so they can be listed and
-// reconciled apart from any other tenants sharing the gateway.
+// reconciled apart from other owners sharing the gateway.
 const containerPrefix = "grasp-sb-"
 
-// managedByLabel records the installation that owns a gateway sandbox.
+// managedByLabel records the owner of a gateway sandbox.
 const (
 	managedByLabel   = "grasp.managed"
 	reservationLabel = "grasp.name" // client correlation id (pre-allocated)
@@ -43,12 +43,12 @@ func NewContainerName() string {
 // terminal). It no longer talks to Docker directly — the gateway owns the
 // container/pod lifecycle and image.
 type Manager struct {
-	key            DataPlaneKey
-	executor       CommandExecutor
-	installationID string
-	gw             *GatewayClient
-	WorkspaceDir   string // default WORKSPACE_DIR inside the sandbox
-	SSHUser        string // ssh login user (default root)
+	key           DataPlaneKey
+	executor      CommandExecutor
+	resourceOwner string
+	gw            *GatewayClient
+	WorkspaceDir  string // default WORKSPACE_DIR inside the sandbox
+	SSHUser       string // ssh login user (default root)
 	// dataPlanePassword returns one sandbox's saved token, used only as that
 	// sandbox's SSH password after publickey is refused. It is not a
 	// process-wide password.
@@ -58,7 +58,9 @@ type Manager struct {
 
 	// createTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint.
-	createTimeout time.Duration
+	createTimeout    time.Duration
+	memoryMB         int
+	agentIdleTimeout time.Duration
 
 	// blobs resolves blob:{id} attachments when opening ACP clients.
 	blobs blob.Store
@@ -75,11 +77,11 @@ type Manager struct {
 // ManagerOptions configures a gateway-backed Manager.
 type ManagerOptions struct {
 	// Executor provides command transport for this manager and its sandbox handles.
-	Executor       CommandExecutor
-	InstallationID string
-	WorkspaceDir   string
-	SSHUser        string
-	SSHKey         DataPlaneKey
+	Executor      CommandExecutor
+	ResourceOwner string
+	WorkspaceDir  string
+	SSHUser       string
+	SSHKey        DataPlaneKey
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
@@ -90,7 +92,9 @@ type ManagerOptions struct {
 	// own FinalizeTimeout, otherwise Grasp gives up before the gateway
 	// finishes provisioning (large cold-start image pull + PVC attach + boot).
 	// 0 → default (see NewManager).
-	CreateTimeout time.Duration
+	CreateTimeout    time.Duration
+	MemoryMB         int
+	AgentIdleTimeout time.Duration
 	// Blobs resolves blob:{id} attachments for ACP chat turns.
 	Blobs blob.Store
 	// Runtime is the sandbox runtime bundle; the image cannot start without it.
@@ -170,10 +174,10 @@ type Sandbox struct {
 	mgr   *Manager
 }
 
-// NewManager builds a gateway-backed manager for a known installation.
+// NewManager builds a gateway-backed manager for a resource owner.
 func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
-	if strings.TrimSpace(opts.InstallationID) == "" {
-		panic("sandbox manager requires an installation ID")
+	if strings.TrimSpace(opts.ResourceOwner) == "" {
+		panic("sandbox manager requires a resource owner")
 	}
 	ws := opts.WorkspaceDir
 	if ws == "" {
@@ -188,8 +192,10 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 	}
 	return &Manager{
 		key:               opts.SSHKey,
+		memoryMB:          opts.MemoryMB,
+		agentIdleTimeout:  opts.AgentIdleTimeout,
 		executor:          opts.Executor,
-		installationID:    opts.InstallationID,
+		resourceOwner:     opts.ResourceOwner,
 		gw:                gw,
 		WorkspaceDir:      ws,
 		SSHUser:           opts.SSHUser,
@@ -277,7 +283,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	if spec.Name != "" {
 		labels[reservationLabel] = spec.Name
 	}
-	labels[managedByLabel] = m.installationID
+	labels[managedByLabel] = m.resourceOwner
 
 	req := GWCreateRequest{
 		PoolID:       spec.PoolID,
@@ -285,7 +291,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		Labels:       labels,
 		WorkspaceDir: workspaceDir,
 		Mounts:       spec.Mounts,
-		Resources:    withDefaultMemory(spec.Resources),
+		Resources:    withDefaultMemory(spec.Resources, m.memoryMB),
 	}
 	var runtimeData []byte
 	if m.runtime != nil {
@@ -758,9 +764,12 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout).WithRuntimeBinding(s.runtimeBinding)
-	if s.mgr != nil && s.mgr.gw != nil && s.mgr.gw.services != nil {
-		c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) { return s.mgr.gw.services.DialTurn(ctx, s, op) })
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithRuntimeBinding(s.runtimeBinding)
+	if s.mgr != nil {
+		c.WithIdleTimeout(s.mgr.agentIdleTimeout)
+		if s.mgr.gw != nil && s.mgr.gw.services != nil {
+			c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) { return s.mgr.gw.services.DialTurn(ctx, s, op) })
+		}
 	}
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)

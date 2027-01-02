@@ -15,7 +15,7 @@ import (
 func (s *Records) ArtifactParticipants(ctx context.Context, ids ...string) ([]api.Session, error) {
 	var rows []conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
-		Select("id", "tenant_id", "project_id", "user_id", "chat_id", "context_id", "workspace_deleted", "status").
+		Select("id", "project_id", "user_id", "chat_id", "context_id", "workspace_deleted", "status").
 		Where("id IN ? AND user_id <> ''", ids).Find(&rows).Error
 	if err != nil {
 		return nil, err

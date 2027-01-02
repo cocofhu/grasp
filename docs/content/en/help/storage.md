@@ -40,6 +40,8 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
+At startup, each Server takes a database lock, runs GORM `AutoMigrate` on the selected plugins’ models and seeds initial data. Grant the Server account permission to alter tables. Plan separate SQL for dropping or renaming columns and backfilling data.
+
 The sandbox gateway supports **PostgreSQL only**. Set `SBGW_DB_DRIVER=postgres` and point `SBGW_DB_DSN` to a dedicated database per pool. Grasp Server and the gateway can use the same PostgreSQL instance but have different `sandboxes` schemas. Grant each account table and index creation and read/write access to its own database. All Gateways require `SBGW_REDIS_URL` for Runner routes. Kubernetes and E2B deployments also need a stable `SBGW_STATE_KEY` shared by the replicas in that pool.
 
 ## Credential encryption master key {#secrets-key}
@@ -62,7 +64,7 @@ Attachments, artifact bodies, file revisions, and conversation payloads are stor
 | --- | --- | --- |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728` (128 MiB) | Maximum size for a single agent file import; read at startup |
 
-Use the same bucket and prefix on every controller. Setup commits the installation ID to SQL and conditionally creates `<prefix>/<tenant>/installation`. Missing or mismatched markers prevent startup on an existing installation.
+Use the same bucket and prefix on every controller in a deployment. When switching or restoring a database, check that the bucket and prefix point to its corresponding objects.
 
 Within the installation prefix, `payloads/` contains messages, artifact revisions, workspace changes, forwarded inputs and Agent snapshots including Git history. `attachments/` holds uploads and cleanup intents, `backups/` holds sandbox archives and `usage/` holds pending reports.
 
@@ -115,7 +117,7 @@ GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
-Pre-create the bucket. Grant `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on objects in the deployment prefix. Grant `s3:ListBucket` on the bucket with an `s3:prefix` condition for that prefix. Installation requires conditional puts with `If-None-Match: *`. Archives use 8 MiB parts. The `keep` setting controls sandbox restore points only. Avoid blanket expiry rules on live application objects.
+Pre-create the bucket. Grant `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on objects in the deployment prefix. Grant `s3:ListBucket` on the bucket with an `s3:prefix` condition for that prefix. Archives use 8 MiB parts. The `keep` setting controls sandbox restore points only. Avoid blanket expiry rules on live application objects.
 
 Restart Grasp after changing the configuration. Choose an idle test project and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the primary workspace and all other workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
 
@@ -124,7 +126,7 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | Back up | Location |
 | --- | --- |
 | Grasp database | PostgreSQL database `grasp` or the configured external database |
-| S3 | Entire `<prefix>/<tenant>/`, including the installation marker and pending cleanup and usage events |
+| S3 | Entire `<prefix>/`, including pending cleanup and usage events |
 | Secrets | `GRASP_SECRETS_KEY`, sandbox SSH key and optional SSH gateway host key |
 | Gateway database | `grasp_gateway` in the Docker example. Back up `SBGW_STATE_KEY` separately for encrypted deployments. |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |

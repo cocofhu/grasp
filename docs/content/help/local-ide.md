@@ -37,7 +37,7 @@ SSH 用户名用于定位目标沙箱：`sbx-<沙箱 ID>`。网关使用你在 G
 
 - **放行 TCP 端口**：Docker Compose 示例采用主机网络，在防火墙放行监听端口即可。Kubernetes Ingress 仅转发 HTTP 流量，需额外创建 `LoadBalancer` 或 `NodePort` 类型的 Service（参考 `sandbox-gateway/deploy/k8s/stack.example.yaml` 末尾的 `grasp-ssh` 示例）。若企业网络仅放行 443 端口，该端口可能无法直连。
 - **持久化主机私钥**：所有沙箱共用同一把网关主机密钥，沙箱重建或 E2B 恢复后客户端不会触发「主机密钥已变更」告警。私钥文件必须存放在持久卷（示例中位于 `/data`），多副本部署时需跨副本共享，否则重新部署后客户端将反复报错。
-- **配置生效时间**：修改监听配置后需重启 Grasp。网关在登录和定期复核权限时读取最新的管理员限制。
+- 修改监听配置或 `admins_only` 后重启 Grasp。网关在登录和定期复核时按启动配置检查当前账号的权限。
 
 ## 安全说明 {#security}
 

@@ -34,7 +34,6 @@ type Outputs struct {
 
 type gateway struct {
 	current atomic.Pointer[gatewayapi.Info]
-	decode  func(any) error
 }
 
 func (g *gateway) Info() *gatewayapi.Info {
@@ -42,13 +41,7 @@ func (g *gateway) Info() *gatewayapi.Info {
 	if endpoint == nil {
 		return nil
 	}
-	// Advertise the bound endpoint, but use the same live policy as key authorization.
-	cfg, err := settings.Load(g.decode)
-	if err != nil {
-		return nil
-	}
 	info := *endpoint
-	info.AdminsOnly = cfg.AdminsOnly
 	return &info
 }
 
@@ -59,7 +52,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	g := &gateway{decode: env.DecodeConfig}
+	g := &gateway{}
 	if cfg.Enabled {
 		env.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
 			return g.start(ctx, cfg, in)
@@ -76,7 +69,7 @@ func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs) (li
 	srv, err := sshgateway.New(sshgateway.Options{
 		HostKeyPath: cfg.HostKeyPath, MaxConns: cfg.MaxConns, MaxConnsPerSandbox: cfg.MaxConnsPerSandbox,
 		Connected: projectSSHAudit(sessions.AuthorizeSSH, in.Audit),
-	}, authorization{in.Keys, g.decode}, sessions)
+	}, authorization{keys: in.Keys, policy: &identityapi.SSHPolicy{AdminsOnly: cfg.AdminsOnly}}, sessions)
 	if err != nil {
 		return nil, err
 	}
@@ -135,15 +128,10 @@ func projectSSHAudit(authorize func(string, uint) error, recorder auditapi.Recor
 
 type authorization struct {
 	keys   identityapi.SSHKeyAuthorizer
-	decode func(any) error
+	policy *identityapi.SSHPolicy
 }
 
 func (a authorization) AuthorizeKey(ctx context.Context, key ssh.PublicKey) (sshgateway.Identity, error) {
-	// The listener is fixed at startup. Account checks follow live admin policy.
-	cfg, err := settings.Load(a.decode)
-	if err != nil {
-		return sshgateway.Identity{}, err
-	}
-	verified, err := a.keys.AuthorizeSSHKey(ctx, ssh.FingerprintSHA256(key), sshkey.Canonical(key), &identityapi.SSHPolicy{AdminsOnly: cfg.AdminsOnly})
+	verified, err := a.keys.AuthorizeSSHKey(ctx, ssh.FingerprintSHA256(key), sshkey.Canonical(key), a.policy)
 	return sshgateway.Identity(verified), err
 }

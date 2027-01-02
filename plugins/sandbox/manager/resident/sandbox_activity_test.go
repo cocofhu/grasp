@@ -148,7 +148,7 @@ func TestIdleActivityUsesPrimaryClockAcrossControllers(t *testing.T) {
 			peer := newSandboxService(t, f.db, &dockerState{})
 			peer.mgr = f.sbx.mgr
 			id := f.recovery(t).ID
-			f.sbx.SetIdleTTL(time.Minute)
+			f.sbx.idleTTL = time.Minute
 			expireModelIdle(t, f.sbx, id)
 			if activity == "keep-alive disabled" {
 				f.keepAlive(t, true)
@@ -176,7 +176,7 @@ func TestIdleActivityUsesPrimaryClockAcrossControllers(t *testing.T) {
 
 func TestFastControllerCannotAdvanceAnIdleDeadline(t *testing.T) {
 	f := newStopFixture(t)
-	f.sbx.SetIdleTTL(time.Minute)
+	f.sbx.idleTTL = time.Minute
 	id := f.recovery(t).ID
 	f.sbx.MarkModelActivity(id)
 	row := residentRecord(f.recovery(t))

@@ -62,7 +62,7 @@ func TestInstallationProfilePatch(t *testing.T) {
 	if w.Code != http.StatusOK || parseJSON(t, w)["name"] != "Studio" || parseJSON(t, w)["unknownModelDisplayName"] != "model" {
 		t.Fatalf("failed patch changed the profile: %d %s", w.Code, w.Body)
 	}
-	if err := h.db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
+	if err := h.db.Delete(&installationschema.Setting{}, map[string]any{"key": installationschema.KeySystemName}).Error; err != nil {
 		t.Fatal(err)
 	}
 	w = h.do(http.MethodPatch, path, map[string]string{"name": "new"})

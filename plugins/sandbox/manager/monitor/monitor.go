@@ -28,9 +28,9 @@ type Monitor struct {
 	open      func(context.Context, string) (net.Conn, error)
 }
 
-func New(db *gorm.DB, tenant, endpoint string, open func(context.Context, string) (net.Conn, error)) *Monitor {
+func New(db *gorm.DB, endpoint string, open func(context.Context, string) (net.Conn, error)) *Monitor {
 	opts, err := redis.ParseURL(endpoint)
-	if err != nil || tenant == "" {
+	if err != nil {
 		return nil
 	}
 	opts.MaxRetries = -1
@@ -38,7 +38,7 @@ func New(db *gorm.DB, tenant, endpoint string, open func(context.Context, string
 	opts.PoolSize = 16
 	opts.ReadTimeout = 2 * time.Second
 	opts.WriteTimeout = 2 * time.Second
-	return &Monitor{prefix: "grasp:" + tenant + ":metrics:", cache: redis.NewClient(opts), history: storage.NewHistory(db), inventory: storage.NewRecords(db), open: open}
+	return &Monitor{prefix: "grasp:metrics:", cache: redis.NewClient(opts), history: storage.NewHistory(db), inventory: storage.NewRecords(db), open: open}
 }
 
 func (m *Monitor) Run(ctx context.Context) {

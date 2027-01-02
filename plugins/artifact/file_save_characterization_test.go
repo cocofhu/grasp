@@ -81,14 +81,14 @@ func seedFileSaveOwners(t *testing.T, db *gorm.DB) {
 	}
 }
 
-func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, tenantID, owner string, statements, writes []string) {
+func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, owner string, statements, writes []string) {
 	t.Helper()
 	literal := "'" + owner + "'"
 	lock := " FOR UPDATE"
 	if driver == databasetest.SQLiteDriver {
 		lock = ""
 	}
-	expected := []string{"SELECT id FROM conversations WHERE id = " + literal + " AND conversations.tenant_id = '" + tenantID + "'" + lock}
+	expected := []string{"SELECT id FROM conversations WHERE id = " + literal + lock}
 	expected = append(expected, "SELECT * FROM artifacts WHERE session_id = "+literal+" AND name = 'trace.txt' ORDER BY artifacts.id LIMIT 1"+lock)
 	for _, statement := range writes {
 		expected = append(expected, strings.ReplaceAll(statement, "{owner}", literal))
@@ -153,7 +153,7 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 		if row.SessionID != event.owner {
 			t.Fatalf("wrong session attribution %+v", row)
 		}
-		assertFileSaveSQL(t, driver, database.TenantID(db), event.owner, statements, event.writes)
+		assertFileSaveSQL(t, driver, event.owner, statements, event.writes)
 	}
 
 	failure := errors.New("trace final artifact update")
@@ -168,7 +168,7 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	if !errors.Is(err, failure) || failed.Revision != 3 || failed.Content != "" {
 		t.Fatalf("failure returned revision=%d content=%q error=%v", failed.Revision, failed.Content, err)
 	}
-	assertFileSaveSQL(t, driver, database.TenantID(db), "trace-run", statements, []string{"INSERT INTO artifact_versions"})
+	assertFileSaveSQL(t, driver, "trace-run", statements, []string{"INSERT INTO artifact_versions"})
 	current, ok, err := store.GetByID(t.Context(), failed.ID)
 	if err != nil {
 		t.Fatal(err)

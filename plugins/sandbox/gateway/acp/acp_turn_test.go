@@ -109,7 +109,7 @@ func TestRunTurnIdleCancelAck(t *testing.T) {
 			_ = conn.WriteJSON(queueStateFrame(false, "", 0))
 		}
 	})
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return 150 * time.Millisecond })
+	c := connectAndClient(t, h, p).WithIdleTimeout(150 * time.Millisecond)
 	res, err := c.ChatStructured(context.Background(), "hi", nil)
 	if err != nil {
 		t.Fatalf("err = %v", err)
@@ -141,7 +141,7 @@ func TestRunTurnCancelNoAckDesync(t *testing.T) {
 			_ = conn.WriteJSON(connectedFrame(msg, "s"))
 		}
 	})
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return 100 * time.Millisecond })
+	c := connectAndClient(t, h, p).WithIdleTimeout(100 * time.Millisecond)
 	_, err := c.ChatStructured(context.Background(), "hi", nil)
 	if !errors.Is(err, ErrChatIdle) {
 		t.Fatalf("err = %v, want ErrChatIdle", err)
@@ -333,7 +333,7 @@ func TestRunTurnSendsTurnLimits(t *testing.T) {
 			_ = conn.WriteJSON(tagged(doneFrame(), mine))
 		}
 	})
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return 20 * time.Minute })
+	c := connectAndClient(t, h, p).WithIdleTimeout(20 * time.Minute)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	if _, err := c.ChatStructured(ctx, "hi", nil); err != nil {
@@ -379,7 +379,7 @@ func TestRunTurnHeartbeatsKeepTurnAlive(t *testing.T) {
 	old := bridgeLostAfter
 	bridgeLostAfter = 300 * time.Millisecond
 	defer func() { bridgeLostAfter = old }()
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return 100 * time.Millisecond })
+	c := connectAndClient(t, h, p).WithIdleTimeout(100 * time.Millisecond)
 	res, err := c.ChatStructured(context.Background(), "hi", nil)
 	if err != nil || res.Interrupted || res.Narration != "done" {
 		t.Fatalf("res=%+v err=%v", res, err)
@@ -404,7 +404,7 @@ func TestRunTurnBridgeLostAfterHeartbeats(t *testing.T) {
 	old := bridgeLostAfter
 	bridgeLostAfter = 150 * time.Millisecond
 	defer func() { bridgeLostAfter = old }()
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return time.Hour })
+	c := connectAndClient(t, h, p).WithIdleTimeout(time.Hour)
 	start := time.Now()
 	_, err := c.ChatStructured(context.Background(), "hi", nil)
 	if !errors.Is(err, ErrChatIdle) || !strings.Contains(err.Error(), "no frame from the sandbox") {
@@ -425,7 +425,7 @@ func shortBridgeWatch(t *testing.T) {
 func TestBridgeWatchBeforeFirstHeartbeat(t *testing.T) {
 	shortBridgeWatch(t)
 	h, p := silentConnectServer(t, nil)
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return time.Hour })
+	c := connectAndClient(t, h, p).WithIdleTimeout(time.Hour)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	if _, err := c.ChatStructured(ctx, "quiet", nil); !errors.Is(err, ErrChatIdle) {
@@ -439,7 +439,7 @@ func TestBridgeWatchDisabled(t *testing.T) {
 		time.Sleep(250 * time.Millisecond)
 		_ = conn.WriteJSON(doneFrame())
 	})
-	c := connectAndClient(t, h, p).WithIdleTimeoutFunc(func() time.Duration { return 0 })
+	c := connectAndClient(t, h, p).WithIdleTimeout(0)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	if _, err := c.ChatStructured(ctx, "quiet", nil); err != nil {

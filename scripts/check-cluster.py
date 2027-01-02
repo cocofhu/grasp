@@ -8,8 +8,8 @@ import sys
 from backend_probe import test_bucket
 
 REQUIRED = {
-    "TestTenantBoundaries": ("sqlite", "postgres", "mysql"),
-    "TestTenantExecutionCapacity": ("sqlite", "postgres", "mysql"),
+    "TestConcurrentOpenAndRestart": ("sqlite", "postgres", "mysql"),
+    "TestIndependentSessionExecutions": ("sqlite", "postgres", "mysql"),
     "TestProductBootstrapAndReopen": ("sqlite", "postgres", "mysql"),
     "TestOfflineKeyRotation": ("sqlite", "postgres", "mysql"),
     "TestLeaseClockAfterLockWait": ("mysql", "postgres"),
@@ -32,7 +32,7 @@ def main():
     if missing:
         sys.exit("Set dedicated test services for " + ", ".join(missing))
     pending = {f"{case}/{db}" for case, drivers in REQUIRED.items() for db in drivers}
-    single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestNamespaceOwnership"}
+    single = {"TestRedisEmptyRestart", "TestRedisRecovery", "TestAccountMutationRequiresAudit", "TestSharedS3Objects"}
     pending.update(single)
     cmd = ["go", "test", "-json", "-count=1", "-timeout=2m", "./plugins/conversation/queue", "./plugins/redis", "./plugins/agent-loop/execution/session",
             "./plugins/workspace-changes/internal/app",

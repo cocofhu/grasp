@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"sort"
 	"strconv"
 	"sync/atomic"
@@ -30,11 +31,8 @@ import (
 )
 
 const (
-	initCommand          = "init"
-	setupCommand         = "setup-code"
-	rotateCommand        = "rotate-secrets"
-	upgradeCommand       = "upgrade-projects"
-	onlineUpgradeCommand = "upgrade-online"
+	setupCommand  = "setup-code"
+	rotateCommand = "rotate-secrets"
 
 	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
 	// requests. It is also the grace shown on the draining banner.
@@ -49,29 +47,7 @@ func main() {
 	defer stopSignals()
 
 	cfg, cfgPath, action := loadServerConfig(os.Args[1:])
-	if cfg.Server.Cluster && action != initCommand && cfg.Database.TenantID == "" {
-		log.Fatal().Msg("set GRASP_TENANT_ID to the identifier returned by grasp init")
-	}
 	switch action {
-	case initCommand:
-		id, err := initialize(process, cfg)
-		if err != nil {
-			log.Fatal().Err(err).Msg("initialize installation")
-		}
-		if _, err := fmt.Println(id); err != nil {
-			log.Fatal().Err(err).Msg("print installation id")
-		}
-		return
-	case onlineUpgradeCommand:
-		if err := serverschema.UpgradeOnline(process, cfg.Database); err != nil {
-			log.Fatal().Err(err).Msg("upgrade PostgreSQL schema online")
-		}
-		return
-	case upgradeCommand:
-		if err := serverschema.New().UpgradeAdditive(cfg.Database, serverschema.ProjectUpgradeSources()); err != nil {
-			log.Fatal().Err(err).Msg("upgrade project schema")
-		}
-		return
 	case rotateCommand:
 		if err := rotateSecrets(process, cfg); err != nil {
 			log.Fatal().Err(err).Msg("rotate credential key")
@@ -79,7 +55,7 @@ func main() {
 		log.Info().Msg("credential key rotated")
 		return
 	case setupCommand:
-		if err := printSetupCode(cfg); err != nil {
+		if err := printSetupCode(process, cfg); err != nil {
 			log.Fatal().Err(err).Msg("issue installation code")
 		}
 		return
@@ -90,20 +66,6 @@ func main() {
 		log.Fatal().Err(err).Msg("server stopped")
 	}
 	log.Info().Msg("exit")
-}
-
-// initialize prepares the same installation as server startup without
-// exposing listeners or requiring the gateway to be online.
-func initialize(ctx context.Context, cfg *config.Config) (string, error) {
-	core, release, err := assemble(ctx, cfg)
-	if err != nil {
-		return "", err
-	}
-	id := core.Identity.Service.TenantID()
-	if err := release(context.WithoutCancel(ctx)); err != nil {
-		return "", err
-	}
-	return id, nil
 }
 
 func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop, error) {
@@ -117,11 +79,6 @@ func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop
 }
 
 func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
-	switch os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES") {
-	case "", "46", "55":
-	default:
-		return errors.New("invalid GRASP_ROLLOUT_SOURCE_TABLES")
-	}
 	process, stop := context.WithCancelCause(process)
 	defer stop(nil)
 	services, release, err := assemble(process, cfg)
@@ -167,15 +124,6 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	if process.Err() != nil {
 		return serverCause(process)
 	}
-	// Reload on ConfigMap writes. Values captured below at boot
-	// (port, db, provider options) need a restart; the watcher logs a warning
-	// when those change so ops know to roll the pod.
-	var configWatcher config.Watcher
-	if err := configWatcher.Start(process, cfgPath); err != nil {
-		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
-	}
-
-	defer configWatcher.Stop()
 	gin.SetMode(gin.ReleaseMode)
 
 	core, err := startInstallationServices(process, cfg, node.services)
@@ -189,7 +137,7 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	defer stopSweeper()
 	detach := context.AfterFunc(process, stopSweeper)
 	defer detach()
-	project, err := startProjectServices(process, sweeperCtx, core, node.gateway, node.Identity.Service.TenantID())
+	project, err := startProjectServices(process, sweeperCtx, core, node.gateway, path.Join(cfg.Storage.S3.Bucket, cfg.Storage.S3.Prefix))
 	if err != nil {
 		if err == process.Err() {
 			return serverCause(process)
@@ -305,7 +253,6 @@ func serverCause(ctx context.Context) error {
 }
 
 func configureKeySource(cfg *config.Config) {
-	// The server must never start writing with a different key on config reload.
 	key := cfg.SecretsKey()
 	crypto.SetKeySource(func() string { return key })
 }
@@ -344,7 +291,7 @@ func serverCommand(args []string) (action, cfgPath string) {
 	}
 	if len(args) > 0 {
 		switch args[0] {
-		case upgradeCommand, onlineUpgradeCommand, setupCommand, rotateCommand, initCommand:
+		case setupCommand, rotateCommand:
 			action, args = args[0], args[1:]
 		}
 	}
@@ -356,10 +303,11 @@ func serverCommand(args []string) (action, cfgPath string) {
 
 func loadServerConfig(args []string) (*config.Config, string, string) {
 	action, cfgPath := serverCommand(args)
-	if err := config.Load(cfgPath); err != nil {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
 		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
 	}
-	return config.GetConfig(), cfgPath, action
+	return cfg, cfgPath, action
 }
 
 func waitSandboxGatewayReady(parent context.Context, cfg *config.Config, gw *gateway.GatewayClient) error {

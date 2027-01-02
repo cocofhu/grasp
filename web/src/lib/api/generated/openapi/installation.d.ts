@@ -32,11 +32,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read effective scheduling settings and brand overrides */
+        /** Read startup limits and brand settings */
         get: operations["getInstallationSettings"];
         /**
-         * Save scheduling settings and brand overrides
-         * @description Only supplied, non-null fields are updated. Environment-locked settings ignore a valid incoming value. Brand overrides require an administrator. The JSON request is limited to 16 KiB.
+         * Save brand settings
+         * @description Administrators can change brand text. Runtime settings are read-only. The JSON request is limited to 16 KiB.
          */
         put: operations["putInstallationSettings"];
         post?: never;
@@ -184,6 +184,15 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Settings storage unavailable. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     putInstallationSettings: {
@@ -208,7 +217,7 @@ export interface operations {
                     "application/json": components["schemas"]["InstallationSettingsResponse"];
                 };
             };
-            /** @description Invalid JSON or unknown fields, an invalid value, or a settings write failure. */
+            /** @description Invalid JSON, unknown fields or invalid brand text. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -220,6 +229,15 @@ export interface operations {
             401: components["responses"]["ArtifactUnauthorized"];
             /** @description A cross-origin request or a brand change by a user without administrator rights. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Settings storage unavailable. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

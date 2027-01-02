@@ -67,7 +67,6 @@
   },
   "packages": {
     "routes": "http",
-    "settings": "platform",
     ".": "root",
     "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",

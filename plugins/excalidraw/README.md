@@ -6,7 +6,7 @@
 python3 scripts/build-profile.py diagrams --output /tmp/grasp-diagrams --verify
 ```
 
-这是独立产品配置。新增路由和工具会改变安装契约，使用新安装验证。不要直接替换已有 `full` 安装的二进制文件。没有新增数据表。为本地开发环境生成选中配置可使用 `go run ./cmd/gen-plugins -manifest profiles/diagrams.yaml`，结束后运行 `go run ./cmd/gen-plugins` 还原默认配置。
+`diagrams` 没有新增数据表。为本地开发环境生成选中配置可使用 `go run ./cmd/gen-plugins -manifest profiles/diagrams.yaml`，结束后运行 `go run ./cmd/gen-plugins` 还原默认配置。
 
 ## 使用
 

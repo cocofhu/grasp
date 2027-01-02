@@ -157,7 +157,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 
 func checkBoundApplication(t *testing.T, ctx context.Context, g2 *GatewayClient, id, want string) {
 	t.Helper()
-	mgr := NewManager(g2, ManagerOptions{InstallationID: testInstallationID})
+	mgr := NewManager(g2, ManagerOptions{ResourceOwner: testResourceOwner})
 	dial, err := mgr.ApplicationDialer(ctx, id, 5173)
 	if err != nil {
 		t.Fatal(err)

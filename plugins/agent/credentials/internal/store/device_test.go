@@ -11,15 +11,15 @@ import (
 func TestDeviceRedisIsolationAndExpiry(t *testing.T) {
 	ctx := t.Context()
 	cache := miniredis.RunT(t)
-	open := func(tenant string) *Devices {
-		s, err := OpenDevices(ctx, "redis://"+cache.Addr(), tenant)
+	open := func(db string) *Devices {
+		s, err := OpenDevices(ctx, "redis://"+cache.Addr()+"/"+db)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = s.Close() })
 		return s
 	}
-	a, b := open("first"), open("second")
+	a, b := open("0"), open("1")
 	now := time.Now().UnixMilli()
 	row := DeviceLogin{ID: "session", Owner: "alice", Provider: "github", Payload: "encrypted", NextPoll: now, ExpiresAt: now + 5000}
 	if err := a.StartDevice(ctx, row, now, 5); err != nil {
@@ -29,7 +29,7 @@ func TestDeviceRedisIsolationAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, err := b.Device(ctx, row.Owner, row.Provider, row.ID); err != nil || got.ID != "" {
-		t.Fatal("tenant overlap", err)
+		t.Fatal("Redis DB overlap", err)
 	}
 	if got, err := a.Device(ctx, row.Owner, "codex", row.ID); err != nil || got.ID != "" {
 		t.Fatal("provider overlap", err)
@@ -56,13 +56,10 @@ func TestDeviceRedisUnavailable(t *testing.T) {
 	ctx := t.Context()
 	cache := miniredis.RunT(t)
 	url := "redis://" + cache.Addr()
-	if _, err := OpenDevices(ctx, url, ""); err == nil {
-		t.Fatal("missing tenant accepted")
-	}
-	if _, err := OpenDevices(ctx, "redis://user:private-value@localhost:bad", "test"); err == nil || strings.Contains(err.Error(), "private-value") {
+	if _, err := OpenDevices(ctx, "redis://user:private-value@localhost:bad"); err == nil || strings.Contains(err.Error(), "private-value") {
 		t.Fatal("invalid URL must fail without disclosing credentials")
 	}
-	s, err := OpenDevices(ctx, url, "test")
+	s, err := OpenDevices(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +88,7 @@ func TestDeviceRedisUnavailable(t *testing.T) {
 		t.Fatal("request lost on Redis failure", err)
 	}
 	cache.Close()
-	if _, err := OpenDevices(ctx, url, "test"); err == nil {
+	if _, err := OpenDevices(ctx, url); err == nil {
 		t.Fatal("accepted offline Redis")
 	}
 }

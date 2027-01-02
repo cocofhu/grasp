@@ -1,6 +1,6 @@
 <script setup lang="ts">
-     import LangSelect from '@/components/ui/LangSelect.vue'
-     import { locale, setLocale } from '@/plugins/api/shared/locale'
+import LangSelect from '@/components/ui/LangSelect.vue'
+import { locale, setLocale } from '@/plugins/api/shared/locale'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api as identityApi } from '@plugins/identity/web/contracts/client'
@@ -22,8 +22,6 @@ const { installation, loading: installationLoading, error: installationError, en
 
 const isAdmin = computed(() => !!user.value?.isAdmin)
 
-const resourceKeys = ['max_sandboxes', 'sandbox_memory_mb', 'sandbox_idle_ttl_minutes', 'agent_idle_timeout_minutes']
-
 const SETTING_UNITS: Record<string, string> = {
   sandbox_idle_ttl_minutes: 'common.minutes',
   sandbox_memory_mb: 'pages.settings.units.mib',
@@ -42,14 +40,11 @@ function settingUnit(key: string): string {
 function resourceDescriptionIds(item: SettingItem): string | undefined {
   const ids: string[] = []
   if (SETTING_UNITS[item.key]) ids.push(`unit-${item.key}`)
-  if (item.key === 'sandbox_memory_mb' && !item.locked) ids.push(`hint-${item.key}`)
-  if (item.locked) ids.push(`lock-${item.key}`)
+  if (item.key === 'sandbox_memory_mb') ids.push(`hint-${item.key}`)
   return ids.join(' ') || undefined
 }
 
-const items = ref<SettingItem[]>([])
-const resourceItems = computed(() => resourceKeys.map(itemOf).filter(item => item !== undefined))
-const form = reactive<Record<string, number>>({})
+const resourceItems = ref<SettingItem[]>([])
 const brandForm = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
 const savedBrand = reactive<BrandSettings>({ product_name: '', home_subtitle: '' })
 const installationForm = reactive({ name: '', description: '', unknownModelDisplayName: '' })
@@ -69,30 +64,21 @@ const error = ref('')
 const savedAt = ref(0)
 const settingsSeq = createListRequestSeq()
 const showRefreshProgress = computed(
-  () => loading.value && hasInitialLoaded.value && items.value.length > 0,
+  () => loading.value && hasInitialLoaded.value && resourceItems.value.length > 0,
 )
 const installationUnavailable = computed(
   () => !installation.value && !installationLoading.value && !!installationError.value && !loadDenied.value,
 )
 const showSkeleton = computed(() => {
   if (loadFailed.value || loadDenied.value || installationUnavailable.value) return false
-  if (loading.value && items.value.length === 0) return true
+  if (loading.value && resourceItems.value.length === 0) return true
   return !installation.value
 })
 
 
-function itemOf(key: string): SettingItem | undefined {
-  return items.value.find((it) => it.key === key)
-}
-
-function hydrate(list: SettingItem[]) {
-  items.value = list
-  for (const it of list) form[it.key] = it.value
-}
-
 function hydrateBrand(brand: BrandSettings) {
-  brandForm.product_name = brand?.product_name || ''
-  brandForm.home_subtitle = brand?.home_subtitle || ''
+  brandForm.product_name = brand.product_name
+  brandForm.home_subtitle = brand.home_subtitle
   savedBrand.product_name = brandForm.product_name
   savedBrand.home_subtitle = brandForm.home_subtitle
   setBrandSettings(brand)
@@ -130,11 +116,11 @@ async function loadSettings() {
   try {
     const res = await identityApi.getSettings()
     if (!settingsSeq.isCurrentSeq(localSeq)) return
-    hydrate(res.items)
+    resourceItems.value = res.items
     hydrateBrand(res.brand)
   } catch (e: any) {
     if (!settingsSeq.isCurrentSeq(localSeq)) return
-    if (items.value.length > 0) {
+    if (resourceItems.value.length > 0) {
       error.value = e?.message || t('pages.settings.loadFailed')
       return
     }
@@ -154,22 +140,9 @@ function failureText(cause: unknown, fallback: string): string {
   return message && message !== '[object Object]' ? message : fallback
 }
 
-function platformPatch(): Record<string, number | string> {
-  const patch: Record<string, number | string> = {}
-  for (const it of items.value) {
-    if (it.locked) continue
-    const next = Number(form[it.key])
-    if (next !== it.value) patch[it.key] = next
-  }
-  if (
-    isAdmin.value &&
-    (brandForm.product_name !== savedBrand.product_name || brandForm.home_subtitle !== savedBrand.home_subtitle)
-  ) {
-    patch.brand_product_name = brandForm.product_name
-    patch.brand_home_subtitle = brandForm.home_subtitle
-  }
-  return patch
-}
+const brandDirty = computed(() => isAdmin.value && (
+  brandForm.product_name !== savedBrand.product_name || brandForm.home_subtitle !== savedBrand.home_subtitle
+))
 
 const installationDirty = computed(
   () =>
@@ -177,8 +150,7 @@ const installationDirty = computed(
     installationForm.description !== installationSaved.description ||
     installationForm.unknownModelDisplayName !== installationSaved.unknownModelDisplayName,
 )
-const platformDirty = computed(() => Object.keys(platformPatch()).length > 0)
-const dirty = computed(() => installationDirty.value || platformDirty.value)
+const dirty = computed(() => installationDirty.value || brandDirty.value)
 
 function validateBeforeSave(): boolean {
   nameError.value = ''
@@ -187,22 +159,6 @@ function validateBeforeSave(): boolean {
   if (!installationForm.name.trim()) nameError.value = t('pages.installation.nameRequired')
   if (normalizeUnknownModelDisplayNameInput(installationForm.unknownModelDisplayName).error) {
     displayNameError.value = t('pages.installation.unknownModelDisplayNameTooLong')
-  }
-  for (const key of ['max_sandboxes', 'sandbox_idle_ttl_minutes']) {
-    const item = itemOf(key)
-    if (!item || item.locked) continue
-    const n = Number(form[key])
-    if (!Number.isInteger(n) || n < 1) {
-      error.value = t('pages.settings.positiveInteger', { setting: settingLabel(key) })
-      break
-    }
-    if (item.max != null && n > item.max) {
-      error.value = t('pages.settings.maximum', {
-        setting: settingLabel(key),
-        limit: [item.max, settingUnit(key)].join(' ').trim(),
-      })
-      break
-    }
   }
   if (nameError.value) nameInput.value?.focus()
   else if (displayNameError.value) displayNameInput.value?.focus()
@@ -222,7 +178,6 @@ function restoreSavedDrafts() {
   installationForm.unknownModelDisplayName = installationSaved.unknownModelDisplayName
   nameError.value = ''
   displayNameError.value = ''
-  for (const it of items.value) form[it.key] = it.value
   brandForm.product_name = savedBrand.product_name
   brandForm.home_subtitle = savedBrand.home_subtitle
   error.value = ''
@@ -245,14 +200,14 @@ async function save() {
     return
   }
   const saveInstallation = installationDirty.value
-  const savePlatform = platformDirty.value
-  if (!saveInstallation && !savePlatform) return
+  const saveBrand = brandDirty.value
+  if (!saveInstallation && !saveBrand) return
   const epoch = formEpoch
   saving.value = true
   error.value = ''
   savedAt.value = 0
   let installationFailure = ''
-  let platformFailure = ''
+  let brandFailure = ''
   try {
     if (saveInstallation) {
       const normalized = normalizeUnknownModelDisplayNameInput(installationForm.unknownModelDisplayName)
@@ -270,21 +225,23 @@ async function save() {
         if (epoch === formEpoch) installationFailure = failureText(cause, t('pages.settings.saveFailed'))
       }
     }
-    if (savePlatform && epoch === formEpoch) {
+    if (saveBrand && epoch === formEpoch) {
       try {
-        const res = await identityApi.updateSettings(platformPatch())
+        const res = await identityApi.updateSettings({
+          brand_product_name: brandForm.product_name,
+          brand_home_subtitle: brandForm.home_subtitle,
+        })
         if (epoch === formEpoch) {
-          hydrate(res.items)
           hydrateBrand(res.brand)
         }
       } catch (cause) {
-        if (epoch === formEpoch) platformFailure = failureText(cause, t('pages.settings.saveFailed'))
+        if (epoch === formEpoch) brandFailure = failureText(cause, t('pages.settings.saveFailed'))
       }
     }
     if (epoch !== formEpoch) return
     const parts: string[] = []
     if (installationFailure) parts.push(t('pages.settings.installationSaveFailed', { reason: installationFailure }))
-    if (platformFailure) parts.push(t('pages.settings.platformSaveFailed', { reason: platformFailure }))
+    if (brandFailure) parts.push(t('pages.settings.platformSaveFailed', { reason: brandFailure }))
     error.value = parts.join(' ')
     if (!error.value) savedAt.value = Date.now()
   } finally {
@@ -474,24 +431,20 @@ onBeforeUnmount(() => {
         <SettingsSection icon="server" :title="t('pages.settings.resourcesTitle')" data-testid="sandbox-settings-group">
           <component v-for="item in resources" :is="item.component" :key="item.id" />
           <div v-if="resourceItems.length" class="settings-fields">
+            <p class="text-sm text-txt2">{{ t('pages.settings.startupNote') }}</p>
             <div v-for="item in resourceItems" :key="item.key">
               <div class="mb-1.5 flex flex-wrap items-baseline gap-x-2">
                 <label class="label mb-0" :for="`setting-${item.key}`">{{ settingLabel(item.key) }}</label>
-                <span v-if="item.locked" :id="`lock-${item.key}`" class="inline-flex items-center gap-1 text-xs text-txt3">
-                  <Icon name="lock" :size="12" />{{ t('pages.settings.envLocked') }}
-                </span>
-                <span v-if="item.key === 'sandbox_memory_mb' && !item.locked" :id="`hint-${item.key}`" class="text-xs text-txt3">{{ t('pages.settings.memoryHint') }}</span>
+                <span v-if="item.key === 'sandbox_memory_mb'" :id="`hint-${item.key}`" class="text-xs text-txt3">{{ t('pages.settings.memoryHint') }}</span>
               </div>
               <div class="settings-number-control">
                 <input
                   :id="`setting-${item.key}`"
-                  v-model.number="form[item.key]"
+                  :value="item.value"
                   class="input settings-number-input"
                   :class="{ 'pr-12': settingUnit(item.key) }"
                   type="number"
-                  :min="item.min"
-                  :max="item.max"
-                  :disabled="item.locked || saving"
+                  readonly
                   :aria-describedby="resourceDescriptionIds(item)"
                 />
                 <span v-if="settingUnit(item.key)" :id="`unit-${item.key}`" class="settings-unit">{{ settingUnit(item.key) }}</span>
@@ -509,12 +462,10 @@ onBeforeUnmount(() => {
                 <div v-for="item in resourceItems" :key="item.key">
                   <dt class="flex flex-wrap items-baseline gap-x-2 font-medium text-txt">
                     {{ settingLabel(item.key) }}
-                    <span class="font-normal text-txt3">{{ t(`pages.settings.sourceLabels.${item.source}`) }}</span>
                   </dt>
                   <dd class="mt-0.5">{{ t(`pages.settings.settings.${item.key}`) }}</dd>
                 </div>
               </dl>
-              <p class="mt-3 border-t border-line pt-3">{{ t('pages.settings.priorityNote') }}</p>
             </details>
           </template>
         </SettingsSection>
@@ -548,7 +499,7 @@ onBeforeUnmount(() => {
 .settings-clear:hover { color: rgb(var(--c-txt)); }
 .settings-clear:focus-visible, .resource-help summary:focus-visible { outline: 2px solid rgb(var(--c-accent-2)); outline-offset: -2px; }
 .settings-number-control { position: relative; width: min(100%, 10rem); }
-.settings-number-input { font-variant-numeric: tabular-nums; appearance: textfield; }
+.settings-number-input { font-variant-numeric: tabular-nums; appearance: textfield; background: rgb(var(--c-base)); color: rgb(var(--c-txt2)); }
 .settings-number-input::-webkit-outer-spin-button,
 .settings-number-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .settings-unit {

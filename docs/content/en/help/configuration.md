@@ -14,7 +14,7 @@ keywords: [configuration, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, pr
 | API accounts and tool authorizations | Settings → Credentials | Agents resolve bound credentials at runtime; follow UI prompts to reopen affected sessions after updates. |
 | Models, coding tools and reasoning options | Settings → Credentials → Model groups, then bind on the agent | Mid-chat switches apply on the next turn. |
 | Git repositories, clone credentials, and commit identity | Settings → Repositories | Resolved whenever a sandbox starts or restores. |
-| Capacity, idle reclaim, memory override, and agent inactivity | Settings → General | Applied after saving; see [General settings](/en/help/settings/) for per-field timing. |
+| Capacity, idle reclaim, memory override, and agent inactivity | Grasp YAML or supported environment variables | Redeploy and review the values in [General settings](/en/help/settings/). |
 | Ports, database, auth, and Gateway pools | Grasp YAML or server environment variables | Restart the affected service after changes. |
 | Images, templates, CPU, memory, disk, and networking | Backend-specific Gateway YAML | Restart the Gateway and verify with a new sandbox. |
 
@@ -37,9 +37,9 @@ Gateway selects the sandbox image or template. Release Compose maps `SANDBOX_IMA
 ## Determine the effective value {#precedence}
 
 - Standard server options resolve in order: **process environment → YAML → built-in default**.
-- Fields editable in General settings resolve in order: **process environment → saved UI value → YAML → built-in default**. Setting the matching environment variable locks the UI field.
+- General settings shows the startup values of this replica. You can edit platform information and branding on the page.
 - Compose reads `.env` for variable substitution; verify that new keys are actually passed through container `environment` entries or mounted config files.
-- Grasp's memory override defaults to `0` (defer to the Gateway or template). If an older installation saved a nonzero value in the UI, reset it to `0` so new sandboxes follow the Gateway configuration again.
+- Grasp defaults to `0` for sandbox memory. New sandboxes inherit the Gateway or template defaults.
 
 ## Tell the time limits apart {#time-limits}
 
@@ -73,6 +73,6 @@ See the [Configuration index](/en/help/configuration-reference/) for the complet
 ## Verify the deployment {#verify}
 
 1. Check Grasp at `/api/health`. In each Compose Gateway container run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz`. Success confirms that the local Gateway control listener returned HTTP 200 at `/readyz`. Check the configured pool and driver in the startup logs.
-2. Open Settings → General to confirm effective values, value sources, and environment lock states.
+2. Open Settings → General to check the effective sandbox and agent settings on this replica.
 3. Start a Conversation with your target agent and confirm its Gateway pool, template, resources, and preview URL; follow [First run](/en/guide/first-run/) to validate models and repository cloning.
 4. For Gateway and sandbox runtime keys, see [Gateway options](/en/help/gateway-reference/) and the full [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md).

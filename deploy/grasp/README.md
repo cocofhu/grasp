@@ -186,12 +186,8 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Gateway 创建独立的数据库和账号。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
-- 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
-  解析为类型化结构(`cmd/grasp/config/config.go`),并经 `cmd/grasp/config/watcher.go` 监听
-  文件目录,文件被替换后防抖 1s 重载(`atomic.Pointer` 原子替换;`server.port` /
-  数据库连接设置等需要重启的项变更时打 WARN)。
-- Kubernetes 部署时通常把 YAML 写入 ConfigMap,以只读卷挂到
-  `/etc/config/config.yaml`;主容器读它。配置示例见 `config.example.yaml`。
+- Server 启动时读取一次 YAML。默认路径为 `config.yaml`，也可以通过 `CONFIG_PATH` 或首个命令行参数指定路径。修改后重新发布所有副本。
+- Kubernetes 部署通常将 YAML 写入 ConfigMap，以只读卷挂载到 `/etc/config/config.yaml`。示例见 [config.example.yaml](config.example.yaml)。
 - 优先级 **显式环境变量 > 配置文件 > 代码默认值**。可以只用环境变量提供配置。单机和集群均需数据库、Redis 和 S3 兼容存储，详见[初始化与启动](../README.md#初始化与启动)。
 - 设置页管理的参数另有持久化覆盖：**环境变量 > 设置页保存值 > 配置文件 > 默认值**。
   例如，在 E2B Compose 中显式指定 `GRASP_SANDBOX_MEMORY_MB` 后，设置页的内存控件只读。

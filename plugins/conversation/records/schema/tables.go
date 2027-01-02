@@ -22,16 +22,6 @@ type ConversationCreationKey struct {
 	PendingDigest *string `gorm:"size:64"`
 	Digest        string  `gorm:"primaryKey;size:64"`
 	SessionID     *string `gorm:"size:64;uniqueIndex"`
-	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-}
-
-// ConversationAutoTitle exists only while a new, unnamed session accepts a
-// native title. HasText prevents later prompts from replacing the first one.
-// Sessions created before this feature and explicitly named sessions have no row.
-type ConversationAutoTitle struct {
-	SessionID string `gorm:"primaryKey;size:64"`
-	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-	HasText   bool   `gorm:"not null;default:false"`
 }
 
 // Conversation is a direct CLI chat with one Agent. Its sandbox follows the
@@ -49,17 +39,17 @@ type Conversation struct {
 	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
 	// HistoryRevision changes with transcript writes, including short turns
 	// that can start and finish between two reads of the pending queue.
-	HistoryRevision uint64               `gorm:"not null;default:0" json:"-"`
-	WorkDir         string               `json:"-"`
-	PreviewArtifact *attachments.FileRef `gorm:"serializer:json" json:"-"`
-	CreateDigest    string               `json:"-"`
-	ID              string               `gorm:"primaryKey" json:"id"`
-	UserID          string               `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
-	Title           string               `json:"title"`
-	AutoTitle       bool                 `gorm:"-" json:"-"` // Creation only.
-	AvatarShape     string               `gorm:"size:16;not null;default:circle" json:"-"`
-	AvatarColor     string               `gorm:"size:16;not null;default:blue" json:"-"`
-	AgentName       string               `gorm:"index" json:"agentName"`
+	HistoryRevision uint64                  `gorm:"not null;default:0" json:"-"`
+	WorkDir         string                  `json:"-"`
+	PreviewArtifact *attachments.FileRef    `gorm:"serializer:json" json:"-"`
+	CreateDigest    string                  `json:"-"`
+	ID              string                  `gorm:"primaryKey" json:"id"`
+	UserID          string                  `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
+	Title           string                  `json:"title"`
+	TitleState      sessionstate.TitleState `gorm:"not null;default:0" json:"-"`
+	AvatarShape     string                  `gorm:"size:16;not null;default:circle" json:"-"`
+	AvatarColor     string                  `gorm:"size:16;not null;default:blue" json:"-"`
+	AgentName       string                  `gorm:"index" json:"agentName"`
 	// InitialModelID is the model chosen for this session's first chat.
 	// Empty follows the Agent configuration's primary model and does not change it.
 	// Switching models later does not rewrite this value.
@@ -100,14 +90,13 @@ type Conversation struct {
 	ClosedAt     *time.Time `json:"closedAt,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
-	TenantID     string     `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ConversationMessage is one persisted turn of a Conversation. Agent turns keep the raw
 // ACP frames so the UI can replay thoughts and tool calls.
 type ConversationMessage struct {
-	// Sender is populated in one batch for shared transcript pages.
-	Sender string `gorm:"-" json:"sender,omitempty"`
+	// Sender identifies the authenticated author in a shared conversation.
+	Sender string `gorm:"size:191;not null;default:''" json:"sender,omitempty"`
 	// Transcript writes serialize on the session. Database order is stable
 	// across controllers, including when their wall clocks disagree.
 	Sequence  uint64                           `gorm:"primaryKey;autoIncrement" json:"-"`
@@ -139,7 +128,6 @@ type ConversationMessage struct {
 	Execution  *message.ChatExecution `gorm:"serializer:json" json:"execution,omitempty"`
 	DurationMs int64                  `json:"durationMs,omitempty"`
 	CreatedAt  time.Time              `json:"createdAt"`
-	TenantID   string                 `gorm:"uniqueIndex:uidx_message_id;size:32;not null;<-:create" json:"-"`
 }
 
 // ConversationAttachment pins a managed upload for a queued or recorded input.
@@ -147,20 +135,10 @@ type ConversationMessage struct {
 type ConversationAttachment struct {
 	Ref       string     `gorm:"primaryKey;size:191"`
 	SessionID string     `gorm:"primaryKey;size:64;index"`
-	TenantID  string     `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 	TurnID    string     `gorm:"primaryKey;size:191"`
 	ReleaseAt *time.Time `gorm:"index"`
 }
 
-// ConversationSender stores the authenticated author separately from the
-// execution account. Old private conversations need no backfill.
-type ConversationSender struct {
-	TenantID  string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-	SessionID string `gorm:"primaryKey;size:64"`
-	MessageID string `gorm:"primaryKey;size:191"`
-	Username  string `gorm:"not null;size:191"`
-}
-
 func Tables() []any {
-	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationAutoTitle{}, &ConversationMessage{}, &ConversationAttachment{}, &ConversationSender{}}
+	return []any{&Conversation{}, &ConversationCreationKey{}, &ConversationMessage{}, &ConversationAttachment{}}
 }

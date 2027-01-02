@@ -64,7 +64,7 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 		cmd.Stdin = stdin
 		return cmd.CombinedOutput()
 	}
-	m := NewManager(g, ManagerOptions{InstallationID: testInstallationID, Executor: execute})
+	m := NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner, Executor: execute})
 	if status, err := m.ProbeStatus(ctx, id); err != nil || status != "pending" {
 		t.Fatal("did not preserve interrupted restore", status, err)
 	}
@@ -168,7 +168,7 @@ func TestPrivateSSHRetirement(t *testing.T) {
 			g.bridge.observe(g.bridge.begin(), "guest", "first")
 			life, revoke := context.WithCancel(t.Context())
 			defer revoke()
-			s := &Sandbox{ID: qualifiedGatewayID("pool", "guest"), mgr: NewManager(g, ManagerOptions{InstallationID: testInstallationID}),
+			s := &Sandbox{ID: qualifiedGatewayID("pool", "guest"), mgr: NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner}),
 				runtimeBinding: "first", restoreWriter: &workspaceWriter{token: "writer", life: life, revoke: revoke}}
 			creds := s.creds()
 			conn := openWriterSSH(t, creds, "writer")

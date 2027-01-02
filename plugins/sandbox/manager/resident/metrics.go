@@ -7,8 +7,8 @@ import (
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
-func (s *Service) StartMetrics(ctx context.Context, tenant, endpoint string) {
-	s.metrics = monitor.New(s.db, tenant, endpoint, s.mgr.OpenMetrics)
+func (s *Service) StartMetrics(ctx context.Context, endpoint string) {
+	s.metrics = monitor.New(s.db, endpoint, s.mgr.OpenMetrics)
 	go s.metrics.Run(ctx)
 }
 

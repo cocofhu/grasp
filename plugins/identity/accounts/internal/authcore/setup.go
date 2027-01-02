@@ -7,69 +7,73 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/store"
 )
 
-const setupCodeLifetime = 30 * time.Minute
+const (
+	setupCodeKey      = "grasp:accounts:setup-code"
+	setupCodeLifetime = 30 * time.Minute
+)
 
 var (
 	errSetupCode     = errors.New("invalid or expired setup code")
 	errSetupComplete = errors.New("setup is already complete")
 )
 
-func (s *Service) installation(ctx context.Context) (store.Installation, error) {
-	var state store.Installation
-	err := s.db.For(ctx).WithContext(ctx).Take(&state, store.InstallationRowID).Error
-	return state, err
+func setupRequired(db *gorm.DB) (bool, error) {
+	var account store.Account
+	result := db.Select("username").Limit(1).Find(&account)
+	return result.RowsAffected == 0, result.Error
 }
 
-// IssueSetupCode is invoked only by the server's deployment command.
+func (s *Service) duringSetup(ctx context.Context, change func(*gorm.DB) error) error {
+	return s.transaction(ctx, setupLock, func(tx *gorm.DB) error {
+		required, err := setupRequired(tx)
+		if err != nil {
+			return err
+		}
+		if !required {
+			return errSetupComplete
+		}
+		return change(tx)
+	})
+}
+
+// IssueSetupCode replaces any outstanding digest and starts a new expiry.
 func (s *Service) IssueSetupCode(ctx context.Context) (string, error) {
 	code, err := newToken()
 	if err != nil {
 		return "", err
 	}
-	result := s.db.For(ctx).WithContext(ctx).Model(&store.Installation{}).Where("id = ? AND initialized_at IS NULL", store.InstallationRowID).
-		Updates(map[string]any{"setup_code_hash": tokenDigest(code), "setup_expires_at": time.Now().Add(setupCodeLifetime)})
-	if result.Error != nil {
-		return "", result.Error
-	}
-	if result.RowsAffected == 0 {
-		return "", errSetupComplete
+	err = s.duringSetup(ctx, func(tx *gorm.DB) error {
+		return s.Redis.Set(tx.Statement.Context, setupCodeKey, tokenDigest(code), setupCodeLifetime).Err()
+	})
+	if err != nil {
+		return "", err
 	}
 	return code, nil
 }
 
 func (s *Service) setup(ctx context.Context, code, username, password string) (*IssuedSession, error) {
-	state, err := s.installation(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if state.InitializedAt != nil {
-		return nil, errSetupComplete
-	}
-	code = strings.TrimSpace(code)
-	if state.SetupExpiresAt == nil || !time.Now().Before(*state.SetupExpiresAt) || !matchesCode(state.SetupCodeHash, code) {
-		return nil, errSetupCode
-	}
-	account, err := newAccount(username, password, true)
-	if err != nil {
-		return nil, err
-	}
-
 	var session *IssuedSession
-	err = s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now()
-		result := tx.Model(&store.Installation{}).
-			Where("id = ? AND initialized_at IS NULL AND setup_code_hash = ? AND setup_expires_at > ?", state.ID, state.SetupCodeHash, now).
-			Updates(map[string]any{"initialized_at": now, "setup_code_hash": "", "setup_expires_at": nil})
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
+	err := s.duringSetup(ctx, func(tx *gorm.DB) error {
+		digest, err := s.Redis.Get(tx.Statement.Context, setupCodeKey).Result()
+		if errors.Is(err, redis.Nil) {
 			return errSetupCode
+		}
+		if err != nil {
+			return err
+		}
+		if subtle.ConstantTimeCompare([]byte(digest), []byte(tokenDigest(strings.TrimSpace(code)))) != 1 {
+			return errSetupCode
+		}
+		account, err := newAccount(username, password, true)
+		if err != nil {
+			return err
 		}
 		if err := tx.Create(&account).Error; err != nil {
 			return err
@@ -80,14 +84,12 @@ func (s *Service) setup(ctx context.Context, code, username, password string) (*
 		session, err = s.createSession(tx, account)
 		return err
 	})
-	if errors.Is(err, errSetupCode) {
-		if latest, lookupErr := s.installation(ctx); lookupErr == nil && latest.InitializedAt != nil {
-			return nil, errSetupComplete
-		}
+	if err != nil {
+		return nil, err
 	}
-	return session, err
-}
-
-func matchesCode(hash, code string) bool {
-	return len(code) == 64 && subtle.ConstantTimeCompare([]byte(hash), []byte(tokenDigest(code))) == 1
+	// Once the account exists, even an unexpired code cannot reopen setup.
+	if err := s.Redis.Del(ctx, setupCodeKey).Err(); err != nil {
+		log.Ctx(ctx).Warn().Err(err).Msg("setup code cleanup failed, awaiting expiry")
+	}
+	return session, nil
 }

@@ -11,7 +11,7 @@
     "filestore/s3": "platform",
     "objectstore": "platform",
     "sqlutil": "platform",
-    "tenant": "platform",
+    "principal": "platform",
     "api/errcodes": "platform"
   }
 }

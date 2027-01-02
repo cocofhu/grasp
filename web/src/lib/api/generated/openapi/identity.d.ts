@@ -202,7 +202,7 @@ export interface paths {
         put?: never;
         /**
          * Complete first-run setup and sign in
-         * @description Initializes the installation, creates its first administrator and starts that account’s browser session.
+         * @description Creates the first administrator using a single-use setup code and starts a browser session.
          */
         post: operations["completeIdentitySetup"];
         delete?: never;
@@ -382,7 +382,7 @@ export interface operations {
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["IdentityAdminForbidden"];
             404: components["responses"]["IdentityAccountNotFound"];
-            /** @description The installation must retain an active administrator (last_admin). */
+            /** @description At least one active administrator must remain (last_admin), or the account changed concurrently (request_conflict). */
             409: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
@@ -446,6 +446,16 @@ export interface operations {
                 };
             };
             404: components["responses"]["IdentityAccountNotFound"];
+            /** @description The account changed concurrently (request_conflict). */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["IdentityAuthBodyTooLarge"];
             503: components["responses"]["IdentityAuthWriteUnavailable"];
         };
@@ -598,6 +608,16 @@ export interface operations {
                 };
             };
             404: components["responses"]["IdentityAccountNotFound"];
+            /** @description The account changed concurrently (request_conflict). */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["IdentityAuthBodyTooLarge"];
             429: components["responses"]["IdentityAuthRateLimited"];
             503: components["responses"]["IdentityAuthWriteUnavailable"];
@@ -617,7 +637,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Whether this installation still needs initial setup. */
+            /** @description Whether the accounts table is empty and first administrator setup is available. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
@@ -628,16 +648,6 @@ export interface operations {
                 };
             };
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Installation state was not found (account_not_found). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
             503: components["responses"]["IdentityAuthUnavailable"];
         };
     };
@@ -683,16 +693,6 @@ export interface operations {
                 };
             };
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Installation state was not found (account_not_found). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["IdentityNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
             /** @description Setup is already complete (setup_complete). */
             409: {
                 headers: {

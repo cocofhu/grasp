@@ -615,7 +615,7 @@ func decodeSavedQueue(rows []turnqueue.PendingTurn) ([]*Turn, error) {
 			return nil, fmt.Errorf("inconsistent queued turn %s at position %d", row.ID, i)
 		}
 		if !row.Started {
-			// A peer may reclaim a capacity-blocked takeover without running
+			// A peer may reclaim a pending takeover without running
 			// interruptedTurns. Recheck the prior input before dispatch.
 			q.RecoverInput = q.Preparing
 			if q.Claim == "" {
@@ -728,7 +728,7 @@ func recoveringTurn() error {
 }
 
 // localPending runs under admission. A peer may have changed the durable
-// waiting order since the local pump last tried to acquire capacity.
+// waiting order since the local pump last tried to activate the head.
 func (r *Runtime[C]) localPending(id string) (*turnqueue.Session[*Turn], error) {
 	chat := r.Lookup(id)
 	if chat == nil {

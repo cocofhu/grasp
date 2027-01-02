@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -52,17 +51,22 @@ func (d *dockerState) setStatus(name, status string) {
 
 func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxService {
 	t.Helper()
+	return newLimitedService(t, db, ds, 2)
+}
+
+func newLimitedService(t *testing.T, db *gorm.DB, ds *dockerState, limit int) *SandboxService {
+	t.Helper()
 	fg := sandboxtest.New(t)
 	fg.ACPPort = ds.acpPort
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
 	ds.host = mcptest.NewHost()
 	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, ds.host, SandboxOptions{
 		MCPEndpoint:  func() string { return "http://mcp.local" },
 		IdleTTL:      time.Minute,
-		Max:          2,
+		Max:          limit,
 		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(db))
 	s.conversationBridgeReady = bridgeAlwaysReady
@@ -85,7 +89,7 @@ func bridgeAlwaysReady(context.Context, *gateway.Sandbox) error { return nil }
 func TestSandboxServiceDefaults(t *testing.T) {
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	host := mcptest.NewHost()
 	// Zero options -> defaults filled in.
 	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, host, SandboxOptions{}, ledgertest.Writer(db))
@@ -447,31 +451,16 @@ func TestResolveAgentMCPSubstitutesMergedEnv(t *testing.T) {
 	}
 }
 
-func TestSandboxServiceSetters(t *testing.T) {
+func TestSandboxStartupOptions(t *testing.T) {
 	db := newTestDB(t)
-	svc := newSandboxService(t, db, &dockerState{})
-	svc.SetIdleTTL(3 * time.Minute)
-	if svc.IdleTTL() != 3*time.Minute {
-		t.Fatalf("ttl: %v", svc.IdleTTL())
-	}
-	svc.SetMaxSandboxes(5)
-	if svc.MaxSandboxes() != 5 {
-		t.Fatalf("max: %d", svc.MaxSandboxes())
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, SandboxOptions{Max: 5, IdleTTL: 3 * time.Minute}, ledgertest.Writer(db))
+	if svc.IdleTTL() != 3*time.Minute || svc.MaxSandboxes() != 5 {
+		t.Fatalf("ttl=%v, max=%d", svc.IdleTTL(), svc.MaxSandboxes())
 	}
 }
 
 func residentRecord(row *sandboxschema.Sandbox) *sandboxrecord.Resident {
 	return (*sandboxrecord.Resident)(row)
-}
-
-type observedIdlePolicy struct {
-	installationapi.CapacityPolicy
-	reads int
-}
-
-func (p *observedIdlePolicy) IdleTTL(ctx context.Context, fallback time.Duration) (time.Duration, error) {
-	p.reads++
-	return p.CapacityPolicy.IdleTTL(ctx, fallback)
 }
 
 func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
@@ -492,6 +481,9 @@ func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
 	var reads []int64
 	const callback = "test:count_selected_residents"
 	if err := db.Callback().Query().After("gorm:query").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table == "settings" {
+			t.Error("list must use the startup idle TTL")
+		}
 		if tx.Statement.Table == "sandboxes" {
 			reads = append(reads, tx.RowsAffected)
 		}
@@ -499,8 +491,6 @@ func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Callback().Query().Remove(callback) })
-	policy := &observedIdlePolicy{CapacityPolicy: s.policy}
-	s.policy = policy
 	var evaluated []uint
 	s.SetConversationBusyLookup(func(id uint) bool {
 		evaluated = append(evaluated, id)
@@ -510,8 +500,8 @@ func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
 		t.Fatalf("empty principal: %+v, %v", empty, err)
 	}
 	views, err := s.ListOwned(t.Context(), "alice")
-	if err != nil || len(views) != 2 || len(reads) != 1 || reads[0] != 2 || len(evaluated) != 2 || policy.reads != 1 {
-		t.Fatalf("views=%+v, query sizes=%v, evaluations=%v, policy reads=%d, err=%v", views, reads, evaluated, policy.reads, err)
+	if err != nil || len(views) != 2 || len(reads) != 1 || reads[0] != 2 || len(evaluated) != 2 {
+		t.Fatalf("views=%+v, query sizes=%v, evaluations=%v, err=%v", views, reads, evaluated, err)
 	}
 	for i, v := range views {
 		if v.ID != evaluated[i] || v.ProjectOwner != "alice" || v.ProjectID == "" || v.ContainerStatus != "unknown" || v.DestroyAt == nil {

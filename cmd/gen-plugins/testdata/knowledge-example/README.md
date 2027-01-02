@@ -16,4 +16,4 @@ bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
 
 ## 如何单独构建
 
-[插件说明](plugins/knowledge/README.md#build-the-sqlite-example)列出了手工构建步骤。先生成所选产品，再更新目标数据库的结构快照，然后编译服务端，最后生成 Web 接口类型、构建网页。快照会编入二进制，跳过更新会在启动时报告缺少 `knowledge_documents` 的结构契约。使用独立空库验证，避免改动既有安装。
+[插件说明](plugins/knowledge/README.md#build-the-sqlite-example)列出了手工构建步骤。生成所选产品后编译服务端，再生成 Web 接口类型并构建网页。使用独立空库验证。Storage 会根据选中的模型创建 `knowledge_documents` 表，SQLite 快照只用于测试。

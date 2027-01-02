@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -19,10 +18,6 @@ type projectCollaboration interface {
 	ExecutionOwner(context.Context, string, string) (string, error)
 	SharedExecutionProjects(context.Context, string) (map[string]string, error)
 	CollaborationEnabled(context.Context, string) (bool, error)
-}
-
-func collaborationUnavailable() error {
-	return conversationErr(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "project collaboration unavailable during rollout")
 }
 
 func hiddenChat() error {
@@ -97,9 +92,6 @@ func (s *Service) setChatScope(ctx context.Context, row *conversationapi.Session
 	}
 	if loc.ProjectOwner == "" {
 		return hiddenChat()
-	}
-	if s.legacyProjectWriters {
-		return collaborationUnavailable()
 	}
 	row.ID = messageapi.ProjectIDPrefix + strings.TrimPrefix(row.ID, messageapi.IDPrefix)
 	row.UserID = loc.ProjectOwner

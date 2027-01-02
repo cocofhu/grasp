@@ -4,8 +4,6 @@ import (
 	"context"
 
 	"gorm.io/gorm"
-
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 type transactionKey struct{}
@@ -29,17 +27,8 @@ func NewHandle(db *gorm.DB) Handle { return Handle{db: db} }
 // For joins the caller transaction, falling back to the supplied GORM session.
 // Use WithContext on the result to also bind the operation to a request lifetime.
 func (h Handle) For(ctx context.Context) *gorm.DB {
-	db, _ := ctx.Value(transactionKey{}).(*gorm.DB)
-	if db == nil {
-		db = h.db
+	if tx, _ := ctx.Value(transactionKey{}).(*gorm.DB); tx != nil {
+		return tx
 	}
-	if db == nil {
-		return nil
-	}
-	if tenant.Check(ctx, TenantID(db)) != nil || h.db != nil && db.Config.Plugins[tenantPlugin] != h.db.Config.Plugins[tenantPlugin] {
-		failed := db.Session(&gorm.Session{NewDB: true, Context: ctx})
-		_ = failed.AddError(tenant.ErrMismatch)
-		return failed
-	}
-	return db
+	return h.db
 }

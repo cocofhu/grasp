@@ -125,11 +125,6 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]convers
 	if hasMore && len(rows) > 1 && rows[0].Role == messageapi.ConversationMessageRoleAssistant {
 		rows = rows[1:]
 	}
-	if messageapi.IsProjectChat(id) && len(rows) > 0 {
-		if err := s.attachSenders(id, rows); err != nil {
-			return nil, false, err
-		}
-	}
 	return rows, hasMore, nil
 }
 
@@ -238,29 +233,4 @@ func sessionsFromRows(rows []conversationschema.Conversation) []api.Session {
 		sessions[i] = api.Session(rows[i])
 	}
 	return sessions
-}
-
-// attachSenders reads authors only for messages on the authorized page.
-func (s *Records) attachSenders(id string, rows []conversationschema.ConversationMessage) error {
-	index := make(map[string]int)
-	ids := make([]string, 0, len(rows))
-	for i := range rows {
-		if rows[i].Role == messageapi.ConversationMessageRoleUser || rows[i].Status == messageapi.ConversationMessageStatusContextCompact {
-			index[rows[i].ID] = i
-			ids = append(ids, rows[i].ID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	var authors []conversationschema.ConversationSender
-	if err := s.connection().Where("session_id = ? AND message_id IN ?", id, ids).Find(&authors).Error; err != nil {
-		return err
-	}
-	for _, v := range authors {
-		if i, ok := index[v.MessageID]; ok && v.SessionID == id {
-			rows[i].Sender = v.Username
-		}
-	}
-	return nil
 }

@@ -7,7 +7,7 @@ reference: server
 keywords: [环境变量, YAML, GRASP, SBGW, 默认值, 配置项, precedence, 端口]
 ---
 
-[部署配置](/help/configuration/)说明各类配置应放于何处、如何生效与验证；[常规设置](/help/settings/)逐项说明可在界面中调整的字段（包含仅支持 YAML 与界面配置的沙箱容量和空闲回收项）。
+[部署配置](/help/configuration/)说明如何修改和验证配置。[常规设置](/help/settings/)解释页面中的运行参数和可编辑的业务设置。
 
 ## 沙箱网关、模板与运行时参数 {#gateway}
 
@@ -15,4 +15,4 @@ keywords: [环境变量, YAML, GRASP, SBGW, 默认值, 配置项, precedence, �
 
 ## Grasp 服务端字段 {#platform}
 
-下表直接来源于服务端生成的配置参考，涵盖环境变量、YAML 路径、数据类型、默认值、敏感性标记与说明。Compose 编排文件、界面保存值与网关默认值均可能影响最终生效值，具体判定规则见[覆盖顺序](/help/configuration/#precedence)。
+下表直接来源于服务端生成的配置参考，涵盖环境变量、YAML 路径、数据类型、默认值、敏感性标记与说明。Compose 编排文件与网关默认值均可能影响最终生效值，具体判定规则见[覆盖顺序](/help/configuration/#precedence)。

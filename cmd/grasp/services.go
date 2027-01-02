@@ -33,7 +33,7 @@ func startInstallationServices(ctx context.Context, cfg *config.Config, componen
 	if err != nil {
 		return nil, fmt.Errorf("server plugins: %w", err)
 	}
-	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodeCurrentPlugin)}
+	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodePlugin)}
 	if err := core.connectAndStart(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -67,12 +67,12 @@ type projectServices struct {
 	closeOnce   sync.Once
 }
 
-func startProjectServices(ctx, workers context.Context, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
+func startProjectServices(ctx, workers context.Context, core *installationServices, sbxGateway *gateway.GatewayClient, resourceOwner string) (_ *projectServices, result error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	project := &projectServices{plugins: core.features}
-	project.sandboxes = core.Sandbox.OpenResidents(sbxGateway, installationID)
+	project.sandboxes = core.Sandbox.OpenResidents(sbxGateway, resourceOwner)
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
 	project.service = core.Projects.Service.Open(project.sandboxes.AcquireProject)
@@ -119,7 +119,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	project.sandboxes.StartMetrics(workers, installationID, os.Getenv("GRASP_REDIS_URL"))
+	project.sandboxes.StartMetrics(workers, os.Getenv("GRASP_REDIS_URL"))
 	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()

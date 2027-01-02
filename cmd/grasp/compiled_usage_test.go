@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"testing"
 
@@ -50,7 +51,7 @@ func TestCompiledUsageReplay(t *testing.T) {
 	}
 	checkUsageLedger(t, db, 0)
 	s3 := cfg.Storage.S3
-	s3.Prefix = database.TenantID(db) + "/usage"
+	s3.Prefix = pathpkg.Join(s3.Prefix, "usage")
 	if err := database.Close(db); err != nil {
 		t.Fatal(err)
 	}

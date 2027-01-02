@@ -25,7 +25,7 @@ func TestRunnerValidation(t *testing.T) {
 	for _, key := range []string{"GRASP_GATEWAY_ADDR", "GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "old")
-			if _, err := parse(filepath.Join(t.TempDir(), "config.yaml")); err == nil || !strings.Contains(err.Error(), key) {
+			if _, err := Load(filepath.Join(t.TempDir(), "config.yaml")); err == nil || !strings.Contains(err.Error(), key) {
 				t.Fatal("retired configuration accepted")
 			}
 		})
@@ -46,7 +46,7 @@ func TestPoolConfigUsesOneStrictDocument(t *testing.T) {
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := parse(path); err == nil {
+		if _, err := Load(path); err == nil {
 			t.Fatalf("accepted ambiguous configuration %s", raw)
 		}
 	}
@@ -55,7 +55,7 @@ func TestPoolConfigUsesOneStrictDocument(t *testing.T) {
 	}
 	for _, raw := range []string{"[]", "null", "[{id: local, url: http://localhost, transport: direct, extra: true}]"} {
 		t.Setenv("GRASP_SANDBOX_POOLS", raw)
-		if _, err := parse(path); err == nil {
+		if _, err := Load(path); err == nil {
 			t.Fatalf("accepted invalid environment configuration %s", raw)
 		}
 	}
@@ -80,7 +80,7 @@ func TestPerPoolControlConfiguration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	t.Setenv("GRASP_SANDBOX_DEFAULT_POOL", "east")
 	t.Setenv("GRASP_SANDBOX_POOLS", `[{id: east, control_url: http://east:8090, api_key_env: EAST_KEY}, {id: west, control_url: https://west, ca_file: west.pem, api_key_env: WEST_KEY}]`)
-	cfg, err := parse(path)
+	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestPerPoolControlConfiguration(t *testing.T) {
 		t.Fatal("per-pool controls were not preserved")
 	}
 	t.Setenv("GRASP_SANDBOX_POOLS", `[{id: east, control_url: http://east:8090, api_key_env: EAST_KEY}, {id: west, api_key_env: WEST_KEY}]`)
-	if _, err := parse(path); err == nil || !strings.Contains(err.Error(), "west") || !strings.Contains(err.Error(), "control_url") {
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "west") || !strings.Contains(err.Error(), "control_url") {
 		t.Fatalf("missing pool diagnostic: %v", err)
 	}
 }

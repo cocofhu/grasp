@@ -17,8 +17,10 @@ import (
 )
 
 func TestManualCopyRetry(t *testing.T) {
-	s, src := readySource(t)
-	s.sbx.(*conversationFixtureResident).SetMaxSandboxes(3)
+	acp, port := fakeACPServer(t)
+	t.Cleanup(acp.Close)
+	s, _, _, _ := newConversationFixture(t, port, 3)
+	s, src := readySourceOn(t, s)
 	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
 		return []byte(`{"result":{}}`), nil
 	}))

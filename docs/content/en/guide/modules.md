@@ -94,7 +94,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | Directory | Responsibility |
 | --- | --- |
 | `code-hosting` | Match GitHub and GitLab repositories to credentials and provide Git reference types and a GitHub client |
-| `storage/database` | Open PostgreSQL or MySQL and initialize and verify the schema |
+| `storage/database` | Open PostgreSQL or MySQL, migrate the selected plugins’ tables and seed initial data |
 | `storage/filestore`, `storage/blob`, `storage/objectstore` | Store content-addressed files, attachments and archives. Reading a `blob:{id}` reference still requires authorization |
 | `agent/catalog/api/clicatalog`, `agent/opencodecatalog` | Provide coding tool and model catalogs |
 | `agent/credentials/api` | Expose credential encryption, environment variable mappings and the Codex sign-in client |

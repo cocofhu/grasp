@@ -14,7 +14,7 @@ import (
 
 func TestSettingsAndLiveEndpoints(t *testing.T) {
 	h := newHarness(t)
-	h.h.Settings = installation.NewSettingsService(h.db, h.sandboxService(), func() *config.Config { return &config.Config{} })
+	h.h.Settings = installation.NewSettingsService(h.db, config.Config{MaxSandboxes: 2})
 	h.h.Shutdown = lifecycle.NewCoordinator(600 * time.Second)
 
 	if w := h.do("GET", "/api/live", nil); w.Code != 200 {
@@ -41,8 +41,8 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 	}); w.Code != http.StatusOK {
 		t.Fatalf("admin brand update: %d %s", w.Code, w.Body)
 	}
-	if got := h.h.Settings.Brand(); got.ProductName != "Acme" || got.HomeSubtitle != "Build clearly" {
-		t.Fatalf("saved brand: %+v", got)
+	if got, err := h.h.Settings.Read(); err != nil || got.Brand.ProductName != "Acme" || got.Brand.HomeSubtitle != "Build clearly" {
+		t.Fatalf("saved brand: %+v, %v", got, err)
 	}
 	if w := h.do("PUT", "/api/settings", map[string]any{
 		installationapi.KeyBrandProductName: string(make([]rune, installationapi.BrandProductNameMaxLength+1)),
@@ -52,7 +52,7 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 	if w := h.do("PUT", "/api/settings", map[string]int{
 		installationapi.KeyMaxSandboxes: 3,
 		installationapi.KeyAgentIdleMin: 25,
-	}); w.Code != 200 || !strings.Contains(w.Body.String(), `"agent_idle_timeout_minutes"`) {
+	}); w.Code != http.StatusBadRequest {
 		t.Fatalf("update settings: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("PUT", "/api/settings", "bad"); w.Code != 400 {
@@ -61,7 +61,7 @@ func TestSettingsAndLiveEndpoints(t *testing.T) {
 	if w := h.do("PUT", "/api/settings", map[string]int{
 		installationapi.KeyMaxSandboxes: 0,
 	}); w.Code != 400 {
-		t.Fatalf("update settings below min: %d", w.Code)
+		t.Fatalf("read-only setting accepted: %d", w.Code)
 	}
 
 	h.shutdownCoordinator().BeginDraining()

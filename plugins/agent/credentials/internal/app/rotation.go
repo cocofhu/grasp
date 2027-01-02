@@ -11,8 +11,8 @@ import (
 
 // BindSecretsKey authenticates the configured process key before serving.
 func (s *CredentialService) BindSecretsKey(ctx context.Context) error {
-	tenant := s.rows.TenantID(ctx)
-	first, err := crypto.Encrypt(tenant)
+	const check = "grasp:credentials"
+	first, err := crypto.Encrypt(check)
 	if err != nil && !errors.Is(err, crypto.ErrNoSecretsKey) {
 		return err
 	}
@@ -27,8 +27,8 @@ func (s *CredentialService) BindSecretsKey(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if actual != tenant || tenant == "" {
-		return errors.New("credential key belongs to another tenant")
+	if actual != check {
+		return errors.New("invalid credential key marker")
 	}
 	return nil
 }
@@ -52,7 +52,7 @@ func (s *CredentialService) RotateSecretsKey(ctx context.Context, current, next 
 			return err
 		}
 		return audit.Append(ctx, auditapi.Record{
-			Action: "credentials.rotate_key", ResourceType: "installation", ResourceID: s.rows.TenantID(ctx),
+			Action: "credentials.rotate_key", ResourceType: "credentials", ResourceID: "key",
 			Actor: auditapi.SystemActor(), Summary: fmt.Sprintf("Re-encrypted %d credentials", changed),
 		})
 	})

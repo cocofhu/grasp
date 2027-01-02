@@ -18,18 +18,8 @@ func TestKeySourceFromConfigYAML(t *testing.T) {
 		t.Fatal(err)
 	}
 	encoded := base64.StdEncoding.EncodeToString(k)
-	before := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(before) })
-	config.StoreConfig(&config.Config{
-		Security: config.SecurityConfig{SecretsKey: encoded},
-	})
-	crypto.SetKeySource(func() string {
-		c := config.GetConfig()
-		if c == nil {
-			return ""
-		}
-		return c.SecretsKey()
-	})
+	cfg := &config.Config{Security: config.SecurityConfig{SecretsKey: encoded}}
+	crypto.SetKeySource(cfg.SecretsKey)
 	t.Cleanup(func() {
 		crypto.SetKeySource(func() string { return "" })
 	})

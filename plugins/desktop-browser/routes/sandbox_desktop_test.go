@@ -43,7 +43,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, mcptest.NewHost(), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{fg: fg, db: db, clipboard: make(chan string, 1)}
 	host := &httpapi.Handlers{Sbx: sbx}

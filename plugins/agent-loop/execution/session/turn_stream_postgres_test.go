@@ -1,7 +1,6 @@
 package session
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -60,9 +59,8 @@ func streamReplica(t *testing.T, port int) (*Service, *Service) {
 	db := streamDB(t)
 	owner, _, _, _, _ := openConversationFixture(t, db, port, 3, nil)
 	peer, _ := newSiblingController(t, owner)
-	tenant := rand.Text()
 	for _, s := range []*Service{owner, peer} {
-		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), tenant)
+		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 		if cache == nil {
 			t.Skip("requires the Redis plugin and a dedicated TEST_REDIS_URL or TEST_REDIS_ADDR")
 		}

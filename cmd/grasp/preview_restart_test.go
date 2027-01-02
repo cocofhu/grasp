@@ -49,7 +49,7 @@ func TestPreviewRestartAndIsolation(t *testing.T) {
 	}
 
 	core := openPreviewInstallation(t, cfg)
-	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
+	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.ResourceOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

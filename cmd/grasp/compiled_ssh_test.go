@@ -54,7 +54,7 @@ func TestCompiledSSHGatewaySelection(t *testing.T) {
 func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	plugintest.Requires(t, "ssh-gateway")
 	cfg := compiledIntegrationConfig(t)
-	gw := startCompiledSSHGateway(t, cfg, nil)
+	gw := startCompiledSSHGateway(t, cfg, nil, false)
 	gw.access.checkTools(t)
 	keys := gw.core.Identity.Service.SSHKeys
 
@@ -68,17 +68,6 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	if _, err := keys.Add(t.Context(), "alice", "laptop", gw.publicKey); err != nil {
 		t.Fatal(err)
 	}
-	live := &config.Config{}
-	if err := yaml.Unmarshal([]byte(gw.section+"    admins_only: true\n"), live); err != nil {
-		t.Fatal(err)
-	}
-	config.StoreConfig(live)
-	gw.assertDenied(t, "live admin restriction ignored")
-	if info := gw.access.status(t); !info.Enabled || !info.AdminsOnly || info.Allowed || !info.HasKey {
-		t.Fatalf("status ignored live admin restriction: %+v", info)
-	}
-	config.StoreConfig(cfg)
-
 	cli = gw.connect(t)
 	if _, err := cli.NewSession(); err != nil {
 		t.Fatal(err)
@@ -94,19 +83,28 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	}
 }
 
+func TestSSHGatewayRestrictsNonAdmins(t *testing.T) {
+	plugintest.Requires(t, "ssh-gateway")
+	gw := startCompiledSSHGateway(t, compiledIntegrationConfig(t), nil, true)
+	t.Setenv("GRASP_SSH_GATEWAY_ADMINS_ONLY", "false")
+	if info := gw.access.status(t); !info.AdminsOnly || info.Allowed {
+		t.Fatalf("gateway policy changed after startup: %+v", info)
+	}
+	gw.assertDenied(t, "non-admin connected to an admin-only gateway")
+}
+
 type compiledSSHGateway struct {
 	core      *installationServices
 	project   *projectServices
 	sandboxID uint
 	access    sandboxAccess
 	addr      string
-	section   string
 	client    *ssh.ClientConfig
 	keyID     uint
 	publicKey string
 }
 
-func startCompiledSSHGateway(t *testing.T, cfg *config.Config, guest *sshTestGuest) *compiledSSHGateway {
+func startCompiledSSHGateway(t *testing.T, cfg *config.Config, guest *sshTestGuest, adminsOnly bool) *compiledSSHGateway {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -124,14 +122,10 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config, guest *sshTestGue
 	if err != nil {
 		t.Fatal(err)
 	}
-	section := fmt.Sprintf("plugins:\n  ssh-gateway:\n    enabled: true\n    listen: %s\n    host_key_path: %s\n", addr, hostKey)
+	section := fmt.Sprintf("plugins:\n  ssh-gateway:\n    enabled: true\n    listen: %s\n    host_key_path: %s\n    admins_only: %t\n", addr, hostKey, adminsOnly)
 	if err := yaml.Unmarshal([]byte(section), cfg); err != nil {
 		t.Fatal(err)
 	}
-	previous := config.GetConfig()
-	t.Cleanup(func() { config.StoreConfig(previous) })
-	config.StoreConfig(cfg)
-
 	core := openPreviewInstallation(t, cfg)
 	project, access := openSSHSandbox(t, core, cfg, guest)
 	id := access.sandbox.ID
@@ -151,7 +145,7 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config, guest *sshTestGue
 	}
 
 	gw := &compiledSSHGateway{
-		core: core, project: project, access: access, sandboxID: id, addr: addr, section: section, keyID: stored.ID, publicKey: line,
+		core: core, project: project, access: access, sandboxID: id, addr: addr, keyID: stored.ID, publicKey: line,
 		client: &ssh.ClientConfig{
 			User: fmt.Sprintf("sbx-%d", id), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
 			HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), Timeout: 5 * time.Second,
@@ -163,7 +157,7 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config, guest *sshTestGue
 	}
 	t.Cleanup(func() { gw.stop(t) })
 	info := access.status(t)
-	if !info.Enabled || !info.Allowed || !info.HasKey || info.Port != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
+	if !info.Enabled || info.AdminsOnly != adminsOnly || info.Allowed == adminsOnly || !info.HasKey || info.Port != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
 		t.Fatalf("published endpoint: %+v", info)
 	}
 	return gw

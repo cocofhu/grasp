@@ -48,7 +48,7 @@ func grantForAction(t *testing.T, db *gorm.DB, key string) func(bool) {
 			return PlatformBinding{}, ErrPlatformAccess
 		}
 		return PlatformBinding{
-			Target:  PlatformTarget{TenantID: database.TenantID(db), PoolID: "pool", InstanceID: "instance", Generation: "launch", WorkerGeneration: worker, SessionID: session, TurnID: turn, ChatID: "chat", OperationID: "op"},
+			Target:  PlatformTarget{PoolID: "pool", InstanceID: "instance", Generation: "launch", WorkerGeneration: worker, SessionID: session, TurnID: turn, ChatID: "chat", OperationID: "op"},
 			Subject: PlatformSubject{UserID: "alice", ProjectID: "project", AgentName: "reader", SandboxID: 1}, Tools: tools,
 		}, nil
 	})

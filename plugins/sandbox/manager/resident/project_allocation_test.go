@@ -32,11 +32,10 @@ func checkInFlightAllocation(t *testing.T, retry bool) {
 	defer cancel()
 	db := newTestDB(t)
 	ds := &dockerState{}
-	creator := newSandboxService(t, db, ds)
-	other := newSandboxService(t, db, &dockerState{})
+	creator := newLimitedService(t, db, ds, 1)
+	other := newLimitedService(t, db, &dockerState{}, 1)
 	other.mgr = creator.mgr
-	other.SetMaxSandboxes(1)
-	creator.SetMaxSandboxes(1)
+
 	var confirmed []reporef.SessionRepo
 	if retry {
 		repo := reporef.SessionRepo{RepositoryID: "web", RepoDirName: "web", RepoURL: "https://example.invalid/web.git", Branch: "typo"}

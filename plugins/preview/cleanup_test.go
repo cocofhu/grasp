@@ -248,14 +248,19 @@ func TestMaintenanceResumesBothCleanupQueues(t *testing.T) {
 				t.Fatalf("retired images never received a full pass: %v", files.attempts)
 			}
 		}
+		checkCleanupRetry(t, s, files)
 	})
+}
+
+func checkCleanupRetry(t *testing.T, s *Service, files *cleanupStore) {
+	t.Helper()
 	for _, id := range []string{"b1", "sibling", "other"} {
 		if files.attempts[id] != 1 {
 			t.Fatalf("expected %q to be cleaned once: %v", id, files.attempts)
 		}
 	}
 	var claimed int64
-	if err := db.Model(&previewschema.PreviewShotCleanup{}).Where("project_id = ? AND delete_after = 0", "a").Count(&claimed).Error; err != nil || claimed != 4 {
+	if err := s.db.Model(&previewschema.PreviewShotCleanup{}).Where("project_id = ? AND delete_after = 0", "a").Count(&claimed).Error; err != nil || claimed != 4 {
 		t.Fatalf("lost or reopened deletion claims: %d (%v)", claimed, err)
 	}
 	files.remove = nil

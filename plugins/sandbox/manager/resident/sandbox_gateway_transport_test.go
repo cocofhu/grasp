@@ -27,7 +27,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	g := sandboxtest.Client(server.URL, "synthetic-key")
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
-	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	row := sandboxschema.Sandbox{ProjectOwner: "alice", ProjectID: "transport", Status: "running", Name: "gw_local_cmV0YWluZWQ", Token: "persisted-token", SupportsACP: true, SupportsIDE: true}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestSessionConnectionResolvesMissingSessionOnce(t *testing.T) {
 	g := sandboxtest.Client(server.URL, "fixture")
 	t.Cleanup(func() { _ = g.Close() })
 	s := newSandboxService(t, newTestDB(t), &dockerState{})
-	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+	s.mgr = gateway.NewManager(g, gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("no-session"), Status: "running", SupportsACP: true}
 	if err := s.db.Create(&row).Error; err != nil {
 		t.Fatal(err)

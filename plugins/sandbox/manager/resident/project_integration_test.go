@@ -458,7 +458,7 @@ func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRep
 	if err := gw.WaitTransportReady(ctxReady); err != nil {
 		t.Fatal(err)
 	}
-	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	mgr := gateway.NewManager(gw, gateway.ManagerOptions{ResourceOwner: uuid.NewString(), InjectStore: inject, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }
 

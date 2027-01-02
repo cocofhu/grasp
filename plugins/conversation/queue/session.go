@@ -533,7 +533,7 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 		s.transitionMu.Unlock()
 		return false, err
 	}
-	// A capacity-blocked pump can retire between RefreshWaiting and this
+	// A delayed pump can retire between RefreshWaiting and this
 	// gate. An empty session has neither settled nor cancelled anything.
 	if !s.hasActive && len(s.queue) == 0 || turnID != "" && (!s.hasActive || s.cfg.View(s.active).ID != turnID) {
 		s.mu.Unlock()
@@ -645,7 +645,7 @@ func (s *Session[T]) snapshotLocked() Snapshot {
 	return sn
 }
 
-// RefreshWaiting drops a superseded local copy of a capacity-blocked FIFO.
+// RefreshWaiting drops a superseded local copy of a waiting FIFO.
 // No execution owns a waiting queue. The next edit can claim the latest rows
 // using the usual conditional write, even while the old pump is sleeping.
 func (s *Session[T]) RefreshWaiting() error {
@@ -952,9 +952,6 @@ func (s *Session[T]) persist(st persistState[T]) error {
 		return nil
 	}
 	saveErr := s.persistClaimed(st)
-	if errors.Is(saveErr, errTurnCapacity) {
-		return saveErr
-	}
 	if errors.Is(saveErr, ErrQueueReplaced) {
 		s.snapshotLost = true
 		return saveErr

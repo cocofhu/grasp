@@ -72,10 +72,6 @@ func validateServiceRequest(user string, in sandboxapi.ServiceInput, row sandbox
 }
 
 func (s *Service) allowServiceAction(ctx context.Context, user, id string, in sandboxapi.ServiceInput) bool {
-	// Legacy workspace removal does not check service dependencies.
-	if s.legacyProjectWriters && (in.Action == sandboxapi.ServiceSave || in.Action == sandboxapi.ServiceStart) {
-		return false
-	}
 	if s.blockedProject(ctx, user, id) {
 		return false
 	}

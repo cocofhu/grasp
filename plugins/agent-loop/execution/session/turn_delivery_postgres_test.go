@@ -27,7 +27,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
 	"github.com/cocofhu/grasp/plugins/usage/api/queries"
@@ -46,7 +45,7 @@ func deliveryEnvironment(t *testing.T, port int, configure func(*gorm.DB)) (*Ser
 	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	db := openActionDB(t, cfg)
-	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(db))
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 	if cache == nil {
 		t.Skip("requires the Redis plugin and a dedicated Redis instance")
 	}

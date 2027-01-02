@@ -19,7 +19,7 @@ func (plan featurePlan) testAssembly(body *strings.Builder) *featurePlan {
 	if plan.services["conversation"] != nil {
 		body.WriteString("func (c queueRedisConfig) open() (QueueRedis, error) {\n")
 		if redis := plan.services["redis"]; redis != nil {
-			fmt.Fprintf(body, "return %s.New(c.ctx, c.url, c)\n", redis.alias)
+			fmt.Fprintf(body, "return %s.New(c.ctx, c.url)\n", redis.alias)
 		} else {
 			body.WriteString("return nil, nil\n")
 		}

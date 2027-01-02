@@ -3,7 +3,6 @@ package config
 import (
 	"time"
 
-	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
 	preview "github.com/cocofhu/grasp/plugins/preview/settings"
@@ -22,7 +21,6 @@ type SandboxBackupConfig = storage.SandboxBackupConfig
 type CodexLoginConfig = agent.CodexLoginConfig
 type GitHubConfig = agent.GitHubConfig
 type SecurityConfig = agent.SecurityConfig
-type EngineConfig = execution.EngineConfig
 type SandboxConfig = sandbox.SandboxConfig
 type PoolConfig = sandbox.PoolConfig
 type AuthConfig = identity.AuthConfig

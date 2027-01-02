@@ -43,7 +43,7 @@ func startStatusAPI(t *testing.T, reports stats.Ledger) *harness {
 	db := databasetest.TemporarySQLite(t)
 	host := registry.NewHost()
 	services, err := registry.Register(host, "conversation", conversationplugin.Inputs{
-		Context: t.Context(), MaxConcurrentTurns: 1, Storage: &storage.Service{DB: db},
+		Storage: &storage.Service{DB: db},
 	}, conversationplugin.Register)
 	if err != nil {
 		t.Fatal(err)

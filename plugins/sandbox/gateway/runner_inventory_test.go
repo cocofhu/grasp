@@ -105,7 +105,7 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	if list, err := g.List(ctx); err == nil || list != nil {
 		t.Fatal("incomplete global inventory")
 	}
-	m := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner})
 	inventory := m.ManagedInventory(ctx)
 	if inventory.Err() == nil || !inventory.Observed(qualifiedGatewayID(g.id, "ok")) || inventory.Observed(qualifiedGatewayID("offline", "down")) || inventory.Observed("reserve-unknown") || inventory.Observed(qualifiedGatewayID("removed", "old")) {
 		t.Fatalf("unsafe partial observation %+v", inventory)
@@ -187,7 +187,7 @@ func TestCloseReservationWaitsForAllPoolsConcurrently(t *testing.T) {
 			g := fixturePoolClient(server.URL, "local")
 			g.pools["peer"] = NewPoolClient("peer", "peer", server.URL, http.DefaultTransport, &fixtureServices{})
 			defer func() { _ = g.Close() }()
-			m := &Manager{gw: g, installationID: "test"}
+			m := &Manager{gw: g, resourceOwner: "test"}
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
 			if got := m.CloseReservation(ctx, "busy"); got != allowed || calls.Load() != 2 {

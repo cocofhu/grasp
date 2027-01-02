@@ -29,7 +29,7 @@ func TestConversationGetReturnsSavedSessionWhenLiveProbesHang(t *testing.T) {
 	}))
 	defer testGateway.Close()
 	conversation, _, _, db, _ := newConversationFixtureWithManager(t, 0, 3, func(*sandboxtest.FakeGateway) *gateway.Manager {
-		return gateway.NewManager(sandboxtest.Client(testGateway.URL, ""), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
+		return gateway.NewManager(sandboxtest.Client(testGateway.URL, ""), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner})
 	})
 	budget := conversationLiveViewBudget
 	conversationLiveViewBudget = 100 * time.Millisecond

@@ -118,7 +118,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	exposePolicy, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com", Connections: []sandboxsettings.PreviewConnection{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})

@@ -96,7 +96,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			return stop, nil
 		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", false, pluginIdentity.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", true, pluginIdentity.Inputs{
 				Context:       boot.Context,
 				CurrentConfig: boot.Identity,
 				Storage:       out.Storage.Service,
@@ -112,9 +112,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if registry.IsNil(value.Capacity) {
 				return stop, fmt.Errorf("identity.Outputs.Capacity is nil")
-			}
-			if value.BindSandbox == nil {
-				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
 			}
 			if registry.IsNil(value.Installation) {
 				return stop, fmt.Errorf("identity.Outputs.Installation is nil")
@@ -137,7 +134,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 		lifecycle.Step{Name: "redis", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "redis", true, pluginRedis.Inputs{
 				Context: boot.Context,
-				Tenant:  out.Identity.Service,
 			}, pluginRedis.Register)
 			if err != nil {
 				return stop, err
@@ -222,11 +218,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 		}},
 		lifecycle.Step{Name: "conversation", Start: func(ctx context.Context) (lifecycle.Stop, error) {
 			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "conversation", false, pluginConversation.Inputs{
-				Context:            boot.Context,
-				MaxConcurrentTurns: boot.ConcurrentTurns,
-				Storage:            out.Storage.Service,
-				Deltas:             out.Redis.Deltas,
-				Wakeups:            out.Redis.Wakeups,
+				Storage: out.Storage.Service,
+				Deltas:  out.Redis.Deltas,
+				Wakeups: out.Redis.Wakeups,
 			}, pluginConversation.Register)
 			if err != nil {
 				return stop, err

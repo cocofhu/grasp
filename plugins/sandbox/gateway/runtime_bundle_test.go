@@ -145,9 +145,9 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := testBundles(t, "grasp-sb-rt", "grasp-sb-rt2")
 	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InjectStore:    store, Runtime: rt,
+		ResourceOwner: testResourceOwner,
+		WorkspaceDir:  "/root/workspace",
+		InjectStore:   store, Runtime: rt,
 	})
 	if m.Runtime() != rt {
 		t.Fatal("Runtime() accessor")
@@ -173,14 +173,14 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 func TestManagerCreateRuntimeErrors(t *testing.T) {
 
 	gw, _ := newInlineGW(t)
-	missing := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(filepath.Join(t.TempDir(), "none.tgz"))})
+	missing := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, Runtime: NewRuntimeBundle(filepath.Join(t.TempDir(), "none.tgz"))})
 	if _, err := missing.Create(context.Background(), Spec{Name: "a", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil || !strings.Contains(err.Error(), "runtime bundle") {
 		t.Fatalf("missing bundle err=%v", err)
 	}
 
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	writeRuntime(t, path, testVersion('d'), 1)
-	noStore := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path)})
+	noStore := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, Runtime: NewRuntimeBundle(path)})
 	if _, err := noStore.Create(context.Background(), Spec{Name: "b", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil || !strings.Contains(err.Error(), "input store") {
 		t.Fatalf("no store err=%v", err)
 	}
@@ -202,8 +202,8 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	writeRuntime(t, path, testVersion('a'), 1)
 	store := testBundles(t, "pending")
 	mgr := NewManager(fixturePoolClient(server.URL, ""), ManagerOptions{
-		InstallationID: testInstallationID,
-		InjectStore:    store, Runtime: NewRuntimeBundle(path),
+		ResourceOwner: testResourceOwner,
+		InjectStore:   store, Runtime: NewRuntimeBundle(path),
 	})
 	if _, err := mgr.Create(t.Context(), Spec{Name: "pending", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil {
 		t.Fatal("missing create response was reported as success")

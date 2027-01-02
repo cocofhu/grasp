@@ -7,7 +7,7 @@ import (
 
 func TestSandboxBackupEnvAndDefaults(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "none.yaml")
-	c, err := parse(missing)
+	c, err := Load(missing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestSandboxBackupEnvAndDefaults(t *testing.T) {
 	t.Setenv("GRASP_STORAGE_S3_SECRET_ACCESS_KEY", "sk")
 	t.Setenv("GRASP_STORAGE_S3_PATH_STYLE", "true")
 	t.Setenv("GRASP_SANDBOX_BACKUP_KEEP", "3")
-	c, err = parse(missing)
+	c, err = Load(missing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSandboxBackupEnvAndDefaults(t *testing.T) {
 	}
 
 	t.Setenv("GRASP_STORAGE_S3_SECRET_ACCESS_KEY", "")
-	if _, err := parse(missing); err == nil {
+	if _, err := Load(missing); err == nil {
 		t.Fatal("bucket without a secret must fail startup")
 	}
 }

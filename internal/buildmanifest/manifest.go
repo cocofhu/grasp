@@ -96,12 +96,11 @@ type Tool struct {
 }
 
 type Plugin struct {
-	TenantProvider string   `yaml:"tenantProvider"`
-	OwnsResources  bool     `yaml:"ownsResources"`
-	Inputs         bool     `yaml:"inputs"`
-	Public         []string `yaml:"public"`
-	Shared         []string `yaml:"shared"`
-	Service        bool     `yaml:"service"`
+	OwnsResources bool     `yaml:"ownsResources"`
+	Inputs        bool     `yaml:"inputs"`
+	Public        []string `yaml:"public"`
+	Shared        []string `yaml:"shared"`
+	Service       bool     `yaml:"service"`
 
 	Seeds       []string `yaml:"seeds"`
 	Optional    []string `yaml:"optional"`

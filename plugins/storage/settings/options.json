@@ -1,5 +1,4 @@
 [
-  {"env": "GRASP_TENANT_ID", "yaml": "database.tenant_id", "type": "string", "zh": "校验已创建的数据库租户标识，不匹配时拒绝启动", "en": "Pin this node to an existing installation. A mismatched database fails startup."},
   {"env": "GRASP_DB_DRIVER", "yaml": "database.driver", "type": "enum", "default": "postgres", "zh": "数据库默认使用 PostgreSQL，可显式选择 MySQL", "en": "Defaults to PostgreSQL. Set mysql to use a MySQL server."},
   {"env": "GRASP_DB_MAX_OPEN_CONNS", "yaml": "database.max_open_conns", "type": "integer", "default": "20", "zh": "每个节点的数据库连接数上限", "en": "Per-node database connection limit."},
   {"env": "GRASP_DB_DSN", "yaml": "database.dsn", "type": "string", "sensitive": true, "zh": "PostgreSQL 连接串或自定义 MySQL 连接串", "en": "PostgreSQL connection string or a custom MySQL DSN.", "default": "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"},

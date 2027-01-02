@@ -17,7 +17,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/link"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -120,13 +122,18 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 
 func newSiblingController(t *testing.T, owner *Service, opts ...Option) (*Service, *SandboxService) {
 	t.Helper()
+	return newSiblingWithStores(t, owner, sessiontest.Stores(owner.db, owner.repositories), opts...)
+}
+
+func newSiblingWithStores(t *testing.T, owner *Service, stores conversationops.SessionStores, opts ...Option) (*Service, *SandboxService) {
+	t.Helper()
 	original := owner.sbx.(*conversationFixtureResident).SandboxService
 	sb := NewSandboxService(sandboxtest.ResidentStores(owner.db), original.Manager(), nil, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: 1,
 		BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(owner.db))
-	s := New(owner.db, sb, owner.agents, owner.repositories, opts...)
+	s := openFixtureService(stores, sb, owner.agents, opts...)
 	s.SetProjects(owner.projects, sb)
 	return s, sb
 }

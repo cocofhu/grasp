@@ -31,7 +31,7 @@ type SandboxConfig struct {
 	AcpEnv map[string]string `yaml:"acp_env"`
 	// ChatIdleTimeoutSeconds is the Agent no-activity limit: the sandbox bridge
 	// ends a turn that has shown no output, CPU or IO for this long (after one
-	// resume). 0 = default 1200. The settings page can override it at runtime.
+	// resume). 0 = default 1200.
 	ChatIdleTimeoutSeconds int `yaml:"chat_idle_timeout_seconds"`
 	// CreateTimeoutSeconds bounds how long grasp waits for the gateway to
 	// report a running sandbox (cold-start: image pull + PVC attach + git clone
@@ -126,8 +126,12 @@ func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error)
 	if v := env("GRASP_SANDBOX_ENV"); v != "" {
 		c.mergeEnvList(v)
 	}
-	if v := env.Int("GRASP_CHAT_IDLE_SEC"); v != 0 {
-		c.ChatIdleTimeoutSeconds = v
+	if value := env("GRASP_CHAT_IDLE_SEC"); value != "" {
+		seconds, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("GRASP_CHAT_IDLE_SEC must be an integer: %w", err)
+		}
+		c.ChatIdleTimeoutSeconds = seconds
 	}
 	if v := env.Int("GRASP_SANDBOX_CREATE_TIMEOUT_SEC"); v != 0 {
 		c.CreateTimeoutSeconds = v
@@ -164,7 +168,7 @@ func (c *SandboxConfig) SetDefaults() {
 	if c.CreateTimeoutSeconds == 0 {
 		c.CreateTimeoutSeconds = 1200
 	}
-	if c.IdleTTLMinutes <= 0 {
+	if c.IdleTTLMinutes == 0 {
 		c.IdleTTLMinutes = 360
 	}
 	if c.MemoryTrimIdleMinutes == 0 {
@@ -176,7 +180,7 @@ func (c *SandboxConfig) SetDefaults() {
 	if c.MemoryTrimMinCacheMB <= 0 {
 		c.MemoryTrimMinCacheMB = 1024
 	}
-	if c.MaxSandboxes <= 0 {
+	if c.MaxSandboxes == 0 {
 		c.MaxSandboxes = 15
 	}
 }
@@ -185,6 +189,15 @@ func (c *SandboxConfig) SetDefaults() {
 func (c SandboxConfig) Validate() error {
 	if err := c.validateDurations(); err != nil {
 		return err
+	}
+	if c.MaxSandboxes < 0 {
+		return fmt.Errorf("sandbox.max_sandboxes cannot be negative")
+	}
+	if c.IdleTTLMinutes < 0 {
+		return fmt.Errorf("sandbox.idle_ttl_minutes cannot be negative")
+	}
+	if c.ChatIdleTimeoutSeconds < 0 {
+		return fmt.Errorf("sandbox.chat_idle_timeout_seconds cannot be negative")
 	}
 	if c.MemoryMB < 0 || (c.MemoryMB > 0 && c.MemoryMB < 1024) {
 		return fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
@@ -263,7 +276,7 @@ func (c *SandboxConfig) mergeEnvList(list string) {
 	}
 }
 
-// Config contains startup settings and the live URL for new sandbox launches.
+// Config supplies startup settings for sandbox launches.
 type Config struct {
 	Sandbox      SandboxConfig
 	BackupKeep   int

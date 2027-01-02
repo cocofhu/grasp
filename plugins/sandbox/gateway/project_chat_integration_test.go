@@ -248,7 +248,7 @@ func LaunchLocalProject(t *testing.T, sandboxRoot, dir, binary string) *Sandbox 
 	runtime.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "WORKSPACE_DIR=" + cwd, "GRASP_PROJECT_RUNTIME=1", "ACP_BRIDGE_PASSWORD=" + password, link.PoolEnv + "=" + identity.Pool, link.InstanceEnv + "=" + identity.Instance, link.RunnerKeyEnv + "=" + identity.Key, link.GenerationEnv + "=" + identity.Generation, link.RunnerCAEnv + "=" + pool.ca, link.GatewayEnv + "=" + pool.endpoint}
 	runtime.Stdout = os.Stderr
 	startTestService(t, runtime)
-	return &Sandbox{ID: qualifiedGatewayID("local", "native"), mgr: NewManager(gw, ManagerOptions{InstallationID: testInstallationID}), runtimeBinding: binding, WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
+	return &Sandbox{ID: qualifiedGatewayID("local", "native"), mgr: NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner}), runtimeBinding: binding, WorkspaceDir: cwd, Host: "127.0.0.1", Port: address.Port, Password: password}
 }
 
 func liveGateway(t *testing.T) *GatewayClient {
@@ -297,7 +297,7 @@ func liveOptions(t *testing.T, name string) ManagerOptions {
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return ManagerOptions{
-		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
+		ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace",
 		Runtime: NewRuntimeBundle(bundle), InjectStore: store,
 	}
 }
