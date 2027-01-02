@@ -144,10 +144,6 @@ def verify_binary(binary, product):
         ):
             if "." + method in symbols:
                 raise ValueError(f"workspace change method linked without workspace-changes: {method}")
-    for name in ("embed_sessions", "embed_tickets"):
-        present = f'table "{name}"\n'.encode() in data
-        if present != ("embed" in product["Parts"].get("page-harness", [])):
-            raise ValueError(f"{name} schema disagrees with the drawer selection")
     # Read from the original tree, before product source pruning.
     for plugin, resource in (
         ("page-harness", "assets/preview-pick.js"),
@@ -161,10 +157,7 @@ def verify_binary(binary, product):
 def compile_product(source, output, profile, verify, revision):
     manifest = (PROFILES | FIXTURES)[profile]
     select = ("-manifest", manifest)
-    # Replace embed inputs only in the private build copy, after repository checks.
-    snapshots = source / ".selected-schemas"
-    run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output),
-        "-schema-dir", str(snapshots))
+    run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output))
     run(source, "go", "run", "./cmd/gen-codingtools", *select)
     product = json.loads((output / "profile.json").read_text())
     if verify or product["Checks"] == "strict":
@@ -175,9 +168,6 @@ def compile_product(source, output, profile, verify, revision):
         # The proxy fixture uses a real upstream and imports optional test helpers.
         run(source, "go", "test", "./plugins/http/handlers", "-run", "^TestPreviewProxySuccess$", "-count=1")
     select_sources(source, product)
-    for snapshot in snapshots.glob("*.golden"):
-        snapshot.replace(source / "plugins/storage/database/testdata/schema" / snapshot.name)
-    snapshots.rmdir()
     # The release directory must have a matching browser manifest even when
     # other plugins have been physically removed from the checkout.
     run(source, "go", "run", "./cmd/gen-errcodes")

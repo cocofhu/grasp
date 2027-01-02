@@ -90,7 +90,7 @@ func TestExpiredIDELeasesRestartIdleIntervalOnce(t *testing.T) {
 	f.fg.Driver = gateway.DriverE2B
 	peer := newSandboxService(t, f.db, &dockerState{})
 	peer.mgr = f.sbx.mgr
-	peer.SetIdleTTL(5 * time.Minute)
+	peer.idleTTL = 5 * time.Minute
 	id := f.recovery(t).ID
 	old := expireModelIdle(t, peer, id)
 	last := time.Now().UTC().Add(-time.Minute)
@@ -198,7 +198,7 @@ func TestLateIDECleanupUsesTheSameDeadlineOnBothControllers(t *testing.T) {
 	f := newStopFixture(t)
 	local := f.sbx
 	id := f.recovery(t).ID
-	local.SetIdleTTL(5 * time.Minute)
+	local.idleTTL = 5 * time.Minute
 	expireModelIdle(t, local, id)
 	// Use a long renewal period so the test can advance the stored deadline
 	// without racing a heartbeat. The cleanup still uses the real lease owner.

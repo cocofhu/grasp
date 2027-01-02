@@ -19,8 +19,8 @@ func TestInstallationSeededOnEmptyDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p installationschema.InstallationProfile
-	if err := db.Where("id = ?", installationschema.InstallationID).First(&p).Error; err != nil {
+	p, err := installation.New(db).Installation()
+	if err != nil {
 		t.Fatalf("installation missing: %v", err)
 	}
 	if p.Name != installationschema.DefaultInstallationName {

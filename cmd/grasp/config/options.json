@@ -1,7 +1,7 @@
 [
   {"env": "GRASP_PORT", "yaml": "server.port", "type": "integer", "default": "8080", "zh": "HTTP 监听端口", "en": "HTTP listen port"},
   {"env": "GRASP_TRUSTED_PROXIES", "yaml": "server.trusted_proxies", "type": "IP/CIDR list", "default": "127.0.0.1, ::1", "zh": "允许转发客户端 IP 的代理地址，环境变量用逗号分隔。YAML 空列表关闭转发头信任", "en": "Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers"},
-  {"env": "GRASP_CLUSTER", "yaml": "server.cluster", "type": "boolean", "default": "false", "zh": "集群节点必须使用网络数据库、共享凭据密钥和已初始化的租户标识", "en": "Require a network database, explicit secrets key and pinned tenant on all cluster replicas."},
+  {"env": "GRASP_CLUSTER", "yaml": "server.cluster", "type": "boolean", "default": "false", "zh": "集群节点必须使用网络数据库和共享凭据密钥", "en": "Require a network database and explicit shared secrets key on all cluster replicas."},
   {"env": "GRASP_DEPLOYMENT_MODE", "yaml": "server.deployment_mode", "type": "string", "default": "development", "zh": "部署信任边界；local-demo 仅限 loopback", "en": "Deployment trust boundary; local-demo is loopback-only"},
   {"env": "GRASP_MCP_LISTEN", "yaml": "server.mcp_listen", "type": "host:port", "default": ":8094", "zh": "仅供 Runner 调用平台工具和读取授权引用的独立 HTTP 监听地址", "en": "Dedicated HTTP listener for Runner platform tools and authorized references"},
   {"env": "GRASP_MCP_ADVERTISE", "yaml": "server.mcp_advertise", "type": "URL", "default": "derived", "zh": "Runner 可达的受限入口 HTTP(S) 源地址", "en": "HTTP(S) origin of the restricted listener as reached by the Runner"},

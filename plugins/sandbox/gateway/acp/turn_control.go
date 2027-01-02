@@ -75,7 +75,7 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 	} else {
 		attachImages(msg, images)
 	}
-	turnLimitFields(msg, ctx, c.agentIdle())
+	turnLimitFields(msg, ctx, c.idleTimeout)
 	if err := c.checkOrigin(ctx); err != nil {
 		return nil, err
 	}

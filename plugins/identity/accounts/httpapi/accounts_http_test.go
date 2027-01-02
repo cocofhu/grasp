@@ -66,7 +66,7 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 	doError("POST", "/auth/setup", strings.Repeat("x", 4097), nil, 413, "body_too_large", "request body too large")
 	doError("POST", "/auth/setup", "{", nil, 400, "request_invalid", "invalid body")
 	doError("POST", "/auth/setup", `{"setupCode":"invalid"}`, nil, 401, "invalid_setup_code", "invalid or expired setup code")
-	code, err := ports.Installation.IssueSetupCode(t.Context())
+	code, err := ports.Setup.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,11 +112,11 @@ func TestAccountHTTPSetupAndManagement(t *testing.T) {
 func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
 	ports, _ := freshHTTPPorts(t)
 	s := NewHTTP(ports)
-	code, err := ports.Installation.IssueSetupCode(t.Context())
+	code, err := ports.Setup.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := ports.Installation.Setup(t.Context(), code, "owner", "fixture-owner-password")
+	session, err := ports.Setup.Setup(t.Context(), code, "owner", "fixture-owner-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,11 +150,11 @@ func TestWebSocketUpgradeUsesSessionConnection(t *testing.T) {
 func TestPasswordChangeIsRateLimited(t *testing.T) {
 	ports, _ := freshHTTPPorts(t)
 	s := NewHTTP(ports)
-	code, err := ports.Installation.IssueSetupCode(t.Context())
+	code, err := ports.Setup.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := ports.Installation.Setup(t.Context(), code, "owner", "fixture-owner-password")
+	session, err := ports.Setup.Setup(t.Context(), code, "owner", "fixture-owner-password")
 	if err != nil {
 		t.Fatal(err)
 	}

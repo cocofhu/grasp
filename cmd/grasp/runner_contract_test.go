@@ -93,7 +93,7 @@ func checkTraffic(t *testing.T, ctx context.Context, g *gateway.GatewayClient, p
 		sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
 		t.Fatalf("expected only the session adapter, got %v", sb.Endpoints)
 	}
-	m := gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "registration-test", DataPlanePassword: func(string) string { return "synthetic" }})
+	m := gateway.NewManager(g, gateway.ManagerOptions{ResourceOwner: "registration-test", DataPlanePassword: func(string) string { return "synthetic" }})
 	handle, err := m.Attach(ctx, id)
 	if err != nil {
 		t.Fatal(err)

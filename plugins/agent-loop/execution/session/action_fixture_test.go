@@ -306,7 +306,7 @@ func actionPeer(t *testing.T, owner *Service, cfg config.DatabaseConfig) *Servic
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, owner.repositories)
 	stores.Usage = ledgertest.Writer(db)
-	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(db))
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 	stores.Queues = stores.Queues.WithWakeups(cache).WithDeltas(cache)
 	s := Open(stores, sb, owner.agents, nil)
 	s.SetProjects(owner.projects, sb)

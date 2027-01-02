@@ -9,25 +9,18 @@
     security: []
     responses:
       '200':
-        description: Whether this installation still needs initial setup.
+        description: Whether the accounts table is empty and first administrator setup is available.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
             schema: {$ref: '#/components/schemas/IdentitySetupStatus'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404':
-        description: Installation state was not found (account_not_found).
-        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
       '503': {$ref: '#/components/responses/IdentityAuthUnavailable'}
   post:
     operationId: completeIdentitySetup
     tags: [identity]
     summary: Complete first-run setup and sign in
-    description: "Initializes the installation, creates its first administrator and starts that account\u2019s browser\
-      \ session."
+    description: Creates the first administrator using a single-use setup code and starts a browser session.
     security: []
     parameters:
     - {$ref: '#/components/parameters/IdentityForwardedProto'}
@@ -51,12 +44,6 @@
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404':
-        description: Installation state was not found (account_not_found).
-        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Error'}
       '409':
         description: Setup is already complete (setup_complete).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
@@ -177,6 +164,12 @@
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '409':
+        description: The account changed concurrently (request_conflict).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '429': {$ref: '#/components/responses/IdentityAuthRateLimited'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
@@ -276,7 +269,7 @@
       '403': {$ref: '#/components/responses/IdentityAdminForbidden'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
       '409':
-        description: The installation must retain an active administrator (last_admin).
+        description: At least one active administrator must remain (last_admin), or the account changed concurrently (request_conflict).
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
@@ -322,6 +315,12 @@
           application/json:
             schema: {$ref: '#/components/schemas/Error'}
       '404': {$ref: '#/components/responses/IdentityAccountNotFound'}
+      '409':
+        description: The account changed concurrently (request_conflict).
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
       '413': {$ref: '#/components/responses/IdentityAuthBodyTooLarge'}
       '503': {$ref: '#/components/responses/IdentityAuthWriteUnavailable'}
 /me/ssh-keys:

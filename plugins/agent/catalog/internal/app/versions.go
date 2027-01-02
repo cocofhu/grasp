@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/store"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 // Open loads the installation's profiles into a disposable checkout.
@@ -20,7 +19,7 @@ func Open(db *gorm.DB, options Options) (*AgentService, error) {
 	if err != nil {
 		return nil, err
 	}
-	profiles.EnableProfileCache(database.TenantID(db), options.RedisURL)
+	profiles.EnableProfileCache(options.RedisURL)
 	s := New("", options)
 	s.versions = profiles
 	return s, nil

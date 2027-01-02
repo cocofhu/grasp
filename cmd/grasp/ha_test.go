@@ -16,14 +16,12 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 const drillSession = "recover-session"
 const drillArchive = "project/generation/restore"
 
 type recoveryPoint struct {
-	Tenant     string
 	Attachment blob.Ref
 }
 
@@ -42,13 +40,13 @@ func TestPostgresPromotion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal(data, &point); err != nil || point.Tenant == "" {
+		if err := json.Unmarshal(data, &point); err != nil {
 			t.Fatal("missing recovery point")
 		}
 	}
 	cfg := &config.Config{}
 	cfg.Database = config.DatabaseConfig{
-		Driver: config.DatabaseDriverPostgres, DSN: os.Getenv("GRASP_DRILL_DATABASE"), TenantID: point.Tenant,
+		Driver: config.DatabaseDriverPostgres, DSN: os.Getenv("GRASP_DRILL_DATABASE"),
 	}
 	cfg.Storage.S3 = databasetest.S3Config(os.Getenv("GRASP_TEST_S3"))
 
@@ -61,11 +59,7 @@ func TestPostgresPromotion(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	base, err := turnqueue.OpenPendingStore(s.DB, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	queue := base.Fenced()
+	queue := turnqueue.NewPendingStore(s.DB).Fenced()
 	switch phase {
 	case "commit":
 		point = commitRecoveryPoint(t, s, queue)
@@ -105,7 +99,7 @@ func commitRecoveryPoint(t *testing.T, s *pluginStorage.Service, queue *turnqueu
 	if stream.LastSeq() != 1 {
 		t.Fatal("missing committed frame")
 	}
-	return recoveryPoint{Tenant: database.TenantID(s.DB), Attachment: ref}
+	return recoveryPoint{Attachment: ref}
 }
 
 func validateObjects(t *testing.T, s *pluginStorage.Service, point recoveryPoint) {

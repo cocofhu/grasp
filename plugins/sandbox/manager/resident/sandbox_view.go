@@ -7,7 +7,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -86,12 +85,11 @@ func (s *Service) ListOwned(ctx context.Context, owner string) ([]sandboxapi.Vie
 	return s.views(ctx, filtered), nil
 }
 
-// Share the pool inventory and lazily read the idle policy once per list.
+// Share the pool inventory once per list.
 func (s *Service) views(ctx context.Context, rows []sandboxrecord.Resident) []sandboxapi.View {
 	if len(rows) == 0 {
 		return []sandboxapi.View{}
 	}
-	idleTTL := sync.OnceValues(func() (time.Duration, error) { return s.sharedIdleTTL(ctx) })
 	inventory := s.mgr.ManagedInventory(ctx)
 	statusMap := inventory.Statuses()
 	if err := inventory.Err(); err != nil {
@@ -99,7 +97,7 @@ func (s *Service) views(ctx context.Context, rows []sandboxrecord.Resident) []sa
 	}
 	out := make([]sandboxapi.View, 0, len(rows))
 	for i := range rows {
-		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, !inventory.Observed(rows[i].Name), idleTTL).PublicView())
+		out = append(out, s.viewWithStatus(ctx, &rows[i], statusMap, !inventory.Observed(rows[i].Name)).PublicView())
 	}
 	return out
 }
@@ -184,12 +182,12 @@ func (s *Service) WaitReady(ctx context.Context, id uint, onStatus func(string))
 }
 
 func (s *Service) view(ctx context.Context, row *sandboxrecord.Resident) sandboxops.ResidentView {
-	return s.viewWithStatus(ctx, row, nil, false, func() (time.Duration, error) { return s.sharedIdleTTL(ctx) })
+	return s.viewWithStatus(ctx, row, nil, false)
 }
 
 // viewWithStatus uses the list result when available. Only the detail view
 // queries the gateway for one sandbox.
-func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, listFailed bool, idleTTL func() (time.Duration, error)) sandboxops.ResidentView {
+func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Resident, statusMap map[string]string, listFailed bool) sandboxops.ResidentView {
 	busy := s.modelBusy(row)
 	s.mu.Lock()
 	connected := false
@@ -225,10 +223,8 @@ func (s *Service) viewWithStatus(ctx context.Context, row *sandboxrecord.Residen
 	}
 	v.DestroyAt = nil
 	if kind, ok := s.cachedRecoveryKind(row); ok && kind == sandboxstate.SandboxRecoveryKindSnapshot && row.Status == sandboxstate.SandboxStatusRunning && !busy && !row.KeepAlive && !s.externalInUse(row) {
-		if ttl, err := idleTTL(); err == nil {
-			deadline := s.reclaimIdleSince(row).Add(ttl)
-			v.DestroyAt = &deadline
-		}
+		deadline := s.reclaimIdleSince(row).Add(s.idleTTL)
+		v.DestroyAt = &deadline
 	}
 	s.applyGatewayLifecycle(ctx, row, &v)
 	return v

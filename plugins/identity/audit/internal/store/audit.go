@@ -35,7 +35,7 @@ func events(rows []auditschema.AuditEvent) []api.Event {
 	out := make([]api.Event, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, api.Event{
-			ID: row.ID, TenantID: row.TenantID, OccurredAt: row.OccurredAt, Actor: row.Actor,
+			ID: row.ID, OccurredAt: row.OccurredAt, Actor: row.Actor,
 			Unattributable: row.Unattributable, CallerKind: string(row.CallerKind),
 			Action: row.Action, ResourceType: row.ResourceType, ResourceID: row.ResourceID,
 			Resource: resourceLabel(row.ResourceType, row.ResourceID), SessionID: row.SessionID,

@@ -44,7 +44,7 @@ func (p *runnerPool) control(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": p.agent.Instance, "name": p.agent.Instance, "status": "running",
 			"runnerOnline": p.registry.Connected(binding), "runtimeBinding": binding,
-			"workspaceDir": p.workspace, "labels": map[string]string{"grasp.managed": sandboxtest.InstallationID, "grasp.gateway.id": p.agent.Pool},
+			"workspaceDir": p.workspace, "labels": map[string]string{"grasp.managed": sandboxtest.ResourceOwner, "grasp.gateway.id": p.agent.Pool},
 		})
 	case path + link.StreamSuffix:
 		link.ServeStream(r.Context(), w, r, binding, func(open link.OpenRequest) (net.Conn, error) {

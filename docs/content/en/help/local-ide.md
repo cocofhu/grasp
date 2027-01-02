@@ -37,7 +37,7 @@ Deployment notes:
 
 - **Expose the TCP port**: Docker Compose examples use host networking, so opening the port in the host firewall is sufficient. A Kubernetes Ingress forwards HTTP only; create a `LoadBalancer` or `NodePort` Service such as the commented `grasp-ssh` manifest at the end of `sandbox-gateway/deploy/k8s/stack.example.yaml`. Corporate networks restricted to port 443 may block direct SSH traffic.
 - **Persist the host key**: All sandboxes share this single host key so rebuilt or resumed sandboxes never trigger "host key changed" warnings. Store it on a persistent volume (examples use `/data`) and share it across replicas; otherwise clients warn after every redeploy.
-- **Restart Grasp after changing listener settings.** Login and periodic authorization checks use the latest admin restriction.
+- Restart Grasp after changing the listener settings or `admins_only`. At login and during periodic checks, the gateway applies the startup policy to the current account permissions.
 
 ## Security notes {#security}
 

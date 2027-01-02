@@ -1,4 +1,3 @@
-// Package schema owns the installation profile seed.
 package schema
 
 import (
@@ -6,11 +5,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SeedInstallation creates the singleton without overwriting an existing profile
-// when startup resumes after an interrupted installation.
-func SeedInstallation(db *gorm.DB) error {
-	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&InstallationProfile{
-		ID:   InstallationID,
-		Name: DefaultInstallationName,
+// Seed supplies the initial name once, preserving later edits on restart.
+func Seed(db *gorm.DB) error {
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&Setting{
+		Key:   KeySystemName,
+		Value: DefaultInstallationName,
 	}).Error
 }

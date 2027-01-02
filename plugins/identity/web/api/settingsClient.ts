@@ -12,7 +12,7 @@ export const settingsClient = {
     req<Installation>('/installation', opts?.signal ? { signal: opts.signal } : undefined),
   // platform settings (scheduling params)
   getSettings: () => req<SettingsResponse>('/settings'),
-  updateSettings: (patch: SettingsPatch | Record<string, number | string>) =>
+  updateSettings: (patch: SettingsPatch) =>
     req<SettingsResponse>('/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),

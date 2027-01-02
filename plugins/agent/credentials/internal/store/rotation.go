@@ -6,23 +6,19 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-// CredentialKey contains the encrypted installation identifier. Every node
+// CredentialKey contains an encrypted key check value. Every node
 // must authenticate it before accepting credential writes, even on a fresh DB.
 type CredentialKey struct {
-	TenantID string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
-	Marker   string `gorm:"not null" json:"-"`
+	ID     uint8  `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	Marker string `gorm:"not null" json:"-"`
 }
-
-func (s *Store) TenantID(ctx context.Context) string { return database.TenantID(s.db.For(ctx)) }
 
 func (s *Store) KeyMarker(ctx context.Context, first string) (string, error) {
 	db := s.db.For(ctx).WithContext(ctx)
 	if first != "" {
-		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&CredentialKey{Marker: first}).Error; err != nil {
+		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&CredentialKey{ID: 1, Marker: first}).Error; err != nil {
 			return "", err
 		}
 	}

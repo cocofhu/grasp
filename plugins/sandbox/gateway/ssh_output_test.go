@@ -69,7 +69,7 @@ func startSSHOutputServer(t *testing.T, serve func(ssh.Channel, string, []byte) 
 func sshTestSandbox(t *testing.T, addr string) *Sandbox {
 	t.Helper()
 	g, _, _ := transportFixture(t, "e2b", map[int]string{22: addr})
-	m := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(g, ManagerOptions{ResourceOwner: testResourceOwner})
 	sb, err := m.Attach(t.Context(), localID("sb-one"))
 	if err != nil {
 		t.Fatal(err)

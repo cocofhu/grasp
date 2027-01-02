@@ -15,7 +15,6 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 func bundleFixture(t *testing.T) (*Bundles, *objectstore.S3) {
@@ -110,10 +109,6 @@ func TestBundleBindingAndDigest(t *testing.T) {
 	}
 	rejectDownload(t, store, ref, other.Token)
 	rejectDownload(t, store, ref, "")
-	foreign := tenant.Bind(ctx, tenant.Principal{TenantID: "other", Subject: "user"})
-	if _, err := store.Read(foreign, ref, set.Token); err == nil {
-		t.Fatal("foreign tenant read grant")
-	}
 	db := store.records.db.For(ctx)
 	var row sandboxschema.Sandbox
 	if err := db.First(&row).Error; err != nil {

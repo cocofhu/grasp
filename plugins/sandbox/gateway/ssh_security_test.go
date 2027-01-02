@@ -70,7 +70,7 @@ func TestExecRejectsUnvalidatedArgv(t *testing.T) {
 	t.Parallel()
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-safe", "running")
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
+	m := NewManager(gw, ManagerOptions{ResourceOwner: testResourceOwner, WorkspaceDir: "/root/workspace"})
 	m.executor = func(context.Context, string, io.Reader) ([]byte, error) {
 		t.Fatal("executor must not run for rejected argv")
 		return nil, nil

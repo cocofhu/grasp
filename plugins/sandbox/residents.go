@@ -5,20 +5,21 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
-func (in Inputs) newManager(client *gateway.GatewayClient, installationID string, bundles sandboxrecords.Bundles, bundle *gateway.RuntimeBundle, key gateway.DataPlaneKey, password func(string) string) *gateway.Manager {
+func (in Inputs) newManager(client *gateway.GatewayClient, resourceOwner string, bundles sandboxrecords.Bundles, bundle *gateway.RuntimeBundle, key gateway.DataPlaneKey, password func(string) string) *gateway.Manager {
 	cfg := in.Config
 	return gateway.NewManager(client, gateway.ManagerOptions{
-		InstallationID:    installationID,
+		ResourceOwner:     resourceOwner,
 		WorkspaceDir:      "/root/workspace",
 		InjectStore:       bundles,
 		CreateTimeout:     cfg.Sandbox.SandboxCreateTimeout(),
+		MemoryMB:          cfg.Sandbox.MemoryMB,
+		AgentIdleTimeout:  cfg.Sandbox.ChatIdleTimeout(),
 		Blobs:             in.Blobs,
 		Runtime:           bundle,
 		SSHKey:            key,
@@ -35,9 +36,9 @@ func (in Inputs) newResidents(manager *gateway.Manager) *resident.Service {
 	return resident.New(stores, manager, in.MCP, resident.Options{
 		MCPEndpoint:          cfg.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
-		IdleTTL:              time.Duration(in.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,
+		IdleTTL:              time.Duration(cfg.Sandbox.IdleTTLMinutes) * time.Minute,
 		MemoryTrim:           resident.MemoryTrimPolicy{IdleAfter: trimIdle, Interval: trimEvery, MinCacheMiB: trimCache},
-		Max:                  in.Settings.Value(installationapi.KeyMaxSandboxes),
+		Max:                  cfg.Sandbox.MaxSandboxes,
 		CredentialReferences: in.Credentials.ResolveReferences,
 		ModelBinding:         in.Models.ResolveModelBinding,
 		SelectedCredential:   in.Credentials.ResolveSelectedValue,

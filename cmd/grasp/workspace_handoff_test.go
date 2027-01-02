@@ -88,7 +88,7 @@ func seedHandoffAgents(t *testing.T, core *installationServices) {
 func openHandoffProject(t *testing.T, core *installationServices, chat *sandboxtest.RestoreChat) (*projectServices, *conversationapi.Session) {
 	t.Helper()
 	fg := sandboxtest.New(t)
-	residents := &handoffResident{Service: core.Sandbox.OpenResidents(fg.Client(), sandboxtest.InstallationID), chat: chat}
+	residents := &handoffResident{Service: core.Sandbox.OpenResidents(fg.Client(), sandboxtest.ResourceOwner), chat: chat}
 	workspaces := core.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
 		return emptyCheckout{}, func() {}, nil
 	})

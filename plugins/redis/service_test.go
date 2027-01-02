@@ -15,23 +15,16 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 )
 
-type tenant string
-
-func (id tenant) TenantID() string { return string(id) }
-
 func TestOptionalNotifications(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := New(ctx, "", nil); !errors.Is(err, context.Canceled) {
+	if _, err := New(ctx, ""); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := New(t.Context(), "invalid", tenant("")); err == nil {
-		t.Fatal("missing tenant")
-	}
-	if _, err := New(t.Context(), "bad-url", tenant("test")); err == nil {
+	if _, err := New(t.Context(), "bad-url"); err == nil {
 		t.Fatal("bad config")
 	}
-	off, err := New(t.Context(), "", nil)
+	off, err := New(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,9 +108,9 @@ func testRelay(t *testing.T) *relay {
 
 func TestRedisRecovery(t *testing.T) {
 	relay := testRelay(t)
-	url := "redis://" + relay.Addr().String() + "/0"
-	newNode := func(id tenant) *Service {
-		svc, err := New(t.Context(), url, id)
+	url := "redis://" + relay.Addr().String() + "/"
+	newNode := func(db string) *Service {
+		svc, err := New(t.Context(), url+db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,8 +121,7 @@ func TestRedisRecovery(t *testing.T) {
 		})
 		return svc
 	}
-	tenantID := tenant(rand.Text())
-	a, b, other := newNode(tenantID), newNode(tenantID), newNode(tenant(rand.Text()))
+	a, b, other := newNode("0"), newNode("0"), newNode("1")
 	seen, stop := b.Watch("same")
 	defer stop()
 	wrong, remove := other.Watch("same")
@@ -171,7 +163,7 @@ func TestRedisRecovery(t *testing.T) {
 	check()
 	select {
 	case <-wrong:
-		t.Fatal("cross-tenant publication")
+		t.Fatal("cross-database publication")
 	case <-idle:
 		t.Fatal("cross-conversation publication")
 	default:

@@ -13,10 +13,9 @@ When building by hand, use a disposable checkout, copy the plugin to `plugins/kn
 ```bash
 out=$(mktemp -d)
 go run ./cmd/gen-plugins -product "$out"
-go test ./plugins/storage/database -run '^TestSchemaSnapshot/sqlite$' -count=1 -args -update
 go build -o "$out/grasp" ./cmd/grasp
 npm --prefix web run gen:openapi -- --spec "$out/openapi.json"
 npm --prefix web run build
 ```
 
-The server embeds the schema contract at build time. Regenerate the SQLite snapshot before compiling or the server will refuse to start with an undeclared table. Use a fresh database for the selected product. For a deployment with a different database driver, generate and verify that driver's snapshot too. Keep page strings under `pages.knowledge` in both locale files.
+Use a fresh database for the example. Storage creates the selected plugin’s `knowledge_documents` table at startup. The SQLite snapshot is a test fixture. For production plugins, update and review the MySQL and PostgreSQL test snapshots too. Keep page strings under `pages.knowledge` in both locale files.

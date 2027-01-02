@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/principal"
 )
 
 type sendReceipt struct {
@@ -143,8 +143,8 @@ func TestExistingHandoffEntriesPostgres(t *testing.T) {
 		if status, _ := here.post(t.Context(), here.host, other.token, here.target.ID, "stable"); status != 401 {
 			t.Fatal("foreign bearer accepted")
 		}
-		if status, _ := here.post(tenant.Bind(t.Context(), tenant.Principal{TenantID: "foreign", Subject: "alice"}), here.host, here.token, here.target.ID, "stable"); status != 401 {
-			t.Fatal("foreign installation accepted")
+		if status, _ := here.post(principal.Bind(t.Context(), "mallory"), here.host, here.token, here.target.ID, "stable"); status != 401 {
+			t.Fatal("foreign actor accepted")
 		}
 		if here.gate.count() != 1 {
 			t.Fatal("denial dispatched work")

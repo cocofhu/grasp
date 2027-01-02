@@ -32,7 +32,6 @@ tools:
   - {name: get_history, group: conversation, preset: true}
 schemas: [plugins/conversation/records, plugins/conversation/queue, plugins/conversation/notification]
 tables:
-  - chat_capacities
   - chat_executions
   - chat_reservations
   - chat_pending_turns
@@ -40,10 +39,8 @@ tables:
   - chat_receipts
   - chat_stream_frames
   - conversation_attachments
-  - conversation_auto_titles
   - conversation_creation_keys
   - conversation_messages
-  - conversation_senders
   - conversations
   - notification_baselines
   - notification_reads

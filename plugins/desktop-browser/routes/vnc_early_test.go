@@ -26,7 +26,7 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	fg := sandboxtest.New(t)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	hostMCP := mcptest.NewHost()
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(nil, browser.Config{})

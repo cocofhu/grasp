@@ -109,9 +109,9 @@ func TestManagerCreateUsesBootstrapBatch(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := testBundles(t, "grasp-sb-inj")
 	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InjectStore:    store,
+		ResourceOwner: testResourceOwner,
+		WorkspaceDir:  "/root/workspace",
+		InjectStore:   store,
 	})
 
 	home := t.TempDir()
@@ -163,9 +163,9 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := testBundles(t, "grasp-sb-ssh")
 	m := NewManager(gw, ManagerOptions{
-		InstallationID: testInstallationID,
-		WorkspaceDir:   "/root/workspace",
-		InjectStore:    store,
+		ResourceOwner: testResourceOwner,
+		WorkspaceDir:  "/root/workspace",
+		InjectStore:   store,
 	})
 
 	home := t.TempDir()

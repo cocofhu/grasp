@@ -1,4 +1,4 @@
-// Package database opens the store and initializes the fresh-install schema.
+// Package database opens the store and migrates the selected plugins.
 package database
 
 import (
@@ -21,71 +21,38 @@ import (
 
 // Schema opens databases with the table set assembled by the caller.
 type Schema struct {
-	productID          string
-	previousProductIDs []string
-	tenantID           func(*gorm.DB) (string, error)
-	tables             []any
-	seedInstallation   func(*gorm.DB) error
+	tables []any
+	seed   func(*gorm.DB) error
 }
 
-// NewSchema captures table order and the seed hook for a fresh installation.
-func NewSchema(productID string, tables []any, seedInstallation func(*gorm.DB) error, tenantID func(*gorm.DB) (string, error)) *Schema {
-	return &Schema{productID: productID, tenantID: tenantID, tables: slices.Clone(tables), seedInstallation: seedInstallation}
+// NewSchema captures table order and the idempotent seed hook.
+func NewSchema(tables []any, seed func(*gorm.DB) error) *Schema {
+	return &Schema{tables: slices.Clone(tables), seed: seed}
 }
 
-// WithPreviousProduct adds one compatible predecessor to a copy of the
-// schema. All completion, schema and tenant checks still apply.
-func (s Schema) WithPreviousProduct(id string) *Schema {
-	s.previousProductIDs = slices.Concat(s.previousProductIDs, []string{id})
-	return &s
-}
-
-func (s *Schema) previousProduct(id string) bool {
-	return len(id) == 64 && slices.Contains(s.previousProductIDs, id)
-}
-
-// Open initializes only the relational schema for tooling and tests.
+// Open migrates the selected plugins before any worker can use the pool.
 func (s *Schema) Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	return s.OpenWithNamespace(cfg, nil)
-}
-
-// BindNamespace verifies an existing installation or claims a pending one.
-type BindNamespace func(id string, existing bool) error
-
-// OpenWithNamespace commits the installation ID before object publication.
-func (s *Schema) OpenWithNamespace(cfg config.DatabaseConfig, bind BindNamespace) (*gorm.DB, error) {
 	db, err := connect(cfg)
 	if err != nil {
 		return nil, err
 	}
-	err = s.prepareInstallation(db, cfg.TenantID, bind)
-	if err == nil {
-		err = s.bind(db, cfg.TenantID)
-	}
-	if err != nil {
-		_ = Close(db)
-		return nil, err
+	if err := withSchemaLock(db, s.migrate); err != nil {
+		return nil, errors.Join(err, Close(db))
 	}
 	return db, nil
 }
 
-// OpenExisting is used by deployment commands. It opens a ready installation
-// without creating tables or attaching the file store.
+func (s *Schema) migrate(db *gorm.DB) error {
+	if err := db.AutoMigrate(s.tables...); err != nil {
+		return err
+	}
+	return s.seed(db)
+}
+
+// OpenExisting lets setup-code and rotate-secrets use an existing database
+// without creating tables or writing initial data.
 func (s *Schema) OpenExisting(cfg config.DatabaseConfig) (*gorm.DB, error) {
-	db, err := connect(cfg)
-	if err != nil {
-		return nil, err
-	}
-	ready, err := s.schemaReady(db)
-	if err != nil || !ready {
-		_ = Close(db)
-		return nil, fmt.Errorf("start a Grasp installation with the current database schema first")
-	}
-	if err := s.bind(db, cfg.TenantID); err != nil {
-		_ = Close(db)
-		return nil, err
-	}
-	return db, nil
+	return connect(cfg)
 }
 
 // Close fences file publications before releasing the database. Background
@@ -159,53 +126,4 @@ func connect(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	pool.SetMaxIdleConns(min(limit, 10))
 	pool.SetConnMaxLifetime(time.Hour)
 	return db, nil
-}
-
-// Commit the pending installation and its identity before publishing any file.
-// A crash or an ambiguous commit can then be reconciled under the same lock on
-// restart, even on drivers that roll back DDL. Another opener may finish first.
-func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, bind BindNamespace) error {
-	var pending string
-	err := withSchemaLock(db, func(tx *gorm.DB) error {
-		ready, err := s.schemaReady(tx)
-		if err != nil {
-			return err
-		}
-		if ready {
-			if bind == nil {
-				return nil
-			}
-			id, err := s.installationID(tx, tenantID)
-			if err != nil {
-				return err
-			}
-			return bind(id, true)
-		}
-		if tenantID != "" {
-			return errors.New("a pinned tenant requires an existing database")
-		}
-		if err := s.initializeSchema(tx, bind != nil); err != nil || bind == nil {
-			return err
-		}
-		pending, err = s.installationID(tx, "")
-		return err
-	})
-	if err != nil || pending == "" {
-		return err
-	}
-	// Keep the same pending ID after a timeout or ambiguous commit. Never
-	// compensate by deleting a marker another controller may already use.
-	return withSchemaLock(db, func(tx *gorm.DB) error {
-		state, err := s.installationState(tx, pending)
-		if err != nil {
-			return err
-		}
-		if err := bind(pending, state.Complete); err != nil {
-			return err
-		}
-		if state.Complete {
-			return nil
-		}
-		return markComplete(tx, state)
-	})
 }

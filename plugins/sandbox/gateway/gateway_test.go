@@ -171,7 +171,7 @@ func TestGatewayClientCRUD(t *testing.T) {
 	ctx := context.Background()
 
 	sb, err := cli.Create(ctx, GWCreateRequest{
-		Labels:    map[string]string{"grasp.managed": testInstallationID},
+		Labels:    map[string]string{"grasp.managed": testResourceOwner},
 		Resources: &GWResources{CPUCores: 2, MemoryMB: 8192, DiskGi: 40},
 	})
 	if err != nil {
@@ -206,7 +206,7 @@ func TestGatewayClientCRUD(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("List = %v err=%v", list, err)
 	}
-	filtered, err := cli.List(ctx, "grasp.managed:"+testInstallationID)
+	filtered, err := cli.List(ctx, "grasp.managed:"+testResourceOwner)
 	if err != nil || len(filtered) != 1 {
 		t.Fatalf("List label filter = %v err=%v", filtered, err)
 	}

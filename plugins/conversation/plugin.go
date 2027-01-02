@@ -16,11 +16,9 @@ import (
 )
 
 type Inputs struct {
-	Context            context.Context
-	MaxConcurrentTurns int                  `cap:"engine.max-concurrent-turns"`
-	Storage            Storage              `cap:"storage"`
-	Deltas             turnqueue.DeltaStore `cap:"queue.deltas" optional:"true"`
-	Wakeups            turnqueue.Wakeups    `cap:"queue.wakeups" optional:"true"`
+	Storage Storage              `cap:"storage"`
+	Deltas  turnqueue.DeltaStore `cap:"queue.deltas" optional:"true"`
+	Wakeups turnqueue.Wakeups    `cap:"queue.wakeups" optional:"true"`
 }
 
 type Outputs struct {
@@ -37,10 +35,7 @@ type Outputs struct {
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.MaxConcurrentTurns, in.Storage, in.Wakeups)
-	if err != nil {
-		return Outputs{}, err
-	}
+	s := New(in.Storage, in.Wakeups)
 	db := in.Storage.Database()
 	return Outputs{
 		PlatformStatus:   platformstatus.New(ledgerqueries.ReaderFor(db), records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),

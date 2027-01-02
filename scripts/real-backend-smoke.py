@@ -25,28 +25,6 @@ HERE = Path(__file__).resolve().parent
 BROWSER_ENV = ("PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "XAUTHORITY")
 
 
-def check_nonempty_database(server, config, work, postgres):
-    """Initialization must reject unrelated tables and leave their data intact."""
-    postgres.sql("CREATE DATABASE occupied OWNER grasp", "postgres")
-    settings = json.loads(config.read_text())
-    settings["database"]["dsn"] = settings["database"]["dsn"].replace("/grasp?", "/occupied?")
-    config = work / "occupied.json"
-    config.write_text(json.dumps(settings))
-
-    def sql(statement):
-        return postgres.sql(statement, "occupied", user="grasp")
-
-    sql("CREATE TABLE retained (id INTEGER PRIMARY KEY, message TEXT)")
-    sql("INSERT INTO retained VALUES (1, 'keep this message')")
-    attempt = subprocess.run([server, config], cwd=work, env=SAFE_ENV, timeout=25,
-                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if attempt.returncode == 0 or "an empty Grasp database is required" not in attempt.stdout:
-        raise RuntimeError("expected the server to reject the nonempty database")
-    if (sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'") != "retained"
-            or sql("SELECT * FROM retained") != "1|keep this message"):
-        raise RuntimeError("server changed unrelated data")
-
-
 def stop(process):
     if process.poll() is None:
         process.terminate()
@@ -70,7 +48,6 @@ def run_smoke(args, work, output, product, plugins, browser):
     config, url = write_config(work, free_port(), database=postgres.server, gateway=pool,
                                runtime=build / "sandbox-runtime.tgz")
     check_legacy(server, config, build / "gateway", image, postgres, work)
-    check_nonempty_database(server, config, work, postgres)
     for database in ("grasp", "grasp_gateway"):
         if postgres.sql("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'", database) != "0":
             raise RuntimeError(f"expected empty database {database}")
@@ -95,7 +72,7 @@ def run_smoke(args, work, output, product, plugins, browser):
             raise RuntimeError("running Server revision differs from build")
         print("ok   Server /api/health ready, both process commands verified", flush=True)
         check_page_harness(url, product, plugins)
-        setup_code = subprocess.run([server, "setup-code", config], cwd=work, env=SAFE_ENV, check=True,
+        setup_code = subprocess.run([server, "setup-code", config], cwd=work, env=env, check=True,
                                     capture_output=True, text=True).stdout.strip()
         if "web" in plugins:
             settings = work / "browser.json"

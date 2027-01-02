@@ -299,7 +299,7 @@ func TestACPChatIdleTimeout(t *testing.T) {
 		}
 		// chat: intentionally send nothing -> idle watchdog trips
 	})
-	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeoutFunc(func() time.Duration { return 60 * time.Millisecond })
+	c := NewACPClient(h, p).WithPassword(testBridgePassword).WithIdleTimeout(60 * time.Millisecond)
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}

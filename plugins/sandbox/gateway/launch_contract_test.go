@@ -35,7 +35,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 		// WaitRunning always performs its first GET before checking the deadline.
 		timeout = time.Nanosecond
 	}
-	manager := NewManager(client, ManagerOptions{InstallationID: testInstallationID, CreateTimeout: timeout})
+	manager := NewManager(client, ManagerOptions{ResourceOwner: testResourceOwner, CreateTimeout: timeout})
 	guest, err := manager.launchGuest(t.Context(), "ordinary", GWCreateRequest{}, "")
 	if cancel {
 		if guest != nil || err == nil || !strings.Contains(err.Error(), "not running after") || !strings.Contains(err.Error(), "status=creating") {

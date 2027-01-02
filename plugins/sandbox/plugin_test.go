@@ -8,16 +8,9 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
-	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	config "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
-
-type residentSettings struct{ installationapi.Settings }
-
-func (residentSettings) Value(key string) int {
-	return map[string]int{installationapi.KeySandboxIdleTTLMin: 17, installationapi.KeyMaxSandboxes: 4}[key]
-}
 
 type residentModels struct{}
 
@@ -25,7 +18,7 @@ func (residentModels) ResolveModelBinding(string, *modelrouting.AgentBinding) (m
 	return modelrouting.Resolved{}, nil
 }
 
-func TestOpenResidentsUsesInstallationSettings(t *testing.T) {
+func TestOpenResidentsUsesStartupSettings(t *testing.T) {
 	before := gateway.HomeBaseDir
 	t.Cleanup(func() { gateway.HomeBaseDir = before })
 	root := t.TempDir()
@@ -33,8 +26,9 @@ func TestOpenResidentsUsesInstallationSettings(t *testing.T) {
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 	cfg.Sandbox.WorkDir = root
 	cfg.Sandbox.RuntimeBundle = filepath.Join(root, "missing.tgz")
-	cfg.Sandbox.MaxSandboxes = 23
-	out, err := Register(registry.Env{}, Inputs{Config: cfg, Settings: residentSettings{}, Models: residentModels{}})
+	cfg.Sandbox.MaxSandboxes = 4
+	cfg.Sandbox.IdleTTLMinutes = 17
+	out, err := Register(registry.Env{}, Inputs{Config: cfg, Models: residentModels{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,7 +43,7 @@ func benchmarkProjectMetricsBurst(b *testing.B, n int) {
 	}
 	endpoint := "redis://" + miniredis.RunT(b).Addr()
 	var sample link.MetricSample
-	m := New(db, "tenant", endpoint, func(ctx context.Context, _ string) (net.Conn, error) {
+	m := New(db, endpoint, func(ctx context.Context, _ string) (net.Conn, error) {
 		read, write := net.Pipe()
 		go func(payload link.MetricSample) {
 			defer func() { _ = write.Close() }()

@@ -37,8 +37,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/principal"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
 const historyTool = "get_history"
@@ -296,8 +296,8 @@ func TestPlatformAccessPostgresBoundaries(t *testing.T) {
 	deny(ctx, "legacy-fixture", historyTool)
 	deny(ctx, "", historyTool)
 	deny(ctx, token+" ", historyTool)
-	deny(tenant.Bind(ctx, tenant.Principal{TenantID: database.TenantID(f.a), Subject: "mallory"}), token, historyTool)
-	deny(tenant.Bind(ctx, tenant.Principal{TenantID: "other", Subject: "alice"}), token, historyTool)
+	deny(principal.Bind(ctx, "mallory"), token, historyTool)
+
 	f.gw.launch = "replacement"
 	deny(ctx, token, historyTool)
 	f.gw.launch = "launch-one"

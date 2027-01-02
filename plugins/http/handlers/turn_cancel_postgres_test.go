@@ -31,7 +31,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
@@ -65,7 +64,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	seedChat(t, db)
 	f := &stopFixture{t: t, db: db, chat: &countedChat{RestoreChat: sandboxtest.NewRestoreChat(true)}}
 	replica := func(pool *gorm.DB) *sessionapp.Service {
-		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(pool))
+		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL())
 		return chatReplica(t, pool, f.chat, cache)
 	}
 	f.owner = replica(db)

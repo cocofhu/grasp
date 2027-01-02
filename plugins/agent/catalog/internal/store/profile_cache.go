@@ -36,8 +36,8 @@ type profileEntry struct {
 }
 
 // EnableProfileCache enables optional, lazy reads before serving the catalog.
-func (v *Versions) EnableProfileCache(tenant, url string) {
-	if url == "" || tenant == "" {
+func (v *Versions) EnableProfileCache(url string) {
+	if url == "" {
 		return
 	}
 	opts, err := redis.ParseURL(url)
@@ -47,7 +47,7 @@ func (v *Versions) EnableProfileCache(tenant, url string) {
 	opts.MaxRetries = -1
 	opts.ContextTimeoutEnabled = true
 	opts.DialTimeout = profileTimeout
-	v.profiles = &profileCache{client: redis.NewClient(opts), prefix: "grasp:" + tenant + ":agent:v2:"}
+	v.profiles = &profileCache{client: redis.NewClient(opts), prefix: "grasp:agent:v2:"}
 }
 
 // ReadProfile checks Redis first. SQL remains the authority for the current

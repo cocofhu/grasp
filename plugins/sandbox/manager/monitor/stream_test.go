@@ -30,7 +30,7 @@ func TestMonitorStreamsAndForgetsOnlySelectedProject(t *testing.T) {
 	reader, writer := net.Pipe()
 	defer func() { _ = writer.Close() }()
 	defer func() { _ = reader.Close() }()
-	m := New(db, "tenant", endpoint, func(_ context.Context, name string) (net.Conn, error) {
+	m := New(db, endpoint, func(_ context.Context, name string) (net.Conn, error) {
 		if name != guest.Name {
 			t.Errorf("wrong guest %s", name)
 		}
@@ -69,7 +69,7 @@ func TestMonitorStreamsAndForgetsOnlySelectedProject(t *testing.T) {
 	if server.Exists(m.prefix + "app:lease") {
 		t.Fatal("collector retained its lease")
 	}
-	observer := New(db, "tenant", endpoint, nil)
+	observer := New(db, endpoint, nil)
 	defer func() { _ = observer.cache.Close() }()
 	window, err := observer.Read(ctx, guest.ProjectID, at-10000, at+10000)
 	if err != nil || window.Summary["cpu"].Count != 1 || window.Summary["cpu"].Peak != 25 {
@@ -99,7 +99,7 @@ func TestCollectorRejectsReplacedResident(t *testing.T) {
 	reader, writer := net.Pipe()
 	defer func() { _ = writer.Close() }()
 	defer func() { _ = reader.Close() }()
-	m := New(db, "tenant", "redis://"+server.Addr(), func(context.Context, string) (net.Conn, error) { return reader, nil })
+	m := New(db, "redis://"+server.Addr(), func(context.Context, string) (net.Conn, error) { return reader, nil })
 	defer func() { _ = m.cache.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

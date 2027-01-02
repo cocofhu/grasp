@@ -17,10 +17,10 @@ func TestInstallationMissingRowReportsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := installation.New(db)
-	if ws, err := svc.Installation(); err != nil || ws.ID != installationschema.InstallationID {
+	if ws, err := svc.Installation(); err != nil || ws.Name != installationschema.DefaultInstallationName {
 		t.Fatalf("%+v %v", ws, err)
 	}
-	if err = db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
+	if err = db.Delete(&installationschema.Setting{}, map[string]any{"key": installationschema.KeySystemName}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err = svc.Installation(); !errors.Is(err, installationapi.ErrInstallationMissing) {

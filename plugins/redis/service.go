@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -12,9 +13,7 @@ import (
 	redisclient "github.com/redis/go-redis/v9"
 )
 
-type Tenant interface{ TenantID() string }
-
-// Each node has one publisher and one subscription per installation. No
+// Each node has one publisher and one subscription per Redis database. No
 // conversation content, credentials or opaque payloads cross this channel.
 type Service struct {
 	client  *redisclient.Client
@@ -28,16 +27,12 @@ type Service struct {
 	viewers map[string]map[chan struct{}]struct{}
 }
 
-func New(ctx context.Context, url string, identity Tenant) (*Service, error) {
+func New(ctx context.Context, url string) (*Service, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if url == "" {
 		return &Service{}, nil
-	}
-	id := identity.TenantID()
-	if id == "" {
-		return nil, errors.New("missing installation identity for Redis")
 	}
 	options, err := redisclient.ParseURL(url)
 	if err != nil {
@@ -52,7 +47,7 @@ func New(ctx context.Context, url string, identity Tenant) (*Service, error) {
 	// Shutdown is driven by reverse dependency order so draining observers
 	// can keep receiving hints while the server stops accepting requests.
 	run, stop := context.WithCancel(context.WithoutCancel(ctx))
-	s := &Service{client: client, node: rand.Text(), channel: "grasp:" + id + ":conversation", wake: make(chan string, 256), stop: stop, viewers: make(map[string]map[chan struct{}]struct{})}
+	s := &Service{client: client, node: rand.Text(), channel: "grasp:" + strconv.Itoa(options.DB) + ":conversation", wake: make(chan string, 256), stop: stop, viewers: make(map[string]map[chan struct{}]struct{})}
 	s.sub = client.Subscribe(run, s.channel)
 	s.workers.Go(func() { s.publish(run) })
 	s.workers.Go(func() { s.receive(run) })

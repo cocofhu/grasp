@@ -12,7 +12,6 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	sessionavatar "github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
-	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -54,19 +53,11 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 	db := s.db.For(ctx).WithContext(ctx)
 	avatar := sessionavatar.Random()
 	row.AvatarShape, row.AvatarColor = avatar.Shape, avatar.Color
-	create := func(tx *gorm.DB) error {
-		if err := tx.Create((*conversationschema.Conversation)(row)).Error; err != nil || !row.AutoTitle {
-			return err
-		}
-		return tx.Create(&conversationschema.ConversationAutoTitle{SessionID: row.ID}).Error
-	}
-	if key == "" && !row.AutoTitle {
-		return create(db)
+	record := (*conversationschema.Conversation)(row)
+	if key == "" {
+		return db.Create(record).Error
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
-		if key == "" {
-			return create(tx)
-		}
 		if err := reserveCreation(tx, key, row.CreateDigest); err != nil {
 			return err
 		}
@@ -79,7 +70,7 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 		if bound.RowsAffected != 1 {
 			return creationConflict()
 		}
-		return create(tx)
+		return tx.Create(record).Error
 	})
 }
 
@@ -129,28 +120,17 @@ func (s *Records) CreationSessionID(ctx context.Context, key, digest string) (st
 // UpdatePresentation writes only changed fields. A simultaneous title edit
 // cannot undo an avatar change, and an avatar edit never restores an old title.
 func (s *Records) UpdatePresentation(ctx context.Context, id, user string, patch api.SessionPatch) error {
-	changes := make(map[string]any, 3)
+	changes := make(map[string]any, 4)
 	if patch.Title != nil {
 		changes["title"] = *patch.Title
+		changes["title_state"] = sessionstate.TitleFixed
 	}
 	if patch.Avatar != nil {
 		changes["avatar_shape"] = patch.Avatar.Shape
 		changes["avatar_color"] = patch.Avatar.Color
 	}
 	db := s.db.For(ctx).WithContext(ctx)
-	update := func(tx *gorm.DB) error {
-		owned := ownedSessions(tx, user).Where("id = ? AND workspace_deleted = ?", id, false)
-		if err := owned.Session(&gorm.Session{}).Updates(changes).Error; err != nil || patch.Title == nil {
-			return err
-		}
-		// The session write serializes against the turn lock. Even saving
-		// the same text explicitly must retire automatic naming.
-		return tx.Where("session_id IN (?)", owned.Select("id")).Delete(&conversationschema.ConversationAutoTitle{}).Error
-	}
-	if patch.Title == nil {
-		return update(db)
-	}
-	return db.Transaction(update)
+	return ownedSessions(db, user).Where("id = ? AND workspace_deleted = ?", id, false).Updates(changes).Error
 }
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
@@ -184,14 +164,6 @@ func deleteSessionRows(ctx context.Context, tx *gorm.DB, row *api.Session, delet
 		return err
 	}
 	if err := tx.Model(&conversationschema.ConversationAttachment{}).Where("session_id = ?", id).Update("release_at", time.Now()).Error; err != nil {
-		return err
-	}
-	if messageapi.IsProjectChat(id) {
-		if err := tx.Delete(&conversationschema.ConversationSender{}, "session_id = ?", id).Error; err != nil {
-			return err
-		}
-	}
-	if err := tx.Delete(&conversationschema.ConversationAutoTitle{}, "session_id = ?", id).Error; err != nil {
 		return err
 	}
 	if err := tx.Delete(&conversationschema.ConversationMessage{}, "session_id = ?", id).Error; err != nil {

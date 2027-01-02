@@ -14,7 +14,7 @@ from startup_probe import conversation_request, start_conversation
 
 def probe_turn(binary, run, other):
     entry = run.entry
-    fixture = dict(config=str(entry.config), identity=entry.identity, source=run.session, marker=run.marker,
+    fixture = dict(config=str(entry.config), source=run.session, marker=run.marker,
                    sibling=run.sibling, otherSource=other.session, otherSibling=other.sibling,
                    otherRunner=other.entry.settings["server"]["mcp_advertise"], seed=not run.target)
     env = dict(SAFE_ENV, HOME=str(entry.work), GRASP_V5_PROBE="1", GRASP_REDIS_URL=entry.env["GRASP_REDIS_URL"])
@@ -31,7 +31,7 @@ def probe_turn(binary, run, other):
 
 
 def check_database(a, b):
-    require(a.identity != b.identity and a.db != b.db, "shared business installation")
+    require(a.db != b.db and a.env["GRASP_REDIS_URL"] != b.env["GRASP_REDIS_URL"], "shared business installation")
     row = a.sql(f"select current_user,current_database(),has_database_privilege(current_user,'{b.db}','CONNECT')")
     require(row == f"{a.db}|{a.db}|f", "unexpected database owner or cross-database access")
 
@@ -70,15 +70,15 @@ def check_http(run, other):
     require(response.status_code == 401, "foreign login accepted")
 
 
-def check_cache(cache, markers):
-    channels = {f"grasp:{identity}:conversation".encode() for identity in markers}
-    require(len(channels) == 2 and set(cache.pubsub_channels()) == channels, "wrong Redis subscriptions")
+def check_cache(caches, runs):
+    channels = {f"grasp:{db}:conversation".encode() for db in range(2)}
+    require(set(caches[0].pubsub_channels()) == channels, "wrong Redis subscriptions")
     coords = [base64.urlsafe_b64encode(value).rstrip(b"=") for value in (b"v5-session", b"v5-turn")]
-    keys = {b":".join([f"grasp:{key}:conversation:delta".encode(), *coords]): marker.encode()
-            for key, marker in markers.items()}
-    require(set(cache.scan_iter()) == set(keys), "unexpected Redis key set")
-    for key, marker in keys.items():
-        require(cache.hgetall(key) == {b"1": marker} and 0 < cache.ttl(key) <= 86400, "wrong Redis delta or TTL")
+    for db, (cache, run) in enumerate(zip(caches, runs, strict=True)):
+        key = b":".join([f"grasp:{db}:conversation:delta".encode(), *coords])
+        require(set(cache.scan_iter(match="grasp:*:conversation:delta:*")) == {key}, "wrong Redis delta keys")
+        require(cache.hgetall(key) == {b"1": run.marker.encode()} and 0 < cache.ttl(key) <= 86400,
+                "wrong Redis delta or TTL")
 
 
 def check_bucket(client, markers):
@@ -91,23 +91,20 @@ def check_bucket(client, markers):
         paths = {key.removeprefix(prefix) for key in keys if key.startswith(prefix)}
         digest = hashlib.sha256(marker.encode()).hexdigest()
         payload = f"payloads/sha256/{digest[:2]}/{digest}"
-        require(payload in paths and "installation" in paths and any(p.startswith("bootstrap/sha256/") for p in paths),
-                "missing installation, bootstrap or artifact payload")
+        require(payload in paths and "installation" not in paths and any(p.startswith("bootstrap/sha256/") for p in paths),
+                "unexpected object layout or missing bootstrap or artifact payload")
         for path in paths:
             with closing(client.get_object(Bucket=bucket, Key=prefix + path)["Body"]) as stream:
                 data = stream.read()
-            if path == "installation":
-                require(data == ("grasp/" + owner).encode(), "wrong installation marker")
-            else:
-                sha = hashlib.sha256(data).hexdigest()
-                require(path == f"payloads/sha256/{sha[:2]}/{sha}" or re.fullmatch(r"bootstrap/sha256/[0-9]+/" + sha, path),
+            sha = hashlib.sha256(data).hexdigest()
+            require(path == f"payloads/sha256/{sha[:2]}/{sha}" or re.fullmatch(r"bootstrap/sha256/[0-9]+/" + sha, path),
                         "wrong object key or digest")
             require(all(value.encode() not in data for key, value in markers.items() if key != owner),
                     "foreign marker in object")
         print(f"ok   installation={owner[:8]} scoped objects={len(paths)}", flush=True)
 
 
-def verify(binary, left, right, cache, objects):
+def verify(binary, left, right, caches, objects):
     pairs = [(left, right), (right, left)]
     for run, other in pairs:
         check_database(run.entry, other.entry)
@@ -119,7 +116,7 @@ def verify(binary, left, right, cache, objects):
         check_http(run, other)
     for run, other in pairs:
         run.entry.call("/api/artifacts/" + other.artifact + "/raw?revision=1", expected=(403, 404))
-    markers = {run.entry.identity: run.marker for run in (left, right)}
-    check_cache(cache, markers)
+    markers = {run.entry.db: run.marker for run in (left, right)}
+    check_cache(caches, (left, right))
     check_bucket(objects, markers)
     print("ok   two roles, HTTP, scoped grants, discovery, side chat creation, polling and shared artifacts, Redis and MinIO", flush=True)

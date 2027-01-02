@@ -34,10 +34,8 @@ type Inputs struct {
 	Blobs       blob.Store
 	Backups     objectstore.Store
 	Bootstrap   objectstore.ImmutableBucket
-	Settings    installationapi.Settings
 	Capacity    installationapi.CapacityPolicy
 	Sessions    conversationapi.ProjectSessions
-	BindSandbox func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Usage       usageinput.Reporter
 	Models      ModelResolver            `cap:"agent"`
 	Credentials *credential.Service      `cap:"agent.credentials"`
@@ -82,8 +80,8 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			}
 			gateway.HomeBaseDir = cfg.Sandbox.WorkDir
 		},
-		OpenResidents: func(client *gateway.GatewayClient, installationID string) *resident.Service {
-			manager = in.newManager(client, installationID, bundles, bundle, key, records.DataPlanePassword)
+		OpenResidents: func(client *gateway.GatewayClient, resourceOwner string) *resident.Service {
+			manager = in.newManager(client, resourceOwner, bundles, bundle, key, records.DataPlanePassword)
 			service := in.newResidents(manager)
 			service.SetCodexLogins(logins)
 			sessions = service
@@ -91,7 +89,6 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		},
 		// Feature callbacks and idle policy must be bound before reconciliation.
 		Reconcile: func(ctx context.Context, service *resident.Service) {
-			in.BindSandbox(service)
 			service.SetBackupStore(in.Backups)
 			service.SetBackupKeep(cfg.BackupKeep)
 			log.Info().Int("keep", cfg.BackupKeep).Msg("sandbox recovery storage")

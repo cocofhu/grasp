@@ -1,18 +1,18 @@
 package identity_test
 
 import (
-	"errors"
 	"testing"
 
+	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity"
+	accounts "github.com/cocofhu/grasp/plugins/identity/accounts"
 	accountapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditschema "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/storage/database"
-	"github.com/cocofhu/grasp/plugins/storage/tenant"
+	"github.com/cocofhu/grasp/plugins/storage/principal"
 )
 
 type storage struct{ db *gorm.DB }
@@ -22,23 +22,26 @@ func (s storage) Database() *gorm.DB { return s.db }
 func TestAccountMutationRequiresAudit(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	cfg := &config.Config{}
-	service, err := identity.New(t.Context(), func() *config.Config { return cfg }, storage{db})
+	client, err := accounts.OpenRedis(t.Context(), "redis://"+miniredis.RunT(t).Addr())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	service := identity.New(func() *config.Config { return cfg }, storage{db}, client)
 	auth := service.Auth.Ports
-	code, err := auth.Installation.IssueSetupCode(t.Context())
+	code, err := auth.Setup.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Installation.Setup(t.Context(), code, "owner", "owner-password-for-test")
+	actor, err := auth.Setup.Setup(t.Context(), code, "owner", "owner-password-for-test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actor.TenantID != service.TenantID() || actor.TenantID != database.TenantID(db) {
-		t.Fatal("identity not bound to storage")
-	}
-	ctx := tenant.Bind(t.Context(), tenant.Principal{TenantID: actor.TenantID, Subject: actor.Username, SessionID: actor.ID})
+	ctx := principal.Bind(t.Context(), actor.Username)
 	if _, err := auth.Accounts.CreateAccount(ctx, actor.Session, "member", "member-password-for-test", false); err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +53,9 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 		t.Fatal("member changed permissions")
 	}
 	denied := *actor.Session
-	denied.TenantID = "other"
+	denied.ID = "unknown"
 	if _, err := auth.Accounts.CreateAccount(ctx, &denied, "another", "another-password-for-test", true); err == nil {
-		t.Fatal("foreign actor granted permissions")
+		t.Fatal("unknown session granted permissions")
 	}
 	if err := db.Exec("CREATE TRIGGER deny_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT,'audit unavailable'); END").Error; err != nil {
 		t.Fatal(err)
@@ -89,15 +92,8 @@ func TestAccountMutationRequiresAudit(t *testing.T) {
 	}
 	for i, name := range []string{"account.bootstrap", "account.create", "account.update"} {
 		row := rows[i]
-		if row.Action != name || row.TenantID != actor.TenantID || row.Actor != "owner" || len(row.Payload) != 0 {
+		if row.Action != name || row.Actor != "owner" || len(row.Payload) != 0 {
 			t.Fatalf("audit mismatch: %s", name)
 		}
-	}
-	bad := tenant.Bind(t.Context(), tenant.Principal{TenantID: "foreign", Subject: "owner"})
-	if err := service.Auth.CheckMembership(bad, "owner"); !errors.Is(err, tenant.ErrMismatch) {
-		t.Fatalf("foreign actor membership: %v", err)
-	}
-	if err := db.WithContext(bad).Find(&rows).Error; !errors.Is(err, tenant.ErrMismatch) {
-		t.Fatalf("foreign read %v", err)
 	}
 }

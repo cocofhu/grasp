@@ -98,7 +98,7 @@ func checkResumeHandoff(t *testing.T, cold, loseReply bool) {
 	path := filepath.Join(t.TempDir(), "runtime.tgz")
 	want := writeRuntime(t, path, testVersion('a'), 1)
 	mgr := NewManager(fixturePoolClient(url, ""), ManagerOptions{
-		InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), CreateTimeout: time.Second,
+		ResourceOwner: testResourceOwner, Runtime: NewRuntimeBundle(path), CreateTimeout: time.Second,
 		InjectStore: a,
 	})
 	var err error

@@ -9,7 +9,6 @@ import (
 
 type Inputs struct {
 	Context context.Context
-	Tenant  Tenant `cap:"identity"`
 }
 
 // Signals exposes only lossy notifications. The service owns the connection.
@@ -25,7 +24,7 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, os.Getenv("GRASP_REDIS_URL"), in.Tenant)
+	s, err := New(in.Context, os.Getenv("GRASP_REDIS_URL"))
 	if s != nil {
 		env.OnStop(s.Close)
 	}

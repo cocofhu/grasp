@@ -16,8 +16,8 @@ import (
 
 func TestFailedProjectReservationReleasesAndReacquiresCapacity(t *testing.T) {
 	db := newTestDB(t)
-	svc := newSandboxService(t, db, &dockerState{failRun: true})
-	svc.SetMaxSandboxes(1)
+	svc := newLimitedService(t, db, &dockerState{failRun: true}, 1)
+
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	first, err := svc.ProjectSandbox(ctx, "alice", "failed", nil)
@@ -31,8 +31,8 @@ func TestFailedProjectReservationReleasesAndReacquiresCapacity(t *testing.T) {
 		t.Fatalf("failed reservation blocked quota: %+v %v", c, err)
 	}
 
-	svc = newSandboxService(t, db, &dockerState{})
-	svc.SetMaxSandboxes(1)
+	svc = newLimitedService(t, db, &dockerState{}, 1)
+
 	other, err := svc.ProjectSandbox(ctx, "alice", "other", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -61,8 +61,8 @@ func TestFailedProjectReservationReleasesAndReacquiresCapacity(t *testing.T) {
 func TestLostCreateResponseKeepsReservationUntilVerified(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{failPs: true, failRun: true}
-	svc := newSandboxService(t, db, ds)
-	svc.SetMaxSandboxes(1)
+	svc := newLimitedService(t, db, ds, 1)
+
 	row := sandboxrecord.Resident{Name: "reservation", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
@@ -134,8 +134,8 @@ func TestStartupRetriesIncompleteInventoryAndProtectsReplacement(t *testing.T) {
 func TestAdmissionRechecksLostAllocationAfterGatewayReturns(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{failPs: true, failRun: true}
-	svc := newSandboxService(t, db, ds)
-	svc.SetMaxSandboxes(1)
+	svc := newLimitedService(t, db, ds, 1)
+
 	row := sandboxrecord.Resident{Name: "unknown", ProjectOwner: "alice", ProjectID: "shop", Status: sandboxstate.SandboxStatusCreating, Token: "initial"}
 	if err := svc.createSandboxRow(&row); err != nil {
 		t.Fatal(err)
@@ -168,8 +168,8 @@ func TestStartupAdoptsPausedGuestsWithoutHoldingQuota(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			ctx := t.Context()
 			ds := &dockerState{}
-			svc := newSandboxService(t, newTestDB(t), ds)
-			svc.SetMaxSandboxes(1)
+			svc := newLimitedService(t, newTestDB(t), ds, 1)
+
 			row := sandboxrecord.Resident{Name: "original", ProjectOwner: "alice", ProjectID: "shop", Token: "kept",
 				Status: state}
 			actual := sandboxtest.LocalID(row.Name)

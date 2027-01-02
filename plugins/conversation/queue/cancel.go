@@ -45,7 +45,7 @@ func (p *PendingStore) CancelSnapshot(ctx context.Context, key, turn string) ([]
 	return rows, p.loadPayloads(ctx, rows[:1])
 }
 
-// CancelTurn uses the addressed edit itself as a receipt. Its tenant-scoped
+// CancelTurn uses the addressed edit itself as a receipt. Its session-scoped
 // primary key elects one publisher even for concurrent HTTP and WS requests.
 // Keep the decision until session deletion, including rejected waiting targets.
 func (p *PendingStore) CancelTurn(ctx context.Context, key, turn, control string, resolve func() (CancelTarget, error)) (api.TurnState, error) {

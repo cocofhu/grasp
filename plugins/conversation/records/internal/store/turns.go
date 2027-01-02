@@ -95,7 +95,7 @@ func (s *Records) RecordPreparationFailure(ctx context.Context, sessionID, turnI
 			Updates(map[string]any{"status": status, "error": errText}).Error; err != nil {
 			return err
 		}
-		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}},
+		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"status", "error", "duration_ms", "turn_id"})}).Create(&reply).Error
 	})
 }
@@ -109,7 +109,7 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		return conversationturn.SavedUser{}, err
 	}
 	var titleSourceID string
-	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, ContextID: row.ContextID, Role: messageapi.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
+	userMsg := conversationschema.ConversationMessage{ID: input.ID, SessionID: sessionID, Sender: input.Sender, ContextID: row.ContextID, Role: messageapi.ConversationMessageRoleUser, Content: input.Text, Images: input.Images, Annotations: input.Annotations}
 	if len(input.References) > 0 {
 		userMsg.References = pin(row, input.References)
 	}

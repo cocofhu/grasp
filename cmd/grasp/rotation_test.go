@@ -44,7 +44,6 @@ func TestOfflineKeyRotation(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = database.Close(db) })
-			cfg.Database.TenantID = database.TenantID(db)
 			verifyRotation(t, cfg, db)
 		})
 	}
@@ -134,7 +133,7 @@ func verifyRotatedRows(t *testing.T, db *gorm.DB) {
 		}
 	}
 	events, err := audit.New(db).ListAllMatching(auditapi.Filter{}, 10)
-	if err != nil || len(events) != 1 || events[0].Action != "credentials.rotate_key" || events[0].ResourceID != database.TenantID(db) || len(events[0].Payload) > 0 || events[0].Summary != "Re-encrypted 2 credentials" {
+	if err != nil || len(events) != 1 || events[0].Action != "credentials.rotate_key" || events[0].ResourceID != "key" || len(events[0].Payload) > 0 || events[0].Summary != "Re-encrypted 2 credentials" {
 		t.Fatalf("unexpected rotation audit %v", err)
 	}
 }

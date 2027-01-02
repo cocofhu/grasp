@@ -18,10 +18,7 @@ import (
 // Keep a stable Agent name throughout automatic naming, including before
 // the first prompt is published. Read the marker and title together so a
 // concurrent rename cannot expose the previous first sentence.
-const discoveryTitle = `CASE WHEN EXISTS (
-	SELECT 1 FROM conversation_auto_titles a
-	WHERE a.tenant_id = conversations.tenant_id AND a.session_id = conversations.id
-) THEN agent_name ELSE title END AS title`
+const discoveryTitle = `CASE WHEN title_state = 0 THEN title ELSE agent_name END AS title`
 
 // ChatGroup returns a main chat followed by its side chats. Use the same
 // root rule as workspaceChats in the web client. A closed main stays the
@@ -29,7 +26,7 @@ const discoveryTitle = `CASE WHEN EXISTS (
 func (s *Records) ChatGroup(ctx context.Context, id string) ([]api.Session, error) {
 	db := s.db.For(ctx).WithContext(ctx)
 	var source conversationschema.Conversation
-	err := db.Select("id", "user_id", "tenant_id", "project_id", "space_id", "workspace_deleted").Where("id = ?", id).Limit(1).Find(&source).Error
+	err := db.Select("id", "user_id", "project_id", "space_id", "workspace_deleted").Where("id = ?", id).Limit(1).Find(&source).Error
 	if err != nil || source.UserID == "" || source.ProjectID == "" || source.SpaceID == "" || source.WorkspaceDeleted {
 		return nil, err
 	}
@@ -44,7 +41,7 @@ func (s *Records) DeletionGroup(ctx context.Context, source *api.Session) ([]api
 		return []api.Session{*source}, nil
 	}
 	q := s.db.For(ctx).WithContext(ctx).
-		Select("id", "user_id", "project_id", "space_id", "tenant_id", "workspace_deleted",
+		Select("id", "user_id", "project_id", "space_id", "workspace_deleted",
 			"source_session_id", "status", "created_at", "sandbox_id", "chat_id", "chat_version", "restarts")
 	rows, err := workspaceChatGroup(q, source, database.InTransaction(ctx))
 	if err != nil {
@@ -62,7 +59,7 @@ func (s *Records) DeletionGroup(ctx context.Context, source *api.Session) ([]api
 
 func workspaceChatGroup(db *gorm.DB, source *api.Session, lock bool) ([]api.Session, error) {
 	q := ownedSessions(db, source.UserID).
-		Where("tenant_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", source.TenantID, source.ProjectID, source.SpaceID, source.WorkspaceDeleted)
+		Where("project_id = ? AND space_id = ? AND workspace_deleted = ?", source.ProjectID, source.SpaceID, source.WorkspaceDeleted)
 	if messageapi.IsProjectChat(source.ID) {
 		q = q.Where("id LIKE ?", messageapi.ProjectIDPrefix+"%")
 	} else {

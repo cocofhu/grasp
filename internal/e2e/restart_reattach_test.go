@@ -53,6 +53,7 @@ type stack struct {
 	api      string
 	env      []string
 	artifact string
+	config   string
 	client   *http.Client
 	pool     string
 }
@@ -71,6 +72,7 @@ func TestRestartReattach(t *testing.T) {
 	if err := os.MkdirAll(s.artifact, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	s.writeSandboxLimit(1)
 	s.up()
 
 	markers := []string{"A-" + randHex(6), "B-" + randHex(6)}
@@ -81,7 +83,6 @@ func TestRestartReattach(t *testing.T) {
 		model = restartModel{apiKey: apiKey, provider: "deepseek", baseURL: "https://api.deepseek.com/v1", id: s.pickModel()}
 	}
 	s.onboard(model)
-	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 1}, nil)
 	project := s.createProject("Shared")
 	other := s.createProject("Separate")
 	a := s.createChat(project)
@@ -137,7 +138,14 @@ func TestRestartReattach(t *testing.T) {
 	if name := s.waitGuest(b.ID); name != guest {
 		t.Fatal("closing one chat affected the other")
 	}
-	s.mustDo(http.MethodPut, "/api/settings", map[string]any{"max_sandboxes": 2}, nil)
+	// The new limit takes effect only when the server is replaced.
+	s.writeSandboxLimit(2)
+	s.expectCapacityLimit(other)
+	s.compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "grasp")
+	s.login()
+	if name := s.waitGuest(b.ID); name != guest {
+		t.Fatal("changing the sandbox limit replaced the existing sandbox")
+	}
 	if name := s.waitGuest(s.createChat(other).ID); name == guest {
 		t.Fatal("separate projects share the same sandbox")
 	}
@@ -180,8 +188,9 @@ func newStack(t *testing.T) *stack {
 	}
 	password := randHex(24)
 	s := &stack{
-		pool: pool,
-		t:    t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
+		pool:   pool,
+		config: filepath.Join(data, "config.yaml"),
+		t:      t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
 			"GRASP_LOCAL_POSTGRES_PORT=15433", "GRASP_PG_ADMIN_PASSWORD="+randHex(32),
@@ -202,6 +211,14 @@ func newStack(t *testing.T) *stack {
 	s.client = &http.Client{Jar: jar}
 	t.Cleanup(s.down)
 	return s
+}
+
+func (s *stack) writeSandboxLimit(limit int) {
+	s.t.Helper()
+	cfg := fmt.Sprintf("sandbox:\n  max_sandboxes: %d\n", limit)
+	if err := os.WriteFile(s.config, []byte(cfg), 0o600); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 func (s *stack) compose(args ...string) string {

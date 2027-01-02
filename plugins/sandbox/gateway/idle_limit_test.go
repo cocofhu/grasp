@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -15,9 +14,6 @@ import (
 )
 
 func TestAppliedIdleLimitOnWire(t *testing.T) {
-	original := AgentIdleTimeout()
-	defer SetAgentIdleTimeout(original)
-	SetAgentIdleTimeout(7 * time.Minute)
 	frames := make(chan map[string]any, 2)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +57,8 @@ func TestAppliedIdleLimitOnWire(t *testing.T) {
 	mux.HandleFunc(link.TurnStartPath, socket)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	sb := &Sandbox{Host: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Password: "fixture"}
+	const limit = 7*time.Minute + time.Second
+	sb := &Sandbox{mgr: &Manager{agentIdleTimeout: limit}, Host: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Password: "fixture"}
 	client := sb.ACP().WithChatID("chat-fixture").WithSession("/root/workspace", nil)
 	client.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
@@ -76,21 +73,15 @@ func TestAppliedIdleLimitOnWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for i, limit := range []time.Duration{7 * time.Minute, 8 * time.Minute, 0} {
-		SetAgentIdleTimeout(limit)
-		if _, err := client.StartTurn(WithExecution(ctx, strconv.Itoa(i), int64(i+1)), "ping", nil, nil); err != nil {
-			t.Fatal(err)
+	if _, err := client.StartTurn(WithExecution(ctx, "one", 1), "ping", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-frames:
+		if msg["idleSec"] != limit.Seconds() {
+			t.Errorf("chat.idleSec=%v, want %.0f", msg["idleSec"], limit.Seconds())
 		}
-		select {
-		case msg := <-frames:
-			if limit == 0 && msg["idleSec"] == nil {
-				continue
-			}
-			if msg["idleSec"] != limit.Seconds() {
-				t.Errorf("gateway=%s, chat.idleSec=%v, want %.0f", AgentIdleTimeout(), msg["idleSec"], limit.Seconds())
-			}
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }

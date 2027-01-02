@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"sync"
 	"time"
 
@@ -55,9 +54,6 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
-	legacyProjectWriters      bool
-	legacyConversationWriters bool
-
 	platform            *turnqueue.PlatformAccess
 	requireTool         func(context.Context, string, string, string) error
 	checkMembership     func(context.Context, string) error
@@ -140,10 +136,7 @@ func WithFileDeliveryReplies(replies conversationapi.FileDeliveryReplies) Option
 // sbx may be nil in tests that only touch persistence.
 func Open(stores conversationops.SessionStores, sbx ConversationResidents, agents conversationAgentCatalog, backend Backend, opts ...Option) *Service {
 	db := stores.DB
-	source := os.Getenv("GRASP_ROLLOUT_SOURCE_TABLES")
 	s := &Service{
-		legacyProjectWriters:      source == "46",
-		legacyConversationWriters: source == "46" || source == "55",
 
 		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
 		sbx:              sbx, agents: agents, repositories: stores.Repositories,

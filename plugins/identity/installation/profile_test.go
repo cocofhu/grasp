@@ -23,16 +23,20 @@ func TestInstallationProfileReader(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = sqlDB.Close() })
-			if err = db.Delete(&installationschema.InstallationProfile{}, "id = ?", installationschema.InstallationID).Error; err != nil {
+			if err = db.Delete(&installationschema.Setting{}, map[string]any{"key": installationschema.KeySystemName}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if profile != nil {
-				if err = db.Create(&installationschema.InstallationProfile{
-					ID: profile.ID, Name: profile.Name, Description: profile.Description,
-					UnknownModelDisplayName: profile.UnknownModelDisplayName,
-					CreatedAt:               profile.CreatedAt, UpdatedAt: profile.UpdatedAt,
-				}).Error; err != nil {
-					t.Fatal(err)
+				for key, value := range map[string]string{
+					installationschema.KeySystemName:              profile.Name,
+					installationschema.KeySystemDescription:       profile.Description,
+					installationschema.KeyUnknownModelDisplayName: profile.UnknownModelDisplayName,
+				} {
+					if err = db.Create(&installationschema.Setting{
+						Key: key, Value: value, CreatedAt: profile.CreatedAt, UpdatedAt: profile.UpdatedAt,
+					}).Error; err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			return installation.New(db)

@@ -74,10 +74,10 @@ const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'Settings
 const SETTINGS: components['schemas']['InstallationSettingsResponse'] = {
   brand: { product_name: 'Acme Flow', home_subtitle: 'Clarify together' },
   items: [
-    { key: 'sandbox_idle_ttl_minutes', value: 60, min: 1, max: 153722867, source: 'db', locked: false },
-    { key: 'max_sandboxes', value: 3, min: 1, source: 'db', locked: false },
-    { key: 'sandbox_memory_mb', value: 8192, min: 0, source: 'config', locked: false },
-    { key: 'agent_idle_timeout_minutes', value: 20, min: 2, max: 120, source: 'config', locked: false },
+    { key: 'sandbox_idle_ttl_minutes', value: 60 },
+    { key: 'max_sandboxes', value: 3 },
+    { key: 'sandbox_memory_mb', value: 8192 },
+    { key: 'agent_idle_timeout_minutes', value: 20 },
   ],
 }
 
@@ -128,7 +128,7 @@ describe('SettingsView loading source lock', () => {
 })
 
 describe('SettingsView brand copy', () => {
-  it('hydrates and saves both brand fields with scheduling values', async () => {
+  it('hydrates and saves only the two brand fields', async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
     apiMocks.updateSettings.mockResolvedValue({
@@ -168,61 +168,28 @@ describe('SettingsView resource inputs', () => {
   })
 })
 
-describe('SettingsView sandbox memory', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
-  })
-
-  it.each([0, 1024, 12288])('saves %i MiB and displays the value returned by the server', async (value) => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    const updated: typeof SETTINGS = {
+describe('SettingsView startup configuration', () => {
+  it.each([0, 1024, 12288])('displays %i MiB without allowing edits', async (value) => {
+    apiMocks.getSettings.mockResolvedValue({
       ...SETTINGS,
-      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, source: 'db', value } : item),
-    }
-    apiMocks.updateSettings.mockResolvedValue(updated)
+      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, value } : item),
+    })
     const w = mountSettings()
     await flushPromises()
-
-    expect(w.text()).toContain('沙箱资源')
+    const resources = w.get('[data-testid="sandbox-settings-group"]')
+    expect(resources.text()).toContain('修改配置后需要重新发布')
+    const fields = resources.findAll('input[type="number"]')
+    expect(fields).toHaveLength(4)
+    for (const field of fields) expect(field.attributes('readonly')).toBeDefined()
     const input = w.get('#setting-sandbox_memory_mb')
-    expect(input.attributes('type')).toBe('number')
-    expect(input.attributes('disabled')).toBeUndefined()
-    expect(input.element).toHaveProperty('value', '8192')
-    expect(input.attributes('min')).toBe('0')
+    expect(input.element).toHaveProperty('value', String(value))
     expect(input.attributes('aria-describedby')).toBe('unit-sandbox_memory_mb hint-sandbox_memory_mb')
     expect(w.get('#unit-sandbox_memory_mb').text()).toBe('MiB')
     expect(w.get('#hint-sandbox_memory_mb').text()).toBe('0 使用默认值')
     expect(w.get('label[for="setting-sandbox_memory_mb"]').text()).toContain('单个沙箱内存')
-
-    await input.setValue(String(value))
-    await saveButton(w).trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ sandbox_memory_mb: value })
-    expect(input.element).toHaveProperty('value', String(value))
+    expect(w.get('#setting-agent_idle_timeout_minutes').element).toHaveProperty('value', '20')
+    expect(w.get('label[for="setting-agent_idle_timeout_minutes"]').text()).toContain('Agent 无活动超时')
     expect(saveButton(w).element).toHaveProperty('disabled', true)
-    w.unmount()
-  })
-
-  it('renders the agent no-activity limit with its range and saves it', async () => {
-    apiMocks.getSettings.mockResolvedValue(SETTINGS)
-    apiMocks.updateSettings.mockResolvedValue(SETTINGS)
-    const w = mountSettings()
-    await flushPromises()
-
-    const input = w.find('#setting-agent_idle_timeout_minutes')
-    expect(input.element).toHaveProperty('value', '20')
-    expect(input.attributes('min')).toBe('2')
-    expect(input.attributes('max')).toBe('120')
-    expect(w.find('label[for="setting-agent_idle_timeout_minutes"]').text()).toContain('Agent 无活动超时')
-
-    await input.setValue('45')
-    const saveButton = w.findAll('button').find((button) => button.text().includes('保存'))
-    await saveButton!.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({
-      agent_idle_timeout_minutes: 45,
-    }))
     w.unmount()
   })
 })
@@ -284,52 +251,32 @@ describe('SettingsView grouped form behavior', () => {
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 0, limit: 3 })
   })
 
-  it('keeps environment-locked memory numeric and read-only when saving other settings', async () => {
-    const locked: typeof SETTINGS = {
-      ...SETTINGS,
-      items: SETTINGS.items.map(item => item.key === 'sandbox_memory_mb' ? { ...item, source: 'env', locked: true } : item),
-    }
-    apiMocks.getSettings.mockResolvedValue(locked)
-    apiMocks.updateSettings.mockResolvedValue(locked)
+  it('omits every startup value from brand writes', async () => {
     const w = mountSettings()
     await flushPromises()
-    const input = w.get('#setting-sandbox_memory_mb')
-    expect(input.element).toHaveProperty('disabled', true)
-    expect(input.attributes('type')).toBe('number')
-    expect(input.element).toHaveProperty('value', '8192')
-    expect(input.attributes('aria-describedby')).toBe('unit-sandbox_memory_mb lock-sandbox_memory_mb')
-    expect(w.get('#unit-sandbox_memory_mb').text()).toBe('MiB')
-    expect(w.get('#lock-sandbox_memory_mb').text()).toContain('环境变量锁定')
-    expect(w.find('#hint-sandbox_memory_mb').exists()).toBe(false)
-    await input.setValue('2048')
-    expect(saveButton(w).element).toHaveProperty('disabled', true)
     await w.get('[data-testid="brand-product-name"]').setValue('Renamed')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ brand_product_name: 'Renamed' }))
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('sandbox_memory_mb')
-    expect(input.element).toHaveProperty('disabled', true)
-    expect(input.element).toHaveProperty('value', '8192')
+    expect(apiMocks.updateSettings).toHaveBeenCalledWith({
+      brand_product_name: 'Renamed',
+      brand_home_subtitle: 'Clarify together',
+    })
     w.unmount()
   })
 
-  it('leaves brand fields read-only for non-admins and saves only allowed numeric values', async () => {
+  it('leaves startup and brand fields read-only for non-admins', async () => {
     authMocks.isAdmin = false
     const w = mountSettings()
     await flushPromises()
     expect(w.get('[data-testid="brand-product-name"]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-testid="brand-home-subtitle"]').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('仅管理员可修改品牌文案')
-    await w.get('#setting-max_sandboxes').setValue(5)
-    await w.findAll('button').find((button) => button.text() === '保存')!.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ max_sandboxes: 5 }))
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('brand_product_name')
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('brand_home_subtitle')
+    expect(w.get('#setting-max_sandboxes').attributes('readonly')).toBeDefined()
+    expect(saveButton(w).element).toHaveProperty('disabled', true)
     w.unmount()
   })
 
-  it('groups available limits with their sources and rules in a closed disclosure', async () => {
+  it('groups startup limits with their rules in a closed disclosure', async () => {
     const w = mountSettings()
     await flushPromises()
     const resources = w.get('[data-testid="sandbox-settings-group"]')
@@ -338,56 +285,9 @@ describe('SettingsView grouped form behavior', () => {
     expect(help.get('summary').text()).toBe('参数说明')
     expect(resources.findAll('input[type=number]')).toHaveLength(4)
     expect(help.findAll('dt')).toHaveLength(4)
-    expect(help.text()).toContain('默认配置')
     expect(help.text()).toContain('自定义内存至少为 1024 MiB')
     expect(help.text()).toContain('E2B 的值须与所选模板一致')
     expect(help.text()).toContain('每个项目最多使用一个活动沙箱')
-    expect(resources.get('.settings-fields').text()).not.toContain('默认配置')
-    w.unmount()
-  })
-
-  it('rejects an invalid sandbox limit and keeps the edit after a save failure', async () => {
-    const w = mountSettings()
-    await flushPromises()
-    await w.get('#setting-max_sandboxes').setValue(0)
-    const save = w.findAll('button').find((button) => button.text() === '保存')!
-    await save.trigger('click')
-    expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    expect(w.get('[role="alert"]').text()).toContain('不能小于 1')
-    await w.get('#setting-max_sandboxes').setValue(6)
-    apiMocks.updateSettings.mockRejectedValueOnce(new Error('Save unavailable'))
-    await save.trigger('click')
-    await flushPromises()
-    expect(w.get('[role="alert"]').text()).toContain('Save unavailable')
-    expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '6')
-    w.unmount()
-  })
-
-  it.each([
-    ['zh-CN', '保存', 'E2B 空闲回收时间不能超过 1440 分钟'],
-    ['en', 'Save', 'E2B idle reclaim time cannot exceed 1440 min.'],
-  ] as const)('checks the advertised idle limit before either save in %s', async (locale, action, message) => {
-    apiMocks.getSettings.mockResolvedValue({
-      ...SETTINGS,
-      items: SETTINGS.items.map(item => item.key === 'sandbox_idle_ttl_minutes' ? { ...item, max: 1440 } : item),
-    })
-    const w = mountSettings(locale)
-    await flushPromises()
-    const ttl = w.get('#setting-sandbox_idle_ttl_minutes')
-    expect(ttl.attributes('max')).toBe('1440')
-    const save = w.findAll('button').find(button => button.text() === action)!
-    await w.get('#installation-meta-name').setValue('Updated studio')
-    await ttl.setValue('1441')
-    await save.trigger('click')
-    await flushPromises()
-    expect(w.get('[role="alert"]').text()).toBe(message)
-    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
-    expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    await ttl.setValue('1440')
-    await save.trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ sandbox_idle_ttl_minutes: 1440 })
-    expect(w.find('[role="alert"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -416,12 +316,11 @@ describe('SettingsView grouped form behavior', () => {
       expect(usage.findAll('[role="progressbar"]')).toHaveLength(1)
       expect(usage.text()).not.toContain('4/4')
       expect(usage.find('.bg-err').exists()).toBe(true)
-      await w.get('#setting-max_sandboxes').setValue(12)
       apiMocks.sandboxCapacity.mockResolvedValueOnce({ used: 2, limit: 3 })
       await vi.advanceTimersByTimeAsync(5000)
       await flushPromises()
       expect(usage.text()).toContain('2 / 3')
-      expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '12')
+      expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '3')
       apiMocks.sandboxCapacity.mockRejectedValueOnce(new Error('Usage unavailable'))
       await vi.advanceTimersByTimeAsync(5000)
       await flushPromises()
@@ -476,45 +375,23 @@ describe('SettingsView installation information on the general page', () => {
     w.unmount()
   })
 
-  it('submits only changed platform values when installation information is untouched', async () => {
-    const w = mountSettings()
-    await flushPromises()
-    await w.get('#setting-max_sandboxes').setValue('8')
-    await saveButton(w).trigger('click')
-    await flushPromises()
-    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 8 })
-    w.unmount()
-  })
-
-  it('submits both sides from one click and omits locked values and brand for non-admins', async () => {
+  it('saves only the profile for non-admins', async () => {
     authMocks.isAdmin = false
-    const locked: typeof SETTINGS = {
-      ...SETTINGS,
-      items: SETTINGS.items.map((item) => item.key === 'sandbox_memory_mb' ? { ...item, locked: true, source: 'env' } : item),
-    }
-    apiMocks.getSettings.mockResolvedValue(locked)
     const w = mountSettings()
     await flushPromises()
-    expect(w.get('#setting-sandbox_memory_mb').attributes('aria-describedby')).toContain('lock-sandbox_memory_mb')
-    expect(w.get('#lock-sandbox_memory_mb').text()).toContain('环境变量锁定')
-    await w.get('#installation-meta-name').setValue('Renamed')
-    await w.get('#setting-max_sandboxes').setValue('9')
-    await w.get('#setting-sandbox_memory_mb').setValue('2048')
+    await w.get('#installation-meta-name').setValue('New name')
     await saveButton(w).trigger('click')
     await flushPromises()
-    expect(apiMocks.updateInstallation).toHaveBeenCalledWith(expect.objectContaining({ name: 'Renamed' }))
-    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ max_sandboxes: 9 })
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('brand_product_name')
-    expect(apiMocks.updateSettings.mock.calls[0]![0]).not.toHaveProperty('sandbox_memory_mb')
+    expect(apiMocks.updateInstallation).toHaveBeenCalledWith(expect.objectContaining({ name: 'New name' }))
+    expect(apiMocks.updateSettings).not.toHaveBeenCalled()
     w.unmount()
   })
 
-  it('blocks both requests when the name, display name, or sandbox limit is invalid', async () => {
+  it('blocks both requests when the name or display name is invalid', async () => {
     const w = mountSettings()
     await flushPromises()
     await w.get('#installation-meta-name').setValue('   ')
-    await w.get('#setting-max_sandboxes').setValue('8')
+    await w.get('[data-testid="brand-product-name"]').setValue('New Brand')
     await saveButton(w).trigger('click')
     expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
@@ -527,12 +404,6 @@ describe('SettingsView installation information on the general page', () => {
     expect(apiMocks.updateSettings).not.toHaveBeenCalled()
     expect(w.get('[data-testid="installation-meta-unknown-display-error"]').text()).toContain('64')
 
-    await w.get('[data-testid="installation-meta-unknown-display"]').setValue('gpt-5')
-    await w.get('#setting-max_sandboxes').setValue('0')
-    await saveButton(w).trigger('click')
-    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
-    expect(apiMocks.updateSettings).not.toHaveBeenCalled()
-    expect(w.get('[role="alert"]').text()).toContain('不能小于 1')
     w.unmount()
   })
 
@@ -541,18 +412,18 @@ describe('SettingsView installation information on the general page', () => {
     const w = mountSettings()
     await flushPromises()
     await w.get('#installation-meta-name').setValue('Kept')
-    await w.get('#setting-max_sandboxes').setValue('8')
+    await w.get('[data-testid="brand-product-name"]').setValue('New Brand')
     await saveButton(w).trigger('click')
     await flushPromises()
     expect(w.get('[role="alert"]').text()).toBe('平台参数保存失败：platform down')
     expect(w.get('[role="alert"]').text()).not.toContain('平台信息保存失败')
     expect(installationState.installation.value.name).toBe('Kept')
-    expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '8')
+    expect(w.get('[data-testid="brand-product-name"]').element).toHaveProperty('value', 'New Brand')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
 
     apiMocks.updateSettings.mockResolvedValueOnce({
       ...SETTINGS,
-      items: SETTINGS.items.map((item) => item.key === 'max_sandboxes' ? { ...item, value: 8 } : item),
+      brand: { ...SETTINGS.brand, product_name: 'New Brand' },
     })
     await saveButton(w).trigger('click')
     await flushPromises()
@@ -566,18 +437,18 @@ describe('SettingsView installation information on the general page', () => {
     apiMocks.updateInstallation.mockRejectedValueOnce(new Error('installation down'))
     apiMocks.updateSettings.mockResolvedValueOnce({
       ...SETTINGS,
-      items: SETTINGS.items.map((item) => item.key === 'max_sandboxes' ? { ...item, value: 8 } : item),
+      brand: { ...SETTINGS.brand, product_name: 'New Brand' },
     })
     const w = mountSettings()
     await flushPromises()
     await w.get('#installation-meta-name').setValue('Still editing')
-    await w.get('#setting-max_sandboxes').setValue('8')
+    await w.get('[data-testid="brand-product-name"]').setValue('New Brand')
     await saveButton(w).trigger('click')
     await flushPromises()
     expect(w.get('[role="alert"]').text()).toBe('平台信息保存失败：installation down')
     expect(w.get('[role="alert"]').text()).not.toContain('平台参数保存失败')
     expect(w.get('#installation-meta-name').element).toHaveProperty('value', 'Still editing')
-    expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '8')
+    expect(w.get('[data-testid="brand-product-name"]').element).toHaveProperty('value', 'New Brand')
     expect(installationState.installation.value.name).toBe('Studio')
     expect(saveButton(w).attributes('disabled')).toBeUndefined()
     await saveButton(w).trigger('click')
@@ -609,7 +480,7 @@ describe('SettingsView installation information on the general page', () => {
     const w = mountSettings('en')
     await flushPromises()
     await w.get('#installation-meta-name').setValue('Kept')
-    await w.get('#setting-max_sandboxes').setValue('8')
+    await w.get('[data-testid="brand-product-name"]').setValue('New Brand')
     await w.findAll('button').find((button) => button.text() === 'Save')!.trigger('click')
     await flushPromises()
     expect(w.get('[role="alert"]').text()).toBe('Platform settings failed to save: platform down')
@@ -637,11 +508,12 @@ describe('SettingsView installation information on the general page', () => {
     const w = mountSettings()
     await flushPromises()
     await w.get('#installation-meta-name').setValue('Temporary')
-    await w.get('#setting-max_sandboxes').setValue('8')
+    await w.get('[data-testid="brand-product-name"]').setValue('New Brand')
     await w.findAll('button').find((button) => button.text() === '重置')!.trigger('click')
     expect(w.get('#installation-meta-name').element).toHaveProperty('value', 'Studio')
     expect(w.get('#setting-max_sandboxes').element).toHaveProperty('value', '3')
 
+    expect(w.get('[data-testid="brand-product-name"]').element).toHaveProperty('value', 'Acme Flow')
     let resolveSave!: (value: unknown) => void
     apiMocks.updateInstallation.mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve }))
     await w.get('#installation-meta-name').setValue('Late')
@@ -665,7 +537,7 @@ describe('SettingsView installation information on the general page', () => {
 })
 
 describe('SettingsView sandbox capacity', () => {
-  it('shows usage once, alongside the editable limit', async () => {
+  it('shows usage once, alongside the startup limit', async () => {
     apiMocks.getSettings.mockResolvedValue(SETTINGS)
     apiMocks.sandboxCapacity.mockResolvedValue({ used: 5, limit: 15 })
     const w = mountSettings()

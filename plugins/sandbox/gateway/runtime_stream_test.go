@@ -18,7 +18,7 @@ func TestSSHUsesStoredPoolAndLaunch(t *testing.T) {
 	pool := guest.mgr.gw
 	other := offlinePool(t)
 	other.pools[pool.id] = pool
-	mgr := NewManager(other, ManagerOptions{InstallationID: testInstallationID})
+	mgr := NewManager(other, ManagerOptions{ResourceOwner: testResourceOwner})
 	sb, err := mgr.AttachWithToken(t.Context(), guest.ID, token)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestInteractiveServicesUseStoredPoolAndLaunch(t *testing.T) {
 	server.Start()
 	server.Close()
 	other.pools[pool.id] = pool
-	m := NewManager(other, ManagerOptions{InstallationID: testInstallationID})
+	m := NewManager(other, ManagerOptions{ResourceOwner: testResourceOwner})
 	id := qualifiedGatewayID(pool.id, guest.Instance)
 	record, err := other.Inspect(t.Context(), id)
 	if err != nil || len(record.Endpoints) != 0 {

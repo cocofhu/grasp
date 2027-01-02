@@ -55,7 +55,7 @@ func startKnowledgeServer(t *testing.T, caps *grants.AgentCapabilities) (*instal
 			t.Error(err)
 		}
 	})
-	project, err := startProjectServices(t.Context(), t.Context(), core, client, core.Identity.Service.TenantID())
+	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.ResourceOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestKnowledgeBindings(t *testing.T) {
 	if rec := get(""); rec.Code != 401 {
 		t.Fatalf("anonymous HTTP %d %s", rec.Code, rec.Body.String())
 	}
-	installation := core.Identity.Auth.Installation
+	installation := core.Identity.Auth.Setup
 	code, err := installation.IssueSetupCode(t.Context())
 	if err != nil {
 		t.Fatal(err)

@@ -4,7 +4,7 @@
 
 选用插件后，已登录用户可查询 [`GET /api/ssh-gateway`](routes/routes.go)。未监听时返回 `{"enabled":false}`。监听期间返回绑定的端点、主机指纹、当前管理员限制和调用者的权限及公钥状态。详见 [OpenAPI](openapi/paths/sshgateway.yaml)。[页面组件](web/plugin.ts) 在公钥页和沙箱信息面板之间[共享状态请求](web/composables/useSSHGateway.ts)，退出登录时清空缓存。
 
-[Register](plugin.go) 严格读取 [配置](settings/config.go)。非空的 `GRASP_SSH_GATEWAY_*` 环境变量优先于 YAML。启用前须挂载只读主机私钥。更改监听地址或主机密钥后重启服务。
+[Register](plugin.go) 严格读取 [配置](settings/config.go)。非空的 `GRASP_SSH_GATEWAY_*` 环境变量优先于 YAML。启用前须挂载只读主机私钥。更改监听地址、主机密钥或管理员限制后重启服务。
 
 ```yaml
 plugins:

@@ -172,7 +172,7 @@ func newHarnessWithCatalog(t *testing.T, inputs plugintest.NodeInputs, tools mcp
 	}
 	skills := agentcatalogtest.NewWithOptions(t.TempDir(), catalogOptions)
 	fg := sandboxtest.New(t)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, ResourceOwner: sandboxtest.ResourceOwner, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {

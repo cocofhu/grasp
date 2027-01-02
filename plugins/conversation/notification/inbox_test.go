@@ -26,8 +26,8 @@ func TestNotificationPageBeyondSQLiteVariableLimit(t *testing.T) {
 	const count = 32767
 	at := time.Now().UTC().Add(time.Hour)
 	err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM seq WHERE n < ?)
-		INSERT INTO conversations (id, project_id, space_id, tenant_id, user_id, status, updated_at, created_at)
-		SELECT printf('s%05d', n), '', '', 'test', 'alice', ?, ?, ? FROM seq`, count, sessionstate.Closed, at, at).Error
+		INSERT INTO conversations (id, project_id, space_id, user_id, status, updated_at, created_at)
+		SELECT printf('s%05d', n), '', '', 'alice', ?, ?, ? FROM seq`, count, sessionstate.Closed, at, at).Error
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,11 +12,11 @@
 
 ## 接入与释放
 
-[New](service.go) 通过 Identity 的 `TenantID()` 确定通道。注册函数将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
+[New](service.go) 根据连接地址中的 Redis 逻辑库编号区分发布订阅通道。注册函数将通知接口以 `queue.wakeups` 的名称提供给 [Conversation](../conversation/plugin.go)。生成器检查 `Signals` 能否赋给消费方的 [Wakeups 接口](../conversation/queue/wake.go)，再把该字段传入队列。`Notify` 发出会话提示，`Watch` 返回通知通道与取消订阅函数。调用方用完要取消订阅，节点退出时由 `Close` 回收后台任务和连接。
 
 ## 临时增量
 
-[queue.deltas](deltas.go) 按安装、会话和用户消息 ID 划分 Redis 哈希。字段为原 Worker 的 `turnSeq`。每次写入续期 24 小时，按已知键和连续区间读取，无需扫描。这里有临时文本和工具事件，应限制 Redis 访问。通知只携带会话 ID。
+[queue.deltas](deltas.go) 按 Redis 逻辑库、会话和用户消息 ID 划分 Redis 哈希。字段为原 Worker 的 `turnSeq`。每次写入续期 24 小时，按已知键和连续区间读取，无需扫描。这里有临时文本和工具事件，应限制 Redis 访问。通知只携带会话 ID。
 
 [队列](../conversation/queue/deltas.go) 持有执行权时先写增量，再提交 SQL 游标和引用。事务回滚留下的暂存字段不会被读取方当作已确认进度。Redis 故障或缺少前缀时暂停推进。未编入本插件的构建仅在本地保留活动输出。
 

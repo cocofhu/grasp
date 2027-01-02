@@ -31,9 +31,6 @@
     "maintenance_conflict": "平台在当前状态下无法执行维护。",
     "maintenance_unavailable": "平台维护服务暂不可用。",
     "model_display_name_too_long": "显示名最多 64 个字符，请缩短后再保存。",
-    "setting_above_max": "{setting} 不能大于 {max}",
-    "setting_below_min": "{setting} 不能小于 {min}",
-    "setting_memory_too_small": "沙箱内存覆盖必须为 0（跟随网关）或至少 1024 MiB",
     "setup_complete": "安装已完成，请直接登录。",
     "ssh_key_exists": "该公钥已经登记过",
     "ssh_key_id_invalid": "SSH 密钥 ID 无效。",
@@ -160,7 +157,7 @@
       "platformSaveFailed": "平台参数保存失败：{reason}",
       "loadFailed": "加载失败",
       "saveFailed": "保存失败",
-      "priorityNote": "配置优先级从高到低为环境变量、页面设置、配置文件、内置默认值。",
+      "startupNote": "以下参数由服务启动配置决定，修改配置后需要重新发布。",
       "brand": {
         "title": "品牌文案",
         "readOnly": "仅管理员可修改品牌文案。",
@@ -177,7 +174,7 @@
         "max_sandboxes": "沙箱数量上限"
       },
       "settings": {
-        "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。设置 GRASP_SANDBOX_MEMORY_MB 后页面只读。",
+        "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。",
         "agent_idle_timeout_minutes": "助手长时间没有活动时尝试恢复。",
         "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时。网页 IDE、预览和普通终端不影响计时。存在外部连接时暂停回收，最后一个连接断开或租约过期后重新计时。到期后保存环境并释放资源，下次使用时恢复。项目所有者可在「项目 → 设置」中开启「保持沙箱运行」，对项目内所有会话生效。",
         "max_sandboxes": "每个项目最多使用一个活动沙箱。"
@@ -185,14 +182,6 @@
       "units": {
         "mib": "MiB"
       },
-      "sourceLabels": {
-        "env": "环境变量",
-        "db": "页面设置",
-        "config": "默认配置"
-      },
-      "envLocked": "环境变量锁定",
-      "positiveInteger": "{setting}必须为整数，且不能小于 1",
-      "maximum": "{setting}不能超过 {limit}",
       "resourcesTitle": "沙箱资源",
       "resourceHelp": "参数说明",
       "memoryHint": "0 使用默认值"

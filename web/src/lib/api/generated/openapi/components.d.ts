@@ -1079,26 +1079,14 @@ export interface components {
         InstallationSettingItem: {
             /** @enum {string} */
             key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
-            /** @description True when an environment value controls this setting. */
-            locked: boolean;
-            /** @description Omitted for settings without a maximum. */
-            max?: number;
-            min: number;
-            /** @enum {string} */
-            source: "env" | "db" | "config";
             value: number;
         };
         InstallationSettingsPatch: {
-            agent_idle_timeout_minutes?: number | null;
             /** @description Up to 80 characters after trimming. An empty value restores the default. */
             brand_home_subtitle?: string | null;
             /** @description Up to 40 characters after trimming. An empty value restores the default. */
             brand_product_name?: string | null;
-            max_sandboxes?: number | null;
-            sandbox_idle_ttl_minutes?: number | null;
-            /** @description Zero follows the gateway, or specify at least 1024 MiB. */
-            sandbox_memory_mb?: number | null;
-        } | null;
+        };
         InstallationSettingsResponse: {
             brand: components["schemas"]["InstallationBrandSettings"];
             items: components["schemas"]["InstallationSettingItem"][];

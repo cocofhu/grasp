@@ -14,3 +14,12 @@ const (
 	// Closing keeps the release intent until the guest acknowledges it.
 	Closing Status = "closing"
 )
+
+// TitleState tracks which source can still name a conversation.
+type TitleState uint8
+
+const (
+	TitleFixed TitleState = iota
+	TitlePending
+	TitleFromPrompt
+)

@@ -28,7 +28,7 @@ import (
 )
 
 func (c queueRedisConfig) open() (QueueRedis, error) {
-	return pluginRedis.New(c.ctx, c.url, c)
+	return pluginRedis.New(c.ctx, c.url)
 }
 
 type NodeInputs struct {

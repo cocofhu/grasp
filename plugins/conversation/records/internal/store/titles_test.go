@@ -23,9 +23,9 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	records := store.NewRecords(db).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
 	ctx := t.Context()
-	start := func(id string, auto bool) *api.Session {
+	start := func(id string, state sessionstate.TitleState) *api.Session {
 		t.Helper()
-		row := &api.Session{ID: id, ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "chat-" + id, ChatVersion: 2, UserID: "alice", Title: "Initial", AutoTitle: auto, Status: sessionstate.Running}
+		row := &api.Session{ID: id, ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "chat-" + id, ChatVersion: 2, UserID: "alice", Title: "Initial", TitleState: state, Status: sessionstate.Running}
 		if err := records.CreateSession(row); err != nil {
 			t.Fatal(err)
 		}
@@ -51,8 +51,8 @@ func TestConversationTitlePrecedence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	peer := start("peer", false)
-	start("main", true)
+	peer := start("peer", sessionstate.TitleFixed)
+	start("main", sessionstate.TitlePending)
 	send("main", "a", "  Check  v1.2 on example.com. Next task\nmore")
 	check("main", "Check v1.2 on example.com.")
 	checkDiscoveredTitle(t, records, peer, "main", "Agent")
@@ -68,7 +68,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	finish("main", "d", "Late replacement", 2)
 	check("main", "Native name")
 
-	start("manual", true)
+	start("manual", sessionstate.TitlePending)
 	same := "First"
 	send("manual", "m", same)
 	if err := records.UpdatePresentation(ctx, "manual", "alice", api.SessionPatch{Title: &same}); err != nil {
@@ -77,11 +77,11 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	finish("manual", "m", "Agent title", 2)
 	check("manual", same)
 	checkDiscoveredTitle(t, records, peer, "manual", same)
-	start("legacy", false)
-	send("legacy", "l", "input")
-	finish("legacy", "l", "Agent title", 2)
-	check("legacy", "Initial")
-	side := start("side", true)
+	start("explicit", sessionstate.TitleFixed)
+	send("explicit", "l", "input")
+	finish("explicit", "l", "Agent title", 2)
+	check("explicit", "Initial")
+	side := start("side", sessionstate.TitlePending)
 	input := conversationturn.UserTurn{ID: "s", Text: "Investigate? Also verify", Admitted: true}
 	if err := admitProjectInput(t, db, records, side.ID, input); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestConversationTitlePrecedence(t *testing.T) {
 	checkDiscoveredTitle(t, records, peer, side.ID, "Side session")
 	check("main", "Native name")
 
-	start("empty", true)
+	start("empty", sessionstate.TitlePending)
 	send("empty", "e", " \n ")
 	finish("empty", "e", "New Chat", 2)
 	check("empty", "Initial")
@@ -114,18 +114,18 @@ func TestConversationTitlePrecedence(t *testing.T) {
 func TestDeleteSessionClearsAutoTitle(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	records := store.NewRecords(db)
-	row := &api.Session{ID: "delete", UserID: "alice", AutoTitle: true, Status: sessionstate.Running}
+	row := &api.Session{ID: "delete", UserID: "alice", TitleState: sessionstate.TitlePending, Status: sessionstate.Running}
 	if err := records.CreateSession(row); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Take(&conversationschema.ConversationAutoTitle{}, "session_id = ?", row.ID).Error; err != nil {
+	if err := db.Take(&conversationschema.Conversation{}, "id = ? AND title_state = ?", row.ID, sessionstate.TitlePending).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := records.DeleteSessionRows(t.Context(), row, func(context.Context, *gorm.DB, string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var count int64
-	if err := db.Model(&conversationschema.ConversationAutoTitle{}).Where("session_id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("orphaned title %d %v", count, err)
 	}
 }
@@ -151,12 +151,12 @@ func checkDiscoveredTitle(t *testing.T, records *store.Records, source *api.Sess
 // the current first sentence before retiring the discovery marker.
 func TestPendingTitleReplay(t *testing.T) {
 	records := store.NewRecords(databasetest.TemporarySQLite(t)).WithTurnGuard(func(*gorm.DB, string, string, string) error { return nil })
-	row := api.Session{ID: "main", ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "one", ChatVersion: 2, UserID: "alice", Title: "Initial", AutoTitle: true, Status: sessionstate.Running}
+	row := api.Session{ID: "main", ProjectID: "project", SpaceID: "space", SandboxID: 1, AgentName: "Agent", ChatID: "one", ChatVersion: 2, UserID: "alice", Title: "Initial", TitleState: sessionstate.TitlePending, Status: sessionstate.Running}
 	if err := records.CreateSession(&row); err != nil {
 		t.Fatal(err)
 	}
 	peer := row
-	peer.ID, peer.ChatID, peer.AutoTitle = "peer", "two", false
+	peer.ID, peer.ChatID, peer.TitleState = "peer", "two", sessionstate.TitleFixed
 	if err := records.CreateSession(&peer); err != nil {
 		t.Fatal(err)
 	}

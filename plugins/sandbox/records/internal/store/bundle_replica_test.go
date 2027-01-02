@@ -19,7 +19,6 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage"
-	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -51,7 +50,7 @@ func replica(t *testing.T, dir, endpoint, dsn string) (*Bundles, *objectstore.S3
 	if err != nil {
 		t.Fatal(err)
 	}
-	objects, err := bucket.Scope(database.TenantID(service.DB)+"/bootstrap", 0)
+	objects, err := bucket.Scope("bootstrap", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

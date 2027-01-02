@@ -243,7 +243,7 @@ export interface PlatformStatusMetrics {
   timezone?: string
 }
 
-/** A setting's configured value, source, and editability. */
+/** A read-only startup setting. */
 export type SettingItem = components['schemas']['InstallationSettingItem']
 
 export type BrandSettings = components['schemas']['InstallationBrandSettings']

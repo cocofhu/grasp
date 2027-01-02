@@ -9,6 +9,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
@@ -29,6 +30,7 @@ var errInvalidCredentials = errors.New(ErrInvalidCred)
 // Service handles accounts, login and session revocation.
 type Service struct {
 	Audit api.AuditChange
+	Redis *redis.Client
 	db    database.Handle
 	cfg   func() *settings.Config
 }

@@ -22,23 +22,15 @@ type authPorts struct {
 func (s *Service) Ports() api.Auth {
 	ports := authPorts{service: s}
 	return api.Auth{
-		Installation: ports,
-		Sessions:     ports,
-		Accounts:     ports,
+		Setup:    ports,
+		Sessions: ports,
+		Accounts: ports,
 	}
-}
-
-func (p authPorts) InstallationID(ctx context.Context) (string, error) {
-	state, err := p.service.installation(ctx)
-	return state.Identity, err
 }
 
 func (p authPorts) SetupRequired(ctx context.Context) (bool, error) {
-	state, err := p.service.installation(ctx)
-	if err != nil {
-		return false, portAuthError(err)
-	}
-	return state.InitializedAt == nil, nil
+	required, err := setupRequired(p.service.db.For(ctx).WithContext(ctx))
+	return required, portAuthError(err)
 }
 
 func (p authPorts) IssueSetupCode(ctx context.Context) (string, error) {
@@ -85,11 +77,17 @@ func (p authPorts) ListAccounts(ctx context.Context) ([]api.Account, error) {
 }
 
 func (p authPorts) CreateAccount(ctx context.Context, actor *api.Session, username, password string, admin bool) (api.Account, error) {
+	if actor == nil {
+		return api.Account{}, portAuthError(errForbidden)
+	}
 	row, err := p.service.createAccount(ctx, sessionRow(actor), username, password, admin)
 	return accountDTO(row), portAuthError(err)
 }
 
 func (p authPorts) UpdateAccount(ctx context.Context, actor *api.Session, username string, patch api.AccountPatch) (api.Account, error) {
+	if actor == nil {
+		return api.Account{}, portAuthError(errForbidden)
+	}
 	row, err := p.service.updateAccount(ctx, sessionRow(actor), accountname.Normalize(username), accountPatch(patch))
 	return accountDTO(row), portAuthError(err)
 }
@@ -124,7 +122,7 @@ func sessionDTO(row *store.Session) *api.Session {
 		return nil
 	}
 	return &api.Session{
-		ID: row.ID, TenantID: row.TenantID,
+		ID:             row.ID,
 		Username:       row.Username,
 		AccountVersion: row.AccountVersion,
 		ExpiresAt:      row.ExpiresAt,
@@ -137,7 +135,7 @@ func sessionRow(session *api.Session) *store.Session {
 		return nil
 	}
 	return &store.Session{
-		ID: session.ID, TenantID: session.TenantID,
+		ID:             session.ID,
 		Username:       session.Username,
 		AccountVersion: session.AccountVersion,
 		ExpiresAt:      session.ExpiresAt,
@@ -167,6 +165,7 @@ var authenticationErrors = [...]struct {
 	{errInvalidPassword, http.StatusBadRequest, identitycodes.InvalidPassword},
 	{errSetupComplete, http.StatusConflict, identitycodes.SetupComplete},
 	{errAccountExists, http.StatusConflict, identitycodes.AccountExists},
+	{errAccountChanged, http.StatusConflict, apperr.RequestConflict},
 	{errLastAdmin, http.StatusConflict, identitycodes.LastAdmin},
 	{errForbidden, http.StatusForbidden, apperr.AccessDenied},
 	{gorm.ErrRecordNotFound, http.StatusNotFound, identitycodes.AccountNotFound},

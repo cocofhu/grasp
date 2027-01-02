@@ -1,4 +1,4 @@
-# Set GRASP_REDIS_URL in the environment before init and startup. All replicas share one Redis database.
+# Set GRASP_REDIS_URL in the environment before startup. All replicas share one Redis database.
 # Two or more identical replicas. Use the same database and S3 prefix.
 # Provide credentials and the installation ID through deployment secrets.
 server:
@@ -12,8 +12,6 @@ server:
 database:
   driver: postgres
   max_open_conns: 12
-engine:
-  max_concurrent_turns: 8
 storage:
   # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
   s3:
