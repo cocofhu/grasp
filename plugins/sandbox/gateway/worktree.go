@@ -17,10 +17,7 @@ import (
 //go:embed worktree.py
 var worktreeCoreScript string
 
-//go:embed worktree_snapshot.py
-var worktreeSnapshotScript string
-
-var worktreeScript = worktreeSnapshotScript + "\n" + worktreeSetupScript + "\n" + worktreeRemovalScript + "\n" + worktreeCoreScript
+var worktreeScript = worktreeSetupScript + "\n" + worktreeRemovalScript + "\n" + worktreeCoreScript
 
 type worktreeLease struct {
 	lifetime context.Context
@@ -140,27 +137,6 @@ func (s *Sandbox) ValidateWorktrees(ctx context.Context, trees []worktree.Tree) 
 		return nil
 	}
 	return s.worktreeCommand(ctx, "validate", trees, nil)
-}
-
-func (s *Sandbox) ReviewWorktree(ctx context.Context, pair worktree.Pair) (worktree.Review, error) {
-	var out worktree.Review
-	err := s.worktreeCommand(ctx, "review", pair, &out)
-	if err == nil && (out.HeadSHA == "" || out.TargetSHA == "" || out.Branch == "" || out.TargetBranch == "") {
-		return out, errors.New("invalid Git review result")
-	}
-	return out, err
-}
-
-func (s *Sandbox) MergeWorktree(ctx context.Context, pair worktree.Pair, review worktree.Review) (worktree.MergeResult, error) {
-	var out worktree.MergeResult
-	err := s.worktreeCommand(ctx, "merge", struct {
-		worktree.Pair
-		Review worktree.Review `json:"review"`
-	}{pair, review}, &out)
-	if err == nil && out.SHA == "" {
-		return out, errors.New("invalid Git merge result")
-	}
-	return out, err
 }
 
 // RefreshProjectGit installs only the per-repository Git catalog. It does not

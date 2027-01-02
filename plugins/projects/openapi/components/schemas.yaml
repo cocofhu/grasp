@@ -127,17 +127,16 @@ SpaceRepository:
     repositoryId: {type: string}
     name: {type: string}
     repoDirName: {type: string}
-    branch: {type: string}
+    branch: {type: string, description: Initial checkout branch. Users may switch or rename it later.}
     baseRef: {type: string}
-    baseSha: {type: string}
+    baseSha: {type: string, description: Commit at checkout time.}
     required: {type: boolean, description: Defaults to true.}
     autoBranch: {type: boolean}
     setup: {$ref: '#/components/schemas/WorktreeSetup'}
     ready: {type: boolean}
     error:
       type: string
-      enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, nestedRepository, cloneFailed, unavailable, gitFailed]
-    errorPath: {type: string, description: Workspace-relative path that prevented snapshot creation.}
+      enum: [branchConflict, invalidBranch, ambiguousBase, missingBase, unsafeDirectory, sourceChanged, sourceFetchFailed, cloneFailed, unavailable, gitFailed]
     skippedChanges: {type: boolean}
     skippedFiles:
       type: array
@@ -151,7 +150,7 @@ SpaceRepositoryInput:
     repositoryId: {type: string}
     required: {type: boolean, description: Defaults to true.}
     branch: {type: string, description: Overrides the common new branch name.}
-    baseRef: {type: string, description: "A branch, tag or commit. Defaults to main or the configured repository default."}
+    baseRef: {type: string, description: "A branch, tag or commit. Defaults to the latest commit on the project upstream branch."}
 TaskSpaceInput:
   type: object
   additionalProperties: false
@@ -196,51 +195,6 @@ TaskSpaceRetryInput:
           repositoryId: {type: string}
           baseRef: {type: string, description: Non-default workspaces only. Omit to keep the saved starting point.}
           branch: {type: string, description: Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for other workspaces.}
-SpaceReviewInput:
-  type: object
-  additionalProperties: false
-  required: [repositoryId, targetId]
-  properties:
-    repositoryId: {type: string}
-    targetId: {type: string, format: uuid, description: Target workspace in the same project.}
-    summaryOnly: {type: boolean, description: Check merge readiness without computing the diff.}
-SpaceReview:
-  type: object
-  required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch, diff, dirty, targetDirty, conflict, mergeable, truncated]
-  properties:
-    repositoryId: {type: string}
-    targetId: {type: string, format: uuid}
-    headSha: {type: string}
-    targetSha: {type: string}
-    branch: {type: string}
-    targetBranch: {type: string}
-    diff: {type: string, description: Committed changes since the merge base.}
-    dirty: {type: boolean}
-    targetDirty: {type: boolean}
-    targetSparse: {type: boolean, description: The target uses sparse checkout and cannot accept a workspace merge.}
-    pathBlocked: {type: boolean, description: A local path prevents installing the merged files.}
-    summaryOnly: {type: boolean}
-    conflict: {type: boolean}
-    mergeable: {type: boolean}
-    truncated: {type: boolean}
-SpaceMergeInput:
-  type: object
-  additionalProperties: false
-  required: [repositoryId, targetId, headSha, targetSha, branch, targetBranch]
-  properties:
-    repositoryId: {type: string}
-    targetId: {type: string, format: uuid}
-    headSha: {type: string}
-    targetSha: {type: string}
-    branch: {type: string}
-    targetBranch: {type: string}
-SpaceMergeResult:
-  type: object
-  required: [merged, conflict, sha]
-  properties:
-    merged: {type: boolean}
-    conflict: {type: boolean, description: The target retains a conflicted merge for manual resolution.}
-    sha: {type: string, description: Target HEAD after the attempt.}
 WorktreeSetup:
   type: object
   required: [state, startedAt]

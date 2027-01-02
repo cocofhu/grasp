@@ -529,22 +529,21 @@ func checkSideWorkspace(t *testing.T, s *Service, parent, other *conversationapi
 	}
 }
 
-func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
+func TestFailedCheckoutBlocksSessionAndHandoff(t *testing.T) {
 	s, source := readySource(t)
 	setGrants(t, s, "send_message", "create_session")
-	const path = "web/sample"
 	s.projects = &partialSpace{Service: s.projects, calls: map[string]projectapi.SpaceInput{},
-		repos: []projectapi.Repo{{Error: projectapi.NestedRepository, ErrorPath: path}}}
+		repos: []projectapi.Repo{{Name: "Web", Error: projectapi.SourceFetchFailed}}}
 	manual := conversationopsapi.CreateInput{ProjectID: source.ProjectID, SpaceID: source.SpaceID,
 		AgentName: source.AgentName, RequestID: "copy", WorkspaceMode: workspaceapi.WorkspaceIsolate}
 	_, err := s.Create(t.Context(), source.UserID, manual)
-	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != projectscodes.WorkspaceNestedRepository || app.Params["path"] != path {
-		t.Fatalf("missing snapshot error: %v", err)
+	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != projectscodes.WorkspaceSourceFetchFailed || app.Params["repo"] != "Web" {
+		t.Fatalf("missing checkout error: %v", err)
 	}
 	result := seedLegacyTurn(t, s, source, legacyTask{
 		AgentName: source.AgentName, Prompt: "review", WorkspaceMode: workspaceapi.WorkspaceIsolate,
 	})
-	if n, _ := counts(t, s.db); n != 1 || result.Ready || result.TargetSessionID != "" || result.NestedRepository != path {
+	if n, _ := counts(t, s.db); n != 1 || result.Ready || result.TargetSessionID != "" {
 		t.Fatalf("expected an incomplete copy and no new session, got %d sessions and %+v", n, result)
 	}
 }
@@ -585,4 +584,53 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	}
 	chat.release()
 	waitFor(t, "disconnected handoff completed", func() bool { return s.ActiveCount() == 0 })
+}
+
+func TestAutomaticPlacementSeparatesTaskChatsAndReusesEachCheckout(t *testing.T) {
+	s, source := readySource(t)
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
+		return []byte(`{"result":{}}`), nil
+	}))
+	ctx := t.Context()
+	task, err := s.projects.CreateSpace(ctx, source.UserID, source.ProjectID, projectapi.SpaceInput{
+		RequestID: uuid.NewString(), Name: "task",
+	})
+	if err != nil || !task.Ready {
+		t.Fatalf("prepare task: %v %+v", err, task)
+	}
+	create := func(key string) (*conversationapi.Session, error) {
+		view, err := s.Create(ctx, source.UserID, conversationopsapi.CreateInput{
+			ProjectID: source.ProjectID, SpaceID: task.ID, AgentName: source.AgentName, RequestID: key,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return s.Load(view.ID)
+	}
+	keys := []string{"first", "second"}
+	var chats [2]*conversationapi.Session
+	var group sync.WaitGroup
+	for i, key := range keys {
+		group.Go(func() {
+			row, err := create(key)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			chats[i] = row
+		})
+	}
+	group.Wait()
+	if t.Failed() {
+		return
+	}
+	a, b := chats[0], chats[1]
+	if (a.SpaceID != task.ID && b.SpaceID != task.ID) || a.SpaceID == b.SpaceID || a.TaskID != b.TaskID || a.WorkDir == b.WorkDir {
+		t.Fatalf("expected distinct worktrees for one task: %s %s", a.WorkDir, b.WorkDir)
+	}
+	for i, key := range keys {
+		if row, err := create(key); err != nil || row.ID != chats[i].ID || row.WorkDir != chats[i].WorkDir {
+			t.Fatalf("replay failed for %s: %v", key, err)
+		}
+	}
 }

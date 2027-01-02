@@ -1,8 +1,6 @@
 package projects_test
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -17,8 +15,8 @@ func TestBranchIdentitySurvivesSameNamedTags(t *testing.T) {
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
-	if review := f.review(child, "web"); review.Branch != "feature" || review.TargetBranch != "main" {
-		t.Fatalf("unexpected review branches: %+v", review)
+	if !child.Ready || f.git(f.path(child.ID, "web"), "symbolic-ref", "HEAD") != "refs/heads/feature" {
+		t.Fatal("tag affected checkout identity")
 	}
 	f.git(base, "tag", "next")
 	if sibling := f.create(api.SpaceInput{Name: "Next", Branch: "next"}); !sibling.Ready {
@@ -50,8 +48,7 @@ func TestDefaultBranchAndExplicitReferences(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")
 	old := f.git(base, "rev-parse", "HEAD")
-	current := f.commit("", "web", "112")
-	f.git(base, "update-ref", "refs/remotes/origin/main", current)
+	current := f.advance("web", "112")
 	f.git(base, "tag", "main", old)
 	empty := f.create(api.SpaceInput{Name: "Empty", Repos: []api.Pick{}})
 	for _, tc := range []struct{ branch, ref, want, reason string }{
@@ -97,34 +94,11 @@ func TestRetryClearsBaseAndCachedCommit(t *testing.T) {
 	if child.Ready || child.Repos[0].BaseSHA != old || child.Repos[0].Error != "branchConflict" {
 		t.Fatalf("expected a resolved base and a failed branch: %+v", child)
 	}
-	current := f.commit("", "web", "125")
+	current := f.advance("web", "125")
 	var ready api.Space
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/retry",
 		`{"repos":[{"repositoryId":"web","branch":"retry","baseRef":""}]}`, 200, &ready)
 	if !ready.Ready || ready.Repos[0].BaseRef != "" || ready.Repos[0].BaseSHA != current {
 		t.Fatalf("did not resolve the parent again: %+v", ready)
-	}
-}
-
-func TestMergeOverridesNoCommitAndVerifiesHistory(t *testing.T) {
-	f := newFixture(t, "web")
-	child := f.create(api.SpaceInput{Name: "Feature", Branch: "feature"})
-	source := f.commit(child.ID, "web", "125")
-	target := f.path("", "web")
-	write(t, filepath.Join(target, "another.txt"), "split\n")
-	f.git(target, "add", "another.txt")
-	f.git(target, "commit", "-m", "diverge")
-	f.git(target, "config", "branch.main.mergeOptions", "--no-commit")
-	review := f.review(child, "web")
-	if review.Conflict || !review.Mergeable {
-		t.Fatalf("clean divergence should merge: %+v", review)
-	}
-	out := f.merge(child, review, 200)
-	if !out.Merged || out.SHA != f.git(target, "rev-parse", "HEAD") {
-		t.Fatalf("not merged: %+v", out)
-	}
-	f.git(target, "merge-base", "--is-ancestor", source, "HEAD")
-	if _, err := os.Stat(filepath.Join(target, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
-		t.Fatalf("merge still open: %v", err)
 	}
 }

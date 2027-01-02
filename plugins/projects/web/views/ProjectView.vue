@@ -9,10 +9,13 @@ import { defineProjectTab, projectTabs, projectTabsTarget } from '../contracts/p
 import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
-import { useProjects } from '../contracts/useProjects'
+import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
+import SessionAvatarIcon from '@plugins/conversation/web/contracts/SessionAvatarIcon.vue'
+import { useProjects, mainChatsBySpace } from '../contracts/useProjects'
 import ProjectIcon, { projectColor } from '../contracts/ProjectIcon.vue'
 import { api, type Project } from '../contracts/client'
-import AddRepository from "./AddRepository.vue"
+import AddRepository from './AddRepository.vue'
+import WorktreeSetup from '../components/projects/WorktreeSetup.vue'
 import ProjectTabPanel from './ProjectTabPanel.vue'
 
 const { t } = useI18n()
@@ -58,6 +61,22 @@ const choices = computed(() => available.value.map(p => ({
   value: p.id, label: p.shared ? p.name + ' · ' + t('projects.members.shared') : p.name,
 })))
 const repos = computed(() => project.value?.spaces.find(s => s.id === project.value?.defaultSpaceId)?.repos ?? [])
+const { sessions } = useConversations()
+const spaceRows = computed(() => {
+  if (!project.value) return []
+  const chats = mainChatsBySpace(project.value.id, sessions.value)
+  return project.value.spaces.map(space => {
+    const chat = canExecute.value && space.kind === 'isolated' ? chats.get(space.id) : undefined
+    return { space, name: chat?.title || space.name, avatar: chat?.avatar }
+  })
+})
+const setupId = ref('')
+const setupRepo = computed(() => repos.value.find(repo => repo.repositoryId === setupId.value))
+function openRepository(id: string) {
+  if (!project.value) return
+  if (isOwner.value) setupId.value = id
+  else if (canExecute.value) manager.value = { kind: 'inspect', projectId: project.value.id, spaceId: project.value.defaultSpaceId }
+}
 const shell = getFeatures().widgets('projects.shell')[0]
 const shellButton = ref<HTMLButtonElement>()
 const shellOpen = ref(false)
@@ -70,6 +89,7 @@ function closeShell() {
 watch([() => project.value?.id, canExecute], () => {
   shellOpen.value = false
   expanded.value = false
+  setupId.value = ''
 })
 const ProjectArchives = defineAsyncComponent(() => import('./ProjectArchives.vue'))
 const summaries = getFeatures().widgets('projects.summary')
@@ -218,6 +238,8 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                 <component v-for="widget in summaries" :key="widget.id" :is="widget.component" class="col-span-full"
                   compact :project-id="project.id" @navigate="navigate" />
                 <section>
+                  <WorktreeSetup v-if="isOwner && setupRepo" :key="setupRepo.repositoryId"
+                    :project="project" :repo="setupRepo" @done="setupId = ''" />
                   <div class="section-heading">
                     <h2>{{ t('projects.repositories') }} <span class="total">{{ repos.length }}</span></h2>
                     <AddRepository v-if="isOwner" :project="project" />
@@ -225,11 +247,17 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                   <div class="panel">
                     <div v-if="!repos.length" class="empty-row">{{ t('projects.hub.empty') }}</div>
                     <button v-for="r in repos" :disabled="!canExecute" :key="r.repositoryId" class="repo list-row"
-                      @click="manager = { kind: 'inspect', projectId: project.id, spaceId: project.defaultSpaceId }">
+                      :data-testid="'project-repo-' + r.repositoryId"
+                      :aria-label="(isOwner ? t('projects.repoSettings') : t('projects.inspect')) + ' · ' + r.name"
+                      @click="openRepository(r.repositoryId)">
                       <span class="repo-icon"><Icon name="git" :size="18" /></span>
                       <strong class="truncate" :title="r.name">{{ r.name }}</strong>
                       <code :title="r.branch"><Icon name="branch" :size="14" /><span class="truncate">{{ r.branch || '—' }}</span></code>
-                      <span class="ready" :class="{ pending: !r.ready }">{{ t(r.ready ? 'projects.hub.ready' : 'projects.notReady') }}</span>
+                      <span v-if="!r.ready" class="pending">{{ t('projects.notReady') }}</span>
+                      <span v-if="isOwner" class="repo-settings">
+                        <Icon name="settings" :size="15" />{{ t('projects.configure') }}
+                      </span>
+                      <Icon v-else-if="canExecute" name="chevron-right" :size="15" class="ml-auto shrink-0 text-txt3" />
                     </button>
                   </div>
                 </section>
@@ -240,19 +268,16 @@ watch([tab, tabs], alignTabs, { flush: 'post' })
                   </div>
                   <div class="panel workspaces">
                     <div class="space-grid column-labels">
-                      <span>{{ t('projects.spaceName') }}</span><span class="branch">{{ t('projects.hub.branch') }}</span><span class="repo-count">{{ t('projects.repositories') }}</span>
+                      <span>{{ t('projects.spaceName') }}</span><span class="repo-count">{{ t('projects.repositories') }}</span>
                     </div>
-                    <button v-for="s in project.spaces" :disabled="!canExecute" :key="s.id" class="space-grid space-row"
+                    <button v-for="{ space: s, name, avatar } in spaceRows" :disabled="!canExecute" :key="s.id" class="space-grid space-row"
                       @click="manager = { kind: 'inspect', projectId: s.projectId, spaceId: s.id }">
                       <span class="workspace-name">
-                        <Icon name="folder" :size="17" />
-                        <span class="truncate" :title="s.name">{{ s.name }}</span>
+                        <SessionAvatarIcon v-if="avatar" :avatar="avatar" :size="20" />
+                        <Icon v-else name="folder" :size="17" />
+                        <span class="truncate" :title="name">{{ name }}</span>
                         <span v-if="s.id === project.defaultSpaceId" class="default-label">{{ t('projects.hub.root') }}</span>
                       </span>
-                      <code class="branch">
-                        <Icon name="branch" :size="14" />
-                        <span class="truncate">{{ s.repos[0]?.branch || '—' }}</span>
-                      </code>
                       <span class="repo-count">{{ s.repos.length }}</span>
                       <Icon name="chevron-right" :size="15" />
                     </button>

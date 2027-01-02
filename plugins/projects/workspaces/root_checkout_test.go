@@ -77,6 +77,9 @@ func TestRootCheckoutCorrectsFailedBranchWithoutRecloningPeers(t *testing.T) {
 		read(t, filepath.Join(web, "draft")) != "draft" {
 		t.Fatal("correcting one clone changed a successful checkout")
 	}
+	// Restore the fixture's Source checkout before starting another task.
+	f.git(web, "restore", "price.txt")
+	f.git(web, "switch", "main")
 	assertRootSelection(t, f, in)
 }
 

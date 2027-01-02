@@ -83,7 +83,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `identity` | Own accounts, authentication, installation settings, audit and embedded preview tickets |
 | `usage` | Own the token ledger, S3 reports, startup replay, usage analytics, event pages and model pricing. Usage types live in `usage/api/tokens` |
 | `agent` | Manage the agent catalog, model routing, credentials and tool grants. `agent/api/tool` defines tool declarations and invocation types |
-| `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, merge, removal and snapshot operations |
+| `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, removal and change snapshot operations |
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |
 | `sandbox/records` | Store sandbox state, capacity, bindings and logs |
 | `workspace-changes` | Save Git baselines and snapshots and compare files across sessions in one workspace |

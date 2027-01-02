@@ -32,9 +32,9 @@ type legacyTask struct {
 }
 
 type legacyReceipt struct {
-	SpaceID, TaskID, TargetSessionID, NestedRepository string
-	Ready                                              bool
-	WorkspaceKind                                      workspaceapi.WorkspaceKind
+	SpaceID, TaskID, TargetSessionID string
+	Ready                            bool
+	WorkspaceKind                    workspaceapi.WorkspaceKind
 }
 
 func legacyTarget(row *conversationapi.Session) legacyReceipt {
@@ -106,7 +106,7 @@ func (p legacyPublisher) seed(ctx context.Context, source *conversationapi.Sessi
 			return legacyReceipt{}, err
 		}
 		if !space.Ready {
-			return legacyReceipt{SpaceID: space.ID, TaskID: space.TaskID, WorkspaceKind: space.Kind, NestedRepository: space.NestedRepositoryPath()}, nil
+			return legacyReceipt{SpaceID: space.ID, TaskID: space.TaskID, WorkspaceKind: space.Kind}, nil
 		}
 		if !authorized() {
 			return legacyReceipt{}, errHandoffTarget

@@ -55,6 +55,8 @@ The record store has no independent goroutines.
 
 Run `go test ./plugins/conversation/records/...` from the repository root.
 
-## Workspace copy receipts
+## Workspace checkout receipts
+
+A main chat with automatic placement claims the prepared task workspace inside the transaction that inserts its first conversation. The workspace lock serializes that check across accounts. A later main chat prepares a new checkout outside the transaction. Side chats bypass this check and keep their parent’s directory.
 
 An isolated checkout reserves the owner-scoped creation key and the full input digest in the same transaction as the workspace. Matching retries can complete it after a restart. Publication binds the session ID and clears the pending digest atomically. Deletion leaves both values empty and permanently consumes the key.

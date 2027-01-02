@@ -100,7 +100,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `identity` | 管理账户、认证、安装设置、审计和预览抽屉票据 |
 | `usage` | 管理 Token 用量账本、S3 报告和启动重放，提供统计、明细和模型计价。用量类型在 `usage/api/tokens` |
 | `agent` | 管理 Agent 目录、模型路由、凭据和工具授权。`agent/api/tool` 定义工具声明与调用类型 |
-| `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、合并、移除及快照接口 |
+| `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、移除及改动快照接口 |
 | `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |
 | `sandbox/records` | 管理沙箱状态、容量、绑定和日志 |
 | `workspace-changes` | 保存 Git 基线和快照，比较工作区文件改动，同一工作区的会话共享结果 |

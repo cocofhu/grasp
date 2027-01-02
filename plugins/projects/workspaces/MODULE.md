@@ -7,8 +7,8 @@ Project workspaces and shared execution.
 ## Responsibilities
 
 Manage user-owned projects, the default working directory, independent task
-workspaces and repository membership. Coordinate checkout, setup, review,
-merge and removal operations with the Git client. Sessions own their conversations.
+workspaces and repository membership. Coordinate checkout, setup and
+removal operations with the Git client. Sessions own their conversations.
 The sandbox owner supplies a temporary lease for Git operations.
 
 ## Owned tables
@@ -24,7 +24,7 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 - [api](api) declares identifiers, request and response values, and the
   authenticated operations for callers. [schema](schema) provides the owned
-  tables to the fresh installation registry. The [worktree contracts](api/worktree/worktree.go) restrict a lease to checkout, setup, Git review, merge and removal. Recovery can only validate trees and refresh Git credentials.
+  tables to the fresh installation registry. The [worktree contracts](api/worktree/worktree.go) restrict a lease to checkout, setup and removal. Recovery can only validate trees and refresh Git credentials.
 - List is read-only. Only CreateProject adds a project and its root workspace.
   Registration reserves the creation key before any checkout. An empty project
   needs no guest. Otherwise the workspace records each checkout result. Retrying
@@ -56,21 +56,18 @@ The sandbox owner supplies a temporary lease for Git operations.
   rechecks the selection and locks the workspace in the same transaction
   that admits a new or resumed chat.
 - RemovalPreview lists affected workspaces and chats for a task or one
-  isolated copy without waking a sandbox. DeleteSpace asks the conversation
+  isolated workspace without waking a sandbox. DeleteSpace asks the conversation
   owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
   resuming agents. The logical project root `.` maps to the sibling source mount. Each task
-  resolves to `.grasp-spaces/<id>`. An isolated copy must have its publication
-  receipt at `.grasp-spaces/.snapshots/<id>`. Recovery accepts later edits
-  without recopying the source. A regular worktree rejects a copy receipt.
-  The live check is read-only. Recovery can repair worktree links and refresh
-  credentials. The first checkout receipt verifies the base
-  object. Routine health checks validate the linked worktree and its branch
-  even after Git has collected the original base. Both checks use the project's original URL
-  for existing checkouts. A different catalog URL cannot supply credentials
-  to an existing checkout or replace its remote. Both checks accept a paused rebase if its
-  recorded branch and original tip match the managed checkout. Review, merge
-  and removal still require the attached branch.
+  resolves to `.grasp-spaces/<id>`. Linked checkouts record the workspace ID,
+  initial branch, base commit and workspace kind in Git metadata. A legacy
+  isolated checkout can still supply its original snapshot receipt.
+  Preflight is read-only. Recovery may repair Git links and refresh credentials.
+  Both verify the original repository URL and allow local branch switches,
+  renames and a paused rebase whose recorded branch still has its original tip.
+  Recovery does not fetch or reset an existing worktree. Removal requires
+  an attached local branch and remembers that branch for interrupted moves.
 
 ## Allowed dependencies
 
@@ -98,25 +95,22 @@ The sandbox owner supplies a temporary lease for Git operations.
   admission checks the actor against the project again in the caller's
   transaction and confirms the owner still matches the resolved binding.
   A selected workspace belongs to the same project as the source and target.
-- Each new task has a default workspace. An isolated copy keeps the task
-  ID and receives its own workspace ID. Chat grouping uses the task ID.
-  A snapshot copies the source workspace, including ordinary files, staged
-  and unstaged edits, deletions and untracked files that Git does not ignore.
-  All repositories must pass validation before the copy is published.
-  New receipts identify the source checkout and copied contents even if
-  the repository's default branch changes before a retry. Unversioned
-  receipts still require the original default branch.
+- The first main chat uses its task worktree. Additional main chats keep the
+  task ID and each get a separate workspace ID. Side chats and resumed sessions
+  use the existing workspace. Each checkout inherits the repository selection.
+  The guest serializes checkout per repository, fetches the selected branch
+  from origin and fast-forwards Source to the fetched commit. Unavailable
+  upstreams, tracked changes or diverging histories stop the affected checkout.
+  Existing chat files, staging areas and commits are left alone.
 - A new task with repositories needs all required checkouts and at least one
   successful checkout. Sessions see only successful members. An explicitly
   empty selection still needs a prepared directory.
 - A missing retry base preserves its resolved commit. Explicitly clearing the
-  base selects main or the configured default branch. Automatic branch
+  base selects the latest project upstream commit. Automatic branch
   names come from the workspace name and avoid collisions. A private detached
   checkout completes before branch creation. If publishing fails, the private
   checkout releases its new branch only while its tip is unchanged and no
   other worktree uses it. Published checkouts keep their retry receipt.
-  Review includes changes to existing submodule commits
-  even when the repository normally hides them.
 - Retries preserve successful checkouts. Before each retry, invalidate the
   previous failure so an interrupted attempt must be checked for a Git
   receipt before changing the selection. A time-limited checkout reservation
@@ -124,18 +118,6 @@ The sandbox owner supplies a temporary lease for Git operations.
   across sandbox operations. Only its revision can publish the result.
   Checkout, Git catalog publication and setup all use the primary database
   clock to set and check deadlines.
-- A merge targets one repository and the exact source and destination
-  branches and commits shown for review. For divergent histories, review
-  checks additions against the computed merge tree in a private repository.
-  Both review and publication use the same merge strategy. Review reports
-  blocking paths and sparse targets separately. A sparse target cannot accept
-  merges. Review and publication check for edits hidden by manual
-  skip-worktree and assume-unchanged flags using a private index. A sparse
-  source can omit skipped files. Its checked-out files still need to be clean.
-  Publication verifies every incoming file in the staged checkout
-  before moving originals. A failed publication leaves new files in place
-  because other writers may already hold open descriptors.
-  Only a completed merge containing the reviewed source counts as success.
 - The project's clone catalog includes repositories selected by tasks. A repository
   cannot be deleted while any project still references it. Catalog
   publication takes a project lease and rereads ready members and live
@@ -144,7 +126,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   before rebuilding the catalog. Neither the publication lease nor a
   database transaction spans the clone. Cold restore uses only confirmed
   members, even if an interrupted checkout still holds a reservation.
-  Inside the guest, clones share a lock on the workspace root while
+  Inside the guest, clones and fetches share a lock on the workspace root while
   the installer needs exclusive access to replace account files.
 - Setup is tracked per repository independently of checkout readiness.
   Queueing saves the configured command with the workspace. Claiming
@@ -158,7 +140,7 @@ The sandbox owner supplies a temporary lease for Git operations.
   into a workspace creation request. Setup and removal use the same 512 KiB
   limit on the encoded list of ignored paths, including one NUL per path.
 - Removal requires a non-root workspace with no active setup or open chat.
-  An isolated copy can be removed on its own. Removing a task with copies
+  An isolated workspace can be removed on its own. Removing a task with multiple workspaces
   requires confirmation of every affected workspace. Session history stays
   read-only unless the owner explicitly requests permanent deletion.
   Git branches remain available, including any unmerged commits.

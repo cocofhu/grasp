@@ -760,7 +760,7 @@ test('a first message stays visible through workspace creation, delivery and his
   await checkFirstMessage(page, 'home')
 })
 
-test('a first message stays visible while copying an occupied task workspace', async ({ page }) => {
+test('a first message stays visible while the server assigns a fresh worktree for an occupied task', async ({ page }) => {
   await checkFirstMessage(page, 'task')
 })
 
@@ -874,7 +874,7 @@ async function checkFirstMessage(page: Page, source: 'home' | 'task' | 'cold') {
   await expect.poll(() => sends.length).toBe(1)
   expect(creates).toHaveLength(1)
   expect(creates[0]?.spaceId).toBe(mobile.id)
-  expect(creates[0]?.workspaceMode).toBe(source === 'task' ? 'isolated' : undefined)
+  expect(creates[0]?.workspaceMode).toBeUndefined()
   await expectFirstMessage()
   delivery.resolve()
   await expect(page.getByTestId('conversation-view')).toBeVisible()
@@ -1117,50 +1117,99 @@ test('project icons persist after reload and can be reset on the project page', 
   expect(project.icon.type).toBe('preset')
 })
 
-test('workspace review checks each repository and merges only an explicitly reviewed clean diff', async ({ page }) => {
+test('workspace inspection lists main chats and hides setup and checkout metadata @mobile-ci', async ({ page }) => {
   await mockInstallationApi(page)
-  const repos = ['web', 'api'].map((repositoryId) => ({
-    repositoryId, repoDirName: repositoryId, name: repositoryId, branch: 'main', ready: true,
+  const repo = { repositoryId: 'web', repoDirName: 'web', name: 'Web', branch: 'cart', ready: true, baseSha: '1234567890' }
+  const task = { ...mobile, repos: [repo] }
+  const other = { ...task, kind: 'isolated', id: 'other', name: 'Solo', repos: [{ ...repo, branch: 'pricing', baseSha: 'abcde12345' }] }
+  const project = { ...shop, spaces: [root, task, other] }
+  const sessions = [task, other].map(({ id, kind, taskId }) => ({
+    id, projectId: shop.id, spaceId: id, taskId, workspaceKind: kind,
+    title: id === task.id ? 'Cart design' : 'Check prices', agentName: 'Solo', status: 'running',
   }))
-  const child = { ...mobile, repos: repos.map((repo) => ({ ...repo, branch: 'cart' })) }
-  const project = { ...shop, spaces: [{ ...root, repos }, child] }
-  const checks: string[] = []
-  const merges: unknown[] = []
-  await routeApi(page, '**/api/projects', (route) => route.fulfill({ json: { projects: [project] } }))
-  await routeApi(page, '**/api/projects/shop/spaces/mobile/review', async (route) => {
-    const { repositoryId, targetId, summaryOnly } = route.request().postDataJSON()
-    const conflict = repositoryId === 'api'
-    checks.push(repositoryId + (summaryOnly ? '-check' : '-diff'))
-    await route.fulfill({ json: {
-      repositoryId, targetId, summaryOnly, branch: 'cart', targetBranch: 'main',
-      headSha: '1234567890', targetSha: 'abcdef1234',
-      mergeable: !conflict, conflict, dirty: false, targetDirty: false, truncated: false,
-      diff: summaryOnly ? '' : '+price = 120',
-    } })
-  })
-  await routeApi(page, '**/api/projects/shop/spaces/mobile/merge', async (route) => {
-    merges.push(route.request().postDataJSON())
-    await route.fulfill({ json: { merged: true, conflict: false, sha: '1234567890' } })
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
+  await routeApi(page, '**/api/conversations', route => route.fulfill({ json: { sessions } }))
+  const requests: string[] = []
+  page.on('request', request => {
+    if (/\/spaces\/[^/]+\/(review|merge)/.test(request.url())) requests.push(request.url())
   })
   await page.goto('/installation-config.html?view=/dashboard&lang=en')
   const sidebar = await openSidebar(page)
   if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
   await sidebar.getByTestId('project-actions-mobile-trigger').click()
   await page.getByRole('button', { name: 'View workspace', exact: true }).click()
-  const status = page.getByTestId('merge-status')
-  await expect(status).toHaveText(['Ready to merge', 'Conflicts detected'])
-  expect([...checks].sort()).toEqual(['api-check', 'web-check'])
-  await expect(page.getByTestId('merge-confirm')).toHaveCount(0)
-  await page.getByTestId('merge-review').first().click()
-  await expect(page.getByText('+price = 120', { exact: true })).toBeVisible()
-  expect(merges).toEqual([])
-  await page.getByTestId('merge-confirm').click()
-  await expect(status).toHaveText(['Merged', 'Conflicts detected'])
-  expect(checks.at(-1)).toBe('web-diff')
-  expect(merges).toEqual([{
-    repositoryId: 'web', targetId: 'root', headSha: '1234567890', targetSha: 'abcdef1234',
-    branch: 'cart', targetBranch: 'main',
-  }])
+  const panel = page.locator('[role="dialog"]').filter({ has: page.locator('.workspace-heading') })
+  await expect(panel.getByTestId('open-workspace-mobile')).toContainText('Cart design')
+  await expect(panel.getByTestId('open-workspace-other')).toContainText('Check prices')
+  await expect(panel.getByTestId('open-workspace-other')).toHaveAttribute('href', /conversations\/other$/)
+  await expect(panel).not.toContainText(/pricing|abcde123|12345678|\.grasp-spaces|Setup Script/)
+  await expect(panel.locator('select,textarea')).toHaveCount(0)
+  await expect(panel.getByTestId('workspace-details')).toHaveCount(0)
+  await expect(page.getByTestId('copy-workspace-path')).toHaveCount(0)
+  await panel.getByTestId('workspace-actions-other-trigger').click()
+  await expect(page.getByTestId('delete-space-other')).toBeVisible()
+  await page.getByTestId('copy-workspace-path').click()
+  await expect(panel.getByTestId('workspace-row-other')).toContainText(/Copied|Copy failed/)
+  await expect(panel.getByTestId('workspace-row-mobile')).not.toContainText(/Copied|Copy failed/)
+  await panel.getByRole('button', { name: 'Close', exact: true }).last().click()
+  if (page.viewportSize()!.width > 940) await sidebar.getByTestId('project-chat-mobile').hover()
+  await sidebar.getByTestId('chat-actions-mobile-trigger').click()
+  await page.getByTestId('chat-workspace-mobile').click()
+  await expect(panel).toContainText('Cart design')
+  await expect(panel).not.toContainText(/Check prices|12345678|Setup Script/)
+  await expect(panel.getByTestId('workspace-row-other')).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test('repository settings save only the selected repository and setup retry stays in the workspace @mobile-ci', async ({ page }) => {
+  await mockInstallationApi(page)
+  const repos = ['ui', 'api'].map(repositoryId => ({
+    repositoryId, repoDirName: repositoryId, name: repositoryId, branch: 'master', ready: true,
+  }))
+  const task = { ...mobile, repos: [
+    repos[0], { ...repos[1], setup: { state: 'failed', log: 'No lockfile', startedAt: '2026-12-31T01:30:00Z' } },
+  ] }
+  const project = { ...shop, spaces: [{ ...root, repos }, task], setupScripts: { ui: 'echo ui', api: 'echo api' } }
+  const saved: unknown[] = []
+  const retries: unknown[] = []
+  await routeApi(page, '**/api/projects', route => route.fulfill({ json: { projects: [project] } }))
+  await routeApi(page, '**/api/projects/shared', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/projects/shop/sandbox/metrics/summary', route => route.fulfill({ json: { summary: {}, points: [] } }))
+  await routeApi(page, '**/api/projects/shop/setup', route => {
+    expect(route.request().method()).toBe('PATCH')
+    saved.push(route.request().postDataJSON())
+    project.revision++
+    project.setupScripts.api = route.request().postDataJSON().script
+    return route.fulfill({ json: project })
+  })
+  await routeApi(page, '**/api/projects/shop/spaces/mobile/setup', route => {
+    expect(route.request().method()).toBe('POST')
+    retries.push(route.request().postDataJSON())
+    return route.fulfill({ json: { ...task, repos, revision: 2 } })
+  })
+  await page.goto('/installation-config.html?view=/project&lang=en')
+  const api = page.getByTestId('project-repo-api')
+  await api.click()
+  const editor = page.getByRole('dialog').filter({ has: page.locator('textarea') })
+  const field = editor.locator('textarea')
+  await expect(field).toHaveValue('echo api')
+  await field.fill('npm ci')
+  await editor.getByTestId('save-setup').click()
+  await expect(editor).toHaveCount(0)
+  expect(saved).toEqual([{ repositoryId: 'api', script: 'npm ci' }])
+  expect(retries).toEqual([])
+  await page.getByTestId('project-repo-ui').click()
+  await expect(field).toHaveValue('echo ui')
+  await editor.getByRole('button', { name: 'Cancel' }).click()
+  await page.locator('.project-hub .space-row').filter({ hasText: 'Mobile' }).click()
+  const workspace = page.getByTestId('workspace-row-mobile')
+  await expect(workspace.locator('textarea')).toHaveCount(0)
+  await workspace.locator('summary').click()
+  await expect(workspace.locator('pre')).toHaveText('No lockfile')
+  await workspace.getByTestId('retry-setup').click()
+  await expect(workspace.getByTestId('retry-setup')).toHaveCount(0)
+  expect(retries).toEqual([{ repositoryId: 'api' }])
+  expect(saved).toHaveLength(1)
 })
 
 test('only a project can create workspaces and folding a workspace affects just its chats', async ({ page }) => {
@@ -1213,7 +1262,8 @@ test('removal previews chats outside the sidebar and requires confirmation of co
   if (page.viewportSize()!.width > 940) await sidebar.getByTestId('space-toggle-mobile').hover()
   await sidebar.getByTestId('project-actions-mobile-trigger').click()
   await page.getByTestId('delete-space-mobile').click()
-  await expect(page.getByTestId('delete-list').locator('li')).toHaveText(['Shop / Mobile','Shop / Release'])
+  await expect(page.getByTestId('delete-list').locator('li > span')).toHaveText(['Shop / Mobile','Shop / Release'])
+  await expect(page.getByTestId('delete-list').locator('li > code')).toHaveText('nested')
   await expect(page.getByText('Old notes', { exact: true })).toBeVisible()
   const confirm = page.getByTestId('confirm-delete-space')
   const copies = page.getByTestId('delete-task')

@@ -328,26 +328,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{projectId}/spaces/{spaceId}/merge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Merge exactly one reviewed repository into its chosen target */
-        post: operations["mergeSpace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/projects/{projectId}/spaces/{spaceId}/removal-preview": {
         parameters: {
             query?: never;
@@ -382,26 +362,6 @@ export interface paths {
         put?: never;
         /** Retry failed checkouts in a project workspace */
         post: operations["retrySpace"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{projectId}/spaces/{spaceId}/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Compare a selected repository against another workspace in this project */
-        post: operations["reviewSpace"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1054,40 +1014,6 @@ export interface operations {
             503: components["responses"]["ProjectFailure"];
         };
     };
-    mergeSpace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpaceMergeInput"];
-            };
-        };
-        responses: {
-            /** @description The result of a clean merge or a conflict preserved for manual resolution. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpaceMergeResult"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
     previewSpaceRemoval: {
         parameters: {
             query?: never;
@@ -1141,40 +1067,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskSpace"];
-                };
-            };
-            400: components["responses"]["ProjectFailure"];
-            401: components["responses"]["ProjectFailure"];
-            403: components["responses"]["ProjectFailure"];
-            404: components["responses"]["ProjectFailure"];
-            409: components["responses"]["ProjectFailure"];
-            500: components["responses"]["ProjectFailure"];
-            503: components["responses"]["ProjectFailure"];
-        };
-    };
-    reviewSpace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                spaceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SpaceReviewInput"];
-            };
-        };
-        responses: {
-            /** @description Diff and the source and target identities required for merge. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpaceReview"];
                 };
             };
             400: components["responses"]["ProjectFailure"];

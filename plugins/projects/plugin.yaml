@@ -22,8 +22,6 @@ routes:
   - POST /api/projects/:projectId/spaces
   - PATCH /api/projects/:projectId/spaces/:spaceId
   - POST /api/projects/:projectId/spaces/:spaceId/retry
-  - POST /api/projects/:projectId/spaces/:spaceId/review
-  - POST /api/projects/:projectId/spaces/:spaceId/merge
   - PATCH /api/projects/:projectId/setup
   - POST /api/projects/:projectId/spaces/:spaceId/setup
   - PATCH /api/projects/:projectId/icon

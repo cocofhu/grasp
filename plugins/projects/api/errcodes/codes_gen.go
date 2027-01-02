@@ -4,21 +4,22 @@ package projectscodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	BranchInvalid             apperr.Code = "branch_invalid"
-	BranchInvalidRepo         apperr.Code = "branch_invalid_repo"
-	CommitEmailInvalid        apperr.Code = "commit_email_invalid"
-	CommitNameInvalid         apperr.Code = "commit_name_invalid"
-	NameRequired              apperr.Code = "name_required"
-	NameTaken                 apperr.Code = "name_taken"
-	NameTooLong               apperr.Code = "name_too_long"
-	RepoDirConflict           apperr.Code = "repo_dir_conflict"
-	RepoDirInvalid            apperr.Code = "repo_dir_invalid"
-	RepoURLInvalid            apperr.Code = "repo_url_invalid"
-	RepositoryInUse           apperr.Code = "repository_in_use"
-	RepositoryNotFound        apperr.Code = "repository_not_found"
-	SandboxCheckoutMismatch   apperr.Code = "sandbox_checkout_mismatch"
-	WorkspaceNestedRepository apperr.Code = "workspace_nested_repository"
-	WorkspaceUnavailable      apperr.Code = "workspace_unavailable"
+	BranchInvalid              apperr.Code = "branch_invalid"
+	BranchInvalidRepo          apperr.Code = "branch_invalid_repo"
+	CommitEmailInvalid         apperr.Code = "commit_email_invalid"
+	CommitNameInvalid          apperr.Code = "commit_name_invalid"
+	NameRequired               apperr.Code = "name_required"
+	NameTaken                  apperr.Code = "name_taken"
+	NameTooLong                apperr.Code = "name_too_long"
+	RepoDirConflict            apperr.Code = "repo_dir_conflict"
+	RepoDirInvalid             apperr.Code = "repo_dir_invalid"
+	RepoURLInvalid             apperr.Code = "repo_url_invalid"
+	RepositoryInUse            apperr.Code = "repository_in_use"
+	RepositoryNotFound         apperr.Code = "repository_not_found"
+	SandboxCheckoutMismatch    apperr.Code = "sandbox_checkout_mismatch"
+	WorkspaceSourceChanged     apperr.Code = "workspace_source_changed"
+	WorkspaceSourceFetchFailed apperr.Code = "workspace_source_fetch_failed"
+	WorkspaceUnavailable       apperr.Code = "workspace_unavailable"
 )
 
 func init() {
@@ -40,7 +41,8 @@ func init() {
 		{RepositoryInUse, "Projects.RepositoryInUse", apperr.KindConflict},
 		{RepositoryNotFound, "Projects.RepositoryNotFound", apperr.KindNotFound},
 		{SandboxCheckoutMismatch, "Projects.SandboxCheckoutMismatch", apperr.KindConflict},
-		{WorkspaceNestedRepository, "Projects.WorkspaceNestedRepository", apperr.KindConflict},
+		{WorkspaceSourceChanged, "Projects.WorkspaceSourceChanged", apperr.KindConflict},
+		{WorkspaceSourceFetchFailed, "Projects.WorkspaceSourceFetchFailed", apperr.KindUnavailable},
 		{WorkspaceUnavailable, "Projects.WorkspaceUnavailable", apperr.KindUnavailable},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)

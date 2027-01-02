@@ -112,10 +112,23 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 		return nil, err
 	}
 	row.CreateDigest, row.SourceSessionID = digest, in.SourceSessionID
-	if err := s.bindProjectSandbox(ctx, loc, row); err != nil {
-		return nil, err
+	// Claim the task's initial directory atomically with the first chat.
+	// Later chats check out separately, outside the database transaction.
+	claim := in.ParentSessionID == "" && len(in.WorkspaceMode) == 0 && loc.Dir != "." && loc.SpaceID == in.SpaceID
+	publish := func(claim bool) error {
+		if err := s.bindProjectSandbox(ctx, loc, row); err != nil {
+			return err
+		}
+		return s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row, claim)
 	}
-	if err := s.publishManualSession(ctx, user, loc, key, in.ParentSessionID, row); err != nil {
+	err = publish(claim)
+	if errors.Is(err, errWorkspaceOccupied) {
+		loc, err = s.checkoutChat(ctx, user, in, loc, key, digest, false)
+		if err == nil {
+			err = publish(false)
+		}
+	}
+	if err != nil {
 		if in.RequestID != "" {
 			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
 			if existing != nil || lookupErr != nil {
@@ -156,12 +169,23 @@ func (s *Service) bindProjectSandbox(ctx context.Context, loc projectapi.Locatio
 	return nil
 }
 
+var errWorkspaceOccupied = errors.New("task workspace already has a chat")
+
 // Recheck the sharing policy in the same transaction that publishes a new top-level chat.
-func (s *Service) publishManualSession(ctx context.Context, user string, loc projectapi.Location, key, parentID string, row *conversationapi.Session) error {
+func (s *Service) publishManualSession(ctx context.Context, user string, loc projectapi.Location, key, parentID string, row *conversationapi.Session, claim bool) error {
 	return s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
 		if row.SourceSessionID == "" {
 			if err := s.checkChatScope(txCtx, row); err != nil {
 				return err
+			}
+		}
+		if claim {
+			occupied, err := s.WorkspaceOccupied(txCtx, loc.ProjectID, loc.SpaceID)
+			if err != nil {
+				return err
+			}
+			if occupied {
+				return errWorkspaceOccupied
 			}
 		}
 		return s.createEmptySession(txCtx, key, parentID, row)
@@ -191,7 +215,7 @@ func (s *Service) createEmptySession(ctx context.Context, key, parentID string, 
 	return s.CreateSessionWithKey(ctx, key, row)
 }
 
-// A user can start a side chat in a copy only through an existing conversation.
+// A user can start a side chat in a linked worktree only through an existing conversation.
 // The side chat starts empty and gets its own turn grants.
 func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, loc projectapi.Location) (projectapi.Location, error) {
 	if len(in.WorkspaceMode) != 0 && in.WorkspaceMode != workspaceapi.WorkspaceInherit {
@@ -207,7 +231,7 @@ func (s *Service) sideWorkspace(user string, in conversationopsapi.CreateInput, 
 	return loc, nil
 }
 
-// Only a user opening a new main chat can request an isolated copy.
+// Only a user opening a new main chat can request a separate worktree.
 func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
 	if in.ParentSessionID != "" {
 		return s.sideWorkspace(user, in, loc)
@@ -215,37 +239,57 @@ func (s *Service) manualWorkspace(ctx context.Context, user string, in conversat
 	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
 	}
-	reservationID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
-	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit {
-		return loc, nil
-	}
-	if in.WorkspaceMode != workspaceapi.WorkspaceIsolate {
+	// A direct API call may supply the project baseline or omit spaceId.
+	// Never bind a new coding chat to the shared Source checkout.
+	baseline := loc.Dir == "." && len(loc.SpaceRepos) != 0
+	switch {
+	case len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit:
+		if !baseline {
+			return loc, nil
+		}
+	case in.WorkspaceMode == workspaceapi.WorkspaceIsolate:
+		if key == "" {
+			return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "chat workspace requires a request ID")
+		}
+	default:
 		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
 	}
-	if in.RequestID == "" {
-		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "workspace copy requires a request ID")
+	return s.checkoutChat(ctx, user, in, loc, key, digest, baseline)
+}
+
+func (s *Service) checkoutChat(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string, baseline bool) (projectapi.Location, error) {
+	// Repeated requests must use the same reservation, even across restarts.
+	input := projectapi.SpaceInput{ExpectedShared: in.ExpectedShared, HandoffDigest: digest}
+	if key != "" {
+		input.RequestID = uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
+		input.ReserveSession = func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) }
+	} else {
+		input.RequestID = uuid.NewString()
 	}
-	// Display titles may contain a timestamp. A retry must reproduce the
-	// exact reservation, even across a server restart.
-	name := strings.TrimSpace(in.Title)
-	if name == "" {
-		name = strings.TrimSpace(in.AgentName)
+	if baseline {
+		input.Name = "chat-" + input.RequestID[:8]
+	} else {
+		input.Isolated, input.SourceSpaceID = true, loc.SpaceID
+		name := strings.TrimSpace(in.Title)
+		if name == "" {
+			name = strings.TrimSpace(in.AgentName)
+		}
+		input.Name = truncRunes(name, 60)
 	}
-	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
-		ExpectedShared: in.ExpectedShared,
-		RequestID:      reservationID,
-		ReserveSession: func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) },
-		Name:           truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
-	})
+	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, input)
 	if err != nil {
 		return projectapi.Location{}, err
 	}
 	if !space.Ready {
-		if path := space.NestedRepositoryPath(); path != "" {
-			return projectapi.Location{}, conversationErrParams(http.StatusConflict, projectscodes.WorkspaceNestedRepository,
-				"cannot snapshot nested Git repository %q", map[string]any{"path": path}, path)
+		for _, repo := range space.Repos {
+			switch repo.Error {
+			case projectapi.SourceChanged:
+				return projectapi.Location{}, apperr.New(http.StatusConflict, projectscodes.WorkspaceSourceChanged, "source is not safe to update", map[string]any{"repo": repo.Name})
+			case projectapi.SourceFetchFailed:
+				return projectapi.Location{}, apperr.New(http.StatusServiceUnavailable, projectscodes.WorkspaceSourceFetchFailed, "failed to fetch upstream", map[string]any{"repo": repo.Name})
+			}
 		}
-		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
+		return projectapi.Location{}, conversationErr(http.StatusServiceUnavailable, projectscodes.WorkspaceUnavailable, "chat workspace checkout failed")
 	}
 	in.SpaceID = space.ID
 	return s.resolveSessionLocation(ctx, user, in)

@@ -13,9 +13,11 @@ import (
 func TestFailedCheckoutDoesNotReserveBranches(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")
-	write(t, filepath.Join(base, ".gitattributes"), "price.txt filter=demo\n")
-	f.git(base, "add", ".gitattributes")
-	f.git(base, "commit", "-m", "use required filter")
+	remote := f.remote("web")
+	write(t, filepath.Join(remote, ".gitattributes"), "price.txt filter=demo\n")
+	f.git(remote, "add", ".gitattributes")
+	f.git(remote, "commit", "-m", "use required filter")
+	f.git(base, "pull", "--ff-only", "origin", "main")
 	f.git(base, "config", "filter.demo.required", "true")
 	f.git(base, "config", "filter.demo.clean", "cat")
 	f.git(base, "config", "filter.demo.smudge", "false")
@@ -73,7 +75,7 @@ func TestFailedWorktreeMovePreservesConcurrentRefChange(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")
 	original := f.git(base, "rev-parse", "HEAD")
-	f.commit("", "web", "111")
+	f.advance("web", "111")
 	t.Setenv("OTHER_TIP", original)
 	interceptGit(t, `if [ "$5" = worktree ] && [ "$6" = move ]; then
     "$REAL_GIT" update-ref refs/heads/topic "$OTHER_TIP"
@@ -137,9 +139,6 @@ func checkStoppedRebase(t *testing.T, backend string) {
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Errorf("project-wide validation failed after restoring an intact rebase: %v", err)
 	}
-	if _, err := f.service.Review(t.Context(), "alice", f.root.ID, child.ID, api.ReviewInput{RepositoryID: "web", TargetID: f.root.DefaultSpaceID}); err == nil {
-		t.Fatal("a detached rebase was accepted for merge review")
-	}
 	meta := f.git(local, "rev-parse", "--absolute-git-dir")
 	headName := filepath.Join(meta, "rebase-"+backend, "head-name")
 	original := read(t, headName)
@@ -166,44 +165,11 @@ func checkStoppedRebase(t *testing.T, backend string) {
 	}
 }
 
-func TestSubmoduleDiffIsVisible(t *testing.T) {
-	f := newFixture(t, "web")
-	base := f.path("", "web")
-	dep := t.TempDir()
-	f.git(dep, "init", "-b", "main")
-	f.git(dep, "commit", "--allow-empty", "-m", "initial dependency")
-	old := f.git(dep, "rev-parse", "HEAD")
-	f.git(dep, "commit", "--allow-empty", "-m", "updated dependency")
-	next := f.git(dep, "rev-parse", "HEAD")
-	write(t, filepath.Join(base, ".gitmodules"), "[submodule \"lib\"]\n  path = lib\n  url = "+dep+"\n  ignore = all\n")
-	f.git(base, "add", ".gitmodules")
-	f.git(base, "update-index", "--add", "--cacheinfo", "160000,"+old+",lib")
-	f.git(base, "commit", "-m", "baseline submodule")
-	if err := os.Mkdir(filepath.Join(base, "lib"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	child := f.create(api.SpaceInput{Name: "Topic"})
-	repo := f.path(child.ID, "web")
-	f.git(repo, "update-index", "--cacheinfo", "160000,"+next+",lib")
-	f.git(repo, "commit", "-m", "update dependency")
-
-	if visible := f.git(repo, "diff", "--ignore-submodules=none", "main...HEAD", "--"); !strings.Contains(visible, next) {
-		t.Fatalf("missing gitlink update: %s", visible)
-	}
-	r := f.review(child, "web")
-	if !r.Mergeable || r.Truncated || !strings.Contains(r.Diff, old) || !strings.Contains(r.Diff, next) {
-		t.Fatalf("review did not show both dependency commits: %+v", r)
-	}
-	if out := f.merge(child, r, 200); !out.Merged || f.git(base, "rev-parse", "HEAD:lib") != next {
-		t.Fatalf("merge did not install the reviewed dependency: %+v", out)
-	}
-}
-
 func TestAutomaticBranchHandlesConcurrentCreationAfterCheckout(t *testing.T) {
 	f := newFixture(t, "web")
 	base := f.path("", "web")
 	original := f.git(base, "rev-parse", "HEAD")
-	next := f.commit("", "web", "111")
+	next := f.advance("web", "111")
 	t.Setenv("ORIGINAL_TIP", original)
 	interceptGit(t, `if [ "$5" = switch ] && [ "$9" = topic ]; then
     "$REAL_GIT" branch topic "$ORIGINAL_TIP"
@@ -216,7 +182,7 @@ fi`)
 
 func TestDeleteWorkspaceRequiresEmptyUninitializedSubmodule(t *testing.T) {
 	f := newFixture(t, "web")
-	base := f.path("", "web")
+	base := f.remote("web")
 	f.service.SetWorkspaceSessions(new(sessionRemoval))
 	dep := t.TempDir()
 	f.git(dep, "init", "-b", "main")

@@ -1,6 +1,6 @@
 # 项目、仓库与工作区
 
-[Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，任务可以沿用现有工作区，也可以从当前工作区复制独立快照。
+[Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，新主聊天从项目上游分支检出独立工作树，侧聊与主聊天共享工作区。
 
 [Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。`projects.lock-space` 提供事务内的工作区锁，`projects.members` 通过 [ReadyMembers](workspaces/lock.go) 只返回已就绪的仓库，`projects.lookup` 供执行时解析仓库凭据。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
 
@@ -14,7 +14,7 @@
 ## 修改与排查
 
 - 用户通过页面调用 [CreateSpace](workspaces/spaces.go) 创建工作区。省略仓库列表时继承来源工作区中已就绪的仓库，显式传入空列表时创建空目录。助手只能在当前工作区中创建侧聊。
-- 独立副本的创建与恢复从 [snapshot.go](workspaces/snapshot.go) 开始排查。检查原始检出来源和目标工作区的快照状态。
+- 新工作区从 [spaces.go](workspaces/spaces.go) 发起检出。先检查 Source 的分支、上游和本地改动，再检查目标目录的 Git 工作树链接。
 - 需要查看用户界面上的文件差异时，转到[工作区改动插件](../workspace-changes/README.md)。
 
 ## 仓库页面与项目树
@@ -29,16 +29,16 @@
 
 [Resolve](workspaces/projects.go) 从项目记录返回沙箱所属账户 `Location.ProjectOwner`，这一内部字段不进入 JSON。会话创建和恢复时，[LockSession](workspaces/lifecycle.go) 在事务内用原操作者重新查询项目，并核对所有者、工作区和仓库选择。排查重试或权限变更时运行 [归属测试](workspaces/access_test.go)。
 
-同一项目可有多个工作区，同一工作区可有多个会话。目录就绪、隔离副本和删除由 Projects 管理。改动快照交给 Workspace Changes，消息保留交给 Conversation。验证工作区删除后历史仍可按原归属读取，旧会话不能重新修改目录。
+同一项目可有多个工作区，同一工作区可有多个会话。目录就绪、独立检出和删除由 Projects 管理。改动快照交给 Workspace Changes，消息保留交给 Conversation。验证工作区删除后历史仍可按原归属读取，旧会话不能重新修改目录。
 
 ## 验证
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
-在仓库根目录验证独立快照如何复制多仓库中的暂存、未暂存和已删除文件。
+在仓库根目录验证新聊天能取得上游更新，已有聊天的分支、暂存和未暂存改动保持原样。
 
 ```bash
-go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
+go test ./plugins/projects/workspaces -run '^Test(NewChatRefreshesSelectedSourceWithoutCopyingTheParent|SourceSync)' -count=1
 (cd web && npm test -- ../plugins/projects/web/lib/projects/repositoryForm.test.ts ../plugins/projects/web/components/projects/workspaces.test.ts)
 ```
 
@@ -66,13 +66,13 @@ go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
 
 项目概览的「添加仓库」从已登记仓库选择来源和分支，目录沿用仓库设置。提交会核对项目和默认工作区两个版本，先在同一事务登记目录与选择，再独立检出。原工作区和任务副本不会自动加入新仓库。只有默认工作区增加这一项。检出失败可在详情中单独修正分支并重试。网络错误时先刷新核对原选择。
 
-点击工作区打开检查面板，可按仓库编辑初始化脚本。脚本在新工作树创建时执行，清空保存可停用。不要把令牌写入脚本或日志。
+项目所有者在「概览 → 代码仓库 → 配置」中为当前项目的仓库编辑初始化脚本。新建工作树或手动重试失败的初始化时会执行脚本，清空保存可停用。工作区列表按聊天显示，初始化失败时可查看日志并重试。不要把令牌写入脚本或日志。
 
 ### 归档、恢复与删除
 
-在项目设置核对成员、工作区、会话、服务和恢复点等影响清单。工作区总数包含独立副本，另列出独立副本数和有未完成操作的工作区数。归档和恢复的确认绑定当前账号、操作、项目 ID、版本和资源摘要，五分钟后失效。结束活动会话、初始化、终端和桌面控制后再归档。保存并检查恢复点后才释放运行资源，已归档项目保留成员和会话历史。在项目切换器的「已归档项目」中恢复，使用项目时才唤醒。没有可验证恢复点时保留原数据，不能用空目录覆盖。
+在项目设置核对成员、工作区、会话、服务和恢复点等影响清单。工作区总数包含独立工作区，另列出独立工作区数和有未完成操作的工作区数。归档和恢复的确认绑定当前账号、操作、项目 ID、版本和资源摘要，五分钟后失效。结束活动会话、初始化、终端和桌面控制后再归档。保存并检查恢复点后才释放运行资源，已归档项目保留成员和会话历史。在项目切换器的「已归档项目」中恢复，使用项目时才唤醒。没有可验证恢复点时保留原数据，不能用空目录覆盖。
 
-删除工作区时，弹窗列出受影响的工作区、副本及会话。通过本地文件和依赖检查后，系统按确认清单关闭会话并取消排队中的任务。默认保留只读历史，可选择永久删除。清单变化时需重新确认。单个工作区仍须核对本地文件。
+删除工作区时，弹窗列出受影响的任务、工作区及会话。通过本地文件和依赖检查后，系统按确认清单关闭会话并取消排队中的任务。默认保留只读历史，可选择永久删除。清单变化时需重新确认。单个工作区仍须核对本地文件。
 
 只有删除请求返回 `409` 且原因为 `services` 时，所有者的弹窗才加载 `projects.removalServices`。组件接收 `projectId`、`owner` 和打开弹窗时确认范围内的 `removalSpaces`。收到 `cleared` 后恢复删除按钮，等待所有者再次确认。
 

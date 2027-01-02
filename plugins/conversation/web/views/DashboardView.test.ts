@@ -318,7 +318,7 @@ describe('project dashboard', () => {
     wrapper.unmount()
   })
 
-  it.each(['mobile', 'checkout'])('uses the original checkout once, then requests a copy for %s', async id => {
+  it.each(['mobile', 'checkout'])('leaves checkout assignment to the server regardless of cached chats for %s', async id => {
     const { wrapper, router } = await render()
     await router.push('/dashboard?space=' + id)
     await flushPromises()
@@ -327,7 +327,7 @@ describe('project dashboard', () => {
     await flushPromises()
     const input = vi.mocked(conversationApi.createConversation).mock.calls[0]?.[0]
     expect(input?.spaceId).toBe(id)
-    expect(input?.workspaceMode).toBe(id === 'mobile' ? 'isolated' : undefined)
+    expect(input?.workspaceMode).toBeUndefined()
     expect(projectsApi.createSpace).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -567,9 +567,9 @@ describe('project dashboard', () => {
     await input.setValue('Review this')
     await router.push('/dashboard?new=1&space=home')
     await flushPromises()
-    expect(wrapper.get('[data-testid="home-workspace-name"]').text()).toBe('Notes')
+    expect(wrapper.get('[data-testid="home-project-trigger"]').text()).toContain('Notes')
     expect((input.element as HTMLTextAreaElement).value).toBe('')
-    await wrapper.get('[data-testid="home-independent"]').trigger('click')
+    await router.push('/dashboard')
     await flushPromises()
     expect((input.element as HTMLTextAreaElement).value).toBe('Independent draft')
     await router.push('/dashboard?new=1&space=mobile')
@@ -584,7 +584,7 @@ describe('project dashboard', () => {
     wrapper.unmount()
   })
 
-  it('keeps a failed workspace request separate from a direct chat in the primary workspace', async () => {
+  it('keeps a failed request separate from a new task opened via the project baseline', async () => {
     const { wrapper, router } = await render()
     vi.mocked(projectsApi.createSpace).mockRejectedValueOnce(new Error('offline'))
     const input = wrapper.get('[data-testid="home-input"]')
@@ -599,8 +599,10 @@ describe('project dashboard', () => {
     await input.setValue('Stay here')
     await wrapper.get('[data-testid="home-send"]').trigger('click')
     await flushPromises()
-    expect(projectsApi.createSpace).toHaveBeenCalledTimes(1)
-    expect(conversationApi.createConversation).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'notes', spaceId: notes.id }))
+    expect(projectsApi.createSpace).toHaveBeenCalledTimes(2)
+    const requests = vi.mocked(projectsApi.createSpace).mock.calls
+    expect(requests[0]![1].requestId).not.toBe(requests[1]![1].requestId)
+    expect(conversationApi.createConversation).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'notes', spaceId: 'isolated' }))
     expect(conversationApi.sendConversationTurn).toHaveBeenCalledWith('new', expect.objectContaining({ text: 'Stay here' }))
     wrapper.unmount()
   })

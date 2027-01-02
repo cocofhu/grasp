@@ -113,7 +113,8 @@ async function remove() {
           <ul data-testid="delete-list" :aria-label="t('projects.deleteList')" class="max-h-28 min-w-0 flex-1 space-y-1 overflow-y-auto">
             <li v-for="(row, i) in removed" :key="row.id" class="flex items-center gap-1.5" :class="{ 'text-[15px] font-semibold text-txt': !i }">
               <Icon v-if="i" name="copy" :size="13" class="shrink-0" :interactive="false" />
-              <span>{{ spacePath(project, row) }}</span>
+              <span class="min-w-0 break-words">{{ spacePath(project, row) }}</span>
+              <code v-if="row.kind === 'isolated'" class="shrink-0 text-xs text-txt3" :title="row.id">{{ row.id.slice(0, 8) }}</code>
             </li>
           </ul>
           <span v-if="preview" class="shrink-0 text-xs leading-5 tabular-nums">{{ t('projects.count', { count: affected.length }) }}</span>

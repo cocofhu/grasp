@@ -57,8 +57,8 @@ func TestRebasedWorktreeSurvivesGarbageCollectedStartPoint(t *testing.T) {
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Errorf("restore: %v", err)
 	}
-	if review := f.review(child, "web"); review.HeadSHA != want {
-		t.Fatalf("reviewed wrong commit: %+v", review)
+	if got := f.git(f.path(child.ID, "web"), "rev-parse", "HEAD"); got != want {
+		t.Fatalf("restore changed HEAD: %s", got)
 	}
 	request(t, f.router, "alice", "POST", f.spaces()+"/"+child.ID+"/delete", "{}", 200, nil)
 	if got := f.git(root, "rev-parse", child.Repos[0].Branch); got != want {

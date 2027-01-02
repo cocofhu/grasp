@@ -11,5 +11,6 @@ RepoURLInvalid: {code: repo_url_invalid, kind: InvalidArgument}
 RepositoryInUse: {code: repository_in_use, kind: Conflict}
 RepositoryNotFound: {code: repository_not_found, kind: NotFound}
 SandboxCheckoutMismatch: {code: sandbox_checkout_mismatch, kind: Conflict}
-WorkspaceNestedRepository: {code: workspace_nested_repository, kind: Conflict}
+WorkspaceSourceChanged: {code: workspace_source_changed, kind: Conflict}
+WorkspaceSourceFetchFailed: {code: workspace_source_fetch_failed, kind: Unavailable}
 WorkspaceUnavailable: {code: workspace_unavailable, kind: Unavailable}

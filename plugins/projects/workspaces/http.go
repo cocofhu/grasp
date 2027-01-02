@@ -82,8 +82,6 @@ func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, 
 		return s.RemovalPreview(c.Request.Context(), user, c.Param("projectId"), c.Param("spaceId"))
 	}))
 	routes.POST(spaces+"/:spaceId/delete", auth(post(s.DeleteSpace)))
-	routes.POST(spaces+"/:spaceId/review", auth(post(s.Review)))
-	routes.POST(spaces+"/:spaceId/merge", auth(post(s.Merge)))
 }
 
 type action func(*gin.Context, string) (any, error)

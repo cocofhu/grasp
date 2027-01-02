@@ -32,7 +32,7 @@ const router = useRouter()
 const route = useRoute()
 const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 const { projects, manager, home, selection, refresh, empty, error: projectError } = useProjects()
-const { mainChats, sessions, loaded, error: chatError, refresh: refreshChats } = useConversations()
+const { mainChats, loaded, error: chatError, refresh: refreshChats } = useConversations()
 const launcher = useConversationLauncher({
   isCurrentSubmission: request => mounted && current() && submission.value === request,
 })
@@ -68,7 +68,8 @@ const space = computed(() => {
   const project = targetId.value ? target.value : home.value
   return project?.spaces.find((s) => s.kind === 'default' && s.id === (targetId.value || project.defaultSpaceId))
 })
-const shared = computed(() => (targetId.value ? space.value : undefined))
+// A link to the project baseline must still create a task before starting a chat.
+const shared = computed(() => (targetId.value && targetId.value !== target.value?.defaultSpaceId ? space.value : undefined))
 const workspaceName = computed(() => shared.value?.name)
 const workspacePrompt = computed(() =>
   agentName.value ? t('projects.workspacePrompt', { name: agentName.value }) : t('projects.prompt'),
@@ -186,23 +187,15 @@ async function submit() {
   // Load just the route component alongside creation. Only the real session
   // ID will be used for navigation, which can retry a failed module load.
   const pageReady = loadRouteLocation(router.resolve('/conversations/' + request.id)).catch(() => undefined)
-  if (!targetId.value && !request.workspace) {
+  if (!shared.value && !request.workspace) {
     // A workspace and its branches can become visible before chat creation
     // succeeds. Keep the draft out of project metadata, even on a retry.
     const requestId = newClientMessageId()
     request.workspace = { name: `${t('projects.newTask')} ${requestId.slice(0, 8)}`, requestId }
   }
-  // Reuse the first attempt's placement even if a refresh saw a successful POST before its response.
-  const used = shared.value && sessions.value.some(row =>
-    row.projectId === shared.value?.projectId && row.spaceId === shared.value?.id && !row.workspaceDeleted,
-  )
-  const row = await launcher.start(
-    space.value,
-    request.snapshot,
-    '',
-    request,
-    request.attempt ? request.attempt.body.workspaceMode : used ? 'isolated' : undefined,
-  )
+  // The server assigns the first task checkout under the workspace lock.
+  // Preserve explicit placement on retries of drafts saved by older clients.
+  const row = await launcher.start(space.value, request.snapshot, '', request, request.attempt?.body.workspaceMode)
   if (!current()) return
   if (!row) {
     failSubmission(key, request, request.error || error.value)

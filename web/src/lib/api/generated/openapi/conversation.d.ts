@@ -260,8 +260,7 @@ export interface operations {
                     spaceId?: string;
                     title?: string;
                     /**
-                     * @description An isolated copy requires a requestId.
-                     * @default inherit
+                     * @description Omit for automatic per-chat placement. The first main chat claims the task checkout. Each later main chat gets a fresh worktree. Side chats inherit. Explicit isolated mode requires a requestId.
                      * @enum {string}
                      */
                     workspaceMode?: "inherit" | "isolated";
