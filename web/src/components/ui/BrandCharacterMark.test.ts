@@ -67,7 +67,10 @@ describe('BrandCharacterMark', () => {
     expect(root.classes()).not.toContain('jump')
     await root.trigger('pointerdown', { pointerType: 'mouse', button: 0 })
     expect(root.classes()).toContain('jump')
-    vi.advanceTimersByTime(360)
+    vi.advanceTimersByTime(799)
+    await flushPromises()
+    expect(root.classes()).toContain('jump')
+    vi.advanceTimersByTime(1)
     await flushPromises()
     expect(root.classes()).not.toContain('jump')
     wrapper.unmount()
@@ -122,7 +125,7 @@ describe('BrandCharacterMark', () => {
     await root.trigger('pointerdown', { pointerType: 'pen', button: 0 })
     expect(root.classes()).toContain('jump')
     expect(root.attributes('style')).toContain('width: 48px; height: 48px')
-    vi.advanceTimersByTime(360)
+    vi.advanceTimersByTime(800)
     await wrapper.vm.$nextTick()
     expect(root.classes()).not.toContain('jump')
     expect(vi.getTimerCount()).toBe(baseline)
@@ -130,6 +133,32 @@ describe('BrandCharacterMark', () => {
   })
 
   const idleClasses = (classes: string[]) => classes.filter((c) => c.startsWith('idle-'))
+
+  it('yields a timed pose to the pointer, and ignores touch, cancel and reduced motion for gaze', async () => {
+    const motion = stubReducedMotion(false)
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const wrapper = mount(BrandCharacterMark, { props: { size: 28 } })
+    const root = wrapper.get('[data-testid="brand-character-mark"]')
+    vi.spyOn(root.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 200, 28, 28))
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(idleClasses(root.classes())).toEqual(['idle-look'])
+    const point = { pointerType: 'mouse', clientX: 127, clientY: 200 }
+    await root.trigger('pointerenter', point)
+    expect(idleClasses(root.classes())).toEqual([])
+    expect(root.attributes('style')).toContain('--gaze-x: 6px')
+    expect(root.attributes('style')).toContain('--gaze-y: -5px')
+    await root.trigger('pointermove', { ...point, clientX: 100 })
+    expect(root.attributes('style')).toContain('--gaze-x: -6px')
+    await root.trigger('pointercancel')
+    expect(root.attributes('style')).not.toContain('--gaze')
+    await root.trigger('pointermove', { ...point, pointerType: 'touch' })
+    expect(root.attributes('style')).not.toContain('--gaze')
+    await root.trigger('pointerenter', point)
+    motion.setMatches(true)
+    await root.trigger('pointermove', point)
+    expect(root.attributes('style')).not.toContain('--gaze')
+    wrapper.unmount()
+  })
 
   it('plays the expression set in order every 8–14s and skips while hovered', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
@@ -143,7 +172,7 @@ describe('BrandCharacterMark', () => {
     await vi.advanceTimersByTimeAsync(1400)
     expect(idleClasses(root.classes())).toEqual([])
     await vi.advanceTimersByTimeAsync(8000 - 1400)
-    expect(idleClasses(root.classes())).toEqual(['idle-happy'])
+    expect(idleClasses(root.classes())).toEqual(['idle-wag'])
     await vi.advanceTimersByTimeAsync(1600)
     expect(idleClasses(root.classes())).toEqual([])
 
@@ -154,7 +183,7 @@ describe('BrandCharacterMark', () => {
     // Hovered slots at 24s/32s/40s were skipped; the next one lands at 48s and keeps the order.
     await vi.advanceTimersByTimeAsync(400)
     expect(idleClasses(root.classes())).toEqual(['idle-tilt'])
-    for (const expected of ['idle-surprised', 'idle-wink', 'idle-sleepy', 'idle-look']) {
+    for (const expected of ['idle-surprised', 'idle-blink', 'idle-sleepy', 'idle-look']) {
       await vi.advanceTimersByTimeAsync(8000)
       expect(idleClasses(root.classes())).toEqual([expected])
     }
@@ -162,9 +191,11 @@ describe('BrandCharacterMark', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('draws every expression from shared face parts', () => {
+  it('uses two matching eyes without the wink or open smile', () => {
     const wrapper = mount(BrandCharacterMark, { props: { size: 28 } })
-    for (const part of ['.bc-dot', '.bc-arc', '.bc-arc--r', '.bc-shut', '.bc-mouth', '.bc-open', '.bc-o']) {
+    expect(wrapper.findAll('.bc-dot.on .brand-character__eye')).toHaveLength(2)
+    expect(wrapper.find('.bc-arc, .bc-open').exists()).toBe(false)
+    for (const part of ['.bc-shut', '.bc-mouth.on', '.bc-o']) {
       expect(wrapper.find(part).exists(), part).toBe(true)
     }
     wrapper.unmount()
@@ -181,7 +212,7 @@ describe('BrandCharacterMark', () => {
     expect(root.classes()).toContain('flip')
     expect(root.classes()).not.toContain('jump')
     expect(root.attributes('style')).toContain('width: 48px; height: 48px')
-    await vi.advanceTimersByTimeAsync(600)
+    await vi.advanceTimersByTimeAsync(800)
     expect(root.classes()).not.toContain('flip')
 
     await vi.advanceTimersByTimeAsync(800)
